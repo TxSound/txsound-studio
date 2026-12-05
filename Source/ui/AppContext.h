@@ -1,0 +1,48 @@
+#pragma once
+
+#include "engine/StudioEngine.h"
+#include "edu/HelpCatalog.h"
+#include "edu/Shortcuts.h"
+#include "ui/Text.h"
+#include "ui/TXLookAndFeel.h"
+
+namespace txs
+{
+
+using tx::T;
+
+/** Lo que comparten todas las vistas: motor, comandos, ayuda y aspecto. */
+struct AppContext
+{
+    StudioEngine& studio;
+    juce::ApplicationCommandManager& commands;
+    HelpCatalog& help;
+    juce::LookAndFeel& lnf;
+
+    te::Edit* edit() const                  { return studio.getEdit(); }
+    te::SelectionManager& selection() const { return studio.getSelectionManager(); }
+};
+
+namespace Fmt
+{
+    inline juce::String db (float v, int decimals = 1)
+    {
+        if (v <= -99.0f) return T ("-∞");
+        return (v > 0.0f ? "+" : "") + juce::String (v, decimals);
+    }
+
+    inline juce::String minSec (double seconds)
+    {
+        const auto ms = juce::roundToInt (std::abs (seconds) * 1000.0);
+        return juce::String::formatted ("%s%d:%02d.%03d", seconds < 0 ? "-" : "", ms / 60000, (ms / 1000) % 60, ms % 1000);
+    }
+
+    inline juce::String barsBeats (te::Edit& edit, te::TimePosition t)
+    {
+        auto bb = edit.tempoSequence.toBarsAndBeats (t);
+        const int ticks = juce::roundToInt (bb.getFractionalBeats().inBeats() * 960.0) % 960;
+        return juce::String::formatted ("%d | %d | %03d", bb.bars + 1, bb.getWholeBeats() + 1, ticks);
+    }
+}
+
+} // namespace txs

@@ -1,0 +1,704 @@
+#include "Dialogs.h"
+#include "BinaryData.h"
+#include "engine/Templates.h"
+#include "engine/TrackHelpers.h"
+#include "engine/LoudnessExport.h"
+#include "engine/Licence.h"
+#include "ui/LicenceWindow.h"
+
+namespace txs
+{
+
+//==============================================================================
+//  Pantalla de inicio
+//==============================================================================
+StartScreen::StartScreen (AppContext& c) : ctx (c)
+{
+    logo = juce::ImageCache::getFromMemory (BinaryData::txsoundlogoblanco_png, BinaryData::txsoundlogoblanco_pngSize);
+
+    newTitle.setText (T ("Nueva sesión"), juce::dontSendNotification);
+    recentTitle.setText (T ("Sesiones recientes"), juce::dontSendNotification);
+
+    for (auto* l : { &newTitle, &recentTitle })
+    {
+        l->setFont (juce::FontOptions (20.0f, juce::Font::bold));
+        l->setColour (juce::Label::textColourId, txui::accent);
+        addAndMakeVisible (l);
+    }
+
+    nameLabel.setText ("Nombre", juce::dontSendNotification);
+    templateLabel.setText ("Plantilla", juce::dontSendNotification);
+
+    for (auto* l : { &nameLabel, &templateLabel })
+    {
+        l->setColour (juce::Label::textColourId, txui::dim);
+        addAndMakeVisible (l);
+    }
+
+    nameEditor.setText (T ("Sesión ") + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M"));
+    nameEditor.setFont (juce::FontOptions (15.0f));
+    addAndMakeVisible (nameEditor);
+
+    int id = 1;
+
+    for (auto& t : Templates::getAll())
+        templateBox.addItem (t.name, id++);
+
+    templateBox.setSelectedId (2, juce::dontSendNotification);   // Voz
+    templateBox.onChange = [this] { updateTemplateInfo(); };
+    addAndMakeVisible (templateBox);
+
+    templateInfo.setJustificationType (juce::Justification::topLeft);
+    templateInfo.setColour (juce::Label::textColourId, txui::text);
+    templateInfo.setFont (juce::FontOptions (14.0f));
+    addAndMakeVisible (templateInfo);
+    updateTemplateInfo();
+
+    createButton.onClick = [this]
+    {
+        auto idx = templateBox.getSelectedId() - 1;
+
+        if (onCreate && juce::isPositiveAndBelow (idx, (int) Templates::getAll().size()))
+            onCreate (nameEditor.getText(), Templates::getAll()[(size_t) idx].id);
+    };
+    addAndMakeVisible (createButton);
+
+    openButton.onClick = [this]
+    {
+        auto chooser = std::make_shared<juce::FileChooser> (T ("Abrir sesión"), StudioEngine::getSessionsFolder(),
+                                                            juce::String ("*") + StudioEngine::sessionExtension);
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [this, chooser] (const juce::FileChooser& fc)
+                              {
+                                  if (fc.getResult().existsAsFile() && onOpen)
+                                      onOpen (fc.getResult());
+                              });
+    };
+    addAndMakeVisible (openButton);
+
+    openRecentButton.onClick = [this]
+    {
+        auto row = recentList.getSelectedRow();
+
+        if (juce::isPositiveAndBelow (row, recent.size()) && onOpen)
+            onOpen (juce::File (recent[row]));
+    };
+    addAndMakeVisible (openRecentButton);
+
+    recentList.setModel (this);
+    recentList.setRowHeight (38);
+    recentList.setColour (juce::ListBox::backgroundColourId, juce::Colour (0xff15181c));
+    addAndMakeVisible (recentList);
+
+    refresh();
+}
+
+void StartScreen::updateTemplateInfo()
+{
+    auto idx = templateBox.getSelectedId() - 1;
+
+    if (! juce::isPositiveAndBelow (idx, (int) Templates::getAll().size()))
+        return;
+
+    auto& t = Templates::getAll()[(size_t) idx];
+    juce::String s = t.description + "\n\n";
+
+    if (! t.tracks.empty())
+    {
+        s << "Pistas: ";
+        juce::StringArray names;
+
+        for (auto& tr : t.tracks)
+            names.add (tr.name + (tr.stereo ? T (" (estéreo)") : " (mono)"));
+
+        s << names.joinIntoString (", ") << "\n";
+    }
+
+    s << T ("Exportación: ") << T (t.loudnessNorm.toRawUTF8());
+    templateInfo.setText (s, juce::dontSendNotification);
+}
+
+void StartScreen::refresh()
+{
+    recent = ctx.studio.getRecentSessions();
+    recentList.updateContent();
+    recentList.repaint();
+    openRecentButton.setEnabled (! recent.isEmpty());
+
+    if (! recent.isEmpty())
+        recentList.selectRow (0);
+}
+
+int StartScreen::getNumRows()     { return recent.size(); }
+
+void StartScreen::paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool selected)
+{
+    if (! juce::isPositiveAndBelow (row, recent.size()))
+        return;
+
+    juce::File f (recent[row]);
+
+    if (selected)
+    {
+        g.setColour (txui::accent.withAlpha (0.2f));
+        g.fillRect (0, 0, w, h);
+    }
+
+    g.setColour (txui::text);
+    g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+    g.drawText (f.getFileNameWithoutExtension(), 10, 2, w - 20, 18, juce::Justification::centredLeft);
+    g.setColour (txui::dim);
+    g.setFont (juce::FontOptions (11.0f));
+    g.drawText (f.getLastModificationTime().formatted ("%d/%m/%Y %H:%M") + "   " + f.getParentDirectory().getFullPathName(),
+                10, 19, w - 20, 16, juce::Justification::centredLeft);
+}
+
+void StartScreen::listBoxItemDoubleClicked (int row, const juce::MouseEvent&)
+{
+    if (juce::isPositiveAndBelow (row, recent.size()) && onOpen)
+        onOpen (juce::File (recent[row]));
+}
+
+void StartScreen::paint (juce::Graphics& g)
+{
+    g.setGradientFill (juce::ColourGradient (txui::bgTop, 0, 0, txui::bgBottom, 0, (float) getHeight(), false));
+    g.fillAll();
+
+    auto r = getLocalBounds().reduced (40, 30);
+    auto head = r.removeFromTop (90);
+
+    if (logo.isValid())
+        g.drawImageWithin (logo, head.getX(), head.getY(), 80, 80, juce::RectanglePlacement::centred);
+
+    g.setColour (txui::text);
+    g.setFont (juce::FontOptions (32.0f, juce::Font::bold));
+    g.drawText (TXSTUDIO_PRODUCT_NAME, head.withTrimmedLeft (100).removeFromTop (50), juce::Justification::bottomLeft);
+    g.setColour (txui::dim);
+    g.setFont (juce::FontOptions (14.0f));
+    g.drawText (T ("Tu primer estudio. Los mismos conceptos que Pro Tools y Nuendo.   v") + TXSTUDIO_VERSION,
+                head.withTrimmedLeft (100).withTrimmedTop (52), juce::Justification::topLeft);
+
+    for (auto panel : { leftPanel(), rightPanel() })
+        txui::drawPanel (g, panel, 10.0f);
+}
+
+juce::Rectangle<int> StartScreen::leftPanel() const
+{
+    auto r = getLocalBounds().reduced (40, 30);
+    r.removeFromTop (110);
+    return r.removeFromLeft (r.getWidth() / 2 - 10);
+}
+
+juce::Rectangle<int> StartScreen::rightPanel() const
+{
+    auto r = getLocalBounds().reduced (40, 30);
+    r.removeFromTop (110);
+    return r.removeFromRight (r.getWidth() / 2 - 10);
+}
+
+void StartScreen::resized()
+{
+    auto l = leftPanel().reduced (24, 20);
+    newTitle.setBounds (l.removeFromTop (30));
+    l.removeFromTop (10);
+    nameLabel.setBounds (l.removeFromTop (20));
+    nameEditor.setBounds (l.removeFromTop (30));
+    l.removeFromTop (12);
+    templateLabel.setBounds (l.removeFromTop (20));
+    templateBox.setBounds (l.removeFromTop (30));
+    l.removeFromTop (12);
+    createButton.setBounds (l.removeFromBottom (40).removeFromRight (180));
+    templateInfo.setBounds (l);
+
+    auto r = rightPanel().reduced (24, 20);
+    recentTitle.setBounds (r.removeFromTop (30));
+    r.removeFromTop (10);
+    auto buttons = r.removeFromBottom (40);
+    openRecentButton.setBounds (buttons.removeFromRight (120));
+    buttons.removeFromRight (10);
+    openButton.setBounds (buttons.removeFromRight (180));
+    r.removeFromBottom (10);
+    recentList.setBounds (r);
+}
+
+//==============================================================================
+//  Ajustes
+//==============================================================================
+namespace
+{
+    const char* profileKey = "txShortcutProfile";
+
+    /** Entradas mono / pares estereo (equivale al "I/O Setup" de Pro Tools o "Conexiones de audio" de Nuendo). */
+    class InputLayoutPanel : public juce::Component,
+                             private juce::ChangeListener
+    {
+    public:
+        explicit InputLayoutPanel (AppContext& c) : ctx (c)
+        {
+            title.setText (T ("Entradas: mono o pares estéreo"), juce::dontSendNotification);
+            title.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+            title.setColour (juce::Label::textColourId, txui::accent);
+            addAndMakeVisible (title);
+            help.setText (T ("Las pistas mono graban de una entrada mono y las estéreo de un par estéreo. "
+                             "En Pro Tools: Setup > I/O. En Nuendo: Estudio > Conexiones de audio."),
+                          juce::dontSendNotification);
+            help.setColour (juce::Label::textColourId, txui::dim);
+            help.setFont (juce::FontOptions (12.0f));
+            addAndMakeVisible (help);
+            ctx.studio.getEngine().getDeviceManager().deviceManager.addChangeListener (this);
+            rebuild();
+        }
+
+        ~InputLayoutPanel() override
+        {
+            ctx.studio.getEngine().getDeviceManager().deviceManager.removeChangeListener (this);
+        }
+
+        void resized() override
+        {
+            auto r = getLocalBounds();
+            title.setBounds (r.removeFromTop (22));
+            help.setBounds (r.removeFromTop (34));
+
+            for (int i = 0; i < toggles.size(); ++i)
+                toggles[i]->setBounds (r.getX() + (i % 4) * 150, r.getY() + (i / 4) * 26, 145, 24);
+        }
+
+    private:
+        void changeListenerCallback (juce::ChangeBroadcaster*) override { rebuild(); }
+
+        void rebuild()
+        {
+            toggles.clear();
+            auto& dm = ctx.studio.getEngine().getDeviceManager();
+
+            if (auto device = dm.deviceManager.getCurrentAudioDevice())
+            {
+                const int numIns = device->getInputChannelNames().size();
+
+                for (int ch = 0; ch + 1 < numIns; ch += 2)
+                {
+                    auto t = toggles.add (new juce::ToggleButton (T ("Entradas ") + juce::String (ch + 1) + "-" + juce::String (ch + 2)
+                                                                  + T (" estéreo")));
+                    t->setToggleState (dm.isDeviceInChannelStereo (ch), juce::dontSendNotification);
+                    t->onClick = [this, ch, t]
+                    {
+                        ctx.studio.getEngine().getDeviceManager().setDeviceInChannelStereo (ch, t->getToggleState());
+
+                        if (auto e = ctx.edit())
+                            TrackHelpers::restoreInputs (*e);
+                    };
+                    addAndMakeVisible (t);
+                }
+            }
+
+            resized();
+        }
+
+        AppContext& ctx;
+        juce::Label title, help;
+        juce::OwnedArray<juce::ToggleButton> toggles;
+    };
+
+    class AudioTab : public juce::Component
+    {
+    public:
+        explicit AudioTab (AppContext& c)
+            : selector (c.studio.getEngine().getDeviceManager().deviceManager, 0, 64, 0, 64, false, false, true, false),
+              inputs (c)
+        {
+            addAndMakeVisible (selector);
+            addAndMakeVisible (inputs);
+            addAndMakeVisible (bufferTip);
+            HelpCatalog::tag (selector, "settings.buffer");
+            bufferTip.setText (T ("Grabando: búfer bajo (64-128 muestras). Mezclando con muchos plugins: búfer alto (512-1024)."),
+                               juce::dontSendNotification);
+            bufferTip.setColour (juce::Label::textColourId, txui::dim);
+            bufferTip.setFont (juce::FontOptions (12.0f));
+        }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (10);
+            inputs.setBounds (r.removeFromBottom (140));
+            bufferTip.setBounds (r.removeFromBottom (22));
+            selector.setBounds (r);
+        }
+
+        juce::AudioDeviceSelectorComponent selector;
+        InputLayoutPanel inputs;
+        juce::Label bufferTip;
+    };
+
+    class ShortcutsTab : public juce::Component
+    {
+    public:
+        ShortcutsTab (AppContext& c, std::function<void()> changed) : ctx (c), onChanged (std::move (changed))
+        {
+            label.setText (T ("Perfil de atajos de teclado"), juce::dontSendNotification);
+            addAndMakeVisible (label);
+
+            auto ids = Shortcuts::getProfileIds();
+
+            for (int i = 0; i < ids.size(); ++i)
+                profile.addItem (T ("Estilo ") + Shortcuts::getProfileName (ids[i]), i + 1);
+
+            profile.setSelectedItemIndex (juce::jmax (0, ids.indexOf (Dialogs::getShortcutProfile (ctx.studio.getEngine()))),
+                                          juce::dontSendNotification);
+            profile.onChange = [this, ids]
+            {
+                Dialogs::setShortcutProfile (ctx.studio.getEngine(), ids[profile.getSelectedItemIndex()]);
+
+                if (onChanged)
+                    onChanged();
+
+                refresh();
+            };
+            addAndMakeVisible (profile);
+
+            table.setMultiLine (true);
+            table.setReadOnly (true);
+            table.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 13.0f, juce::Font::plain));
+            addAndMakeVisible (table);
+            refresh();
+        }
+
+        void refresh()
+        {
+            table.setText (Shortcuts::describeProfile (ctx.commands, Dialogs::getShortcutProfile (ctx.studio.getEngine())));
+        }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (10);
+            auto top = r.removeFromTop (30);
+            label.setBounds (top.removeFromLeft (220));
+            profile.setBounds (top.removeFromLeft (260));
+            r.removeFromTop (10);
+            table.setBounds (r);
+        }
+
+        AppContext& ctx;
+        std::function<void()> onChanged;
+        juce::Label label;
+        juce::ComboBox profile;
+        juce::TextEditor table;
+    };
+
+    class SettingsComponent : public juce::Component
+    {
+    public:
+        SettingsComponent (AppContext& c, Dialogs::SettingsTab tab, std::function<void()> shortcutsChanged)
+        {
+            auto& pm = c.studio.getEngine().getPluginManager();
+            auto prefs = c.studio.getEngine().getPropertyStorage().getAppPrefsFolder();
+            auto bg = juce::Colour (0xff1b1e23);
+
+            tabs.addTab ("Audio", bg, new AudioTab (c), true);
+            tabs.addTab ("Plugins", bg, new juce::PluginListComponent (pm.pluginFormatManager, pm.knownPluginList,
+                                                                       prefs.getChildFile ("PluginsQueFallan.txt"),
+                                                                       &c.studio.getEngine().getPropertyStorage().getPropertiesFile(),
+                                                                       true), true);
+            tabs.addTab ("Atajos", bg, new ShortcutsTab (c, std::move (shortcutsChanged)), true);
+            tabs.setCurrentTabIndex ((int) tab);
+            addAndMakeVisible (tabs);
+            setSize (760, 640);
+        }
+
+        void resized() override { tabs.setBounds (getLocalBounds()); }
+
+        juce::TabbedComponent tabs { juce::TabbedButtonBar::TabsAtTop };
+    };
+
+    //==========================================================================
+    //  Exportar
+    //==========================================================================
+    class ExportComponent : public juce::Component
+    {
+    public:
+        explicit ExportComponent (AppContext& c) : ctx (c)
+        {
+            auto e = ctx.edit();
+            jassert (e != nullptr);
+
+            auto folder = e->editFileRetriever().getParentDirectory().getChildFile ("Exportaciones");
+            destination = folder.getChildFile (ctx.studio.getSessionName() + ".wav");
+
+            addLabel (destLabel, "Archivo");
+            destValue.setText (destination.getFullPathName(), juce::dontSendNotification);
+            destValue.setColour (juce::Label::textColourId, txui::text);
+            addAndMakeVisible (destValue);
+            chooseButton.onClick = [this] { chooseDestination(); };
+            addAndMakeVisible (chooseButton);
+
+            addLabel (formatLabel, "Formato");
+            format.addItem ("WAV 24 bits", 24);
+            format.addItem (T ("WAV 16 bits (con dither)"), 16);
+            format.setSelectedId (24, juce::dontSendNotification);
+            HelpCatalog::tag (format, "export.dither");
+            addAndMakeVisible (format);
+
+            addLabel (rateLabel, "Frecuencia");
+            rate.addItem ("44,1 kHz", 44100);
+            rate.addItem ("48 kHz", 48000);
+            rate.setSelectedId (48000, juce::dontSendNotification);
+            addAndMakeVisible (rate);
+
+            normalise.setButtonText (T ("Normalizar a sonoridad"));
+            normalise.setToggleState (true, juce::dontSendNotification);
+            normalise.onClick = [this] { updateEnablement(); };
+            HelpCatalog::tag (normalise, "export.loudness");
+            addAndMakeVisible (normalise);
+
+            addLabel (presetLabel, "Norma");
+            preset.addItem (T ("Emisión TV, EBU R128 (-23 LUFS / -1 dBTP)"), 1);
+            preset.addItem (T ("Podcast / locución (-16 LUFS / -1 dBTP)"), 2);
+            preset.addItem (T ("Música en plataformas (-14 LUFS / -1 dBTP)"), 3);
+            preset.addItem ("Personalizada", 4);
+            preset.onChange = [this] { applyPreset(); };
+            addAndMakeVisible (preset);
+
+            addLabel (targetLabel, "Objetivo (LUFS)");
+            addLabel (tpLabel, "Techo (dBTP)");
+            HelpCatalog::tag (tp, "export.truepeak");
+
+            for (auto* ed : { &target, &tp })
+            {
+                ed->setInputRestrictions (6, "-0123456789.,");
+                ed->onTextChange = [this] { preset.setSelectedId (4, juce::dontSendNotification); };
+                addAndMakeVisible (ed);
+            }
+
+            target.setText (juce::String (Templates::getLoudnessTarget (*e), 1), juce::dontSendNotification);
+            tp.setText (juce::String (Templates::getTruePeakCeiling (*e), 1), juce::dontSendNotification);
+            const float tgt = Templates::getLoudnessTarget (*e);
+            preset.setSelectedId (tgt <= -22.5f ? 1 : tgt <= -15.5f ? 2 : tgt <= -13.5f ? 3 : 4, juce::dontSendNotification);
+
+            exportButton.onClick = [this] { runExport(); };
+            addAndMakeVisible (exportButton);
+            revealButton.onClick = [this] { destination.revealToUser(); };
+            revealButton.setEnabled (false);
+            addAndMakeVisible (revealButton);
+
+            report.setMultiLine (true);
+            report.setReadOnly (true);
+            report.setFont (juce::FontOptions (14.0f));
+            report.setText (T ("Se exporta la mezcla completa del master, desde el inicio hasta el final del último clip."));
+            addAndMakeVisible (report);
+
+            HelpCatalog::tag (*this, "export.mix");
+            updateEnablement();
+            setSize (620, 470);
+        }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (16);
+            auto row = [&r] { auto l = r.removeFromTop (30); r.removeFromTop (6); return l; };
+
+            auto l = row();
+            destLabel.setBounds (l.removeFromLeft (130));
+            chooseButton.setBounds (l.removeFromRight (100));
+            destValue.setBounds (l);
+            l = row(); formatLabel.setBounds (l.removeFromLeft (130)); format.setBounds (l.removeFromLeft (240));
+            l = row(); rateLabel.setBounds (l.removeFromLeft (130)); rate.setBounds (l.removeFromLeft (240));
+            r.removeFromTop (6);
+            normalise.setBounds (row());
+            l = row(); presetLabel.setBounds (l.removeFromLeft (130)); preset.setBounds (l);
+            l = row(); targetLabel.setBounds (l.removeFromLeft (130)); target.setBounds (l.removeFromLeft (80));
+            l.removeFromLeft (30); tpLabel.setBounds (l.removeFromLeft (110)); tp.setBounds (l.removeFromLeft (80));
+
+            auto buttons = r.removeFromBottom (36);
+            exportButton.setBounds (buttons.removeFromRight (140));
+            buttons.removeFromRight (10);
+            revealButton.setBounds (buttons.removeFromRight (160));
+            r.removeFromBottom (10);
+            report.setBounds (r);
+        }
+
+    private:
+        void addLabel (juce::Label& l, const juce::String& text)
+        {
+            l.setText (text, juce::dontSendNotification);
+            l.setColour (juce::Label::textColourId, txui::dim);
+            addAndMakeVisible (l);
+        }
+
+        void updateEnablement()
+        {
+            const bool on = normalise.getToggleState();
+
+            for (auto* c : std::initializer_list<juce::Component*> { &preset, &target, &tp })
+                c->setEnabled (on);
+        }
+
+        void applyPreset()
+        {
+            switch (preset.getSelectedId())
+            {
+                case 1: target.setText ("-23.0", false); break;
+                case 2: target.setText ("-16.0", false); break;
+                case 3: target.setText ("-14.0", false); break;
+                default: return;
+            }
+
+            tp.setText ("-1.0", false);
+        }
+
+        void chooseDestination()
+        {
+            auto chooser = std::make_shared<juce::FileChooser> (T ("Exportar mezcla"), destination, "*.wav");
+            chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                                    | juce::FileBrowserComponent::warnAboutOverwriting,
+                                  [this, chooser] (const juce::FileChooser& fc)
+                                  {
+                                      auto f = fc.getResult();
+
+                                      if (f != juce::File())
+                                      {
+                                          destination = f.withFileExtension ("wav");
+                                          destValue.setText (destination.getFullPathName(), juce::dontSendNotification);
+                                      }
+                                  });
+        }
+
+        void runExport()
+        {
+            auto e = ctx.edit();
+
+            if (e == nullptr)
+                return;
+
+            LoudnessExport::Settings s;
+            s.destination = destination;
+            s.bitDepth = format.getSelectedId();
+            s.sampleRate = (double) rate.getSelectedId();
+            s.normaliseLoudness = normalise.getToggleState();
+            s.targetLufs = target.getText().replace (",", ".").getFloatValue();
+            s.truePeakCeiling = tp.getText().replace (",", ".").getFloatValue();
+
+            if (s.normaliseLoudness)
+                Templates::setLoudnessTarget (*e, s.targetLufs, s.truePeakCeiling, preset.getText());
+
+            auto res = LoudnessExport::exportMix (*e, s);
+
+            if (! res.ok)
+            {
+                report.setText (T ("No se ha podido exportar: ") + res.error);
+                return;
+            }
+
+            juce::String t;
+            t << T ("Exportado: ") << destination.getFileName() << "  (" << Fmt::minSec (res.lengthSeconds) << ")\n\n"
+              << T ("Mezcla original:   ") << juce::String (res.sourceLufs, 1) << " LUFS   /   "
+              << juce::String (res.sourceTruePeak, 1) << " dBTP\n";
+
+            if (s.normaliseLoudness)
+            {
+                t << T ("Ganancia aplicada: ") << Fmt::db (res.appliedGainDb) << " dB";
+
+                if (res.limitedByTruePeak)
+                    t << T ("  (limitada por el techo de pico real: la mezcla tiene demasiados picos para llegar al objetivo; "
+                            "usa un limitador en el master)");
+
+                t << "\n";
+            }
+
+            t << T ("Archivo final:     ") << juce::String (res.finalLufs, 1) << " LUFS   /   "
+              << juce::String (res.finalTruePeak, 1) << " dBTP\n\n";
+
+            if (s.normaliseLoudness)
+            {
+                const bool okLoud = std::abs (res.finalLufs - s.targetLufs) <= 1.0f;
+                const bool okPeak = res.finalTruePeak <= s.truePeakCeiling + 0.05f;
+                t << (okLoud ? T ("✔ Sonoridad dentro de la tolerancia (±1 LU)") : T ("✘ Sonoridad fuera de la tolerancia (±1 LU)")) << "\n"
+                  << (okPeak ? T ("✔ Pico real por debajo del techo") : T ("✘ El pico real supera el techo")) << "\n";
+            }
+
+            report.setText (t);
+            revealButton.setEnabled (true);
+        }
+
+        AppContext& ctx;
+        juce::File destination;
+        juce::Label destLabel, destValue, formatLabel, rateLabel, presetLabel, targetLabel, tpLabel;
+        juce::TextButton chooseButton { T ("Cambiar…") }, exportButton { "Exportar" },
+                         revealButton { T ("Mostrar en carpeta") };
+        juce::ComboBox format, rate, preset;
+        juce::ToggleButton normalise;
+        juce::TextEditor target, tp, report;
+    };
+
+    void launch (juce::Component* content, const juce::String& title, juce::LookAndFeel& lnf)
+    {
+        juce::DialogWindow::LaunchOptions o;
+        o.dialogTitle = title;
+        o.content.setOwned (content);
+        o.dialogBackgroundColour = juce::Colour (0xff1b1e23);
+        o.escapeKeyTriggersCloseButton = true;
+        o.useNativeTitleBar = true;
+        o.resizable = true;
+
+        if (auto w = o.launchAsync())
+            w->setLookAndFeel (&lnf);
+    }
+}
+
+namespace Dialogs
+{
+    juce::String getShortcutProfile (te::Engine& e)
+    {
+        return e.getPropertyStorage().getPropertiesFile().getValue (profileKey, "protools");
+    }
+
+    void setShortcutProfile (te::Engine& e, const juce::String& id)
+    {
+        e.getPropertyStorage().getPropertiesFile().setValue (profileKey, id);
+    }
+
+    void showSettings (AppContext& ctx, SettingsTab tab, std::function<void()> onProfileChanged)
+    {
+        launch (new SettingsComponent (ctx, tab, std::move (onProfileChanged)), T ("Ajustes"), ctx.lnf);
+    }
+
+    void showExport (AppContext& ctx)
+    {
+        if (ctx.edit() == nullptr)
+            return;
+
+        ctx.edit()->getTransport().stop (false, false);
+        launch (new ExportComponent (ctx), T ("Exportar mezcla"), ctx.lnf);
+    }
+
+    void showShortcuts (AppContext& ctx, const juce::String& profileId)
+    {
+        auto ed = new juce::TextEditor();
+        ed->setMultiLine (true);
+        ed->setReadOnly (true);
+        ed->setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 13.0f, juce::Font::plain));
+        ed->setText (Shortcuts::describeProfile (ctx.commands, profileId));
+        ed->setSize (560, 520);
+        launch (ed, T ("Atajos de teclado"), ctx.lnf);
+    }
+
+    void showAbout (AppContext& ctx)
+    {
+        juce::String s;
+        s << TXSTUDIO_PRODUCT_NAME << "  " << TXSTUDIO_VERSION << "\n"
+          << T ("TX Sound — estudio de aprendizaje\n\n")
+          << T ("Motor: Tracktion Engine (GPLv3) sobre JUCE.\n")
+          << T ("La edición Edu es software libre bajo GPLv3: su código fuente está disponible.\n")
+          << T ("Los plugins TxSound se distribuyen por separado.\n\n")
+          << "VST es una marca de Steinberg Media Technologies GmbH.";
+        juce::ignoreUnused (ctx);
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Acerca de"), s);
+    }
+
+    void showLicence (juce::Component& around, AppContext& ctx)
+    {
+        static juce::SharedResourcePointer<StudioLicence> licence;
+        tx::showLicenceWindow (around, ctx.lnf, *licence, TXSTUDIO_PRODUCT_NAME, [] {});
+    }
+}
+
+} // namespace txs

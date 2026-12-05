@@ -1,0 +1,69 @@
+#pragma once
+
+#include "AppContext.h"
+#include "TransportBar.h"
+#include "EditView.h"
+#include "MixerView.h"
+#include "HelpBar.h"
+#include "Dialogs.h"
+
+namespace txs
+{
+
+/**
+    Ventana principal: menu, transporte, ventana de edicion / mezclador (como Pro Tools,
+    se alterna entre las dos con Ctrl+= o F3 segun el perfil) y barra de ayuda.
+    Sin sesion abierta muestra la pantalla de inicio.
+*/
+class MainComponent : public juce::Component,
+                      public juce::ApplicationCommandTarget,
+                      public juce::MenuBarModel,
+                      private juce::ChangeListener
+{
+public:
+    MainComponent (StudioEngine&, juce::ApplicationCommandManager&);
+    ~MainComponent() override;
+
+    void resized() override;
+    void paint (juce::Graphics&) override;
+
+    /** Al salir: guarda la sesion. */
+    void prepareToQuit();
+
+    // ApplicationCommandTarget
+    juce::ApplicationCommandTarget* getNextCommandTarget() override     { return nullptr; }
+    void getAllCommands (juce::Array<juce::CommandID>&) override;
+    void getCommandInfo (juce::CommandID, juce::ApplicationCommandInfo&) override;
+    bool perform (const InvocationInfo&) override;
+
+    // MenuBarModel
+    juce::StringArray getMenuBarNames() override;
+    juce::PopupMenu getMenuForIndex (int, const juce::String&) override;
+    void menuItemSelected (int, int) override {}
+
+    std::function<void (const juce::String&)> onTitleChange;
+
+private:
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void showMixer (bool);
+    void addTrack (bool stereo);
+    void applyShortcutProfile();
+    void updateLayout();
+
+    StudioEngine& studio;
+    juce::ApplicationCommandManager& commands;
+    HelpCatalog help;
+    TXLookAndFeel lnf;
+    AppContext ctx { studio, commands, help, lnf };
+
+    TransportBar transport { ctx };
+    EditView editView { ctx };
+    MixerView mixerView { ctx };
+    HelpBar helpBar { ctx };
+    StartScreen startScreen { ctx };
+    juce::TooltipWindow tooltips { this, 600 };
+
+    bool mixerShown = false;
+};
+
+} // namespace txs

@@ -1,0 +1,61 @@
+name: Compilar TxSound Studio (Windows)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Cache de dependencias (JUCE + Tracktion Engine)
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: deps-juce-19edd53-te-v3.2.0-${{ runner.os }}
+
+      # SDK de ASIO de Steinberg (doble licencia: propietaria o GPLv3). Copia en GitHub del SDK 2.3.4 oficial.
+      - name: SDK de ASIO
+        shell: pwsh
+        run: |
+          git clone --quiet https://github.com/jcelerier/asio-2 asiosdk
+          git -C asiosdk checkout --quiet 1bc070d1c7b8f0bf92f9d3b7c72e5880a7dcffdb
+          if (-not (Test-Path asiosdk/common/iasiodrv.h)) { Write-Error "Falta iasiodrv.h"; exit 1 }
+
+      - name: Configurar
+        run: cmake -B build -A x64 -DTXSTUDIO_EDITION=Edu -DASIO_SDK_DIR="${{ github.workspace }}/asiosdk"
+
+      - name: Compilar
+        run: cmake --build build --config Release --parallel --target TxStudio
+
+      - name: Preparar el paquete
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path CMakeLists.txt -Pattern 'project\(TxSoundStudio VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          $out = "paquete/TxSound Studio Edu $v"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item "build/TxStudio_artefacts/Release/TxSound Studio Edu.exe" $out
+          Copy-Item LICENSE $out/LICENCIA-GPLv3.txt
+          Copy-Item docs/LEEME.txt $out/LEEME.txt
+          Copy-Item asiosdk/LICENSE.txt $out/LICENCIA-ASIO-SDK.txt
+          Get-ChildItem $out
+
+      - name: Dependencias del ejecutable (no debe aparecer VCRUNTIME ni MSVCP)
+        shell: cmd
+        continue-on-error: true
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvars64.bat" 2>nul || call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          dumpbin /dependents "build\TxStudio_artefacts\Release\TxSound Studio Edu.exe"
+
+      - name: Publicar
+        uses: actions/upload-artifact@v4
+        with:
+          name: TxSound-Studio-Edu-Windows
+          path: paquete/
+          retention-days: 90

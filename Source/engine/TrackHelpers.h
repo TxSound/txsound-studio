@@ -1,0 +1,57 @@
+#pragma once
+
+#include <tracktion_engine/tracktion_engine.h>
+
+namespace te = tracktion;
+
+namespace txs::TrackHelpers
+{
+    //==============================================================================
+    // Formato de pista: mono o estereo (como al crear pistas en Pro Tools / Nuendo)
+
+    bool isStereo (const te::AudioTrack&);
+    void setStereo (te::AudioTrack&, bool stereo);
+
+    /** Crea una pista de audio al final de la sesion y le asigna la primera entrada libre
+        del formato adecuado. */
+    te::AudioTrack* addAudioTrack (te::Edit&, bool stereo, const juce::String& name,
+                                   juce::Colour colour = {});
+
+    /** Pistas de audio de la sesion (sin master ni pistas internas). */
+    juce::Array<te::AudioTrack*> getAudioTracks (te::Edit&);
+
+    //==============================================================================
+    // Entradas
+
+    /** Primer arranque: entradas fisicas en mono (cada una por separado). */
+    void applyDefaultInputLayout (te::Engine&);
+
+    /** Dispositivos de entrada disponibles para una pista mono o estereo. */
+    juce::Array<te::WaveInputDevice*> getInputsFor (te::Engine&, bool stereo);
+
+    /** Entrada asignada a la pista (nullptr si ninguna). */
+    te::WaveInputDevice* getAssignedInput (te::AudioTrack&);
+
+    /** Asigna una entrada (nullptr = sin entrada). */
+    void assignInput (te::AudioTrack&, te::WaveInputDevice*);
+
+    /** Tras abrir una sesion: las pistas sin entrada valida reciben una por defecto. */
+    void restoreInputs (te::Edit&);
+
+    //==============================================================================
+    // Grabacion
+
+    bool isArmed (te::AudioTrack&);
+    void setArmed (te::AudioTrack&, bool);
+    bool anyTrackArmed (te::Edit&);
+
+    //==============================================================================
+    // Inserts (plugins visibles para el alumno: sin volumen, medidor ni toma interna)
+
+    juce::Array<te::Plugin*> getInserts (te::PluginList&);
+    bool isUserInsert (te::Plugin&);
+    constexpr int maxInserts = 5;   // como Pro Tools: 5 inserts por bloque (A-E)
+
+    /** Inserta un plugin en la posicion de insert 'slot' (0..maxInserts-1). */
+    void insertPluginAt (te::PluginList&, te::Plugin::Ptr, int slot, bool isMaster);
+}

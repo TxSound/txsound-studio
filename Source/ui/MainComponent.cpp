@@ -1,0 +1,338 @@
+#include "MainComponent.h"
+#include "engine/TrackHelpers.h"
+
+namespace txs
+{
+
+MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& cm)
+    : studio (s), commands (cm)
+{
+    setLookAndFeel (&lnf);
+    juce::LookAndFeel::setDefaultLookAndFeel (&lnf);
+
+    addAndMakeVisible (transport);
+    addChildComponent (editView);
+    addChildComponent (mixerView);
+    addAndMakeVisible (helpBar);
+    addAndMakeVisible (startScreen);
+
+    transport.onViewChange = [this] (bool mixer) { showMixer (mixer); };
+    mixerView.onScanPluginsRequested = [this]
+    {
+        Dialogs::showSettings (ctx, Dialogs::SettingsTab::plugins, [this] { applyShortcutProfile(); });
+    };
+
+    startScreen.onCreate = [this] (const juce::String& name, const juce::String& templateId)
+    {
+        auto r = studio.createSession (name, templateId);
+
+        if (r.failed())
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Nueva sesión"), r.getErrorMessage());
+    };
+
+    startScreen.onOpen = [this] (const juce::File& f)
+    {
+        auto r = studio.openSession (f);
+
+        if (r.failed())
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Abrir sesión"), r.getErrorMessage());
+    };
+
+    commands.registerAllCommandsForTarget (this);
+    applyShortcutProfile();
+    addKeyListener (commands.getKeyMappings());
+    setWantsKeyboardFocus (true);
+
+    studio.addChangeListener (this);
+    updateLayout();
+    setSize (1400, 860);
+}
+
+MainComponent::~MainComponent()
+{
+    studio.removeChangeListener (this);
+    juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
+    setLookAndFeel (nullptr);
+}
+
+void MainComponent::prepareToQuit()
+{
+    studio.closeSession();
+}
+
+void MainComponent::applyShortcutProfile()
+{
+    Shortcuts::applyProfile (commands, Dialogs::getShortcutProfile (studio.getEngine()));
+}
+
+void MainComponent::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    editView.editChanged();
+    mixerView.editChanged();
+    startScreen.refresh();
+    updateLayout();
+    commands.commandStatusChanged();
+
+   #if JUCE_LINUX
+    // Solo para pruebas automaticas en Linux (sin dialogos de archivo)
+    if (auto testFiles = juce::SystemStats::getEnvironmentVariable ("TXSTUDIO_TEST_IMPORT", {}); testFiles.isNotEmpty())
+        if (auto e = studio.getEdit(); e != nullptr && te::getAudioTracks (*e).size() > 0
+                                       && te::getAudioTracks (*e).getFirst()->getClips().isEmpty())
+            editView.importFiles (juce::StringArray::fromTokens (testFiles, ";", {}), te::getAudioTracks (*e).getFirst(), 1.0);
+   #endif
+}
+
+void MainComponent::updateLayout()
+{
+    const bool hasEdit = studio.getEdit() != nullptr;
+    startScreen.setVisible (! hasEdit);
+    transport.setVisible (hasEdit);
+    editView.setVisible (hasEdit && ! mixerShown);
+    mixerView.setVisible (hasEdit && mixerShown);
+    transport.setMixerShown (mixerShown);
+
+    if (onTitleChange)
+        onTitleChange (hasEdit ? studio.getSessionName() + "  —  " + TXSTUDIO_PRODUCT_NAME : juce::String (TXSTUDIO_PRODUCT_NAME));
+
+    resized();
+
+    if (hasEdit)
+        grabKeyboardFocus();
+}
+
+void MainComponent::showMixer (bool m)
+{
+    mixerShown = m;
+    updateLayout();
+}
+
+void MainComponent::paint (juce::Graphics& g)
+{
+    g.fillAll (txui::bgBottom);
+}
+
+void MainComponent::resized()
+{
+    auto r = getLocalBounds();
+    helpBar.setBounds (r.removeFromBottom (46));
+    startScreen.setBounds (r);
+    transport.setBounds (r.removeFromTop (60));
+    editView.setBounds (r);
+    mixerView.setBounds (r);
+}
+
+void MainComponent::addTrack (bool stereo)
+{
+    if (auto e = studio.getEdit())
+    {
+        e->getUndoManager().beginNewTransaction ("Nueva pista");
+
+        if (auto t = TrackHelpers::addAudioTrack (*e, stereo, {}))
+            editView.selectTrack (t);
+    }
+}
+
+//==============================================================================
+void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
+{
+    c.addArray ({ Cmd::newSession, Cmd::openSession, Cmd::saveSession, Cmd::closeSession, Cmd::exportMix,
+                  Cmd::importAudio, Cmd::settings, Cmd::undo, Cmd::redo,
+                  Cmd::playStop, Cmd::record, Cmd::returnToStart, Cmd::toggleLoop, Cmd::toggleClick,
+                  Cmd::addMonoTrack, Cmd::addStereoTrack, Cmd::deleteTrack,
+                  Cmd::split, Cmd::deleteSelection, Cmd::normalize, Cmd::fadeIn, Cmd::fadeOut,
+                  Cmd::toggleMixer, Cmd::zoomIn, Cmd::zoomOut, Cmd::zoomToFit,
+                  Cmd::helpShortcuts, Cmd::licence, Cmd::about });
+}
+
+void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
+{
+    const bool hasEdit = studio.getEdit() != nullptr;
+    auto set = [&info, hasEdit] (const juce::String& name, const char* category, bool needsEdit = true)
+    {
+        info.setInfo (name, name, T (category), 0);
+        info.setActive (! needsEdit || hasEdit);
+    };
+
+    switch (id)
+    {
+        case Cmd::newSession:      set (T ("Nueva sesión…"), "Archivo", false); break;
+        case Cmd::openSession:     set (T ("Abrir sesión…"), "Archivo", false); break;
+        case Cmd::saveSession:     set (T ("Guardar sesión"), "Archivo"); break;
+        case Cmd::closeSession:    set (T ("Cerrar sesión"), "Archivo"); break;
+        case Cmd::importAudio:     set (T ("Importar audio…"), "Archivo"); break;
+        case Cmd::exportMix:       set (T ("Exportar mezcla…"), "Archivo"); break;
+        case Cmd::settings:        set (T ("Ajustes (audio, plugins, atajos)…"), "Archivo", false); break;
+        case Cmd::undo:
+            set (T ("Deshacer"), "Edición");
+            if (auto e = studio.getEdit()) info.setActive (e->getUndoManager().canUndo());
+            break;
+        case Cmd::redo:
+            set (T ("Rehacer"), "Edición");
+            if (auto e = studio.getEdit()) info.setActive (e->getUndoManager().canRedo());
+            break;
+        case Cmd::split:           set (T ("Dividir en el cursor"), "Edición"); break;
+        case Cmd::deleteSelection: set (T ("Eliminar clip"), "Edición"); break;
+        case Cmd::normalize:       set (T ("Normalizar clip"), "Edición"); break;
+        case Cmd::fadeIn:          set (T ("Fundido de entrada hasta el cursor"), "Edición"); break;
+        case Cmd::fadeOut:         set (T ("Fundido de salida desde el cursor"), "Edición"); break;
+        case Cmd::playStop:        set (T ("Reproducir / Parar"), "Transporte"); break;
+        case Cmd::record:          set (T ("Grabar"), "Transporte"); break;
+        case Cmd::returnToStart:   set (T ("Volver al inicio"), "Transporte"); break;
+        case Cmd::toggleLoop:      set (T ("Ciclo"), "Transporte");
+            if (auto e = studio.getEdit()) info.setTicked (e->getTransport().looping);
+            break;
+        case Cmd::toggleClick:     set (T ("Metrónomo"), "Transporte");
+            if (auto e = studio.getEdit()) info.setTicked (e->clickTrackEnabled);
+            break;
+        case Cmd::addMonoTrack:    set (T ("Nueva pista mono"), "Pista"); break;
+        case Cmd::addStereoTrack:  set (T ("Nueva pista estéreo"), "Pista"); break;
+        case Cmd::deleteTrack:     set (T ("Eliminar pista seleccionada"), "Pista"); break;
+        case Cmd::toggleMixer:     set (T ("Alternar edición / mezcla"), "Ventana"); info.setTicked (mixerShown); break;
+        case Cmd::zoomIn:          set (T ("Acercar"), "Ventana"); break;
+        case Cmd::zoomOut:         set (T ("Alejar"), "Ventana"); break;
+        case Cmd::zoomToFit:       set (T ("Ver toda la sesión"), "Ventana"); break;
+        case Cmd::helpShortcuts:   set (T ("Atajos de teclado…"), "Ayuda", false); break;
+        case Cmd::licence:         set (T ("Licencia…"), "Ayuda", false); break;
+        case Cmd::about:           set (T ("Acerca de…"), "Ayuda", false); break;
+        default: break;
+    }
+}
+
+bool MainComponent::perform (const InvocationInfo& info)
+{
+    auto e = studio.getEdit();
+
+    switch (info.commandID)
+    {
+        case Cmd::newSession:
+        case Cmd::openSession:
+            studio.closeSession();
+            return true;
+
+        case Cmd::saveSession:      studio.saveSession(); return true;
+        case Cmd::closeSession:     studio.closeSession(); return true;
+        case Cmd::importAudio:      editView.importAudio(); return true;
+        case Cmd::exportMix:        Dialogs::showExport (ctx); return true;
+        case Cmd::settings:         Dialogs::showSettings (ctx, Dialogs::SettingsTab::audio, [this] { applyShortcutProfile(); }); return true;
+        case Cmd::helpShortcuts:    Dialogs::showShortcuts (ctx, Dialogs::getShortcutProfile (studio.getEngine())); return true;
+        case Cmd::licence:          Dialogs::showLicence (*this, ctx); return true;
+        case Cmd::about:            Dialogs::showAbout (ctx); return true;
+        default: break;
+    }
+
+    if (e == nullptr)
+        return false;
+
+    auto& tc = e->getTransport();
+
+    switch (info.commandID)
+    {
+        case Cmd::undo:             tc.stop (false, false); e->getUndoManager().undo(); break;
+        case Cmd::redo:             tc.stop (false, false); e->getUndoManager().redo(); break;
+
+        case Cmd::playStop:
+            if (tc.isPlaying()) tc.stop (false, false);
+            else                tc.play (false);
+            break;
+
+        case Cmd::record:
+            if (tc.isRecording())
+            {
+                tc.stop (false, false);
+                studio.saveSession();
+            }
+            else if (! TrackHelpers::anyTrackArmed (*e))
+            {
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Grabar"),
+                    T ("No hay ninguna pista armada. Pulsa el botón R de la pista que quieres grabar."));
+            }
+            else
+            {
+                tc.record (false);
+            }
+            break;
+
+        case Cmd::returnToStart:    tc.setPosition (te::TimePosition()); break;
+
+        case Cmd::toggleLoop:
+            if (tc.getLoopRange().getLength() <= te::TimeDuration())
+            {
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Ciclo"),
+                    T ("Arrastra sobre la regla para marcar la zona que se repetirá."));
+                break;
+            }
+            tc.looping = ! tc.looping;
+            break;
+
+        case Cmd::toggleClick:      e->clickTrackEnabled = ! e->clickTrackEnabled; break;
+        case Cmd::addMonoTrack:     addTrack (false); break;
+        case Cmd::addStereoTrack:   addTrack (true); break;
+        case Cmd::deleteTrack:      editView.deleteSelectedTrack(); break;
+        case Cmd::split:            editView.splitAtCursor(); break;
+        case Cmd::deleteSelection:  editView.deleteSelection(); break;
+        case Cmd::normalize:        editView.normaliseSelection(); break;
+        case Cmd::fadeIn:           editView.fadeToCursor (true); break;
+        case Cmd::fadeOut:          editView.fadeToCursor (false); break;
+        case Cmd::toggleMixer:      showMixer (! mixerShown); break;
+        case Cmd::zoomIn:           editView.zoom (1.5); break;
+        case Cmd::zoomOut:          editView.zoom (1.0 / 1.5); break;
+        case Cmd::zoomToFit:        editView.zoomToFit(); break;
+        default:                    return false;
+    }
+
+    commands.commandStatusChanged();
+    return true;
+}
+
+//==============================================================================
+juce::StringArray MainComponent::getMenuBarNames()
+{
+    return { "Archivo", T ("Edición"), "Pista", "Transporte", "Ventana", "Ayuda" };
+}
+
+juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
+{
+    juce::PopupMenu m;
+    auto add = [&m, this] (juce::CommandID id) { m.addCommandItem (&commands, id); };
+
+    switch (index)
+    {
+        case 0:
+            add (Cmd::newSession); add (Cmd::openSession); add (Cmd::saveSession); add (Cmd::closeSession);
+            m.addSeparator();
+            add (Cmd::importAudio); add (Cmd::exportMix);
+            m.addSeparator();
+            add (Cmd::settings);
+            break;
+        case 1:
+            add (Cmd::undo); add (Cmd::redo);
+            m.addSeparator();
+            add (Cmd::split); add (Cmd::fadeIn); add (Cmd::fadeOut); add (Cmd::normalize);
+            m.addSeparator();
+            add (Cmd::deleteSelection);
+            break;
+        case 2:
+            add (Cmd::addMonoTrack); add (Cmd::addStereoTrack);
+            m.addSeparator();
+            add (Cmd::deleteTrack);
+            break;
+        case 3:
+            add (Cmd::playStop); add (Cmd::record); add (Cmd::returnToStart);
+            m.addSeparator();
+            add (Cmd::toggleLoop); add (Cmd::toggleClick);
+            break;
+        case 4:
+            add (Cmd::toggleMixer);
+            m.addSeparator();
+            add (Cmd::zoomIn); add (Cmd::zoomOut); add (Cmd::zoomToFit);
+            break;
+        case 5:
+            add (Cmd::helpShortcuts); add (Cmd::licence); add (Cmd::about);
+            break;
+        default: break;
+    }
+
+    return m;
+}
+
+} // namespace txs

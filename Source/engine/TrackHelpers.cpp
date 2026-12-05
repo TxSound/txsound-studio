@@ -1,0 +1,228 @@
+#include "TrackHelpers.h"
+#include "MeterTapPlugin.h"
+
+namespace txs::TrackHelpers
+{
+
+static const juce::Identifier txChannelsId ("txChannels");
+static const char* inputLayoutKey = "txInputLayoutApplied";
+
+//==============================================================================
+bool isStereo (const te::AudioTrack& t)
+{
+    return (int) t.state.getProperty (txChannelsId, 1) == 2;
+}
+
+void setStereo (te::AudioTrack& t, bool stereo)
+{
+    t.state.setProperty (txChannelsId, stereo ? 2 : 1, &t.edit.getUndoManager());
+}
+
+juce::Array<te::AudioTrack*> getAudioTracks (te::Edit& edit)
+{
+    return te::getAudioTracks (edit);
+}
+
+te::AudioTrack* addAudioTrack (te::Edit& edit, bool stereo, const juce::String& name, juce::Colour colour)
+{
+    auto tracks = te::getAudioTracks (edit);
+    te::Track* last = tracks.isEmpty() ? nullptr : tracks.getLast();
+
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint (nullptr, last), nullptr);
+
+    if (track == nullptr)
+        return nullptr;
+
+    setStereo (*track, stereo);
+    track->setName (name.isNotEmpty() ? name : (stereo ? "Audio est " : "Audio ") + juce::String (tracks.size() + 1));
+
+    if (! colour.isTransparent())
+        track->setColour (colour);
+
+    // Primera entrada del formato que no use otra pista
+    auto inputs = getInputsFor (edit.engine, stereo);
+    juce::Array<te::WaveInputDevice*> used;
+
+    for (auto t : te::getAudioTracks (edit))
+        if (t != track.get())
+            if (auto in = getAssignedInput (*t))
+                used.add (in);
+
+    te::WaveInputDevice* chosen = nullptr;
+
+    for (auto in : inputs)
+        if (! used.contains (in)) { chosen = in; break; }
+
+    if (chosen == nullptr && ! inputs.isEmpty())
+        chosen = inputs.getFirst();
+
+    assignInput (*track, chosen);
+    return track.get();
+}
+
+//==============================================================================
+void applyDefaultInputLayout (te::Engine& engine)
+{
+    auto& props = engine.getPropertyStorage().getPropertiesFile();
+
+    if (props.getBoolValue (inputLayoutKey, false))
+        return;
+
+    auto& dm = engine.getDeviceManager();
+
+    if (auto device = dm.deviceManager.getCurrentAudioDevice())
+    {
+        const int numIns = device->getInputChannelNames().size();
+
+        for (int ch = 0; ch < numIns; ch += 2)
+            dm.setDeviceInChannelStereo (ch, false);
+
+        props.setValue (inputLayoutKey, true);
+    }
+}
+
+juce::Array<te::WaveInputDevice*> getInputsFor (te::Engine& engine, bool stereo)
+{
+    juce::Array<te::WaveInputDevice*> result;
+    auto& dm = engine.getDeviceManager();
+
+    for (int i = 0; i < dm.getNumWaveInDevices(); ++i)
+        if (auto wi = dm.getWaveInDevice (i))
+            if (wi->isEnabled() && wi->getDeviceType() == te::InputDevice::waveDevice
+                 && wi->isStereoPair() == stereo)
+                result.add (wi);
+
+    return result;
+}
+
+te::WaveInputDevice* getAssignedInput (te::AudioTrack& t)
+{
+    for (auto instance : t.edit.getAllInputDevices())
+        if (instance->getTargets().contains (t.itemID))
+            if (auto wi = dynamic_cast<te::WaveInputDevice*> (&instance->getInputDevice()))
+                return wi;
+
+    return nullptr;
+}
+
+void assignInput (te::AudioTrack& t, te::WaveInputDevice* device)
+{
+    auto& edit = t.edit;
+    auto* um = &edit.getUndoManager();
+    const bool wasArmed = isArmed (t);
+
+    for (auto instance : edit.getAllInputDevices())
+        if (instance->getTargets().contains (t.itemID))
+            [[maybe_unused]] auto r = instance->removeTarget (t.itemID, um);
+
+    if (device == nullptr)
+        return;
+
+    device->setEnabled (true);
+    edit.getTransport().ensureContextAllocated();
+
+    for (auto instance : edit.getAllInputDevices())
+    {
+        if (&instance->getInputDevice() == device)
+        {
+            [[maybe_unused]] auto res = instance->setTarget (t.itemID, false, um, 0);
+            instance->setRecordingEnabled (t.itemID, wasArmed);
+            break;
+        }
+    }
+}
+
+void restoreInputs (te::Edit& edit)
+{
+    for (auto t : te::getAudioTracks (edit))
+    {
+        auto current = getAssignedInput (*t);
+        auto valid = getInputsFor (edit.engine, isStereo (*t));
+
+        if (current == nullptr || ! valid.contains (current))
+            assignInput (*t, valid.isEmpty() ? nullptr : valid.getFirst());
+    }
+}
+
+//==============================================================================
+bool isArmed (te::AudioTrack& t)
+{
+    for (auto instance : t.edit.getAllInputDevices())
+        if (instance->getTargets().contains (t.itemID))
+            return instance->isRecordingEnabled (t.itemID);
+
+    return false;
+}
+
+void setArmed (te::AudioTrack& t, bool arm)
+{
+    for (auto instance : t.edit.getAllInputDevices())
+        if (instance->getTargets().contains (t.itemID))
+            instance->setRecordingEnabled (t.itemID, arm);
+}
+
+bool anyTrackArmed (te::Edit& edit)
+{
+    for (auto t : te::getAudioTracks (edit))
+        if (isArmed (*t))
+            return true;
+
+    return false;
+}
+
+//==============================================================================
+bool isUserInsert (te::Plugin& p)
+{
+    return dynamic_cast<te::VolumeAndPanPlugin*> (&p) == nullptr
+        && dynamic_cast<te::LevelMeterPlugin*> (&p) == nullptr
+        && dynamic_cast<MeterTapPlugin*> (&p) == nullptr;
+}
+
+juce::Array<te::Plugin*> getInserts (te::PluginList& list)
+{
+    juce::Array<te::Plugin*> result;
+
+    for (auto p : list.getPlugins())
+        if (isUserInsert (*p))
+            result.add (p);
+
+    return result;
+}
+
+void insertPluginAt (te::PluginList& list, te::Plugin::Ptr plugin, int slot, bool isMaster)
+{
+    if (plugin == nullptr)
+        return;
+
+    auto inserts = getInserts (list);
+    int index = -1;
+
+    if (slot < inserts.size())
+    {
+        index = list.indexOf (inserts[slot]);
+    }
+    else
+    {
+        // Antes del fader (pistas) o antes de la toma de medida (master): inserts pre-fader
+        auto all = list.getPlugins();
+
+        for (int i = 0; i < all.size(); ++i)
+        {
+            auto* p = all.getObjectPointerUnchecked (i);
+
+            if ((! isMaster && dynamic_cast<te::VolumeAndPanPlugin*> (p) != nullptr)
+                 || dynamic_cast<MeterTapPlugin*> (p) != nullptr)
+            {
+                index = i;
+                break;
+            }
+        }
+
+        if (index < 0)
+            index = list.size();
+    }
+
+    list.insertPlugin (plugin, index, nullptr);
+}
+
+} // namespace txs::TrackHelpers

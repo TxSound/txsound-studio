@@ -1,0 +1,65 @@
+#pragma once
+
+#include <tracktion_engine/tracktion_engine.h>
+
+namespace te = tracktion;
+
+namespace txs
+{
+
+/**
+    Nucleo de TxSound Studio: el motor (Tracktion Engine), la sesion abierta y la seleccion.
+
+    Una sesion es una carpeta con el archivo de sesion (.txstudio) y sus audios,
+    igual que una sesion de Pro Tools o un proyecto de Nuendo:
+
+        Documentos/TxSound Studio/Sesiones/<nombre>/<nombre>.txstudio
+        Documentos/TxSound Studio/Sesiones/<nombre>/Audio/...
+
+    Avisa con sendChangeMessage() cada vez que se abre, crea o cierra una sesion.
+*/
+class StudioEngine : public juce::ChangeBroadcaster
+{
+public:
+    StudioEngine();
+    ~StudioEngine() override;
+
+    te::Engine& getEngine()                         { return *engine; }
+    te::Edit* getEdit() const                       { return edit.get(); }
+    te::SelectionManager& getSelectionManager()     { return *selectionManager; }
+
+    static constexpr const char* sessionExtension = ".txstudio";
+
+    /** Carpeta raiz de las sesiones del usuario. */
+    static juce::File getSessionsFolder();
+
+    /** Crea una sesion nueva a partir de una plantilla (ver Templates.h). */
+    juce::Result createSession (const juce::String& name, const juce::String& templateId);
+
+    /** Abre una sesion existente. */
+    juce::Result openSession (const juce::File& sessionFile);
+
+    /** Guarda la sesion actual (no hace nada si no hay sesion). */
+    void saveSession();
+
+    /** Cierra la sesion actual guardandola antes. */
+    void closeSession();
+
+    juce::File getSessionFile() const;
+    juce::String getSessionName() const;
+
+    /** Sesiones abiertas recientemente (mas reciente primero). */
+    juce::StringArray getRecentSessions() const;
+
+private:
+    void attachEdit (std::unique_ptr<te::Edit>);
+    void addToRecent (const juce::File&);
+
+    std::unique_ptr<te::Engine> engine;
+    std::unique_ptr<te::SelectionManager> selectionManager;
+    std::unique_ptr<te::Edit> edit;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioEngine)
+};
+
+} // namespace txs

@@ -1,0 +1,39 @@
+#pragma once
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+namespace txs
+{
+
+/** Comandos de la aplicacion (menus y atajos de teclado). */
+namespace Cmd
+{
+    enum : juce::CommandID
+    {
+        newSession = 0x1000, openSession, saveSession, closeSession, exportMix, importAudio, settings,
+        undo, redo,
+        playStop, record, returnToStart, toggleLoop, toggleClick,
+        addMonoTrack, addStereoTrack, deleteTrack,
+        split, deleteSelection, normalize, fadeIn, fadeOut,
+        toggleMixer, zoomIn, zoomOut, zoomToFit,
+        helpShortcuts, licence, about
+    };
+}
+
+/**
+    Perfiles de atajos: el alumno trabaja con las teclas del DAW profesional que va a usar.
+    "protools": Pro Tools (Windows).  "cubase": Cubase / Nuendo.
+*/
+namespace Shortcuts
+{
+    juce::StringArray getProfileIds();
+    juce::String getProfileName (const juce::String& id);
+
+    /** Aplica un perfil al gestor de comandos (borra las teclas anteriores). */
+    void applyProfile (juce::ApplicationCommandManager&, const juce::String& id);
+
+    /** Tabla legible de los atajos del perfil (para la ayuda). */
+    juce::String describeProfile (juce::ApplicationCommandManager&, const juce::String& id);
+}
+
+} // namespace txs
