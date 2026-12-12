@@ -17,6 +17,17 @@ namespace txs::TrackHelpers
     te::AudioTrack* addAudioTrack (te::Edit&, bool stereo, const juce::String& name,
                                    juce::Colour colour = {});
 
+    /** Pista de instrumento: aloja un plugin instrumento (VST3i, p. ej. TxSound Connect) en su primera
+        ranura y no tiene entrada fisica. Es una pista de audio estereo con el instrumento delante de los inserts. */
+    te::AudioTrack* addInstrumentTrack (te::Edit&, const juce::String& name = {});
+    bool isInstrumentTrack (const te::AudioTrack&);
+
+    /** Instrumento de la pista (nullptr si no hay). */
+    te::Plugin* getInstrument (te::AudioTrack&);
+
+    /** Coloca (o sustituye) el instrumento de la pista; siempre va el primero de la cadena. */
+    void setInstrument (te::AudioTrack&, te::Plugin::Ptr);
+
     /** Pistas de audio de la sesion (sin master ni pistas internas). */
     juce::Array<te::AudioTrack*> getAudioTracks (te::Edit&);
 

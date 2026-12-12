@@ -13,7 +13,7 @@ namespace Cmd
         newSession = 0x1000, openSession, saveSession, closeSession, exportMix, importAudio, settings,
         undo, redo,
         playStop, record, returnToStart, toggleLoop, toggleClick,
-        addMonoTrack, addStereoTrack, deleteTrack,
+        addMonoTrack, addStereoTrack, addInstrumentTrack, deleteTrack,
         split, deleteSelection, normalize, fadeIn, fadeOut,
         toggleMixer, zoomIn, zoomOut, zoomToFit,
         helpShortcuts, licence, about

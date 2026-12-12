@@ -30,9 +30,11 @@ private:
 
     AppContext& ctx;
     juce::Image logo;
-    juce::Label newTitle, nameLabel, templateLabel, templateInfo, recentTitle;
+    juce::Label newTitle, nameLabel, templateLabel, templateInfo, recentTitle, locationLabel, locationPath;
     juce::TextEditor nameEditor;
     juce::ComboBox templateBox;
+    juce::TextButton locationButton { T ("Cambiar…") };
+    std::shared_ptr<juce::FileChooser> locationChooser;
     juce::TextButton createButton { T ("Crear sesión") }, openButton { T ("Abrir otra sesión…") },
                      openRecentButton { T ("Abrir") };
     juce::ListBox recentList;

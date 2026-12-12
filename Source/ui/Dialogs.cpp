@@ -29,7 +29,9 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
     nameLabel.setText ("Nombre", juce::dontSendNotification);
     templateLabel.setText ("Plantilla", juce::dontSendNotification);
 
-    for (auto* l : { &nameLabel, &templateLabel })
+    locationLabel.setText (T ("Guardar en"), juce::dontSendNotification);
+
+    for (auto* l : { &nameLabel, &templateLabel, &locationLabel })
     {
         l->setColour (juce::Label::textColourId, txui::dim);
         addAndMakeVisible (l);
@@ -38,6 +40,29 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
     nameEditor.setText (T ("Sesión ") + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M"));
     nameEditor.setFont (juce::FontOptions (15.0f));
     addAndMakeVisible (nameEditor);
+
+    locationPath.setText (StudioEngine::getSessionsFolder().getFullPathName(), juce::dontSendNotification);
+    locationPath.setColour (juce::Label::textColourId, txui::text);
+    locationPath.setFont (juce::FontOptions (13.0f));
+    locationPath.setMinimumHorizontalScale (0.7f);
+    addAndMakeVisible (locationPath);
+
+    locationButton.onClick = [this]
+    {
+        locationChooser = std::make_shared<juce::FileChooser> (T ("Carpeta donde se guardan las sesiones"),
+                                                               StudioEngine::getSessionsFolder());
+        locationChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                                      [this] (const juce::FileChooser& fc)
+                                      {
+                                          if (fc.getResult().isDirectory())
+                                          {
+                                              ctx.studio.setSessionsFolder (fc.getResult());
+                                              locationPath.setText (StudioEngine::getSessionsFolder().getFullPathName(),
+                                                                    juce::dontSendNotification);
+                                          }
+                                      });
+    };
+    addAndMakeVisible (locationButton);
 
     int id = 1;
 
@@ -206,6 +231,14 @@ void StartScreen::resized()
     l.removeFromTop (12);
     templateLabel.setBounds (l.removeFromTop (20));
     templateBox.setBounds (l.removeFromTop (30));
+    l.removeFromTop (12);
+    locationLabel.setBounds (l.removeFromTop (20));
+    {
+        auto row = l.removeFromTop (30);
+        locationButton.setBounds (row.removeFromRight (100));
+        row.removeFromRight (8);
+        locationPath.setBounds (row);
+    }
     l.removeFromTop (12);
     createButton.setBounds (l.removeFromBottom (40).removeFromRight (180));
     templateInfo.setBounds (l);

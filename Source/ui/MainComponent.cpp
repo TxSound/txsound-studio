@@ -138,7 +138,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
     c.addArray ({ Cmd::newSession, Cmd::openSession, Cmd::saveSession, Cmd::closeSession, Cmd::exportMix,
                   Cmd::importAudio, Cmd::settings, Cmd::undo, Cmd::redo,
                   Cmd::playStop, Cmd::record, Cmd::returnToStart, Cmd::toggleLoop, Cmd::toggleClick,
-                  Cmd::addMonoTrack, Cmd::addStereoTrack, Cmd::deleteTrack,
+                  Cmd::addMonoTrack, Cmd::addStereoTrack, Cmd::addInstrumentTrack, Cmd::deleteTrack,
                   Cmd::split, Cmd::deleteSelection, Cmd::normalize, Cmd::fadeIn, Cmd::fadeOut,
                   Cmd::toggleMixer, Cmd::zoomIn, Cmd::zoomOut, Cmd::zoomToFit,
                   Cmd::helpShortcuts, Cmd::licence, Cmd::about });
@@ -186,6 +186,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             break;
         case Cmd::addMonoTrack:    set (T ("Nueva pista mono"), "Pista"); break;
         case Cmd::addStereoTrack:  set (T ("Nueva pista estéreo"), "Pista"); break;
+        case Cmd::addInstrumentTrack: set (T ("Nueva pista de instrumento"), "Pista"); break;
         case Cmd::deleteTrack:     set (T ("Eliminar pista seleccionada"), "Pista"); break;
         case Cmd::toggleMixer:     set (T ("Alternar edición / mezcla"), "Ventana"); info.setTicked (mixerShown); break;
         case Cmd::zoomIn:          set (T ("Acercar"), "Ventana"); break;
@@ -267,6 +268,15 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::toggleClick:      e->clickTrackEnabled = ! e->clickTrackEnabled; break;
         case Cmd::addMonoTrack:     addTrack (false); break;
         case Cmd::addStereoTrack:   addTrack (true); break;
+        case Cmd::addInstrumentTrack:
+            if (auto e = studio.getEdit())
+            {
+                e->getUndoManager().beginNewTransaction ("Nueva pista de instrumento");
+
+                if (auto t = TrackHelpers::addInstrumentTrack (*e))
+                    editView.selectTrack (t);
+            }
+            break;
         case Cmd::deleteTrack:      editView.deleteSelectedTrack(); break;
         case Cmd::split:            editView.splitAtCursor(); break;
         case Cmd::deleteSelection:  editView.deleteSelection(); break;
@@ -312,7 +322,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::deleteSelection);
             break;
         case 2:
-            add (Cmd::addMonoTrack); add (Cmd::addStereoTrack);
+            add (Cmd::addMonoTrack); add (Cmd::addStereoTrack); add (Cmd::addInstrumentTrack);
             m.addSeparator();
             add (Cmd::deleteTrack);
             break;

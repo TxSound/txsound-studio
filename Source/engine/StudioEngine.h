@@ -33,6 +33,9 @@ public:
     /** Carpeta raiz de las sesiones del usuario. */
     static juce::File getSessionsFolder();
 
+    /** Cambia la carpeta donde se crean las sesiones nuevas (se recuerda entre arranques). */
+    void setSessionsFolder (const juce::File&);
+
     /** Crea una sesion nueva a partir de una plantilla (ver Templates.h). */
     juce::Result createSession (const juce::String& name, const juce::String& templateId);
 

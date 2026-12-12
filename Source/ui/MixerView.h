@@ -22,7 +22,8 @@ public:
 
     /** Abre el selector de plugins y lo inserta en la posicion indicada. */
     static void showPluginMenu (AppContext&, te::PluginList&, int slot, bool isMaster,
-                                std::function<void()> onScanRequested);
+                                std::function<void()> onScanRequested,
+                                te::AudioTrack* instrumentTrack = nullptr);
 
     std::function<void()> onScanPluginsRequested;
 

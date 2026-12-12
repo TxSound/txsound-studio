@@ -9,6 +9,13 @@ namespace txs
 
 namespace
 {
+    const char* sessionsRootKey = "txSessionsRoot";
+    juce::File& sessionsRootOverride()  { static juce::File f; return f; }
+}
+
+
+namespace
+{
     //==========================================================================
     /** Comportamiento de interfaz que necesita el motor: ventanas de plugin,
         avisos y tareas largas con barra de progreso. */
@@ -99,6 +106,11 @@ StudioEngine::StudioEngine()
     selectionManager = std::make_unique<te::SelectionManager> (*engine);
 
     TrackHelpers::applyDefaultInputLayout (*engine);
+
+    auto saved = engine->getPropertyStorage().getPropertiesFile().getValue (sessionsRootKey);
+
+    if (saved.isNotEmpty())
+        sessionsRootOverride() = juce::File (saved);
 }
 
 StudioEngine::~StudioEngine()
@@ -110,10 +122,20 @@ StudioEngine::~StudioEngine()
 
 juce::File StudioEngine::getSessionsFolder()
 {
-    auto f = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+    auto f = sessionsRootOverride();
+
+    if (f == juce::File() || ! f.isDirectory())
+        f = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
                 .getChildFile ("TxSound Studio").getChildFile ("Sesiones");
+
     f.createDirectory();
     return f;
+}
+
+void StudioEngine::setSessionsFolder (const juce::File& f)
+{
+    sessionsRootOverride() = f;
+    engine->getPropertyStorage().getPropertiesFile().setValue (sessionsRootKey, f.getFullPathName());
 }
 
 juce::Result StudioEngine::createSession (const juce::String& rawName, const juce::String& templateId)

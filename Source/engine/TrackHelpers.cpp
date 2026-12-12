@@ -6,6 +6,7 @@ namespace txs::TrackHelpers
 
 static const juce::Identifier txChannelsId ("txChannels");
 static const char* inputLayoutKey = "txInputLayoutApplied";
+static const juce::Identifier txInstrumentId ("txInstrument");
 
 //==============================================================================
 bool isStereo (const te::AudioTrack& t)
@@ -16,6 +17,48 @@ bool isStereo (const te::AudioTrack& t)
 void setStereo (te::AudioTrack& t, bool stereo)
 {
     t.state.setProperty (txChannelsId, stereo ? 2 : 1, &t.edit.getUndoManager());
+}
+
+bool isInstrumentTrack (const te::AudioTrack& t)
+{
+    return (bool) t.state.getProperty (txInstrumentId, false);
+}
+
+te::Plugin* getInstrument (te::AudioTrack& t)
+{
+    for (auto p : t.pluginList.getPlugins())
+        if ((bool) p->state.getProperty (txInstrumentId, false))
+            return p;
+
+    return nullptr;
+}
+
+void setInstrument (te::AudioTrack& t, te::Plugin::Ptr plugin)
+{
+    if (plugin == nullptr)
+        return;
+
+    if (auto old = getInstrument (t))
+        old->removeFromParent();
+
+    plugin->state.setProperty (txInstrumentId, true, &t.edit.getUndoManager());
+    t.pluginList.insertPlugin (plugin, 0, nullptr);
+}
+
+te::AudioTrack* addInstrumentTrack (te::Edit& edit, const juce::String& name)
+{
+    auto tracks = te::getAudioTracks (edit);
+    te::Track* last = tracks.isEmpty() ? nullptr : tracks.getLast();
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint (nullptr, last), nullptr);
+
+    if (track == nullptr)
+        return nullptr;
+
+    setStereo (*track, true);
+    track->state.setProperty (txInstrumentId, true, &edit.getUndoManager());
+    track->setName (name.isNotEmpty() ? name : "Instrumento " + juce::String (tracks.size() + 1));
+    assignInput (*track, nullptr);
+    return track.get();
 }
 
 juce::Array<te::AudioTrack*> getAudioTracks (te::Edit& edit)
@@ -136,6 +179,9 @@ void restoreInputs (te::Edit& edit)
 {
     for (auto t : te::getAudioTracks (edit))
     {
+        if (isInstrumentTrack (*t))
+            continue;
+
         auto current = getAssignedInput (*t);
         auto valid = getInputsFor (edit.engine, isStereo (*t));
 
@@ -175,7 +221,8 @@ bool isUserInsert (te::Plugin& p)
 {
     return dynamic_cast<te::VolumeAndPanPlugin*> (&p) == nullptr
         && dynamic_cast<te::LevelMeterPlugin*> (&p) == nullptr
-        && dynamic_cast<MeterTapPlugin*> (&p) == nullptr;
+        && dynamic_cast<MeterTapPlugin*> (&p) == nullptr
+        && ! (bool) p.state.getProperty (txInstrumentId, false);
 }
 
 juce::Array<te::Plugin*> getInserts (te::PluginList& list)

@@ -11,16 +11,84 @@ namespace
     constexpr int stripWidth = 100, masterWidth = 168;
 
     //==========================================================================
+    /** Aspecto de fader de mesa: escala en dB a la izquierda, ranura y tapa con raya central. */
+    struct FaderLookAndFeel : public juce::LookAndFeel_V4
+    {
+        static constexpr int capH = 26, capW = 26, scaleW = 24;
+
+        juce::Slider::SliderLayout getSliderLayout (juce::Slider& s) override
+        {
+            juce::Slider::SliderLayout l;
+            l.sliderBounds = s.getLocalBounds().reduced (0, capH / 2 + 1);
+            return l;
+        }
+
+        int getSliderThumbRadius (juce::Slider&) override  { return capH / 2; }
+
+        void drawLinearSlider (juce::Graphics& g, int x, int y, int w, int h, float sliderPos,
+                               float, float, juce::Slider::SliderStyle, juce::Slider& s) override
+        {
+            const float top = (float) y, bottom = (float) (y + h);
+            const float cx = (float) x + (float) scaleW + ((float) w - (float) scaleW) * 0.5f;
+
+            // Escala
+            g.setFont (juce::FontOptions (9.5f));
+
+            for (double db : { 12.0, 6.0, 0.0, -6.0, -12.0, -24.0, -48.0, -60.0 })
+            {
+                const float ty = bottom - (bottom - top) * (float) s.valueToProportionOfLength (db);
+                const bool zero = db == 0.0;
+                g.setColour (zero ? txui::accent : txui::dim.withAlpha (0.8f));
+                g.drawText (db <= -59.9 ? T ("-∞") : juce::String ((int) db),
+                            juce::Rectangle<float> ((float) x, ty - 6.0f, (float) scaleW - 6.0f, 12.0f),
+                            juce::Justification::centredRight, false);
+                g.drawHorizontalLine ((int) ty, (float) x + (float) scaleW - 4.0f, cx - (float) capW * 0.5f);
+
+                if (w > 90)
+                    g.drawHorizontalLine ((int) ty, cx + (float) capW * 0.5f, (float) x + (float) w);
+            }
+
+            // Ranura
+            g.setColour (juce::Colour (0xff050607));
+            g.fillRoundedRectangle (cx - 2.5f, top, 5.0f, bottom - top, 2.0f);
+            g.setColour (juce::Colours::white.withAlpha (0.10f));
+            g.drawRoundedRectangle (cx - 2.5f, top, 5.0f, bottom - top, 2.0f, 1.0f);
+
+            // Tapa
+            auto cap = juce::Rectangle<float> ((float) capW, (float) capH).withCentre ({ cx, sliderPos });
+            juce::ColourGradient grad (juce::Colour (0xff5b6470), cap.getTopLeft(),
+                                       juce::Colour (0xff2c3138), cap.getBottomLeft(), false);
+            g.setGradientFill (grad);
+            g.fillRoundedRectangle (cap, 3.0f);
+            g.setColour (juce::Colours::black.withAlpha (0.7f));
+            g.drawRoundedRectangle (cap, 3.0f, 1.0f);
+
+            for (float dy : { -7.0f, -3.5f, 3.5f, 7.0f })
+            {
+                g.setColour (juce::Colours::black.withAlpha (0.45f));
+                g.drawHorizontalLine ((int) (sliderPos + dy), cap.getX() + 3.0f, cap.getRight() - 3.0f);
+            }
+
+            g.setColour (s.isMouseOverOrDragging() ? txui::accent : juce::Colours::white);
+            g.fillRect (cap.getX() + 2.0f, sliderPos - 1.0f, cap.getWidth() - 4.0f, 2.0f);
+        }
+    };
+
+    FaderLookAndFeel& faderLnF()  { static FaderLookAndFeel l; return l; }
+
     /** Fader en dB (-inf .. +12) con la escala habitual de mesa. */
     struct DbFader : public juce::Slider
     {
         DbFader() : juce::Slider (juce::Slider::LinearVertical, juce::Slider::NoTextBox)
         {
+            setLookAndFeel (&faderLnF());
             setRange (-60.0, 12.0, 0.1);
             setSkewFactorFromMidPoint (-12.0);
             setDoubleClickReturnValue (true, 0.0);
             setWantsKeyboardFocus (false);
         }
+
+        ~DbFader() override  { setLookAndFeel (nullptr); }
 
         juce::String getTextFromValue (double v) override  { return v <= -59.9 ? T ("-∞") : Fmt::db ((float) v); }
     };
@@ -111,7 +179,8 @@ namespace
 //  Selector de plugins
 //==============================================================================
 void MixerView::showPluginMenu (AppContext& ctx, te::PluginList& list, int slot, bool isMaster,
-                                std::function<void()> onScanRequested)
+                                std::function<void()> onScanRequested,
+                                te::AudioTrack* instrumentTrack)
 {
     auto e = ctx.edit();
 
@@ -126,15 +195,21 @@ void MixerView::showPluginMenu (AppContext& ctx, te::PluginList& list, int slot,
             || (a.manufacturerName.equalsIgnoreCase (b.manufacturerName) && a.name.compareIgnoreCase (b.name) < 0);
     });
 
-    auto insert = [&ctx, listPtr = &list, slot, isMaster] (te::Plugin::Ptr p)
+    te::Track::Ptr instrTrack (instrumentTrack);
+
+    auto insert = [&ctx, listPtr = &list, slot, isMaster, instrTrack] (te::Plugin::Ptr p)
     {
         if (p == nullptr)
             return;
 
         if (auto ed = ctx.edit())
-            ed->getUndoManager().beginNewTransaction ("Insertar plugin");
+            ed->getUndoManager().beginNewTransaction (instrTrack != nullptr ? "Elegir instrumento" : "Insertar plugin");
 
-        TrackHelpers::insertPluginAt (*listPtr, p, slot, isMaster);
+        if (instrTrack != nullptr)
+            TrackHelpers::setInstrument (*dynamic_cast<te::AudioTrack*> (instrTrack.get()), p);
+        else
+            TrackHelpers::insertPluginAt (*listPtr, p, slot, isMaster);
+
         p->showWindowExplicitly();
     };
 
@@ -142,9 +217,12 @@ void MixerView::showPluginMenu (AppContext& ctx, te::PluginList& list, int slot,
     juce::PopupMenu txsound, internal;
     std::map<juce::String, juce::PopupMenu> byMaker;
 
+    juce::PopupMenu instruments;
+    std::map<juce::String, juce::PopupMenu> instrByMaker;
+
     for (auto& d : types)
     {
-        if (d.isInstrument)
+        if (d.isInstrument && instrumentTrack == nullptr)
             continue;
 
         auto item = [d, insert, &ctx]
@@ -155,6 +233,8 @@ void MixerView::showPluginMenu (AppContext& ctx, te::PluginList& list, int slot,
 
         if (d.manufacturerName.containsIgnoreCase ("TxSound") || d.name.startsWithIgnoreCase ("TxSound"))
             txsound.addItem (d.name, item);
+        else if (d.isInstrument)
+            instrByMaker[d.manufacturerName.isEmpty() ? T ("(Sin fabricante)") : d.manufacturerName].addItem (d.name, item);
         else
             byMaker[d.manufacturerName.isEmpty() ? T ("(Sin fabricante)") : d.manufacturerName].addItem (d.name, item);
     }
@@ -180,10 +260,21 @@ void MixerView::showPluginMenu (AppContext& ctx, te::PluginList& list, int slot,
     addInternal (T ("Chorus"), te::ChorusPlugin::xmlTypeName);
     addInternal (T ("Phaser"), te::PhaserPlugin::xmlTypeName);
 
-    menu.addSectionHeader (T ("Insert ") + juce::String::charToString ((juce::juce_wchar) ('A' + slot)));
+    menu.addSectionHeader (instrumentTrack != nullptr ? T ("Instrumento")
+                                                      : T ("Insert ") + juce::String::charToString ((juce::juce_wchar) ('A' + slot)));
 
     if (txsound.getNumItems() > 0)
         menu.addSubMenu ("TxSound", txsound);
+
+    if (! instrByMaker.empty())
+    {
+        juce::PopupMenu inst;
+
+        for (auto& [maker, sub] : instrByMaker)
+            inst.addSubMenu (maker, sub);
+
+        menu.addSubMenu (T ("Instrumentos VST3"), inst);
+    }
 
     if (! byMaker.empty())
     {
@@ -192,10 +283,12 @@ void MixerView::showPluginMenu (AppContext& ctx, te::PluginList& list, int slot,
         for (auto& [maker, sub] : byMaker)
             vst3.addSubMenu (maker, sub);
 
-        menu.addSubMenu ("VST3", vst3);
+        menu.addSubMenu (instrumentTrack != nullptr ? T ("Otros plugins VST3") : "VST3", vst3);
     }
 
-    menu.addSubMenu (T ("Básicos (incluidos)"), internal);
+    if (instrumentTrack == nullptr)
+        menu.addSubMenu (T ("Básicos (incluidos)"), internal);
+
     menu.addSeparator();
 
     if (types.isEmpty())
@@ -222,10 +315,21 @@ public:
             addAndMakeVisible (s);
         }
 
+        isInstrument = TrackHelpers::isInstrumentTrack (*track);
         addAndMakeVisible (input);
         HelpCatalog::tag (input, "mix.input");
         input.onChange = [this] { inputChanged(); };
         populateInputs();
+
+        if (isInstrument)
+        {
+            input.setVisible (false);
+            addAndMakeVisible (instrumentButton);
+            HelpCatalog::tag (instrumentButton, "mix.instrument");
+            instrumentButton.setWantsKeyboardFocus (false);
+            instrumentButton.onClick = [this] { instrumentClicked(); };
+            scanCallback = scan;
+        }
 
         pan.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
         pan.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
@@ -303,7 +407,7 @@ public:
 
     void resized() override
     {
-        auto r = getLocalBounds().reduced (6, 8);
+        auto r = getLocalBounds().reduced (6, 6);
         name.setBounds (r.removeFromBottom (22));
         r.removeFromBottom (2);
 
@@ -314,20 +418,21 @@ public:
         mute.setBounds (buttons.reduced (1));
         r.removeFromBottom (4);
 
-        input.setBounds (r.removeFromTop (22));
+        input.setBounds (r.getX(), r.getY(), r.getWidth(), 22);
+        instrumentButton.setBounds (r.removeFromTop (22));
         r.removeFromTop (4);
 
         for (auto s : slots)
-            s->setBounds (r.removeFromTop (21).reduced (0, 1));
+            s->setBounds (r.removeFromTop (19).reduced (0, 1));
 
-        r.removeFromTop (6);
-        auto panArea = r.removeFromTop (46);
+        r.removeFromTop (2);
+        auto panArea = r.removeFromTop (40);
         panLabel.setBounds (panArea.removeFromBottom (12));
-        pan.setBounds (panArea.withSizeKeepingCentre (40, 34));
+        pan.setBounds (panArea.withSizeKeepingCentre (36, 28));
 
-        dbLabel.setBounds (r.removeFromTop (18));
-        auto faderArea = r.reduced (0, 2);
-        meter.setBounds (faderArea.removeFromRight (18));
+        dbLabel.setBounds (r.removeFromTop (16));
+        auto faderArea = r.reduced (0, 0);
+        meter.setBounds (faderArea.removeFromRight (34));
         fader.setBounds (faderArea);
     }
 
@@ -348,6 +453,30 @@ private:
 
         const int idx = inputs.indexOf (TrackHelpers::getAssignedInput (*track));
         input.setSelectedId (idx >= 0 ? idx + 2 : 1, juce::dontSendNotification);
+    }
+
+    void instrumentClicked()
+    {
+        auto* instr = TrackHelpers::getInstrument (*track);
+
+        if (instr == nullptr)
+        {
+            MixerView::showPluginMenu (ctx, track->pluginList, 0, false, scanCallback, track.get());
+            return;
+        }
+
+        te::Plugin::Ptr p (instr);
+        juce::PopupMenu m;
+        m.addSectionHeader (p->getName());
+        m.addItem (T ("Abrir ventana"), [p] { p->showWindowExplicitly(); });
+        m.addItem (p->isEnabled() ? T ("Bypass (desactivar)") : T ("Activar"), [p] { p->setEnabled (! p->isEnabled()); });
+        m.addItem (T ("Cambiar instrumento…"), [this]
+        {
+            MixerView::showPluginMenu (ctx, track->pluginList, 0, false, scanCallback, track.get());
+        });
+        m.addSeparator();
+        m.addItem (T ("Quitar"), [p] { p->removeFromParent(); });
+        m.showMenuAsync ({});
     }
 
     void inputChanged()
@@ -378,6 +507,14 @@ private:
                               juce::dontSendNotification);
         }
 
+        if (isInstrument)
+        {
+            auto* instr = TrackHelpers::getInstrument (*track);
+            instrumentButton.setButtonText (instr != nullptr ? T ("♪  ") + instr->getName() : T ("♪  Instrumento  +"));
+            instrumentButton.setColour (juce::TextButton::textColourOffId, instr != nullptr ? txui::text : txui::dim.withAlpha (0.6f));
+            arm.setEnabled (false);
+        }
+
         auto inserts = TrackHelpers::getInserts (track->pluginList);
 
         for (int i = 0; i < slots.size(); ++i)
@@ -404,6 +541,9 @@ private:
 
     juce::ComboBox input;
     juce::OwnedArray<InsertSlot> slots;
+    bool isInstrument = false;
+    juce::TextButton instrumentButton;
+    std::function<void()> scanCallback;
     juce::Slider pan;
     juce::Label panLabel, dbLabel, name;
     DbFader fader;
@@ -527,7 +667,7 @@ public:
         dbLabel.setBounds (r.removeFromTop (18));
 
         auto faderArea = r.reduced (0, 2);
-        meter.setBounds (faderArea.removeFromRight (30));
+        meter.setBounds (faderArea.removeFromRight (46));
         fader.setBounds (faderArea);
     }
 

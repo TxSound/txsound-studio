@@ -44,7 +44,10 @@ void LevelMeter::timerCallback()
 
 void LevelMeter::paint (juce::Graphics& g)
 {
-    auto r = getLocalBounds().toFloat();
+    auto full = getLocalBounds().toFloat();
+    const float gutter = full.getWidth() > 24.0f ? 15.0f : 0.0f;
+    auto scale = full.removeFromLeft (gutter);
+    auto r = full;
     g.setColour (juce::Colour (0xff0b0d10));
     g.fillRoundedRectangle (r, 2.0f);
 
@@ -79,13 +82,21 @@ void LevelMeter::paint (juce::Graphics& g)
         g.fillRect (bar.getX(), hy, w, 1.5f);
     }
 
-    // Marcas de escala
-    g.setColour (juce::Colours::white.withAlpha (0.18f));
+    // Marcas de escala (dBFS) y cifras en el margen izquierdo
+    g.setFont (juce::FontOptions (9.0f));
 
     for (float db : { 0.0f, -6.0f, -12.0f, -18.0f, -24.0f, -40.0f })
     {
         const float y = inner.getBottom() - inner.getHeight() * dbToProportion (db);
+        g.setColour (juce::Colours::white.withAlpha (0.18f));
         g.drawHorizontalLine ((int) y, inner.getX(), inner.getRight());
+
+        if (gutter > 0.0f)
+        {
+            g.setColour (db == 0.0f ? txui::accent : txui::dim);
+            g.drawText (juce::String ((int) db), juce::Rectangle<float> (scale.getX(), y - 6.0f, gutter - 2.0f, 12.0f),
+                        juce::Justification::centredRight, false);
+        }
     }
 }
 

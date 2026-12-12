@@ -40,13 +40,20 @@ namespace
             { Cmd::exportMix,       KP ('b', ctrl | alt, 0) },
             { Cmd::importAudio,     KP ('i', ctrl | shift, 0) },
             { Cmd::addMonoTrack,    KP ('n', ctrl | shift, 0) },
+            { Cmd::addStereoTrack,  KP ('n', ctrl | shift | alt, 0) },
             { Cmd::split,           KP ('e', ctrl, 0) },
             { Cmd::split,           KP ('b', 0, 0) },
             { Cmd::fadeIn,          KP ('d', 0, 0) },
             { Cmd::fadeOut,         KP ('g', 0, 0) },
             { Cmd::toggleMixer,     KP ('=', ctrl, 0) },
+            // Pro Tools usa Ctrl+] / Ctrl+[ (teclado US). En un teclado espanol los corchetes
+            // van con AltGr, asi que se anaden Ctrl + / Ctrl - (teclas directas).
             { Cmd::zoomIn,          KP (']', ctrl, 0) },
             { Cmd::zoomOut,         KP ('[', ctrl, 0) },
+            { Cmd::zoomIn,          KP ('+', ctrl, 0) },
+            { Cmd::zoomIn,          KP (KP::numberPadAdd, ctrl, 0) },
+            { Cmd::zoomOut,         KP ('-', ctrl, 0) },
+            { Cmd::zoomOut,         KP (KP::numberPadSubtract, ctrl, 0) },
             { Cmd::zoomToFit,       KP ('a', ctrl | alt, 0) },
         });
         return b;
@@ -57,6 +64,9 @@ namespace
         auto b = common();
         b.insert (b.end(), {
             { Cmd::record,          KP (KP::numberPadMultiply) },
+            { Cmd::record,          KP ('*', 0, 0) },            // '*' del teclado principal
+            { Cmd::record,          KP ('*', shift, 0) },        // en teclado espanol es Mayus + '+'
+            { Cmd::record,          KP ('+', shift, 0) },
             { Cmd::record,          KP ('r', 0, 0) },
             { Cmd::returnToStart,   KP (KP::numberPadDecimalPoint) },
             { Cmd::returnToStart,   KP (KP::homeKey) },
@@ -65,10 +75,13 @@ namespace
             { Cmd::exportMix,       KP ('e', ctrl | shift, 0) },
             { Cmd::importAudio,     KP ('i', ctrl, 0) },
             { Cmd::addMonoTrack,    KP ('t', ctrl, 0) },
+            { Cmd::addStereoTrack,  KP ('t', ctrl | alt, 0) },
             { Cmd::split,           KP ('x', alt, 0) },
             { Cmd::toggleMixer,     KP (KP::F3Key) },
             { Cmd::zoomIn,          KP ('h', 0, 0) },
             { Cmd::zoomOut,         KP ('g', 0, 0) },
+            { Cmd::zoomIn,          KP ('+', ctrl, 0) },
+            { Cmd::zoomOut,         KP ('-', ctrl, 0) },
             { Cmd::zoomToFit,       KP ('f', shift, 0) },
         });
         return b;
