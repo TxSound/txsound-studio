@@ -14,7 +14,7 @@ namespace
     /** Aspecto de fader de mesa: escala en dB a la izquierda, ranura y tapa con raya central. */
     struct FaderLookAndFeel : public juce::LookAndFeel_V4
     {
-        static constexpr int capH = 20, capW = 36, scaleW = 20;
+        static constexpr int capH = 46, capW = 24, scaleW = 22;
 
         juce::Slider::SliderLayout getSliderLayout (juce::Slider& s) override
         {
@@ -63,9 +63,11 @@ namespace
             g.setColour (juce::Colours::black.withAlpha (0.7f));
             g.drawRoundedRectangle (cap, 3.0f, 1.0f);
 
-            for (float dy : { -6.0f, -3.5f, 3.5f, 6.0f })
+            g.setColour (juce::Colours::black.withAlpha (0.45f));
+
+            for (float dy = 6.0f; dy < (float) capH * 0.5f - 4.0f; dy += 4.0f)
             {
-                g.setColour (juce::Colours::black.withAlpha (0.45f));
+                g.drawHorizontalLine ((int) (sliderPos - dy), cap.getX() + 3.0f, cap.getRight() - 3.0f);
                 g.drawHorizontalLine ((int) (sliderPos + dy), cap.getX() + 3.0f, cap.getRight() - 3.0f);
             }
 
