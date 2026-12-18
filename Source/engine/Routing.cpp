@@ -1,0 +1,387 @@
+#include "Routing.h"
+#include "TrackHelpers.h"
+
+namespace txs::Routing
+{
+
+static const juce::Identifier txKindId ("txKind");
+static constexpr int maxAuxBuses = 32;
+
+//==============================================================================
+Kind kind (const te::AudioTrack& t)
+{
+    const auto k = t.state.getProperty (txKindId).toString();
+
+    if (k == "fx")     return Kind::fx;
+    if (k == "group")  return Kind::group;
+
+    return TrackHelpers::isInstrumentTrack (t) ? Kind::instrument : Kind::audio;
+}
+
+bool isFx (const te::AudioTrack& t)            { return kind (t) == Kind::fx; }
+bool isGroup (const te::AudioTrack& t)         { return kind (t) == Kind::group; }
+bool isSourceTrack (const te::AudioTrack& t)   { auto k = kind (t); return k == Kind::audio || k == Kind::instrument; }
+
+static te::AuxReturnPlugin* returnOf (te::AudioTrack& t)
+{
+    for (auto p : t.pluginList)
+        if (auto r = dynamic_cast<te::AuxReturnPlugin*> (p))
+            return r;
+
+    return nullptr;
+}
+
+int fxBus (te::AudioTrack& t)
+{
+    if (! isFx (t))
+        return -1;
+
+    auto r = returnOf (t);
+    return r != nullptr ? r->busNumber.get() : -1;
+}
+
+te::AudioTrack* findFxTrack (te::Edit& edit, int bus)
+{
+    if (bus < 0)
+        return nullptr;
+
+    for (auto t : te::getAudioTracks (edit))
+        if (fxBus (*t) == bus)
+            return t;
+
+    return nullptr;
+}
+
+juce::Array<te::AudioTrack*> getFxTracks (te::Edit& edit)
+{
+    juce::Array<te::AudioTrack*> r;
+
+    for (auto t : te::getAudioTracks (edit))
+        if (isFx (*t))
+            r.add (t);
+
+    return r;
+}
+
+juce::Array<te::AudioTrack*> getGroupTracks (te::Edit& edit)
+{
+    juce::Array<te::AudioTrack*> r;
+
+    for (auto t : te::getAudioTracks (edit))
+        if (isGroup (*t))
+            r.add (t);
+
+    return r;
+}
+
+static te::AudioTrack* addBusTrack (te::Edit& edit, const char* kindName, const juce::String& name, juce::Colour colour)
+{
+    auto tracks = te::getAudioTracks (edit);
+    te::Track* last = tracks.isEmpty() ? nullptr : tracks.getLast();
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint (nullptr, last), nullptr);
+
+    if (track == nullptr)
+        return nullptr;
+
+    auto* um = &edit.getUndoManager();
+    track->state.setProperty (txKindId, kindName, um);
+    TrackHelpers::setStereo (*track, true);
+    TrackHelpers::assignInput (*track, nullptr);
+    track->setName (name);
+    track->setColour (colour);
+    return track.get();
+}
+
+te::AudioTrack* addFxTrack (te::Edit& edit, const juce::String& name)
+{
+    // Primer bus aux libre
+    int bus = 0;
+
+    while (bus < maxAuxBuses && findFxTrack (edit, bus) != nullptr)
+        ++bus;
+
+    if (bus >= maxAuxBuses)
+        return nullptr;
+
+    auto track = addBusTrack (edit, "fx", name.isNotEmpty() ? name : "FX " + juce::String (getFxTracks (edit).size() + 1),
+                              juce::Colour (0xff9b6fd6));
+
+    if (track == nullptr)
+        return nullptr;
+
+    auto plugin = edit.getPluginCache().createNewPlugin (te::AuxReturnPlugin::xmlTypeName, {});
+
+    if (auto r = dynamic_cast<te::AuxReturnPlugin*> (plugin.get()))
+        r->busNumber = bus;
+
+    track->pluginList.insertPlugin (plugin, 0, nullptr);   // el retorno, antes de los inserts
+    edit.setAuxBusName (bus, track->getName());
+    return track;
+}
+
+te::AudioTrack* addGroupTrack (te::Edit& edit, const juce::String& name)
+{
+    return addBusTrack (edit, "group", name.isNotEmpty() ? name : "Grupo " + juce::String (getGroupTracks (edit).size() + 1),
+                        juce::Colour (0xff3fa7a0));
+}
+
+//==============================================================================
+juce::Array<te::AuxSendPlugin*> getSends (te::AudioTrack& t)
+{
+    juce::Array<te::AuxSendPlugin*> r;
+
+    for (auto p : t.pluginList)
+        if (auto s = dynamic_cast<te::AuxSendPlugin*> (p))
+            r.add (s);
+
+    return r;
+}
+
+static int volumeIndex (te::PluginList& list)
+{
+    auto all = list.getPlugins();
+
+    for (int i = all.size(); --i >= 0;)
+        if (dynamic_cast<te::VolumeAndPanPlugin*> (all.getObjectPointerUnchecked (i)) != nullptr)
+            return i;
+
+    return -1;
+}
+
+te::AuxSendPlugin* addSend (te::AudioTrack& source, te::AudioTrack& fxTrack)
+{
+    const int bus = fxBus (fxTrack);
+
+    if (! isSourceTrack (source) || bus < 0 || getSends (source).size() >= maxSends)
+        return nullptr;
+
+    auto& edit = source.edit;
+    auto plugin = edit.getPluginCache().createNewPlugin (te::AuxSendPlugin::xmlTypeName, {});
+    auto send = dynamic_cast<te::AuxSendPlugin*> (plugin.get());
+
+    if (send == nullptr)
+        return nullptr;
+
+    send->busNumber = bus;
+    send->setGainDb (0.0f);
+
+    // Post-fader: justo detras del fader, tras los envios post que ya haya
+    auto& list = source.pluginList;
+    int index = volumeIndex (list);
+    index = index < 0 ? list.size() : index + 1;
+
+    while (index < list.size() && dynamic_cast<te::AuxSendPlugin*> (list.getPlugins()[index].get()) != nullptr)
+        ++index;
+
+    list.insertPlugin (plugin, index, nullptr);
+    return send;
+}
+
+void setSendDestination (te::AuxSendPlugin& s, te::AudioTrack& fxTrack)
+{
+    const int bus = fxBus (fxTrack);
+
+    if (bus >= 0)
+        s.busNumber = bus;
+}
+
+bool isPreFader (te::AuxSendPlugin& s)
+{
+    if (auto list = s.getOwnerList())
+    {
+        const int vi = volumeIndex (*list);
+        return vi >= 0 && list->indexOf (&s) < vi;
+    }
+
+    return false;
+}
+
+void setPreFader (te::AuxSendPlugin& s, bool pre)
+{
+    auto list = s.getOwnerList();
+
+    if (list == nullptr || isPreFader (s) == pre)
+        return;
+
+    te::Plugin::Ptr keep (&s);
+    s.removeFromParent();
+    const int vi = volumeIndex (*list);
+    list->insertPlugin (keep, vi < 0 ? list->size() : (pre ? vi : vi + 1), nullptr);
+}
+
+te::AudioTrack* sendDestination (te::AuxSendPlugin& s)
+{
+    return findFxTrack (s.edit, s.busNumber.get());
+}
+
+//==============================================================================
+juce::Array<te::WaveOutputDevice*> getHardwareOutputs (te::Engine& engine)
+{
+    juce::Array<te::WaveOutputDevice*> r;
+    auto& dm = engine.getDeviceManager();
+
+    for (int i = 0; i < dm.getNumWaveOutDevices(); ++i)
+        if (auto d = dm.getWaveOutDevice (i))
+            r.add (d);
+
+    return r;
+}
+
+juce::String outputName (te::WaveOutputDevice& d)
+{
+    const int l = d.getLeftChannel(), r = d.getRightChannel();
+
+    if (l >= 0 && r >= 0)
+        return "Salida " + juce::String (l + 1) + "-" + juce::String (r + 1);
+
+    if (l >= 0)
+        return "Salida " + juce::String (l + 1);
+
+    return d.getName();
+}
+
+te::WaveOutputDevice* masterOutput (te::Engine& engine)
+{
+    return engine.getDeviceManager().getDefaultWaveOutDevice();
+}
+
+void setMasterOutput (te::Engine& engine, te::WaveOutputDevice& d)
+{
+    if (! d.isEnabled())
+        d.setEnabled (true);
+
+    engine.getDeviceManager().setDefaultWaveOutDevice (d.getDeviceID());
+}
+
+
+Output currentOutput (te::AudioTrack& t)
+{
+    auto& out = t.getOutput();
+    Output o;
+    o.label = "Master";
+
+    if (auto dest = out.getDestinationTrack())
+    {
+        o.type = Output::Type::group;
+        o.id = dest->itemID.toString();
+        o.label = dest->getName();
+        return o;
+    }
+
+    if (out.usesDefaultAudioOut())
+        return o;
+
+    if (auto dev = dynamic_cast<te::WaveOutputDevice*> (out.getOutputDevice (false)))
+    {
+        if (dev == masterOutput (t.edit.engine))
+            return o;   // ese par es el del master: suena sumado al master
+
+        o.type = Output::Type::device;
+        o.id = dev->getDeviceID();
+        o.label = outputName (*dev);
+    }
+
+    return o;
+}
+
+juce::Array<Output> outputsFor (te::AudioTrack& t)
+{
+    juce::Array<Output> r;
+    r.add ({ Output::Type::master, {}, "Master" });
+
+    for (auto g : getGroupTracks (t.edit))
+        if (g != &t && ! g->getOutput().feedsInto (&t))
+            r.add ({ Output::Type::group, g->itemID.toString(), g->getName() });
+
+    auto master = masterOutput (t.edit.engine);
+
+    for (auto d : getHardwareOutputs (t.edit.engine))
+        if (d != master)
+            r.add ({ Output::Type::device, d->getDeviceID(), outputName (*d) });
+
+    return r;
+}
+
+bool setOutput (te::AudioTrack& t, const Output& o)
+{
+    auto& out = t.getOutput();
+
+    switch (o.type)
+    {
+        case Output::Type::master:
+            out.setOutputToDefaultDevice (false);
+            return true;
+
+        case Output::Type::group:
+        {
+            auto id = te::EditItemID::fromString (o.id);
+            auto g = dynamic_cast<te::AudioTrack*> (te::findTrackForID (t.edit, id));
+
+            if (g == nullptr || g == &t || ! isGroup (*g) || g->getOutput().feedsInto (&t))
+                return false;
+
+            out.setOutputToTrack (g);
+            return true;
+        }
+
+        case Output::Type::device:
+        {
+            auto d = dynamic_cast<te::WaveOutputDevice*> (t.edit.engine.getDeviceManager().findOutputDeviceForID (o.id));
+
+            if (d == nullptr)
+                return false;
+
+            if (! d->isEnabled())
+                d->setEnabled (true);
+
+            out.setOutputToDeviceID (d->getDeviceID());
+            return true;
+        }
+    }
+
+    return false;
+}
+
+//==============================================================================
+void prepareForDeletion (te::AudioTrack& t)
+{
+    auto& edit = t.edit;
+    const int bus = fxBus (t);
+
+    for (auto other : te::getAudioTracks (edit))
+    {
+        if (other == &t)
+            continue;
+
+        if (bus >= 0)
+            for (auto s : getSends (*other))
+                if (s->busNumber.get() == bus)
+                    s->removeFromParent();
+
+        if (other->getOutput().outputsToDestTrack (t))
+            other->getOutput().setOutputToDefaultDevice (false);
+    }
+}
+
+void restoreOutputs (te::Edit& edit)
+{
+    for (auto t : te::getAudioTracks (edit))
+    {
+        auto& out = t->getOutput();
+
+        if (out.getDestinationTrack() != nullptr || out.usesDefaultAudioOut())
+            continue;
+
+        if (auto d = out.getOutputDevice (false))
+        {
+            if (! d->isEnabled())
+                d->setEnabled (true);
+        }
+        else
+        {
+            out.setOutputToDefaultDevice (false);   // esa interfaz no esta: al master
+        }
+    }
+}
+
+} // namespace txs::Routing

@@ -4,6 +4,8 @@
 #include <tracktion_engine/tracktion_engine.h>
 #include "engine/SessionTimecode.h"
 #include "engine/Markers.h"
+#include "engine/Routing.h"
+#include "engine/TrackHelpers.h"
 #include <cstdio>
 
 namespace te = tracktion;
@@ -33,13 +35,68 @@ static juce::File escribirBwf (const juce::File& f, juce::int64 timeReference)
     return f;
 }
 
+/** Ejecuta las tareas (render) en el mismo hilo: el UIBehaviour por defecto no las ejecuta. */
+struct UiPruebas : public te::UIBehaviour
+{
+    void runTaskWithProgressBar (te::ThreadPoolJobWithProgress& job) override
+    {
+        while (job.runJob() != juce::ThreadPoolJob::jobHasFinished) {}
+    }
+};
+
 static double inicioDe (te::Clip* c) { return c->getPosition().getStart().inSeconds(); }
+
+/** WAV estereo de 1 s a 48 kHz: seno de 1 kHz a -6 dBFS. */
+static juce::File escribirSeno (const juce::File& f)
+{
+    juce::WavAudioFormat wav;
+    f.deleteFile();
+    std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (f.createOutputStream().release(), 48000.0, 2, 24, {}, 0));
+    juce::AudioBuffer<float> b (2, 48000);
+
+    for (int i = 0; i < b.getNumSamples(); ++i)
+        b.setSample (0, i, 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / 48000.0));
+
+    b.copyFrom (1, 0, b, 0, 0, b.getNumSamples());
+    w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+    return f;
+}
+
+/** Renderiza la mezcla del primer segundo (como Exportar) y devuelve el pico. */
+static float picoDelRender (te::Edit& edit, const juce::File& destino)
+{
+    destino.deleteFile();
+    te::Renderer::Parameters p (edit);
+    p.destFile = destino;
+    p.audioFormat = edit.engine.getAudioFileFormatManager().getWavFormat();
+    p.bitDepth = 32;
+    p.sampleRateForAudio = 48000.0;
+    p.blockSizeForAudio = 512;
+    p.time = { te::TimePosition(), te::TimePosition::fromSeconds (1.0) };
+    p.tracksToDo = te::toBitSet (te::getAllTracks (edit));
+    p.usePlugins = true;
+    p.useMasterPlugins = true;
+    p.canRenderInMono = false;
+    p.checkNodesForAudio = false;
+
+    auto f = te::Renderer::renderToFile ("Prueba", p);
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (f));
+
+    if (r == nullptr)
+        return -1.0f;
+
+    juce::Range<float> rangos[2];
+    r->readMaxLevels (0, r->lengthInSamples, rangos, 2);
+    return juce::jmax (rangos[0].getEnd(), -rangos[0].getStart(), rangos[1].getEnd(), -rangos[1].getStart());
+}
 
 int main()
 {
     std::setvbuf (stdout, nullptr, _IONBF, 0);
     juce::ScopedJuceInitialiser_GUI juce;
-    te::Engine engine ("TxSound Studio Pruebas");
+    te::Engine engine ("TxSound Studio Pruebas", std::make_unique<UiPruebas>(), nullptr);
 
     auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas", {});
     dir.createDirectory();
@@ -138,6 +195,98 @@ int main()
             ver (ms.size() == 2 && ms[0]->getName() == "Entra locucion" && ms[1]->getName() == "Logo"
                  && SessionTc::format (*edit, Markers::timeOf (*ms[1])) == "00:00:30;00", "los marcadores se guardan");
         }
+    }
+
+    // --- Mezcla para post (S2b): FX, grupos, envios y salidas
+    {
+        auto edit = te::createEmptyEdit (engine, dir.getChildFile ("Mezcla.txstudio"));
+        auto& e = *edit;
+        auto seno = escribirSeno (dir.getChildFile ("seno.wav"));
+
+        auto voz = TrackHelpers::addAudioTrack (e, true, "Voz");
+        voz->insertWaveClip ("seno", seno, { { {}, te::TimePosition::fromSeconds (1.0) }, {} }, false);
+        auto reverb = Routing::addFxTrack (e, "Reverb");
+        auto delay = Routing::addFxTrack (e);
+        auto dialogo = Routing::addGroupTrack (e, "DIA");
+        auto stems = Routing::addGroupTrack (e);
+
+        ver (Routing::kind (*voz) == Routing::Kind::audio && Routing::isFx (*reverb) && Routing::isGroup (*dialogo),
+             "tipos de pista: audio, FX y grupo");
+        ver (Routing::fxBus (*reverb) == 0 && Routing::fxBus (*delay) == 1 && Routing::findFxTrack (e, 1) == delay,
+             "cada pista FX tiene su propio bus aux");
+        ver (delay->getName() == "FX 2" && stems->getName() == "Grupo 2", "nombres automaticos");
+        ver (TrackHelpers::getAssignedInput (*reverb) == nullptr && TrackHelpers::getAssignedInput (*dialogo) == nullptr,
+             "FX y grupos sin entrada fisica");
+
+        // Envios
+        auto envio = Routing::addSend (*voz, *reverb);
+        ver (envio != nullptr && Routing::getSends (*voz).size() == 1 && Routing::sendDestination (*envio) == reverb,
+             "envio de la voz a la reverb");
+        ver (! Routing::isPreFader (*envio), "el envio nace post-fader");
+        ver (Routing::addSend (*reverb, *delay) == nullptr && Routing::addSend (*dialogo, *reverb) == nullptr,
+             "FX y grupos no llevan envios (sin bucles)");
+        ver (TrackHelpers::getInserts (voz->pluginList).isEmpty() && TrackHelpers::getInserts (reverb->pluginList).isEmpty(),
+             "envios y retornos no ocupan inserts");
+        TrackHelpers::insertPluginAt (voz->pluginList, e.getPluginCache().createNewPlugin (te::EqualiserPlugin::xmlTypeName, {}), 0, false);
+        Routing::setPreFader (*envio, true);
+        auto lista = voz->pluginList.getPlugins();
+        ver (Routing::isPreFader (*envio) && lista.indexOf (TrackHelpers::getInserts (voz->pluginList)[0]) < lista.indexOf (envio),
+             "envio pre-fader, despues de los inserts");
+        Routing::setPreFader (*envio, false);
+        ver (! Routing::isPreFader (*envio), "y vuelta a post-fader");
+
+        // Salidas
+        ver (Routing::currentOutput (*voz).type == Routing::Output::Type::master, "las pistas salen al master por defecto");
+        Routing::Output aDia { Routing::Output::Type::group, dialogo->itemID.toString(), {} };
+        ver (Routing::setOutput (*voz, aDia) && Routing::currentOutput (*voz).type == Routing::Output::Type::group
+             && Routing::currentOutput (*voz).label == "DIA", "voz al grupo DIA");
+        Routing::Output aStems { Routing::Output::Type::group, stems->itemID.toString(), {} };
+        ver (Routing::setOutput (*dialogo, aStems), "grupo DIA a otro grupo");
+        ver (! Routing::setOutput (*stems, aDia) && Routing::currentOutput (*stems).type == Routing::Output::Type::master,
+             "un grupo no puede salir a otro que ya le alimenta (bucle)");
+        bool ofreceBucle = false;
+        for (auto& o : Routing::outputsFor (*stems))
+            ofreceBucle = ofreceBucle || o.id == dialogo->itemID.toString() || o.id == stems->itemID.toString();
+        ver (! ofreceBucle, "la lista de salidas no ofrece bucles");
+        Routing::setOutput (*dialogo, {});
+
+        // La senal pasa de verdad (render como Exportar)
+        auto render = dir.getChildFile ("render.wav");
+        envio->setMute (true);   // primero solo el camino directo
+        ver (picoDelRender (e, render) > 0.2f, "render: voz -> grupo DIA -> master suena");
+        dialogo->setMute (true);
+        ver (picoDelRender (e, render) < 0.001f, "render: grupo DIA silenciado -> silencio");
+        dialogo->setMute (false);
+        envio->setMute (false);
+        voz->getVolumePlugin()->setVolumeDb (-100.0f);
+        ver (picoDelRender (e, render) < 0.001f, "render: fader de la voz a -inf y envio post-fader -> silencio");
+        Routing::setPreFader (*envio, true);
+        ver (picoDelRender (e, render) > 0.2f, "render: envio pre-fader -> suena por la reverb");
+        reverb->setMute (true);
+        ver (picoDelRender (e, render) < 0.001f, "render: pista FX silenciada -> silencio");
+        reverb->setMute (false);
+
+        // Borrar pistas
+        Routing::prepareForDeletion (*reverb);
+        e.deleteTrack (reverb);
+        ver (Routing::getSends (*voz).isEmpty(), "borrar la FX quita los envios que iban a ella");
+        Routing::prepareForDeletion (*dialogo);
+        e.deleteTrack (dialogo);
+        ver (Routing::currentOutput (*voz).type == Routing::Output::Type::master, "borrar el grupo devuelve sus pistas al master");
+
+        // Guardar y abrir
+        auto otraFx = Routing::addFxTrack (e, "Sala");
+        Routing::addSend (*voz, *otraFx);
+        Routing::setOutput (*voz, aStems);
+        ver (te::EditFileOperations (e).save (true, true, false), "sesion de mezcla guardada");
+        auto otra = te::loadEditFromFile (engine, dir.getChildFile ("Mezcla.txstudio"));
+        auto pista = [&] (const char* nombre) -> te::AudioTrack* { for (auto t : te::getAudioTracks (*otra)) if (t->getName() == nombre) return t; return nullptr; };
+        auto v2 = pista ("Voz");
+        auto sala = pista ("Sala");
+        auto sends2 = v2 != nullptr ? Routing::getSends (*v2) : juce::Array<te::AuxSendPlugin*>();
+        ver (v2 != nullptr && sala != nullptr && Routing::isFx (*sala) && Routing::isFx (*pista ("FX 2")) && Routing::isGroup (*pista ("Grupo 2"))
+             && sends2.size() == 1 && Routing::sendDestination (*sends2[0]) == sala
+             && Routing::currentOutput (*v2).label == "Grupo 2", "tipos, envios y salidas se guardan");
     }
 
     dir.deleteRecursively();

@@ -2,6 +2,7 @@
 #include "LevelMeter.h"
 #include "engine/TrackHelpers.h"
 #include "engine/MeterTapPlugin.h"
+#include "engine/Routing.h"
 
 namespace txs
 {
@@ -175,6 +176,220 @@ namespace
         te::Plugin::Ptr plugin;
         std::function<void()> onScan;
     };
+
+    //==========================================================================
+    /** Un envio a una pista FX: destino (boton) y nivel (barra en dB). */
+    struct SendRow : public juce::Component
+    {
+        SendRow (te::AudioTrack& t, int i) : track (&t), index (i)
+        {
+            addAndMakeVisible (dest);
+            dest.setWantsKeyboardFocus (false);
+            dest.onClick = [this] { showMenu(); };
+            HelpCatalog::tag (dest, "mix.send");
+
+            addAndMakeVisible (level);
+            level.setSliderStyle (juce::Slider::LinearBar);
+            level.setRange (-60.0, 12.0, 0.1);
+            level.setSkewFactorFromMidPoint (-12.0);
+            level.setDoubleClickReturnValue (true, 0.0);
+            level.setWantsKeyboardFocus (false);
+            level.setTextValueSuffix ("");
+            level.textFromValueFunction = [] (double v) { return v <= -59.9 ? T ("-∞") : juce::String (v, 1); };
+            level.setColour (juce::Slider::trackColourId, juce::Colour (0xff9b6fd6).withAlpha (0.55f));
+            level.onValueChange = [this] { if (send != nullptr) send->setGainDb (faderToDb (level.getValue())); };
+            HelpCatalog::tag (level, "mix.send");
+        }
+
+        void update()
+        {
+            auto sends = Routing::getSends (*track);
+            send = juce::isPositiveAndBelow (index, sends.size()) ? sends[index] : nullptr;
+            setEnabled (index <= sends.size());
+
+            if (send == nullptr)
+            {
+                dest.setButtonText (T ("Envío ") + juce::String (index + 1) + "  +");
+                dest.setColour (juce::TextButton::textColourOffId, txui::dim.withAlpha (0.6f));
+                level.setVisible (false);
+                return;
+            }
+
+            auto fx = Routing::sendDestination (*send);
+            juce::String text = fx != nullptr ? fx->getName() : T ("(sin FX)");
+
+            if (Routing::isPreFader (*send))
+                text << " ·pre";
+
+            dest.setButtonText (text);
+            dest.setColour (juce::TextButton::textColourOffId, send->isMute() ? txui::dim.withAlpha (0.5f) : txui::text);
+            level.setVisible (true);
+
+            if (! level.isMouseButtonDown())
+                level.setValue (dbToFader (send->getGainDb()), juce::dontSendNotification);
+        }
+
+        void resized() override
+        {
+            auto r = getLocalBounds();
+            level.setBounds (r.removeFromRight (r.getWidth() * 2 / 5));
+            dest.setBounds (r.withTrimmedRight (1));
+        }
+
+    private:
+        void showMenu()
+        {
+            auto& edit = track->edit;
+            te::AudioTrack::Ptr t (track);
+            juce::PopupMenu fxMenu;
+
+            for (auto fx : Routing::getFxTracks (edit))
+            {
+                te::AudioTrack::Ptr fxPtr (fx);
+                te::Plugin::Ptr current (send.get());
+                const bool ticked = send != nullptr && Routing::sendDestination (*send) == fx;
+
+                fxMenu.addItem (fx->getName(), true, ticked, [t, fxPtr, current]
+                {
+                    t->edit.getUndoManager().beginNewTransaction ("Envio");
+
+                    if (auto s = dynamic_cast<te::AuxSendPlugin*> (current.get()))
+                        Routing::setSendDestination (*s, *fxPtr);
+                    else
+                        Routing::addSend (*t, *fxPtr);
+                });
+            }
+
+            if (fxMenu.getNumItems() > 0)
+                fxMenu.addSeparator();
+
+            fxMenu.addItem (T ("Nueva pista FX y enviar a ella"), [t, current = te::Plugin::Ptr (send.get())]
+            {
+                t->edit.getUndoManager().beginNewTransaction ("Nueva pista FX");
+
+                if (auto fx = Routing::addFxTrack (t->edit))
+                {
+                    if (auto s = dynamic_cast<te::AuxSendPlugin*> (current.get()))
+                        Routing::setSendDestination (*s, *fx);
+                    else
+                        Routing::addSend (*t, *fx);
+                }
+            });
+
+            if (send == nullptr)
+            {
+                fxMenu.showMenuAsync ({});
+                return;
+            }
+
+            te::Plugin::Ptr p (send.get());
+            juce::PopupMenu m;
+            m.addSectionHeader (T ("Envío ") + juce::String (index + 1));
+            m.addSubMenu (T ("Enviar a"), fxMenu);
+            const bool pre = Routing::isPreFader (*send);
+            m.addItem (T ("Pre-fader (no sigue al fader de la pista)"), true, pre, [p, pre]
+            {
+                if (auto s = dynamic_cast<te::AuxSendPlugin*> (p.get()))
+                {
+                    s->edit.getUndoManager().beginNewTransaction ("Envio pre/post");
+                    Routing::setPreFader (*s, ! pre);
+                }
+            });
+            m.addItem (T ("Silenciar el envío"), true, send->isMute(), [p]
+            {
+                if (auto s = dynamic_cast<te::AuxSendPlugin*> (p.get()))
+                    s->setMute (! s->isMute());
+            });
+            m.addSeparator();
+            m.addItem (T ("Quitar"), [p]
+            {
+                p->edit.getUndoManager().beginNewTransaction ("Quitar envio");
+                p->removeFromParent();
+            });
+            m.showMenuAsync ({});
+        }
+
+        te::AudioTrack::Ptr track;
+        int index;
+        juce::ReferenceCountedObjectPtr<te::AuxSendPlugin> send;   // (AuxSendPlugin::Ptr apunta a Plugin)
+        juce::TextButton dest;
+        juce::Slider level;
+    };
+
+    //==========================================================================
+    /** Selector de salida: master, grupos o una salida de la interfaz. */
+    struct OutputBox : public juce::ComboBox
+    {
+        explicit OutputBox (te::AudioTrack& t) : track (&t)
+        {
+            setWantsKeyboardFocus (false);
+            HelpCatalog::tag (*this, "mix.output");
+            onChange = [this] { chosen(); };
+        }
+
+        void update()
+        {
+            if (isPopupActive())
+                return;
+
+            options = Routing::outputsFor (*track);
+            const auto current = Routing::currentOutput (*track);
+            juce::String sig;
+
+            for (auto& o : options)
+                sig << (int) o.type << o.id << o.label << "|";
+
+            if (sig != signature)
+            {
+                signature = sig;
+                clear (juce::dontSendNotification);
+
+                for (int i = 0; i < options.size(); ++i)
+                {
+                    if (i == 1 && options[i].type == Routing::Output::Type::group)
+                        addSectionHeading (T ("Grupos"));
+
+                    if (options[i].type == Routing::Output::Type::device
+                         && (i == 0 || options[i - 1].type != Routing::Output::Type::device))
+                        addSectionHeading (T ("Salidas de la interfaz"));
+
+                    addItem (T ("→ ") + options[i].label, i + 1);
+                }
+            }
+
+            for (int i = 0; i < options.size(); ++i)
+                if (options[i].type == current.type && options[i].id == current.id)
+                {
+                    setSelectedId (i + 1, juce::dontSendNotification);
+                    return;
+                }
+
+            // Destino que ya no se ofrece (p. ej. un grupo que formaria bucle): se muestra igualmente
+            setText (T ("→ ") + current.label, juce::dontSendNotification);
+        }
+
+    private:
+        void chosen()
+        {
+            const int i = getSelectedId() - 1;
+
+            if (! juce::isPositiveAndBelow (i, options.size()))
+                return;
+
+            track->edit.getUndoManager().beginNewTransaction ("Salida de pista");
+
+            if (! Routing::setOutput (*track, options[i]))
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Salida"),
+                                                        T ("Esa salida crearía un bucle (el grupo ya recibe esta pista)."));
+
+            signature = {};
+            update();
+        }
+
+        te::AudioTrack::Ptr track;
+        juce::Array<Routing::Output> options;
+        juce::String signature;
+    };
 }
 
 //==============================================================================
@@ -318,10 +533,30 @@ public:
         }
 
         isInstrument = TrackHelpers::isInstrumentTrack (*track);
+        kind = Routing::kind (*track);
+
+        addAndMakeVisible (output);
+
+        if (Routing::isSourceTrack (*track))
+            for (int i = 0; i < Routing::maxSends; ++i)
+                addAndMakeVisible (sends.add (new SendRow (*track, i)));
+
+        addChildComponent (routeInfo);
+        routeInfo.setJustificationType (juce::Justification::centred);
+        routeInfo.setFont (juce::FontOptions (11.0f));
+        routeInfo.setColour (juce::Label::textColourId, txui::dim);
+
         addAndMakeVisible (input);
         HelpCatalog::tag (input, "mix.input");
         input.onChange = [this] { inputChanged(); };
         populateInputs();
+
+        if (kind == Routing::Kind::fx || kind == Routing::Kind::group)
+        {
+            input.setVisible (false);
+            routeInfo.setVisible (true);
+            HelpCatalog::tag (routeInfo, kind == Routing::Kind::fx ? "track.fx" : "track.group");
+        }
 
         if (isInstrument)
         {
@@ -369,6 +604,7 @@ public:
         arm.onClick  = [this] { TrackHelpers::setArmed (*track, ! TrackHelpers::isArmed (*track)); };
         solo.onClick = [this] { track->setSolo (! track->isSolo (false)); };
         mute.onClick = [this] { track->setMute (! track->isMuted (false)); };
+        arm.setVisible (kind == Routing::Kind::audio || kind == Routing::Kind::instrument);   // FX y grupos no graban
 
         addAndMakeVisible (name);
         name.setJustificationType (juce::Justification::centred);
@@ -421,11 +657,21 @@ public:
         r.removeFromBottom (4);
 
         input.setBounds (r.getX(), r.getY(), r.getWidth(), 22);
+        routeInfo.setBounds (r.getX(), r.getY(), r.getWidth(), 22);
         instrumentButton.setBounds (r.removeFromTop (22));
+        r.removeFromTop (2);
+        output.setBounds (r.removeFromTop (22));
         r.removeFromTop (4);
 
         for (auto s : slots)
             s->setBounds (r.removeFromTop (19).reduced (0, 1));
+
+        // Envios (las FX y los grupos dejan el hueco: los faders quedan alineados)
+        r.removeFromTop (3);
+        auto sendArea = r.removeFromTop (Routing::maxSends * 19);
+
+        for (auto s : sends)
+            s->setBounds (sendArea.removeFromTop (19).reduced (0, 1));
 
         r.removeFromTop (2);
         auto panArea = r.removeFromTop (40);
@@ -531,6 +777,36 @@ private:
 
         if (++inputTick % 16 == 0 && ! input.isPopupActive())
             populateInputs();
+
+        for (auto s : sends)
+            s->update();
+
+        if (inputTick % 4 == 0)
+        {
+            output.update();
+
+            if (kind == Routing::Kind::fx)
+            {
+                int n = 0;
+
+                for (auto t : te::getAudioTracks (track->edit))
+                    for (auto s : Routing::getSends (*t))
+                        if (Routing::sendDestination (*s) == track.get())
+                            ++n;
+
+                routeInfo.setText (T ("◄ ") + juce::String (n) + (n == 1 ? T (" envío") : T (" envíos")), juce::dontSendNotification);
+            }
+            else if (kind == Routing::Kind::group)
+            {
+                int n = 0;
+
+                for (auto t : te::getAudioTracks (track->edit))
+                    if (t != track.get() && t->getOutput().outputsToDestTrack (*track))
+                        ++n;
+
+                routeInfo.setText (T ("◄ ") + juce::String (n) + (n == 1 ? T (" pista") : T (" pistas")), juce::dontSendNotification);
+            }
+        }
     }
 
     AppContext& ctx;
@@ -543,6 +819,10 @@ private:
 
     juce::ComboBox input;
     juce::OwnedArray<InsertSlot> slots;
+    Routing::Kind kind = Routing::Kind::audio;
+    OutputBox output { *track };
+    juce::OwnedArray<SendRow> sends;
+    juce::Label routeInfo;
     bool isInstrument = false;
     juce::TextButton instrumentButton;
     std::function<void()> scanCallback;
@@ -596,6 +876,25 @@ public:
             addAndMakeVisible (l);
             l->setJustificationType (juce::Justification::centredLeft);
         }
+
+        addAndMakeVisible (outBox);
+        outBox.setWantsKeyboardFocus (false);
+        HelpCatalog::tag (outBox, "mix.masterOutput");
+        outBox.onChange = [this]
+        {
+            auto e = ctx.edit();
+
+            if (e == nullptr)
+                return;
+
+            auto outs = Routing::getHardwareOutputs (e->engine);
+            const int i = outBox.getSelectedId() - 1;
+
+            if (juce::isPositiveAndBelow (i, outs.size()))
+                Routing::setMasterOutput (e->engine, *outs[i]);
+
+            outSignature = {};
+        };
 
         title.setText ("MASTER", juce::dontSendNotification);
         title.setJustificationType (juce::Justification::centred);
@@ -651,6 +950,8 @@ public:
         auto r = getLocalBounds().reduced (8, 8);
         title.setBounds (r.removeFromBottom (22));
         r.removeFromBottom (4);
+        outBox.setBounds (r.removeFromBottom (22));
+        r.removeFromBottom (4);
 
         for (auto s : slots)
             s->setBounds (r.removeFromTop (21).reduced (0, 1));
@@ -687,6 +988,30 @@ private:
 
         dbLabel.setText (fader.getTextFromValue (fader.getValue()) + " dB", juce::dontSendNotification);
 
+        if (! outBox.isPopupActive())
+        {
+            auto outs = Routing::getHardwareOutputs (e->engine);
+            auto current = Routing::masterOutput (e->engine);
+            juce::String sig;
+
+            for (auto d : outs)
+                sig << d->getDeviceID() << (d == current ? "*" : "") << "|";
+
+            if (sig != outSignature)
+            {
+                outSignature = sig;
+                outBox.clear (juce::dontSendNotification);
+
+                for (int i = 0; i < outs.size(); ++i)
+                    outBox.addItem (T ("→ ") + Routing::outputName (*outs[i]), i + 1);
+
+                outBox.setSelectedId (outs.indexOf (current) + 1, juce::dontSendNotification);
+
+                if (outs.isEmpty())
+                    outBox.setText (T ("(sin salidas de audio)"), juce::dontSendNotification);
+            }
+        }
+
         auto inserts = TrackHelpers::getInserts (e->getMasterPluginList());
 
         for (int i = 0; i < slots.size(); ++i)
@@ -720,6 +1045,8 @@ private:
     DbFader fader;
     LevelMeter meter;
     juce::Label title, dbLabel, lufsM, lufsS, lufsI, corrLabel, normLabel;
+    juce::ComboBox outBox;
+    juce::String outSignature;
     juce::Rectangle<int> lufsArea, corrBar;
     float correlation = 1.0f;
 };

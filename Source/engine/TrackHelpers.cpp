@@ -179,7 +179,7 @@ void restoreInputs (te::Edit& edit)
 {
     for (auto t : te::getAudioTracks (edit))
     {
-        if (isInstrumentTrack (*t))
+        if (isInstrumentTrack (*t) || t->state.getProperty ("txKind").toString().isNotEmpty())   // instrumento, FX o grupo
             continue;
 
         auto current = getAssignedInput (*t);
@@ -222,6 +222,8 @@ bool isUserInsert (te::Plugin& p)
     return dynamic_cast<te::VolumeAndPanPlugin*> (&p) == nullptr
         && dynamic_cast<te::LevelMeterPlugin*> (&p) == nullptr
         && dynamic_cast<MeterTapPlugin*> (&p) == nullptr
+        && dynamic_cast<te::AuxSendPlugin*> (&p) == nullptr      // envios: van en su propia seccion
+        && dynamic_cast<te::AuxReturnPlugin*> (&p) == nullptr    // retorno de una pista FX
         && ! (bool) p.state.getProperty (txInstrumentId, false);
 }
 
@@ -257,7 +259,9 @@ void insertPluginAt (te::PluginList& list, te::Plugin::Ptr plugin, int slot, boo
         {
             auto* p = all.getObjectPointerUnchecked (i);
 
-            if ((! isMaster && dynamic_cast<te::VolumeAndPanPlugin*> (p) != nullptr)
+            // (y antes de los envios pre-fader: como en Pro Tools, los envios salen tras los inserts)
+            if ((! isMaster && (dynamic_cast<te::VolumeAndPanPlugin*> (p) != nullptr
+                                  || dynamic_cast<te::AuxSendPlugin*> (p) != nullptr))
                  || dynamic_cast<MeterTapPlugin*> (p) != nullptr)
             {
                 index = i;

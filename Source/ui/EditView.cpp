@@ -1,6 +1,7 @@
 #include "EditView.h"
 #include "engine/TrackHelpers.h"
 #include "engine/Markers.h"
+#include "engine/Routing.h"
 
 namespace txs
 {
@@ -209,7 +210,13 @@ public:
         name.setInterceptsMouseClicks (false, true);
         addAndMakeVisible (name);
 
-        format.setText (TrackHelpers::isStereo (t) ? T ("ESTÉREO") : "MONO", juce::dontSendNotification);
+        switch (Routing::kind (t))
+        {
+            case Routing::Kind::fx:          format.setText (T ("FX · ESTÉREO"), juce::dontSendNotification); break;
+            case Routing::Kind::group:       format.setText (T ("GRUPO · ESTÉREO"), juce::dontSendNotification); break;
+            case Routing::Kind::instrument:  format.setText (T ("INSTRUMENTO"), juce::dontSendNotification); break;
+            case Routing::Kind::audio:       format.setText (TrackHelpers::isStereo (t) ? T ("ESTÉREO") : "MONO", juce::dontSendNotification); break;
+        }
         format.setFont (juce::FontOptions (10.0f));
         format.setColour (juce::Label::textColourId, txui::dim);
         format.setInterceptsMouseClicks (false, false);
@@ -221,6 +228,9 @@ public:
             b->setWantsKeyboardFocus (false);
             addAndMakeVisible (b);
         }
+
+        // FX, grupos e instrumentos no graban audio
+        arm.setVisible (Routing::kind (t) == Routing::Kind::audio);
 
         arm.setColour (juce::TextButton::buttonOnColourId, txui::hot);
         solo.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffe8c547));
@@ -711,7 +721,7 @@ public:
                 auto dest = owner.tracks[target];
                 auto src = owner.tracks[dragTrackIndex];
 
-                if (TrackHelpers::isStereo (*dest) == TrackHelpers::isStereo (*src))
+                if (TrackHelpers::isStereo (*dest) == TrackHelpers::isStereo (*src) && Routing::isSourceTrack (*dest))
                 {
                     dragClip->moveTo (*dest);
                     owner.selectTrack (dest);
@@ -1052,6 +1062,7 @@ void EditView::deleteSelectedTrack()
 
     e->getUndoManager().beginNewTransaction ("Eliminar pista");
     ctx.selection().deselectAll();
+    Routing::prepareForDeletion (*t);   // envios a esta FX y salidas a este grupo
     e->deleteTrack (t);
     selectedTrackID = {};
 }
@@ -1236,7 +1247,7 @@ void EditView::importFiles (const juce::StringArray& files, te::AudioTrack* targ
         const bool stereo = af.getNumChannels() > 1;
         te::AudioTrack* track = first ? target : nullptr;
 
-        if (track == nullptr || TrackHelpers::isStereo (*track) != stereo)
+        if (track == nullptr || TrackHelpers::isStereo (*track) != stereo || ! Routing::isSourceTrack (*track))
             track = TrackHelpers::addAudioTrack (*e, stereo, src.getFileNameWithoutExtension());
 
         if (track == nullptr)

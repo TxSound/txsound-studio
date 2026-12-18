@@ -1,6 +1,7 @@
 #include "MainComponent.h"
 #include "engine/TrackHelpers.h"
 #include "engine/Markers.h"
+#include "engine/Routing.h"
 
 namespace txs
 {
@@ -156,7 +157,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::helpShortcuts, Cmd::about,
                   Cmd::gotoTimecode, Cmd::spotClip, Cmd::sessionTimecode,
                   Cmd::displayTimecode, Cmd::displayBars, Cmd::displayMinSec,
-                  Cmd::addMarker, Cmd::prevMarker, Cmd::nextMarker, Cmd::showMarkers, Cmd::loopToSelection });
+                  Cmd::addMarker, Cmd::prevMarker, Cmd::nextMarker, Cmd::showMarkers, Cmd::loopToSelection,
+                  Cmd::addFxTrack, Cmd::addGroupTrack });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -215,6 +217,8 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::nextMarker:      set (T ("Ir al marcador siguiente"), "Transporte"); break;
         case Cmd::showMarkers:     set (T ("Marcadores…"), "Ventana"); break;
         case Cmd::loopToSelection: set (T ("Ciclo a la selección de clips"), "Transporte"); break;
+        case Cmd::addFxTrack:      set (T ("Nueva pista de efectos (FX)"), "Pista"); break;
+        case Cmd::addGroupTrack:   set (T ("Nueva pista de grupo (bus para stems)"), "Pista"); break;
         case Cmd::spotClip:        set (T ("Colocar clip en TC…"), "Edición"); break;
         case Cmd::sessionTimecode: set (T ("Timecode de la sesión (fps e inicio)…"), "Archivo"); break;
         case Cmd::displayTimecode: set (T ("Contador y regla en timecode"), "Ventana");
@@ -307,6 +311,17 @@ bool MainComponent::perform (const InvocationInfo& info)
                     editView.selectTrack (t);
             }
             break;
+        case Cmd::addFxTrack:
+        case Cmd::addGroupTrack:
+            if (auto ed = studio.getEdit())
+            {
+                const bool fx = info.commandID == Cmd::addFxTrack;
+                ed->getUndoManager().beginNewTransaction (fx ? "Nueva pista FX" : "Nueva pista de grupo");
+
+                if (auto t = fx ? Routing::addFxTrack (*ed) : Routing::addGroupTrack (*ed))
+                    editView.selectTrack (t);
+            }
+            break;
         case Cmd::deleteTrack:      editView.deleteSelectedTrack(); break;
         case Cmd::split:            editView.splitAtCursor(); break;
         case Cmd::deleteSelection:  editView.deleteSelection(); break;
@@ -372,6 +387,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         case 2:
             add (Cmd::addMonoTrack); add (Cmd::addStereoTrack); add (Cmd::addInstrumentTrack);
+            add (Cmd::addFxTrack); add (Cmd::addGroupTrack);
             m.addSeparator();
             add (Cmd::deleteTrack);
             break;

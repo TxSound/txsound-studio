@@ -18,7 +18,8 @@ namespace Cmd
         toggleMixer, zoomIn, zoomOut, zoomToFit,
         helpShortcuts, about,
         gotoTimecode, spotClip, sessionTimecode, displayTimecode, displayBars, displayMinSec,
-        addMarker, prevMarker, nextMarker, showMarkers, loopToSelection
+        addMarker, prevMarker, nextMarker, showMarkers, loopToSelection,
+        addFxTrack, addGroupTrack
     };
 }
 

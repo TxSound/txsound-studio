@@ -2,6 +2,7 @@
 #include "MeterTapPlugin.h"
 #include "Templates.h"
 #include "TrackHelpers.h"
+#include "Routing.h"
 #include "SessionTimecode.h"
 #include "ui/PluginWindow.h"
 
@@ -208,6 +209,7 @@ void StudioEngine::attachEdit (std::unique_ptr<te::Edit> newEdit)
     MeterTapPlugin::ensureOnMaster (*edit);
     edit->getTransport().ensureContextAllocated();
     TrackHelpers::restoreInputs (*edit);
+    Routing::restoreOutputs (*edit);
 
     sendChangeMessage();
 }
