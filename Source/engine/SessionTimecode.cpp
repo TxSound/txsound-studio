@@ -143,3 +143,26 @@ std::optional<double> fileOriginSeconds (const juce::File& f)
     return (double) ref.getLargeIntValue() / reader->sampleRate;
 }
 } // namespace txs::SessionTc
+
+namespace txs::SessionTc
+{
+AbsoluteClips::AbsoluteClips (te::Edit& e) : state (e.state)
+{
+    apply (state);
+    state.addListener (this);
+}
+
+AbsoluteClips::~AbsoluteClips()
+{
+    state.removeListener (this);
+}
+
+void AbsoluteClips::apply (juce::ValueTree v)
+{
+    if (v.hasType (te::IDs::AUDIOCLIP) && (int) v.getProperty (te::IDs::sync, 0) != (int) te::Clip::syncAbsolute)
+        v.setProperty (te::IDs::sync, (int) te::Clip::syncAbsolute, nullptr);
+
+    for (auto child : v)
+        apply (child);
+}
+} // namespace txs::SessionTc

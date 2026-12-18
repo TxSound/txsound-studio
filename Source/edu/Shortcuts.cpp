@@ -25,6 +25,7 @@ namespace
             { Cmd::openSession,     KP ('o', ctrl, 0) },
             { Cmd::deleteSelection, KP (KP::deleteKey) },
             { Cmd::deleteSelection, KP (KP::backspaceKey) },
+            { Cmd::addMarker,       KP (KP::insertKey) },
         };
     }
 
@@ -83,6 +84,9 @@ namespace
             { Cmd::zoomIn,          KP ('+', ctrl, 0) },
             { Cmd::zoomOut,         KP ('-', ctrl, 0) },
             { Cmd::zoomToFit,       KP ('f', shift, 0) },
+            { Cmd::loopToSelection, KP ('p', 0, 0) },
+            { Cmd::prevMarker,      KP ('b', shift, 0) },
+            { Cmd::nextMarker,      KP ('n', shift, 0) },
         });
         return b;
     }

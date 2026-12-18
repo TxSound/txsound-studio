@@ -1,5 +1,6 @@
 #include "MainComponent.h"
 #include "engine/TrackHelpers.h"
+#include "engine/Markers.h"
 
 namespace txs
 {
@@ -154,7 +155,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::toggleMixer, Cmd::zoomIn, Cmd::zoomOut, Cmd::zoomToFit,
                   Cmd::helpShortcuts, Cmd::about,
                   Cmd::gotoTimecode, Cmd::spotClip, Cmd::sessionTimecode,
-                  Cmd::displayTimecode, Cmd::displayBars, Cmd::displayMinSec });
+                  Cmd::displayTimecode, Cmd::displayBars, Cmd::displayMinSec,
+                  Cmd::addMarker, Cmd::prevMarker, Cmd::nextMarker, Cmd::showMarkers, Cmd::loopToSelection });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -208,6 +210,11 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::helpShortcuts:   set (T ("Atajos de teclado…"), "Ayuda", false); break;
         case Cmd::about:           set (T ("Acerca de…"), "Ayuda", false); break;
         case Cmd::gotoTimecode:    set (T ("Ir a un TC…"), "Transporte"); break;
+        case Cmd::addMarker:       set (T ("Nuevo marcador en el cursor"), "Transporte"); break;
+        case Cmd::prevMarker:      set (T ("Ir al marcador anterior"), "Transporte"); break;
+        case Cmd::nextMarker:      set (T ("Ir al marcador siguiente"), "Transporte"); break;
+        case Cmd::showMarkers:     set (T ("Marcadores…"), "Ventana"); break;
+        case Cmd::loopToSelection: set (T ("Ciclo a la selección de clips"), "Transporte"); break;
         case Cmd::spotClip:        set (T ("Colocar clip en TC…"), "Edición"); break;
         case Cmd::sessionTimecode: set (T ("Timecode de la sesión (fps e inicio)…"), "Archivo"); break;
         case Cmd::displayTimecode: set (T ("Contador y regla en timecode"), "Ventana");
@@ -311,6 +318,15 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::zoomOut:          editView.zoom (1.0 / 1.5); break;
         case Cmd::zoomToFit:        editView.zoomToFit(); break;
         case Cmd::gotoTimecode:     showMixer (false); transport.editCounter(); break;
+        case Cmd::addMarker:        editView.addMarkerAtCursor(); break;
+        case Cmd::prevMarker:
+            if (auto m = Markers::previous (*e, tc.getPosition().inSeconds())) tc.setPosition (m->getPosition().getStart());
+            break;
+        case Cmd::nextMarker:
+            if (auto m = Markers::next (*e, tc.getPosition().inSeconds())) tc.setPosition (m->getPosition().getStart());
+            break;
+        case Cmd::showMarkers:      Dialogs::showMarkers (ctx); break;
+        case Cmd::loopToSelection:  showMixer (false); editView.loopToSelection(); break;
         case Cmd::spotClip:         showMixer (false); editView.spotSelection(); break;
         case Cmd::sessionTimecode:  Dialogs::showSessionTimecode (ctx); break;
         case Cmd::displayTimecode:  SessionTc::setDisplay (*e, SessionTc::Display::timecode); break;
@@ -362,7 +378,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 3:
             add (Cmd::playStop); add (Cmd::record); add (Cmd::returnToStart); add (Cmd::gotoTimecode);
             m.addSeparator();
-            add (Cmd::toggleLoop); add (Cmd::toggleClick);
+            add (Cmd::toggleLoop); add (Cmd::loopToSelection); add (Cmd::toggleClick);
+            m.addSeparator();
+            add (Cmd::addMarker); add (Cmd::prevMarker); add (Cmd::nextMarker);
             break;
         case 4:
             add (Cmd::toggleMixer);
@@ -370,6 +388,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::zoomIn); add (Cmd::zoomOut); add (Cmd::zoomToFit);
             m.addSeparator();
             add (Cmd::displayTimecode); add (Cmd::displayBars); add (Cmd::displayMinSec);
+            m.addSeparator();
+            add (Cmd::showMarkers);
             break;
         case 5:
             add (Cmd::helpShortcuts); add (Cmd::about);

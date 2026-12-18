@@ -1,6 +1,7 @@
 #pragma once
 
 #include <tracktion_engine/tracktion_engine.h>
+#include "SessionTimecode.h"
 
 namespace te = tracktion;
 
@@ -63,6 +64,7 @@ private:
     std::unique_ptr<te::Engine> engine;
     std::unique_ptr<te::SelectionManager> selectionManager;
     std::unique_ptr<te::Edit> edit;
+    std::unique_ptr<SessionTc::AbsoluteClips> absoluteClips;   // despues de edit: se destruye antes
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioEngine)
 };

@@ -90,6 +90,7 @@ target_sources(TxStudio PRIVATE
     Source/engine/LoudnessExport.cpp
     Source/engine/Timecode.cpp
     Source/engine/SessionTimecode.cpp
+    Source/engine/Markers.cpp
     Source/ui/MainComponent.cpp
     Source/ui/TransportBar.cpp
     Source/ui/EditView.cpp
@@ -167,7 +168,7 @@ option(TXSTUDIO_ENGINE_TESTS "Compilar TxStudioEngineTests" ON)
 if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     juce_add_console_app(TxStudioEngineTests PRODUCT_NAME "TxStudioEngineTests")
     target_sources(TxStudioEngineTests PRIVATE
-        Tests/EngineTests.cpp Source/engine/SessionTimecode.cpp Source/engine/Timecode.cpp)
+        Tests/EngineTests.cpp Source/engine/SessionTimecode.cpp Source/engine/Timecode.cpp Source/engine/Markers.cpp)
     target_include_directories(TxStudioEngineTests PRIVATE Source common/Source)
     get_target_property(_txdefs TxStudio COMPILE_DEFINITIONS)
     list(FILTER _txdefs EXCLUDE REGEX "^JUCE_ASIO=")

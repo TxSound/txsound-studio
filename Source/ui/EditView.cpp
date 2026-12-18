@@ -1,5 +1,6 @@
 #include "EditView.h"
 #include "engine/TrackHelpers.h"
+#include "engine/Markers.h"
 
 namespace txs
 {
@@ -12,6 +13,9 @@ class EditView::Ruler : public juce::Component
 public:
     explicit Ruler (EditView& o) : owner (o) { HelpCatalog::tag (*this, "edit.ruler"); }
 
+    // Franjas de arriba abajo: marcadores, ciclo, rejilla
+    static constexpr int markerH = 17, loopH = 9, gridY = markerH + loopH + 1;
+
     void paint (juce::Graphics& g) override
     {
         g.fillAll (juce::Colour (0xff15181c));
@@ -20,16 +24,37 @@ public:
         if (e == nullptr)
             return;
 
+        // Marcadores
+        g.setColour (juce::Colour (0xff101215));
+        g.fillRect (0, 0, getWidth(), markerH);
+        g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+
+        for (auto m : Markers::getAll (*e))
+        {
+            const float x = owner.timeToX (Markers::timeOf (*m));
+            if (x < -200.0f || x > (float) getWidth()) continue;
+
+            const bool dragging = m == dragMarker.get();
+            juce::Path flag;
+            flag.addTriangle (x, 0.0f, x + 8.0f, 0.0f, x, 10.0f);
+            g.setColour (dragging ? txui::accent : txui::warm);
+            g.fillPath (flag);
+            g.drawVerticalLine ((int) x, 0.0f, (float) markerH);
+            g.setColour (txui::text);
+            const auto label = dragging ? m->getName() + "  " + SessionTc::format (*e, Markers::timeOf (*m)) : m->getName();
+            g.drawText (label, (int) x + 10, 1, 220, markerH - 2, juce::Justification::centredLeft, true);
+        }
+
         // Zona de ciclo
-        auto& tc = e->getTransport();
-        auto loop = tc.getLoopRange();
+        auto& tr = e->getTransport();
+        auto loop = tr.getLoopRange();
 
         if (loop.getLength() > te::TimeDuration())
         {
             const float x1 = owner.timeToX (loop.getStart().inSeconds());
             const float x2 = owner.timeToX (loop.getEnd().inSeconds());
-            g.setColour ((tc.looping ? txui::accent : txui::dim).withAlpha (0.35f));
-            g.fillRect (juce::Rectangle<float> (x1, 0.0f, x2 - x1, 9.0f));
+            g.setColour ((tr.looping ? txui::accent : txui::dim).withAlpha (0.35f));
+            g.fillRect (juce::Rectangle<float> (x1, (float) markerH, x2 - x1, (float) loopH));
         }
 
         // Rejilla: compases, timecode o minutos:segundos, segun el contador
@@ -41,53 +66,128 @@ public:
         {
             const float x = owner.timeToX (line.time);
             g.setColour (txui::dim.withAlpha (line.major ? 0.8f : 0.35f));
-            g.drawVerticalLine ((int) x, line.major ? 10.0f : 20.0f, (float) getHeight());
+            g.drawVerticalLine ((int) x, (float) (line.major ? gridY : gridY + 10), (float) getHeight());
 
             if (line.major && line.label.isNotEmpty())
             {
                 g.setColour (txui::text);
-                g.drawText (line.label, (int) x + 3, 10, 90, 14, juce::Justification::left);
+                g.drawText (line.label, (int) x + 3, gridY, 90, 14, juce::Justification::left);
             }
         }
 
         g.setColour (txui::border);
+        g.drawHorizontalLine (markerH, 0.0f, (float) getWidth());
         g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
 
         // Cursor
-        const float px = owner.timeToX (tc.getPosition().inSeconds());
+        const float px = owner.timeToX (tr.getPosition().inSeconds());
         juce::Path tri;
         tri.addTriangle (px - 6.0f, (float) getHeight() - 10.0f, px + 6.0f, (float) getHeight() - 10.0f, px, (float) getHeight());
         g.setColour (txui::accent);
         g.fillPath (tri);
     }
 
+    te::MarkerClip* markerAt (te::Edit& e, int x)
+    {
+        // El de mas a la derecha gana (se pinta encima); la bandera ocupa ~10 px a la derecha de su linea
+        te::MarkerClip* found = nullptr;
+        for (auto m : Markers::getAll (e))
+        {
+            const float mx = owner.timeToX (Markers::timeOf (*m));
+            if ((float) x >= mx - 3.0f && (float) x <= mx + 10.0f)
+                found = m;
+        }
+        return found;
+    }
+
     void mouseDown (const juce::MouseEvent& m) override
     {
-        if (auto e = owner.ctx.edit())
+        auto e = owner.ctx.edit();
+        if (e == nullptr) return;
+
+        dragMarker = nullptr;
+        movedMarker = false;
+
+        if (m.y < markerH)
         {
-            dragStart = juce::jmax (0.0, owner.xToTime ((float) m.x));
-            e->getTransport().setPosition (te::TimePosition::fromSeconds (dragStart));
+            if (auto mk = markerAt (*e, m.x))
+            {
+                if (m.mods.isPopupMenu())
+                    return owner.showMarkerMenu (*mk);
+
+                dragMarker = mk;
+                markerOrig = Markers::timeOf (*mk);
+                e->getUndoManager().beginNewTransaction (T ("Mover marcador"));
+                e->getTransport().setPosition (te::TimePosition::fromSeconds (markerOrig));
+                return;
+            }
+
+            if (m.mods.isPopupMenu())
+            {
+                const double t = owner.snapToFrame (*e, juce::jmax (0.0, owner.xToTime ((float) m.x)));
+                juce::PopupMenu menu;
+                menu.addItem (T ("Nuevo marcador aquí"), [this, t]
+                {
+                    if (auto ed = owner.ctx.edit())
+                    {
+                        ed->getUndoManager().beginNewTransaction (T ("Nuevo marcador"));
+                        Markers::add (*ed, t);
+                    }
+                });
+                menu.showMenuAsync ({});
+                return;
+            }
         }
+
+        dragStart = juce::jmax (0.0, owner.xToTime ((float) m.x));
+        e->getTransport().setPosition (te::TimePosition::fromSeconds (dragStart));
     }
 
     void mouseDrag (const juce::MouseEvent& m) override
     {
-        if (auto e = owner.ctx.edit())
-        {
-            const double t = juce::jmax (0.0, owner.xToTime ((float) m.x));
+        auto e = owner.ctx.edit();
+        if (e == nullptr) return;
 
-            if (std::abs (t - dragStart) * owner.pixelsPerSecond > 4.0)
-            {
-                auto a = te::TimePosition::fromSeconds (juce::jmin (t, dragStart));
-                auto b = te::TimePosition::fromSeconds (juce::jmax (t, dragStart));
-                e->getTransport().setLoopRange ({ a, b });
-            }
+        if (dragMarker != nullptr)
+        {
+            if (std::abs (m.getDistanceFromDragStartX()) < 3 && ! movedMarker) return;
+            movedMarker = true;
+            const double t = owner.snapToFrame (*e, juce::jmax (0.0, markerOrig + m.getDistanceFromDragStartX() / owner.pixelsPerSecond));
+            Markers::move (*dragMarker, t);
+            e->getTransport().setPosition (te::TimePosition::fromSeconds (t));
+            repaint();
+            return;
         }
+
+        const double t = juce::jmax (0.0, owner.xToTime ((float) m.x));
+
+        if (std::abs (t - dragStart) * owner.pixelsPerSecond > 4.0)
+        {
+            auto a = te::TimePosition::fromSeconds (juce::jmin (t, dragStart));
+            auto b = te::TimePosition::fromSeconds (juce::jmax (t, dragStart));
+            e->getTransport().setLoopRange ({ a, b });
+        }
+    }
+
+    void mouseUp (const juce::MouseEvent&) override
+    {
+        dragMarker = nullptr;
+        repaint();
+    }
+
+    void mouseDoubleClick (const juce::MouseEvent& m) override
+    {
+        if (auto e = owner.ctx.edit())
+            if (m.y < markerH)
+                if (auto mk = markerAt (*e, m.x))
+                    owner.renameMarker (*mk);
     }
 
 private:
     EditView& owner;
-    double dragStart = 0.0;
+    double dragStart = 0.0, markerOrig = 0.0;
+    Markers::Ptr dragMarker;
+    bool movedMarker = false;
 };
 
 //==============================================================================
@@ -269,6 +369,11 @@ public:
         }
 
         drawBarLines (g, *e);
+
+        // Marcadores: linea fina en todas las pistas
+        g.setColour (txui::warm.withAlpha (0.35f));
+        for (auto mk : Markers::getAll (*e))
+            g.drawVerticalLine ((int) owner.timeToX (Markers::timeOf (*mk)), 0.0f, (float) getHeight());
 
         // Clips
         for (int i = 0; i < tracks.size(); ++i)
@@ -508,7 +613,21 @@ public:
             return;
         }
 
-        owner.ctx.selection().selectOnly (h.clip);
+        // Mayus o Ctrl + clic: anade o quita el clip de la seleccion (varios clips para colocar o hacer ciclo)
+        auto& sel = owner.ctx.selection();
+
+        if (m.mods.isShiftDown() || m.mods.isCommandDown())
+        {
+            if (sel.isSelected (h.clip)) sel.deselect (h.clip);
+            else                         sel.addToSelection (h.clip);
+            mode = Mode::none;
+            repaint();
+            return;
+        }
+
+        // Clic derecho sobre un clip ya seleccionado: el menu actua sobre toda la seleccion
+        if (! (m.mods.isPopupMenu() && sel.isSelected (h.clip)))
+            sel.selectOnly (h.clip);
 
         if (m.mods.isPopupMenu())
         {
@@ -612,6 +731,7 @@ public:
         menu.addItem (T ("Colocar en TC…"), [this] { owner.spotSelection(); });
         menu.addItem (T ("Colocar en su TC de origen (BWF)"), SessionTc::fileOriginSeconds (clip.getOriginalFile()).has_value(),
                       false, [this] { owner.spotSelectionToOrigin(); });
+        menu.addItem (T ("Ciclo a la selección"), [this] { owner.loopToSelection(); });
         menu.addSeparator();
         menu.addItem (T ("Dividir en el cursor"), [this] { owner.splitAtCursor(); });
         menu.addItem (T ("Normalizar (pico a -1 dBFS)"), [this] { owner.normaliseSelection(); });
@@ -1354,6 +1474,109 @@ void EditView::spotSelectionToOrigin()
     if (! problems.isEmpty())
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Colocar en TC de origen"),
                                                 problems.joinIntoString ("\n"));
+}
+
+//==============================================================================
+//  Ciclo a la seleccion y marcadores
+//==============================================================================
+void EditView::loopToSelection()
+{
+    auto e = ctx.edit();
+    if (e == nullptr) return;
+
+    auto clips = getSelectedClips();
+    if (clips.isEmpty())
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Ciclo a la selección"),
+            T ("Selecciona uno o varios clips (Mayús o Ctrl + clic para añadir más)."));
+        return;
+    }
+
+    auto start = clips[0]->getPosition().getStart(), end = clips[0]->getPosition().getEnd();
+    for (auto c : clips)
+    {
+        start = juce::jmin (start, c->getPosition().getStart());
+        end = juce::jmax (end, c->getPosition().getEnd());
+    }
+
+    // Exactamente los bordes de los clips (sin redondear a cuadros ni a la rejilla)
+    auto& tr = e->getTransport();
+    tr.setLoopRange ({ start, end });
+    tr.looping = true;
+    tr.setPosition (start);
+    ruler->repaint();
+    lanes->repaint();
+}
+
+void EditView::addMarkerAtCursor()
+{
+    auto e = ctx.edit();
+    if (e == nullptr) return;
+
+    e->getUndoManager().beginNewTransaction (T ("Nuevo marcador"));
+    Markers::add (*e, e->getTransport().getPosition().inSeconds());
+    ruler->repaint();
+    lanes->repaint();
+}
+
+void EditView::renameMarker (te::MarkerClip& mk)
+{
+    auto* w = new juce::AlertWindow (T ("Renombrar marcador"), {}, juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("name", mk.getName(), T ("Nombre"));
+    w->addButton (T ("Aceptar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton (T ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->setLookAndFeel (&ctx.lnf);
+
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, m = Markers::Ptr (&mk)] (int r)
+    {
+        if (r != 1) return;
+        m->edit.getUndoManager().beginNewTransaction (T ("Renombrar marcador"));
+        Markers::rename (*m, w->getTextEditorContents ("name"));
+        ruler->repaint();
+    }), true);
+}
+
+void EditView::spotMarker (te::MarkerClip& mk)
+{
+    auto* w = new juce::AlertWindow (T ("Mover marcador a un TC"), mk.getName(), juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("tc", SessionTc::format (mk.edit, Markers::timeOf (mk)), "TC");
+    w->addButton (T ("Mover"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton (T ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->setLookAndFeel (&ctx.lnf);
+
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, m = Markers::Ptr (&mk)] (int r)
+    {
+        if (r != 1) return;
+        juce::String error;
+        if (auto t = SessionTc::parse (m->edit, w->getTextEditorContents ("tc"), error))
+        {
+            m->edit.getUndoManager().beginNewTransaction (T ("Mover marcador"));
+            Markers::move (*m, *t);
+            ruler->repaint();
+            lanes->repaint();
+        }
+        else
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Mover marcador"), error);
+    }), true);
+}
+
+void EditView::showMarkerMenu (te::MarkerClip& mk)
+{
+    juce::PopupMenu menu;
+    menu.addSectionHeader (mk.getName() + "   " + SessionTc::format (mk.edit, Markers::timeOf (mk)));
+    menu.addItem (T ("Ir al marcador"), [m = Markers::Ptr (&mk)]
+                  { m->edit.getTransport().setPosition (m->getPosition().getStart()); });
+    menu.addItem (T ("Renombrar…"), [this, m = Markers::Ptr (&mk)] { renameMarker (*m); });
+    menu.addItem (T ("Mover a un TC…"), [this, m = Markers::Ptr (&mk)] { spotMarker (*m); });
+    menu.addSeparator();
+    menu.addItem (T ("Eliminar marcador"), [this, m = Markers::Ptr (&mk)]
+    {
+        m->edit.getUndoManager().beginNewTransaction (T ("Eliminar marcador"));
+        Markers::remove (*m);
+        ruler->repaint();
+        lanes->repaint();
+    });
+    menu.showMenuAsync ({});
 }
 
 } // namespace txs

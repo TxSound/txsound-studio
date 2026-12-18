@@ -3,6 +3,7 @@
 // No toca los ajustes ni las sesiones de TxSound Studio: usa su propio nombre de motor.
 #include <tracktion_engine/tracktion_engine.h>
 #include "engine/SessionTimecode.h"
+#include "engine/Markers.h"
 #include <cstdio>
 
 namespace te = tracktion;
@@ -47,6 +48,7 @@ int main()
     {
         auto edit = te::createEmptyEdit (engine, sesion);
         auto& e = *edit;
+        SessionTc::AbsoluteClips absolutos (e);
 
         // --- Sesion por defecto: 25 fps, 00:00:00:00
         SessionTc::setup (e, tc::defaultRate(), 0);
@@ -101,6 +103,22 @@ int main()
         ver (r.wasOk() && cerca (inicioDe (clip.get()), 2.0), "cambio a 29,97 DF sin mover el clip");
         ver (SessionTc::format (e, 0.0) == "00:00:00;00", "29,97 DF se muestra con ';'");
 
+        // --- Marcadores
+        auto m2 = Markers::add (e, 20.0, "Logo");
+        auto m1 = Markers::add (e, 5.0);
+        ver (m1 != nullptr && m2 != nullptr && Markers::getAll (e).size() == 2, "dos marcadores creados");
+        ver (Markers::getAll (e)[0] == m1 && m1->getName().startsWith ("Marcador"), "ordenados por tiempo, con nombre automatico");
+        ver (Markers::next (e, 5.0) == m2 && Markers::previous (e, 20.0) == m1 && Markers::next (e, 20.0) == nullptr,
+             "siguiente y anterior");
+        Markers::move (*m2, *SessionTc::parse (e, "00:00:30;00", err));
+        ver (SessionTc::format (e, Markers::timeOf (*m2)) == "00:00:30;00", "marcador movido a un TC");
+        auto& tempo = *e.tempoSequence.getTempo (0);
+        tempo.setBpm (90.0);
+        ver (SessionTc::format (e, Markers::timeOf (*m2)) == "00:00:30;00", "el marcador no se mueve si cambia el tempo");
+        ver (cerca (inicioDe (clip.get()), 2.0) && clip->getSyncType() == te::Clip::syncAbsolute, "el clip de audio tampoco (anclado al tiempo)");
+        Markers::rename (*m1, "  Entra locucion ");
+        ver (m1->getName() == "Entra locucion", "renombrar");
+
         // --- Guardar y volver a abrir
         SessionTc::setDisplay (e, SessionTc::Display::bars);
         ver (te::EditFileOperations (e).save (true, true, false), "sesion guardada");
@@ -116,6 +134,9 @@ int main()
             ver (SessionTc::display (*edit) == SessionTc::Display::bars, "formato del contador se guarda");
             auto c = te::getAudioTracks (*edit).getFirst()->getClips().getFirst();
             ver (c != nullptr && cerca (inicioDe (c), 2.0), "el clip sigue en su sitio");
+            auto ms = Markers::getAll (*edit);
+            ver (ms.size() == 2 && ms[0]->getName() == "Entra locucion" && ms[1]->getName() == "Logo"
+                 && SessionTc::format (*edit, Markers::timeOf (*ms[1])) == "00:00:30;00", "los marcadores se guardan");
         }
     }
 

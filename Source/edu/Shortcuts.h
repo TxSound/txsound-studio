@@ -17,7 +17,8 @@ namespace Cmd
         split, deleteSelection, normalize, fadeIn, fadeOut,
         toggleMixer, zoomIn, zoomOut, zoomToFit,
         helpShortcuts, about,
-        gotoTimecode, spotClip, sessionTimecode, displayTimecode, displayBars, displayMinSec
+        gotoTimecode, spotClip, sessionTimecode, displayTimecode, displayBars, displayMinSec,
+        addMarker, prevMarker, nextMarker, showMarkers, loopToSelection
     };
 }
 

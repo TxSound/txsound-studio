@@ -194,6 +194,7 @@ void StudioEngine::attachEdit (std::unique_ptr<te::Edit> newEdit)
 {
     edit = std::move (newEdit);
     edit->playInStopEnabled = true;
+    absoluteClips = std::make_unique<SessionTc::AbsoluteClips> (*edit);   // audio anclado al TC, no a compases
 
     // Las grabaciones van a la carpeta Audio de la sesion, como en Pro Tools
     auto audioDir = edit->editFileRetriever().getParentDirectory().getChildFile ("Audio");
@@ -225,6 +226,7 @@ void StudioEngine::closeSession()
     edit->getTransport().stop (false, true);
     saveSession();
     selectionManager->deselectAll();
+    absoluteClips.reset();
     edit.reset();
     sendChangeMessage();
 }

@@ -51,6 +51,15 @@ public:
     /** Colocar cada clip seleccionado en su TC de origen (WAV con marca de tiempo BWF). */
     void spotSelectionToOrigin();
 
+    /** Zona de ciclo exactamente del inicio del primer clip seleccionado al final del ultimo, y ciclo activado. */
+    void loopToSelection();
+
+    // Marcadores
+    void addMarkerAtCursor();
+    void showMarkerMenu (te::MarkerClip&);
+    void renameMarker (te::MarkerClip&);
+    void spotMarker (te::MarkerClip&);
+
     te::AudioTrack* getSelectedTrack() const;
     void selectTrack (te::AudioTrack*);
     juce::Array<te::AudioClipBase*> getSelectedClips() const;
@@ -60,7 +69,7 @@ public:
     float timeToX (double seconds) const        { return (float) ((seconds - viewStart) * pixelsPerSecond); }
     double xToTime (float x) const              { return viewStart + x / pixelsPerSecond; }
 
-    static constexpr int headerWidth = 210, rulerHeight = 30, trackHeight = 86, scrollSize = 14;
+    static constexpr int headerWidth = 210, rulerHeight = 48, trackHeight = 86, scrollSize = 14;
 
     /** Lineas de la rejilla entre dos instantes, segun el formato de la sesion (compases, TC o min:seg). */
     struct GridLine { double time; bool major; juce::String label; };

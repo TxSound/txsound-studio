@@ -28,7 +28,7 @@
 | 18 dic 2026 | Studio gratis siempre: se quitan la edición Pro y la licencia (no hay código de producto `studio` en TxSound Licencias v2). Ejecutable `TxSound Studio.exe` |
 | 18 dic 2026 | Submódulo `common` en `7816e30` (rama `edu-cabecera` de txsound-common, la misma que los plugins 1.0.3): licencias v2, logo nuevo en SVG, marca TxSound. Studio dibuja el logo desde el SVG común |
 | 18 dic 2026 | Instalador: `{commonpf64}\TxSound\Studio`, acceso en Inicio y escritorio opcional. AppId `{F9F692A8-B7B7-47CF-9838-DD5675A7934A}` (lo usa el catálogo del Hub) |
-| 18 dic 2026 | Plan por fases: S1 puesta al día · S2 timecode (sesión en TC, 00:00:00:00 por defecto e inicio configurable; colocar cada clip o pieza en el TC que se escriba; el vídeo y el AAF importados respetan su TC de origen) · S3 vídeo (FFmpeg dinámico, LGPL; sin el VideoComponent de JUCE) · S4 importar AAF (LibAAF, solo lectura) · S5 TxSound Connect como VST3 insertado (sin mezclar su código) · S6 exportación WAV BWF con TC (mezcla y stems; AAF de salida más adelante) · S7 asistente y pulido. Ninguna fase avanza sin prueba real de Chema |
+| 18 dic 2026 | Plan por fases: S1 puesta al día · S2 timecode (sesión en TC, 00:00:00:00 por defecto e inicio configurable; colocar cada clip o pieza en el TC que se escriba; el vídeo y el AAF importados respetan su TC de origen; marcadores; ciclo ajustado a la selección de clips) · S2b mezcla para post (envíos a pistas de efectos, buses y grupos para stems, master y buses a cualquier salida de la interfaz) · S3 vídeo (FFmpeg dinámico, LGPL; sin el VideoComponent de JUCE) · S4 importar AAF (LibAAF, solo lectura) · S5 TxSound Connect como VST3 insertado (sin mezclar su código) · S6 exportación WAV BWF con TC (mezcla y stems; AAF de salida más adelante) · S7 asistente y pulido. Ninguna fase avanza sin prueba real de Chema |
 
 ## Pendiente de decidir
 
@@ -71,6 +71,9 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 - Regla con el mismo formato que el contador; en TC las marcas caen en cuadros enteros.
 - **Colocar en TC** (Edición > Colocar clip en TC…, o clic derecho en el clip): el inicio o el final del clip va al TC escrito; varios clips se mueven juntos. Al arrastrar en modo TC los clips se ajustan a cuadros enteros. El clip seleccionado muestra su TC de inicio.
 - **TC de origen**: un WAV con marca de tiempo BWF se puede colocar en su TC de origen (clic derecho en el clip). Es la misma base que usarán el vídeo (S3) y el AAF (S4).
+- **Marcadores** (añadido tras la prueba de S1): franja encima de la regla. Insert o Transporte > Nuevo marcador en el cursor; clic para ir, arrastrar para mover (a cuadros), doble clic para renombrar, clic derecho para mover a un TC o eliminar. Ventana > Marcadores: lista con su TC (como Memory Locations). Marcador anterior/siguiente en Transporte. Anclados al tiempo: no se mueven si cambia el tempo.
+- **Ciclo a la selección**: el ciclo va exactamente del inicio del primer clip seleccionado al final del último (Mayús o Ctrl + clic para seleccionar varios). Transporte > Ciclo a la selección de clips, clic derecho en el clip, o P en el perfil Cubase/Nuendo.
+- **Audio anclado al tiempo**: los clips de audio ya no siguen los compases, así que cambiar el tempo no mueve una locución de su TC (Tracktion los anclaba a compases). Se corrige también al abrir sesiones anteriores.
 - Plantillas: Spot de TV, Voz y Podcast en TC; Banda y Mezcla musical en compases.
 - Pruebas automáticas: timecode (drop-frame incluido) y motor real (colocar, cambiar inicio, BWF, guardar y abrir).
 
@@ -84,7 +87,7 @@ Pendiente de probar en real: todo lo anterior con audio de verdad, en especial c
 - Compilación local con ASIO e instalador `TxSound-Studio-Setup-<versión>.exe`. Sin GitHub Actions.
 - Studio en el catálogo del Hub (rama `hub-fase1`), como producto gratuito sin licencia.
 
-Pendiente de probar en real: instalación, arranque, ASIO, grabación, carga de los VST3 TxSound, instalar/actualizar/desinstalar desde el Hub.
+**Probada y aprobada por Chema (18 dic 2026).** Sus observaciones de frames, regla en TC e ir a un TC ya están en S2; marcadores y ciclo a la selección se añaden a S2; envíos, buses, grupos y salidas van a la nueva fase S2b.
 
 ### 0.1.0 — primera entrega
 

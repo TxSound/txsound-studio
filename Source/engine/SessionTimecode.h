@@ -50,3 +50,25 @@ void setDisplay (te::Edit&, Display);
 /** TC de origen de un WAV/BWF (bext TimeReference), en segundos desde medianoche. */
 std::optional<double> fileOriginSeconds (const juce::File&);
 } // namespace txs::SessionTc
+
+namespace txs::SessionTc
+{
+/**
+    Ancla los clips de audio al tiempo absoluto (como Pro Tools y Nuendo con pistas de audio): si cambia
+    el tempo, una locucion colocada en un TC no se mueve. Tracktion los ancla a compases por defecto.
+    Al crearse corrige los clips que ya hay (sesiones anteriores) y, mientras vive, los nuevos
+    (importar, grabar, dividir, pegar). No crea pasos de deshacer.
+*/
+class AbsoluteClips : private juce::ValueTree::Listener
+{
+public:
+    explicit AbsoluteClips (te::Edit&);
+    ~AbsoluteClips() override;
+
+    static void apply (juce::ValueTree);   // ese arbol y todo lo que contiene
+
+private:
+    void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree& child) override  { apply (child); }
+    juce::ValueTree state;
+};
+} // namespace txs::SessionTc

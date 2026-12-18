@@ -4,6 +4,7 @@
 #include "engine/TrackHelpers.h"
 #include "engine/LoudnessExport.h"
 #include "ui/Logo.h"
+#include "engine/Markers.h"
 
 namespace txs
 {
@@ -702,6 +703,165 @@ namespace
         juce::TextEditor target, tp, report;
     };
 
+    //==========================================================================
+    // Lista de marcadores (como Memory Locations de Pro Tools). Ventana no modal: se puede seguir
+    // editando con ella abierta. Lee la sesion en cada refresco, asi que sobrevive a cerrarla.
+    class MarkerList : public juce::Component, private juce::ListBoxModel, private juce::Timer
+    {
+    public:
+        explicit MarkerList (AppContext& c) : ctx (c)
+        {
+            list.setModel (this);
+            list.setRowHeight (26);
+            list.setColour (juce::ListBox::backgroundColourId, juce::Colour (0xff15181c));
+            addAndMakeVisible (list);
+
+            for (auto* b : { &addButton, &gotoButton, &renameButton, &moveButton, &deleteButton })
+                addAndMakeVisible (b);
+
+            addButton.onClick = [this]
+            {
+                if (auto e = ctx.edit())
+                {
+                    e->getUndoManager().beginNewTransaction (T ("Nuevo marcador"));
+                    Markers::add (*e, e->getTransport().getPosition().inSeconds());
+                }
+            };
+            gotoButton.onClick = [this] { if (auto m = selected()) m->edit.getTransport().setPosition (m->getPosition().getStart()); };
+            renameButton.onClick = [this] { if (auto m = selected()) ask (*m, false); };
+            moveButton.onClick = [this] { if (auto m = selected()) ask (*m, true); };
+            deleteButton.onClick = [this]
+            {
+                if (auto m = selected())
+                {
+                    m->edit.getUndoManager().beginNewTransaction (T ("Eliminar marcador"));
+                    Markers::remove (*m);
+                }
+            };
+
+            setSize (460, 380);
+            startTimerHz (5);
+        }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (10);
+            auto b = r.removeFromBottom (32);
+            const int w = (b.getWidth() - 4 * 6) / 5;
+            for (auto* btn : { &addButton, &gotoButton, &renameButton, &moveButton, &deleteButton })
+            {
+                btn->setBounds (b.removeFromLeft (w));
+                b.removeFromLeft (6);
+            }
+            r.removeFromBottom (8);
+            list.setBounds (r);
+        }
+
+    private:
+        int getNumRows() override { return markers.size(); }
+
+        void paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool sel) override
+        {
+            auto e = ctx.edit();
+            if (e == nullptr || ! juce::isPositiveAndBelow (row, markers.size())) return;
+            auto m = markers[row];
+
+            if (sel) g.fillAll (txui::accent.withAlpha (0.2f));
+            g.setColour (txui::warm);
+            g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 14.0f, juce::Font::plain));
+            g.drawText (SessionTc::format (*e, Markers::timeOf (*m)), 8, 0, 130, h, juce::Justification::centredLeft);
+            g.setColour (txui::text);
+            g.setFont (juce::FontOptions (14.0f));
+            g.drawText (m->getName(), 146, 0, w - 150, h, juce::Justification::centredLeft, true);
+        }
+
+        void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override
+        {
+            if (juce::isPositiveAndBelow (row, markers.size()))
+                markers[row]->edit.getTransport().setPosition (markers[row]->getPosition().getStart());
+        }
+
+        void timerCallback() override
+        {
+            juce::Array<te::MarkerClip*> now;
+            juce::String sig;
+            if (auto e = ctx.edit())
+                for (auto m : Markers::getAll (*e))
+                {
+                    now.add (m);
+                    sig << m->itemID.toString() << m->getName() << Markers::timeOf (*m) << ";";
+                }
+
+            if (sig != signature)
+            {
+                signature = sig;
+                markers.clear();
+                for (auto m : now) markers.add (m);
+                list.updateContent();
+                list.repaint();
+            }
+        }
+
+        te::MarkerClip* selected() const
+        {
+            const auto row = list.getSelectedRow();
+            return juce::isPositiveAndBelow (row, markers.size()) ? markers[row].get() : nullptr;
+        }
+
+        void ask (te::MarkerClip& mk, bool tc)
+        {
+            auto* w = new juce::AlertWindow (tc ? T ("Mover marcador a un TC") : T ("Renombrar marcador"), mk.getName(),
+                                             juce::MessageBoxIconType::NoIcon);
+            w->addTextEditor ("v", tc ? SessionTc::format (mk.edit, Markers::timeOf (mk)) : mk.getName(), tc ? "TC" : T ("Nombre"));
+            w->addButton (T ("Aceptar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+            w->addButton (T ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            w->setLookAndFeel (&ctx.lnf);
+            w->enterModalState (true, juce::ModalCallbackFunction::create ([w, tc, m = Markers::Ptr (&mk)] (int r)
+            {
+                if (r != 1) return;
+                const auto v = w->getTextEditorContents ("v");
+                juce::String error;
+
+                if (! tc)
+                {
+                    m->edit.getUndoManager().beginNewTransaction (T ("Renombrar marcador"));
+                    Markers::rename (*m, v);
+                }
+                else if (auto t = SessionTc::parse (m->edit, v, error))
+                {
+                    m->edit.getUndoManager().beginNewTransaction (T ("Mover marcador"));
+                    Markers::move (*m, *t);
+                }
+                else
+                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Mover marcador"), error);
+            }), true);
+        }
+
+        AppContext& ctx;
+        juce::ListBox list;
+        juce::ReferenceCountedArray<te::MarkerClip> markers;
+        juce::String signature = "-";
+        juce::TextButton addButton { T ("Nuevo") }, gotoButton { T ("Ir") }, renameButton { T ("Renombrar") },
+                         moveButton { T ("Mover a TC") }, deleteButton { T ("Eliminar") };
+    };
+
+    struct ToolWindow : juce::DocumentWindow, private juce::DeletedAtShutdown
+    {
+        ToolWindow (const juce::String& title, juce::Component* content, juce::LookAndFeel& lnf)
+            : DocumentWindow (title, juce::Colour (0xff1b1e23), closeButton)
+        {
+            setUsingNativeTitleBar (true);
+            setContentOwned (content, true);
+            setResizable (true, false);
+            setLookAndFeel (&lnf);
+            setAlwaysOnTop (true);
+            centreWithSize (getWidth(), getHeight());
+            setVisible (true);
+        }
+        ~ToolWindow() override { setLookAndFeel (nullptr); }
+        void closeButtonPressed() override { setVisible (false); }
+    };
+
     void launch (juce::Component* content, const juce::String& title, juce::LookAndFeel& lnf)
     {
         juce::DialogWindow::LaunchOptions o;
@@ -752,6 +912,17 @@ namespace Dialogs
         ed->setText (Shortcuts::describeProfile (ctx.commands, profileId));
         ed->setSize (560, 520);
         launch (ed, T ("Atajos de teclado"), ctx.lnf);
+    }
+
+    void showMarkers (AppContext& ctx)
+    {
+        static juce::Component::SafePointer<ToolWindow> window;   // una sola; se borra al salir (DeletedAtShutdown)
+
+        if (window == nullptr)
+            window = new ToolWindow (T ("Marcadores"), new MarkerList (ctx), ctx.lnf);
+
+        window->setVisible (true);
+        window->toFront (true);
     }
 
     void showSessionTimecode (AppContext& ctx)

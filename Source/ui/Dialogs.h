@@ -57,6 +57,9 @@ namespace Dialogs
     /** Frecuencia (fps) e inicio de TC de la sesion abierta. */
     void showSessionTimecode (AppContext&);
 
+    /** Lista de marcadores de la sesion (ir, renombrar, mover a un TC, eliminar). */
+    void showMarkers (AppContext&);
+
     /** Perfil de atajos guardado. */
     juce::String getShortcutProfile (te::Engine&);
     void setShortcutProfile (te::Engine&, const juce::String&);
