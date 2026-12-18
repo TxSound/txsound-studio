@@ -7,6 +7,8 @@
 #include "engine/Routing.h"
 #include "engine/TrackHelpers.h"
 #include "engine/Normalize.h"
+#include "engine/Controllers.h"
+#include "engine/HuiSurface.h"
 #include <cstdio>
 
 namespace te = tracktion;
@@ -39,9 +41,29 @@ static juce::File escribirBwf (const juce::File& f, juce::int64 timeReference)
 /** Ejecuta las tareas (render) en el mismo hilo: el UIBehaviour por defecto no las ejecuta. */
 struct UiPruebas : public te::UIBehaviour
 {
+    te::Edit* enFoco = nullptr;
+    te::SelectionManager* seleccion = nullptr;
+    te::Edit* getCurrentlyFocusedEdit() override                         { return enFoco; }
+    te::SelectionManager* getCurrentlyFocusedSelectionManager() override { return seleccion; }
+
     void runTaskWithProgressBar (te::ThreadPoolJobWithProgress& job) override
     {
         while (job.runJob() != juce::ThreadPoolJob::jobHasFinished) {}
+    }
+};
+
+/** Como en la app: de las controladoras de Tracktion solo Mackie Control (el HUI lo anade Controllers). */
+struct MotorPruebas : public te::EngineBehaviour
+{
+    // Sin abrir la tarjeta de sonido ni los puertos MIDI: las pruebas renderizan sin dispositivos
+    bool autoInitialiseDeviceManager() override { return false; }
+
+    ControlSurfaces getDesiredControlSurfaces() override
+    {
+        ControlSurfaces c;
+        c.mackieMCU = true;
+        c.mackieC4 = c.iconProG2 = c.tranzport = c.alphaTrack = c.remoteSL = c.remoteSLCompact = c.automap = false;
+        return c;
     }
 };
 
@@ -97,7 +119,9 @@ int main()
 {
     std::setvbuf (stdout, nullptr, _IONBF, 0);
     juce::ScopedJuceInitialiser_GUI juce;
-    te::Engine engine ("TxSound Studio Pruebas", std::make_unique<UiPruebas>(), nullptr);
+    auto uiPropia = std::make_unique<UiPruebas>();
+    auto& ui = *uiPropia;
+    te::Engine engine ("TxSound Studio Pruebas", std::move (uiPropia), std::make_unique<MotorPruebas>());
 
     auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas", {});
     dir.createDirectory();
@@ -357,6 +381,142 @@ int main()
         envioFx1.setMute (false);
         Routing::setPreFader (envioFx1, true);
         ver (picoDelRender (e, render) > 0.2f, "render: envio de FX a FX suena");
+    }
+
+    // --- Controladoras (S8): HUI propio y Mackie Control de Tracktion, recibiendo MIDI como desde la superficie
+    {
+        auto edit = te::createEmptyEdit (engine, dir.getChildFile ("Controladora.txstudio"));
+        auto& e = *edit;
+        te::SelectionManager sm (engine);
+        ui.enFoco = &e;
+        ui.seleccion = &sm;
+
+        while (te::getAudioTracks (e).size() < 16)
+            TrackHelpers::addAudioTrack (e, false, "Pista " + juce::String (te::getAudioTracks (e).size() + 1));
+
+        auto pistas = te::getAudioTracks (e);
+        pistas[0]->setName ("Locucion");
+
+        Controllers::initialise (engine);
+        auto& ecm = engine.getExternalControllerManager();
+        ecm.setCurrentEdit (&e, &sm);
+        ver (ecm.getNumChannelTracks() == 16, "la controladora ve las 16 pistas");
+
+        auto huiCtl = Controllers::find (engine, HuiSurface::name);
+        auto hui = huiCtl != nullptr ? huiCtl->getControlSurfaceIfType<HuiSurface>() : nullptr;
+        ver (hui != nullptr, "superficie HUI registrada en Tracktion");
+
+        // Sin puerto MIDI real la controladora no esta activa: se le da la sesion a mano (en la app la recibe al activarse)
+        for (auto c : ecm.getControllers())
+        {
+            c->currentEditChanged (&e);
+            c->currentSelectionManagerChanged (&sm);
+        }
+
+        if (hui != nullptr)
+        {
+            std::vector<juce::MidiMessage> enviados;
+            hui->onSend = [&] (const juce::MidiMessage& m) { enviados.push_back (m); };
+            auto cc = [&] (int a, int b) { hui->acceptMidiMessage (0, juce::MidiMessage (0xb0, a, b)); };
+            auto boton = [&] (int zona, int puerto) { cc (0x0f, zona); cc (0x2f, 0x40 | puerto); cc (0x0f, zona); cc (0x2f, puerto); };
+            auto enviado = [&] (std::initializer_list<int> bytes)
+            {
+                for (auto& m : enviados)
+                    if (m.getRawDataSize() == (int) bytes.size() && std::equal (bytes.begin(), bytes.end(), m.getRawData()))
+                        return true;
+                return false;
+            };
+
+            // Faders: 14 bits (alto y bajo)
+            cc (0x00, 0x40); cc (0x20, 0x00);
+            ver (std::abs (pistas[0]->getVolumePlugin()->getSliderPos() - 0x2000 / 16383.0f) < 0.002f, "HUI: fader 1 mueve el volumen de la pista 1");
+            cc (0x07, 0x7f); cc (0x27, 0x7f);
+            ver (pistas[7]->getVolumePlugin()->getSliderPos() > 0.99f, "HUI: fader 8 al maximo");
+
+            boton (0, HuiSurface::portMute);
+            ver (pistas[0]->isMuted (false), "HUI: mute del canal 1");
+            boton (0, HuiSurface::portMute);
+            ver (! pistas[0]->isMuted (false), "HUI: y quitarlo");
+            boton (1, HuiSurface::portSolo);
+            ver (pistas[1]->isSolo (false), "HUI: solo del canal 2");
+            pistas[1]->setSolo (false);
+            boton (2, HuiSurface::portSelect);
+            ver (sm.isSelected (pistas[2]), "HUI: select del canal 3");
+
+            cc (0x43, 0x45);   // V-Pot 4: +5
+            ver (pistas[3]->getVolumePlugin()->getPan() > 0.05f, "HUI: V-Pot mueve el panoramico");
+            boton (3, HuiSurface::portVSel);
+            ver (std::abs (pistas[3]->getVolumePlugin()->getPan()) < 0.001f, "HUI: pulsar el V-Pot centra el panoramico");
+
+            boton (HuiSurface::zoneChannelNav, 3);   // banco a la derecha: canales 9-16
+            boton (0, HuiSurface::portMute);
+            ver (pistas[8]->isMuted (false) && ! pistas[0]->isMuted (false), "HUI: banco siguiente, el canal 1 es la pista 9");
+            pistas[8]->setMute (false);
+            boton (HuiSurface::zoneChannelNav, 0);   // un canal a la izquierda
+            boton (0, HuiSurface::portMute);
+            ver (pistas[7]->isMuted (false), "HUI: canal a canal");
+            pistas[7]->setMute (false);
+            boton (HuiSurface::zoneChannelNav, 1);   // banco a la izquierda (vuelve al principio)
+
+            auto& tc = e.getTransport();
+            const bool cicloAntes = tc.looping;
+            boton (HuiSurface::zoneTransport2, 3);
+            ver (tc.looping != cicloAntes, "HUI: LOOP alterna el ciclo");
+            tc.looping = false;
+            tc.setPosition (te::TimePosition::fromSeconds (5.0));
+            boton (HuiSurface::zoneTransport, 3);
+            ver (tc.getPosition().inSeconds() < 0.001, "HUI: STOP parado vuelve al inicio");
+
+            // Lo que se envia a la superficie
+            enviados.clear();
+            hui->initialiseDevice (true);
+            ver (enviado ({ 0x90, 0x00, 0x00 }), "HUI: envia el ping");
+            hui->moveFader (2, 1.0f);
+            ver (enviado ({ 0xb0, 0x02, 0x7f }) && enviado ({ 0xb0, 0x22, 0x7f }), "HUI: mueve el fader motorizado");
+            hui->updateSoloAndMute (3, te::Track::muteLit, true);
+            ver (enviado ({ 0xb0, 0x0c, 0x03 }) && enviado ({ 0xb0, 0x2c, 0x42 }), "HUI: enciende la luz de mute");
+            hui->faderBankChanged (0, { "Locucion" });
+            bool nombre = false;
+            for (auto& m : enviados)
+                if (m.isSysEx() && m.getSysExDataSize() == 11 && juce::String ((const char*) m.getSysExData() + 7, 4) == "Locu")
+                    nombre = true;
+            ver (nombre, "HUI: nombre de 4 letras en la pantalla del canal");
+            hui->initialiseDevice (false);
+            hui->onSend = nullptr;
+        }
+
+        // Mackie Control (el de Tracktion): pitch bend = fader, nota 0x10 = mute
+        if (auto mcuCtl = Controllers::find (engine, Controllers::mcuName()))
+        {
+            auto& mcu = mcuCtl->getControlSurface();
+            mcu.acceptMidiMessage (0, juce::MidiMessage::pitchWheel (2, 0x3fff));
+            ver (pistas[1]->getVolumePlugin()->getSliderPos() > 0.99f, "MCU: fader 2 mueve el volumen de la pista 2");
+            mcu.acceptMidiMessage (0, juce::MidiMessage::noteOn (1, 0x12, (juce::uint8) 0x7f));
+            mcu.acceptMidiMessage (0, juce::MidiMessage::noteOn (1, 0x12, (juce::uint8) 0x00));
+            ver (pistas[2]->isMuted (false), "MCU: mute del canal 3");
+        }
+        else
+        {
+            ver (false, "MCU disponible");
+        }
+
+        // Ajustes: se guardan y el extensor XT se crea y se quita
+        Controllers::Settings s;
+        s.protocol = Controllers::Protocol::mcu;
+        s.input = "Puerto 1";
+        s.extInput = "Puerto 2";
+        Controllers::apply (engine, s);
+        auto leido = Controllers::load (engine);
+        ver (leido.protocol == Controllers::Protocol::mcu && leido.input == "Puerto 1" && leido.extInput == "Puerto 2",
+             "ajustes de controladora guardados");
+        ver (Controllers::find (engine, Controllers::xtName()) != nullptr, "extensor XT creado (canales 9-16)");
+        Controllers::apply (engine, {});
+        ver (Controllers::find (engine, Controllers::xtName()) == nullptr && Controllers::load (engine).protocol == Controllers::Protocol::none,
+             "sin controladora: extensor quitado");
+
+        ecm.setCurrentEdit (nullptr, nullptr);
+        ui.enFoco = nullptr;
+        ui.seleccion = nullptr;
     }
 
     // --- Normalizar: medidas de un seno de 1 kHz a -6 dBFS (estereo, 3 s)

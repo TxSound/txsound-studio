@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.3.1 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -93,6 +93,8 @@ target_sources(TxStudio PRIVATE
     Source/engine/Markers.cpp
     Source/engine/Routing.cpp
     Source/engine/Normalize.cpp
+    Source/engine/HuiSurface.cpp
+    Source/engine/Controllers.cpp
     Source/ui/MainComponent.cpp
     Source/ui/TransportBar.cpp
     Source/ui/EditView.cpp
@@ -126,7 +128,8 @@ target_compile_definitions(TxStudio PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_REPORT_APP_USAGE=0
-    TRACKTION_ENABLE_TIMESTRETCH_SOUNDTOUCH=1)
+    TRACKTION_ENABLE_TIMESTRETCH_SOUNDTOUCH=1
+    TRACKTION_ENABLE_CONTROL_SURFACES=1)
 
 if(TXSTUDIO_ASIO)
     target_include_directories(TxStudio PRIVATE "${ASIO_SDK_DIR}/common")
@@ -174,7 +177,8 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     target_sources(TxStudioEngineTests PRIVATE
         Tests/EngineTests.cpp Source/engine/SessionTimecode.cpp Source/engine/Timecode.cpp Source/engine/Markers.cpp
         Source/engine/Routing.cpp Source/engine/TrackHelpers.cpp Source/engine/MeterTapPlugin.cpp
-        Source/engine/Normalize.cpp common/Source/dsp/Loudness.cpp)
+        Source/engine/Normalize.cpp Source/engine/HuiSurface.cpp Source/engine/Controllers.cpp
+        common/Source/dsp/Loudness.cpp)
     target_include_directories(TxStudioEngineTests PRIVATE Source common/Source)
     get_target_property(_txdefs TxStudio COMPILE_DEFINITIONS)
     list(FILTER _txdefs EXCLUDE REGEX "^JUCE_ASIO=")

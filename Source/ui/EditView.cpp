@@ -958,6 +958,16 @@ void EditView::timerCallback()
     {
         auto& tc = e->getTransport();
 
+        // Al terminar una grabacion (tambien desde una controladora) la sesion se guarda
+        if (wasRecording && ! tc.isRecording())
+            ctx.studio.saveSession();
+
+        wasRecording = tc.isRecording();
+
+        // Pista seleccionada desde una controladora (boton SELECT): se refleja en pantalla
+        if (auto t = ctx.selection().getFirstItemOfType<te::AudioTrack>(); t != nullptr && t->itemID != selectedTrackID)
+            selectTrack (t);
+
         const double pos = tc.getPosition().inSeconds();
         const double visible = lanes->getWidth() / pixelsPerSecond;
         const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
@@ -1048,6 +1058,11 @@ te::AudioTrack* EditView::getSelectedTrack() const
 void EditView::selectTrack (te::AudioTrack* t)
 {
     selectedTrackID = t != nullptr ? t->itemID : te::EditItemID();
+
+    // Si una controladora habia seleccionado otra pista, la seleccion de pantalla manda
+    for (auto other : ctx.selection().getItemsOfType<te::AudioTrack>())
+        if (other != t)
+            ctx.selection().deselect (other);
 
     for (auto h : headers)
         h->repaint();

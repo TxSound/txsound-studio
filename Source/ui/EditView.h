@@ -114,6 +114,7 @@ private:
     int scrollY = 0, crossfadeTick = 0;
     ScrollMode scrollMode = ScrollMode::page;
     double lastCursor = -1.0, lastCursorStamp = 0.0;
+    bool wasRecording = false;
     juce::String notice;            // aviso breve (modo de desplazamiento)
     juce::uint32 noticeUntil = 0;
 

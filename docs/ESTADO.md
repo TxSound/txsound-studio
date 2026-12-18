@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 18 dic 2026 · Versión en curso: **0.3.1** · S1, S2 y S2b probadas (0.3.0). **Pulido 0.3.1** (rama `s2c-pulido`, sobre `s2b-mezcla-post`): pendiente de prueba real. Después, S3 vídeo.
+Última actualización: 18 dic 2026 · Versión en curso: **0.4.0** · S1, S2 y S2b probadas (0.3.0). Pulido 0.3.1 (rama `s2c-pulido`) y **S8 Controladoras DAW** (rama `s8-controladoras`, sobre la anterior): pendientes de prueba real. Después, S3 vídeo.
 
 ## Producto
 
@@ -30,6 +30,7 @@
 | 18 dic 2026 | Instalador: `{commonpf64}\TxSound\Studio`, acceso en Inicio y escritorio opcional. AppId `{F9F692A8-B7B7-47CF-9838-DD5675A7934A}` (lo usa el catálogo del Hub) |
 | 18 dic 2026 | Plan por fases: S1 puesta al día · S2 timecode (sesión en TC, 00:00:00:00 por defecto e inicio configurable; colocar cada clip o pieza en el TC que se escriba; el vídeo y el AAF importados respetan su TC de origen; marcadores; ciclo ajustado a la selección de clips) · S2b mezcla para post (envíos a pistas de efectos, buses y grupos para stems, master y buses a cualquier salida de la interfaz) · S3 vídeo (FFmpeg dinámico, LGPL; sin el VideoComponent de JUCE) · S4 importar AAF (LibAAF, solo lectura) · S5 TxSound Connect como VST3 insertado (sin mezclar su código) · S6 exportación WAV BWF con TC (mezcla y stems; AAF de salida más adelante) · S7 asistente y pulido. Ninguna fase avanza sin prueba real de Chema |
 | 18 dic 2026 | Ventanas para trabajar con varios monitores: Edición, Mezcla y Vídeo independientes, cada una en cualquier monitor y recordando posición y tamaño. El vídeo de S3, en su ventana y a pantalla completa en el monitor elegido, compatible con la gestión de vídeo de TxSound Connect (que envía la imagen a Dirección y Locución) |
+| 18 dic 2026 | S8 Controladoras DAW adelantada antes de S3: Mackie Control (el de Tracktion) y HUI (propio), sin EUCON. Pensado para la Avid S3 de Chema vía EuControl en modo Mackie Control/HUI |
 
 ## Pendiente de decidir
 
@@ -64,6 +65,15 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.4.0 — S8 Controladoras DAW, adelantada (rama `s8-controladoras`, 18 dic 2026)
+
+- **Mackie Control (MCU)**: el de Tracktion Engine (`MackieMCU`), con **extensor XT** opcional para los canales 9-16 (una Avid S3 de 16 faders en EuControl usa dos puertos). Del MCU de Tracktion funciona además lo que ya trae (pantallas, V-Pots, etc.).
+- **HUI**: Tracktion no lo trae; `HuiSurface` lo implementa sobre su `ControlSurface` (tabla del protocolo HUI de ingeniería inversa: ping 90 00 00 cada segundo; botones zona/puerto b0 0f/2f; luces b0 0c/2c; faders de 14 bits b0 0z/2z; V-Pots b0 4p; anillos b0 1y; medidores a0; nombres de 4 letras por SysEx). Un banco de 8 canales.
+- **Alcance** (los dos protocolos): faders (con toque), panorámicos (V-Pot; en HUI pulsarlo lo centra), solo, mute, rec, select, bancos de 8 y canal a canal, transporte (play, stop, grabar, rebobinar, avanzar, ciclo; en HUI también al inicio/final). Sin EUCON. En la controladora van todas las pistas (audio, instrumento, FX y grupos) en su orden.
+- **Ajustes > Controladoras**: protocolo (Ninguna / Mackie Control / HUI), entrada y salida MIDI y, en Mackie Control, el extensor XT. Se aplica al momento y se recuerda (ajustes del equipo `txCtl*`). Estado: puerto no conectado, sin salida (faders sin motor), activa. Botón para volver a buscar puertos.
+- **Integración**: la interfaz de Tracktion conoce la sesión abierta (transporte, rec y selección desde la controladora); al activar una controladora con la sesión abierta se le pasa la sesión. El botón SELECT selecciona la pista también en pantalla. Al terminar una grabación (también desde la controladora) la sesión se guarda.
+- **Pruebas de motor**: 105 comprobaciones (nuevas: HUI y MCU recibiendo MIDI como desde la superficie: faders, mute, solo, select, V-Pot, bancos, ciclo, stop; lo que se envía a la HUI: ping, fader motorizado, luces, nombres; ajustes y extensor XT). Las pruebas ya no abren la tarjeta de sonido ni los puertos MIDI (no los necesitan; abrirlos sin bucle de mensajes colgaba la prueba en este equipo).
 
 ### 0.3.1 — Pulido tras probar 0.3.0 (rama `s2c-pulido`, 18 dic 2026)
 

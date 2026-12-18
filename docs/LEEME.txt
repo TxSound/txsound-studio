@@ -67,3 +67,13 @@ TxSound Studio es gratuito y software libre bajo la licencia GNU GPL v3 (LICENCI
 Codigo fuente: https://github.com/TxSound/txsound-studio
 Usa Tracktion Engine (GPLv3), JUCE (AGPLv3) y el SDK de ASIO de Steinberg (GPLv3).
 VST y ASIO son marcas de Steinberg Media Technologies GmbH.
+
+Controladoras DAW (Mackie Control y HUI)
+----------------------------------------
+- Archivo > Ajustes > Controladoras: elige el protocolo (Mackie Control o HUI) y los
+  puertos MIDI de entrada y salida. Se aplica al momento y se recuerda.
+- Faders, panoramicos (V-Pots), solo, mute, rec y select de cada canal, bancos de 8
+  canales y transporte (play, stop, grabar, rebobinar, avanzar, ciclo). Sin EUCON.
+- Avid S3 / Artist con EuControl: en los ajustes de EuControl anade TxSound Studio con el
+  protocolo Mackie Control (o HUI). En Studio usa el primer puerto EuMidi para los canales
+  1-8 y, en Mackie Control, el segundo como extensor XT para los canales 9-16.

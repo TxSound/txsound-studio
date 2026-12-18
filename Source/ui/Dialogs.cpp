@@ -5,6 +5,7 @@
 #include "engine/LoudnessExport.h"
 #include "ui/Logo.h"
 #include "engine/Markers.h"
+#include "engine/Controllers.h"
 
 namespace txs
 {
@@ -404,6 +405,187 @@ namespace
         juce::Label bufferTip;
     };
 
+    /** Controladoras DAW: protocolo (Mackie Control o HUI) y puertos MIDI. Se aplica al cambiar y se recuerda. */
+    class ControllersTab : public juce::Component,
+                           private juce::Timer
+    {
+    public:
+        explicit ControllersTab (AppContext& c) : ctx (c)
+        {
+            title.setText (T ("Controladora DAW"), juce::dontSendNotification);
+            title.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+            title.setColour (juce::Label::textColourId, txui::accent);
+            addAndMakeVisible (title);
+
+            for (auto* l : { &protocolLabel, &inLabel, &outLabel, &extInLabel, &extOutLabel })
+            {
+                l->setColour (juce::Label::textColourId, txui::text);
+                addAndMakeVisible (l);
+            }
+
+            protocolLabel.setText (T ("Protocolo"), juce::dontSendNotification);
+            inLabel.setText (T ("Entrada MIDI (canales 1-8)"), juce::dontSendNotification);
+            outLabel.setText (T ("Salida MIDI (canales 1-8)"), juce::dontSendNotification);
+            extInLabel.setText (T ("Extensor XT: entrada (9-16)"), juce::dontSendNotification);
+            extOutLabel.setText (T ("Extensor XT: salida (9-16)"), juce::dontSendNotification);
+
+            protocol.addItem (T ("Ninguna"), 1);
+            protocol.addItem ("Mackie Control (MCU)", 2);
+            protocol.addItem ("HUI", 3);
+
+            for (auto* b : { &protocol, &in, &out, &extIn, &extOut })
+            {
+                b->onChange = [this] { if (! loading) applyChoice(); };
+                addAndMakeVisible (b);
+            }
+
+            rescan.setButtonText (T ("Buscar puertos de nuevo"));
+            rescan.onClick = [this]
+            {
+                ctx.studio.getEngine().getDeviceManager().rescanMidiDeviceList();
+                load();
+            };
+            addAndMakeVisible (rescan);
+
+            for (auto* l : { &status, &help })
+            {
+                l->setColour (juce::Label::textColourId, txui::dim);
+                l->setFont (juce::FontOptions (12.0f));
+                l->setJustificationType (juce::Justification::topLeft);
+                addAndMakeVisible (l);
+            }
+
+            help.setText (T ("Faders, panorámicos (V-Pots), solo, mute, rec y select de cada canal, bancos de 8 canales "
+                             "y transporte (play, stop, grabar, rebobinar, avanzar, ciclo). Sin EUCON.\n\n"
+                             "Avid S3 / Artist con EuControl: en los ajustes de EuControl, añade TxSound Studio con "
+                             "el protocolo Mackie Control (o HUI) y usa aquí sus puertos: «EuMidi 1» para los canales 1-8 "
+                             "y, en Mackie Control, «EuMidi 2» como extensor XT para los canales 9-16."),
+                          juce::dontSendNotification);
+
+            load();
+            startTimerHz (2);
+        }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (14);
+            title.setBounds (r.removeFromTop (24));
+            r.removeFromTop (6);
+
+            auto row = [&r] (juce::Label& l, juce::Component& c)
+            {
+                auto line = r.removeFromTop (28);
+                l.setBounds (line.removeFromLeft (220));
+                c.setBounds (line.removeFromLeft (360).reduced (0, 2));
+                r.removeFromTop (4);
+            };
+
+            row (protocolLabel, protocol);
+            row (inLabel, in);
+            row (outLabel, out);
+            row (extInLabel, extIn);
+            row (extOutLabel, extOut);
+            rescan.setBounds (r.removeFromTop (28).removeFromLeft (220).reduced (0, 2));
+            r.removeFromTop (8);
+            status.setBounds (r.removeFromTop (22));
+            r.removeFromTop (8);
+            help.setBounds (r.removeFromTop (120));
+        }
+
+    private:
+
+        void fill (juce::ComboBox& box, const juce::StringArray& names, const juce::String& current, bool optional)
+        {
+            box.clear (juce::dontSendNotification);
+            box.addItem (optional ? T ("(sin extensor)") : T ("(ninguno)"), 1);
+
+            for (int i = 0; i < names.size(); ++i)
+                box.addItem (names[i], i + 2);
+
+            if (current.isNotEmpty() && ! names.contains (current))
+                box.addItem (current + T (" (no conectado)"), names.size() + 2);
+
+            const int idx = names.indexOf (current);
+            box.setSelectedId (current.isEmpty() ? 1 : idx >= 0 ? idx + 2 : names.size() + 2, juce::dontSendNotification);
+        }
+
+        static juce::String chosen (const juce::ComboBox& box)
+        {
+            if (box.getSelectedId() <= 1)
+                return {};
+
+            return box.getText().upToLastOccurrenceOf (T (" (no conectado)"), false, false);
+        }
+
+        void load()
+        {
+            loading = true;
+            auto& engine = ctx.studio.getEngine();
+            auto s = Controllers::load (engine);
+            protocol.setSelectedId (s.protocol == Controllers::Protocol::mcu ? 2 : s.protocol == Controllers::Protocol::hui ? 3 : 1,
+                                    juce::dontSendNotification);
+            const auto ins = Controllers::midiInputs (engine), outs = Controllers::midiOutputs (engine);
+            fill (in, ins, s.input, false);
+            fill (out, outs, s.output, false);
+            fill (extIn, ins, s.extInput, true);
+            fill (extOut, outs, s.extOutput, true);
+            loading = false;
+            updateVisibility();
+            timerCallback();
+        }
+
+        void updateVisibility()
+        {
+            const bool any = protocol.getSelectedId() > 1, mcu = protocol.getSelectedId() == 2;
+
+            for (auto* c : std::initializer_list<juce::Component*> { &in, &out, &inLabel, &outLabel })
+                c->setEnabled (any);
+
+            for (auto* c : std::initializer_list<juce::Component*> { &extIn, &extOut, &extInLabel, &extOutLabel })
+                c->setVisible (mcu);
+        }
+
+        void applyChoice()
+        {
+            Controllers::Settings s;
+            const int p = protocol.getSelectedId();
+            s.protocol = p == 2 ? Controllers::Protocol::mcu : p == 3 ? Controllers::Protocol::hui : Controllers::Protocol::none;
+            s.input = chosen (in);
+            s.output = chosen (out);
+            s.extInput = chosen (extIn);
+            s.extOutput = chosen (extOut);
+            Controllers::apply (ctx.studio.getEngine(), s);
+            updateVisibility();
+            timerCallback();
+        }
+
+        void timerCallback() override
+        {
+            auto& engine = ctx.studio.getEngine();
+            auto s = Controllers::load (engine);
+            juce::String text;
+
+            if (s.protocol == Controllers::Protocol::none)
+                text = T ("Sin controladora.");
+            else if (s.input.isEmpty())
+                text = T ("Elige la entrada MIDI de la controladora.");
+            else if (! Controllers::midiInputs (engine).contains (s.input))
+                text = T ("El puerto «") + s.input + T ("» no está conectado. Enciende la controladora (o EuControl) y pulsa «Buscar puertos de nuevo».");
+            else if (s.output.isEmpty())
+                text = T ("Activa: ") + Controllers::protocolName (s.protocol) + T (". Sin salida MIDI los faders motorizados y las luces no se mueven.");
+            else
+                text = T ("Activa: ") + Controllers::protocolName (s.protocol) + T (" por «") + s.input + T ("».");
+
+            status.setText (text, juce::dontSendNotification);
+        }
+
+        AppContext& ctx;
+        bool loading = false;
+        juce::Label title, protocolLabel, inLabel, outLabel, extInLabel, extOutLabel, status, help;
+        juce::ComboBox protocol, in, out, extIn, extOut;
+        juce::TextButton rescan;
+    };
+
     class ShortcutsTab : public juce::Component
     {
     public:
@@ -474,6 +656,7 @@ namespace
                                                                        &c.studio.getEngine().getPropertyStorage().getPropertiesFile(),
                                                                        true), true);
             tabs.addTab ("Atajos", bg, new ShortcutsTab (c, std::move (shortcutsChanged)), true);
+            tabs.addTab ("Controladoras", bg, new ControllersTab (c), true);
             tabs.setCurrentTabIndex ((int) tab);
             addAndMakeVisible (tabs);
             setSize (760, 640);

@@ -4,6 +4,7 @@
 #include "TrackHelpers.h"
 #include "Routing.h"
 #include "SessionTimecode.h"
+#include "Controllers.h"
 #include "ui/PluginWindow.h"
 
 namespace txs
@@ -24,6 +25,13 @@ namespace
     class StudioUIBehaviour : public te::UIBehaviour
     {
     public:
+        explicit StudioUIBehaviour (StudioEngine& s) : studio (s) {}
+
+        // La sesion abierta es la que manejan las controladoras (transporte, rec...)
+        te::Edit* getCurrentlyFocusedEdit() override                         { return studio.getEdit(); }
+        te::Edit* getLastFocusedEdit() override                              { return studio.getEdit(); }
+        te::SelectionManager* getCurrentlyFocusedSelectionManager() override { return studio.getEdit() != nullptr ? &studio.getSelectionManager() : nullptr; }
+
         std::unique_ptr<juce::Component> createPluginWindow (te::PluginWindowState& pws) override
         {
             if (auto ws = dynamic_cast<te::Plugin::WindowState*> (&pws))
@@ -79,6 +87,9 @@ namespace
         {
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, TXSTUDIO_PRODUCT_NAME, message);
         }
+
+    private:
+        StudioEngine& studio;
     };
 
     //==========================================================================
@@ -92,6 +103,15 @@ namespace
         bool areAudioClipsRemappedWhenTempoChanges() override            { return false; }
         bool areAutoTempoClipsRemappedWhenTempoChanges() override        { return false; }
         bool areClipSlotsEnabled() override                              { return false; }
+
+        // Controladoras: solo Mackie Control de Tracktion (HUI lo anade Controllers::initialise)
+        ControlSurfaces getDesiredControlSurfaces() override
+        {
+            ControlSurfaces c;
+            c.mackieMCU = true;
+            c.mackieC4 = c.iconProG2 = c.tranzport = c.alphaTrack = c.remoteSL = c.remoteSLCompact = c.automap = false;
+            return c;
+        }
     };
 
     const char* recentKey = "txRecentSessions";
@@ -101,13 +121,14 @@ namespace
 StudioEngine::StudioEngine()
 {
     engine = std::make_unique<te::Engine> ("TxSound Studio",
-                                           std::make_unique<StudioUIBehaviour>(),
+                                           std::make_unique<StudioUIBehaviour> (*this),
                                            std::make_unique<StudioEngineBehaviour>());
 
     engine->getPluginManager().createBuiltInType<MeterTapPlugin>();
     selectionManager = std::make_unique<te::SelectionManager> (*engine);
 
     TrackHelpers::applyDefaultInputLayout (*engine);
+    Controllers::initialise (*engine);
 
     auto saved = engine->getPropertyStorage().getPropertiesFile().getValue (sessionsRootKey);
 
@@ -210,6 +231,7 @@ void StudioEngine::attachEdit (std::unique_ptr<te::Edit> newEdit)
     edit->getTransport().ensureContextAllocated();
     TrackHelpers::restoreInputs (*edit);
     Routing::restoreOutputs (*edit);
+    engine->getExternalControllerManager().setCurrentEdit (edit.get(), selectionManager.get());
 
     sendChangeMessage();
 }
@@ -228,6 +250,7 @@ void StudioEngine::closeSession()
     edit->getTransport().stop (false, true);
     saveSession();
     selectionManager->deselectAll();
+    engine->getExternalControllerManager().setCurrentEdit (nullptr, nullptr);
     absoluteClips.reset();
     edit.reset();
     sendChangeMessage();

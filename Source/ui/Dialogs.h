@@ -47,7 +47,7 @@ private:
 
 namespace Dialogs
 {
-    enum class SettingsTab { audio = 0, plugins, shortcuts };
+    enum class SettingsTab { audio = 0, plugins, shortcuts, controllers };
 
     void showSettings (AppContext&, SettingsTab, std::function<void()> onShortcutProfileChanged);
     void showExport (AppContext&);
