@@ -28,7 +28,7 @@
 | 18 dic 2026 | Studio gratis siempre: se quitan la edición Pro y la licencia (no hay código de producto `studio` en TxSound Licencias v2). Ejecutable `TxSound Studio.exe` |
 | 18 dic 2026 | Submódulo `common` en `7816e30` (rama `edu-cabecera` de txsound-common, la misma que los plugins 1.0.3): licencias v2, logo nuevo en SVG, marca TxSound. Studio dibuja el logo desde el SVG común |
 | 18 dic 2026 | Instalador: `{commonpf64}\TxSound\Studio`, acceso en Inicio y escritorio opcional. AppId `{F9F692A8-B7B7-47CF-9838-DD5675A7934A}` (lo usa el catálogo del Hub) |
-| 18 dic 2026 | Plan por fases: S1 puesta al día · S2 timecode · S3 vídeo (FFmpeg dinámico, LGPL; sin el VideoComponent de JUCE) · S4 importar AAF (LibAAF, solo lectura) · S5 TxSound Connect como VST3 insertado (sin mezclar su código) · S6 exportación WAV BWF con TC (mezcla y stems; AAF de salida más adelante) · S7 asistente y pulido. Ninguna fase avanza sin prueba real de Chema |
+| 18 dic 2026 | Plan por fases: S1 puesta al día · S2 timecode (sesión en TC, 00:00:00:00 por defecto e inicio configurable; colocar cada clip o pieza en el TC que se escriba; el vídeo y el AAF importados respetan su TC de origen) · S3 vídeo (FFmpeg dinámico, LGPL; sin el VideoComponent de JUCE) · S4 importar AAF (LibAAF, solo lectura) · S5 TxSound Connect como VST3 insertado (sin mezclar su código) · S6 exportación WAV BWF con TC (mezcla y stems; AAF de salida más adelante) · S7 asistente y pulido. Ninguna fase avanza sin prueba real de Chema |
 
 ## Pendiente de decidir
 
