@@ -6,6 +6,7 @@
 #include "engine/Markers.h"
 #include "engine/Routing.h"
 #include "engine/TrackHelpers.h"
+#include "engine/Normalize.h"
 #include <cstdio>
 
 namespace te = tracktion;
@@ -287,6 +288,44 @@ int main()
         ver (v2 != nullptr && sala != nullptr && Routing::isFx (*sala) && Routing::isFx (*pista ("FX 2")) && Routing::isGroup (*pista ("Grupo 2"))
              && sends2.size() == 1 && Routing::sendDestination (*sends2[0]) == sala
              && Routing::currentOutput (*v2).label == "Grupo 2", "tipos, envios y salidas se guardan");
+    }
+
+    // --- Normalizar: medidas de un seno de 1 kHz a -6 dBFS (estereo, 3 s)
+    {
+        auto f = dir.getChildFile ("seno-norm.wav");
+        {
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (f.createOutputStream().release(), 48000.0, 2, 24, {}, 0));
+            juce::AudioBuffer<float> b (2, 3 * 48000);
+            for (int i = 0; i < b.getNumSamples(); ++i)
+                b.setSample (0, i, 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / 48000.0));
+            b.copyFrom (1, 0, b, 0, 0, b.getNumSamples());
+            w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+        }
+        juce::AudioFormatManager fm;
+        fm.registerBasicFormats();
+        std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (f));
+        auto m = Normalize::measure (*r, 0, r->lengthInSamples);
+        ver (m && std::abs (m->peakDb + 6.02f) < 0.05f, "normalizar: pico del seno -6,0 dBFS");
+        ver (m && std::abs (m->rmsDb + 9.03f) < 0.05f, "normalizar: RMS del seno -9,0 dBFS");
+        ver (m && m->lufs > -7.5f && m->lufs < -5.5f, "normalizar: sonoridad integrada del seno (unos -6,7 LUFS)");
+        Normalize::Settings s { Normalize::Mode::peak, -1.0f };
+        ver (m && std::abs (*Normalize::gainFor (*m, s) - 5.02f) < 0.05f, "pico a -1 dBFS: +5,0 dB");
+        s = { Normalize::Mode::rms, -20.0f };
+        ver (m && std::abs (*Normalize::gainFor (*m, s) + 10.97f) < 0.05f, "RMS a -20 dBFS: -11,0 dB");
+        s = { Normalize::Mode::lufs, -23.0f };
+        ver (m && std::abs (*Normalize::gainFor (*m, s) - (-23.0f - m->lufs)) < 0.001f, "LUFS a -23: objetivo menos la medida");
+        std::unique_ptr<juce::AudioFormatReader> r2 (fm.createReaderFor (f));
+        auto corto = Normalize::measure (*r2, 0, 4800);   // 0,1 s: demasiado corto para la integrada
+        ver (corto && ! Normalize::gainFor (*corto, s) && Normalize::gainFor (*corto, { Normalize::Mode::peak, -1.0f }),
+             "clip de 0,1 s: sin LUFS (no se toca) pero si pico");
+        juce::PropertiesFile::Options o;
+        o.applicationName = "txstudio-pruebas-normalizar";
+        o.folderName = dir.getFullPathName();
+        juce::PropertiesFile p (dir.getChildFile ("ajustes.xml"), o);
+        Normalize::save (p, { Normalize::Mode::lufs, -24.0f });
+        auto l = Normalize::load (p);
+        ver (l.mode == Normalize::Mode::lufs && std::abs (l.target + 24.0f) < 0.001f, "se recuerda el ultimo ajuste");
     }
 
     dir.deleteRecursively();

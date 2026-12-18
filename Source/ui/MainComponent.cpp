@@ -158,7 +158,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::gotoTimecode, Cmd::spotClip, Cmd::sessionTimecode,
                   Cmd::displayTimecode, Cmd::displayBars, Cmd::displayMinSec,
                   Cmd::addMarker, Cmd::prevMarker, Cmd::nextMarker, Cmd::showMarkers, Cmd::loopToSelection,
-                  Cmd::addFxTrack, Cmd::addGroupTrack });
+                  Cmd::addFxTrack, Cmd::addGroupTrack,
+                  Cmd::scrollPage, Cmd::scrollContinuous, Cmd::scrollNone, Cmd::cycleScroll });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -189,7 +190,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             break;
         case Cmd::split:           set (T ("Dividir en el cursor"), "Edición"); break;
         case Cmd::deleteSelection: set (T ("Eliminar clip"), "Edición"); break;
-        case Cmd::normalize:       set (T ("Normalizar clip"), "Edición"); break;
+        case Cmd::normalize:       set (T ("Normalizar clip…"), "Edición"); break;
         case Cmd::fadeIn:          set (T ("Fundido de entrada hasta el cursor"), "Edición"); break;
         case Cmd::fadeOut:         set (T ("Fundido de salida desde el cursor"), "Edición"); break;
         case Cmd::playStop:        set (T ("Reproducir / Parar"), "Transporte"); break;
@@ -230,6 +231,13 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::displayMinSec:   set (T ("Contador y regla en minutos y segundos"), "Ventana");
             if (auto e = studio.getEdit()) info.setTicked (SessionTc::display (*e) == SessionTc::Display::minSec);
             break;
+        case Cmd::scrollPage:       set (T ("Desplazamiento: pasar página"), "Ventana", false);
+            info.setTicked (editView.getScrollMode() == EditView::ScrollMode::page); break;
+        case Cmd::scrollContinuous: set (T ("Desplazamiento: cursor estacionario (centrado)"), "Ventana", false);
+            info.setTicked (editView.getScrollMode() == EditView::ScrollMode::continuous); break;
+        case Cmd::scrollNone:       set (T ("Desplazamiento: ninguno"), "Ventana", false);
+            info.setTicked (editView.getScrollMode() == EditView::ScrollMode::none); break;
+        case Cmd::cycleScroll:      set (T ("Cambiar el modo de desplazamiento"), "Ventana", false); break;
         default: break;
     }
 }
@@ -252,6 +260,10 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::settings:         Dialogs::showSettings (ctx, Dialogs::SettingsTab::audio, [this] { applyShortcutProfile(); }); return true;
         case Cmd::helpShortcuts:    Dialogs::showShortcuts (ctx, Dialogs::getShortcutProfile (studio.getEngine())); return true;
         case Cmd::about:            Dialogs::showAbout (ctx); return true;
+        case Cmd::scrollPage:       editView.setScrollMode (EditView::ScrollMode::page); return true;
+        case Cmd::scrollContinuous: editView.setScrollMode (EditView::ScrollMode::continuous); return true;
+        case Cmd::scrollNone:       editView.setScrollMode (EditView::ScrollMode::none); return true;
+        case Cmd::cycleScroll:      editView.cycleScrollMode(); commands.commandStatusChanged(); return true;
         default: break;
     }
 
@@ -404,6 +416,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::zoomIn); add (Cmd::zoomOut); add (Cmd::zoomToFit);
             m.addSeparator();
             add (Cmd::displayTimecode); add (Cmd::displayBars); add (Cmd::displayMinSec);
+            m.addSeparator();
+            add (Cmd::scrollPage); add (Cmd::scrollContinuous); add (Cmd::scrollNone);
             m.addSeparator();
             add (Cmd::showMarkers);
             break;

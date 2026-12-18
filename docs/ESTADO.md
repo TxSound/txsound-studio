@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 18 dic 2026 · Versión en curso: **0.2.0** · Fase en curso: **S2 Timecode** (rama `s2-timecode`; S1 pendiente de prueba real)
+Última actualización: 18 dic 2026 · Versión en curso: **0.3.0** · Fases: **S2 Timecode** completa (rama `s2-timecode`) y **S2b Mezcla para post** (rama `s2b-mezcla-post`, que incluye S2); pendientes de prueba real. S1 probada.
 
 ## Producto
 
@@ -64,7 +64,20 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 
 ## Versiones
 
-### 0.2.0 — S2 Timecode (rama `s2-timecode`, 18 dic 2026, en curso)
+### 0.3.0 — S2b Mezcla para post (rama `s2b-mezcla-post`, 18 dic 2026)
+
+Incluye todo S2. Módulo `engine/Routing` (pruebas en `Tests/EngineTests.cpp`, con renders reales).
+
+- **Pistas FX** (Pista > Nueva pista de efectos): reciben envíos. Por dentro, pista de audio sin entrada con un `AuxReturnPlugin` de Tracktion en su propio bus aux (0–31), delante de los inserts.
+- **Pistas de grupo** (Pista > Nueva pista de grupo): bus de submezcla para stems (diálogo, música, efectos). Las pistas le llegan eligiendo el grupo como salida (`TrackOutput::setOutputToTrack`). Un grupo puede salir a otro grupo; no se permiten bucles (`feedsInto`).
+- **Envíos**: 4 por pista en el mezclador (destino y nivel en dB). `AuxSendPlugin` post-fader por defecto (detrás del fader); se pueden pasar a pre-fader (delante del fader, después de los inserts), silenciar o quitar. Menú «Nueva pista FX y enviar a ella».
+- **Decisión:** solo las pistas de audio e instrumento llevan envíos (las FX y los grupos no): así la mezcla no puede formar bucles. Una reverb del diálogo se mete en su stem sacando la pista FX al grupo DIA.
+- **Salidas**: cada pista, FX o grupo sale al master, a un grupo o directamente a cualquier par de salidas de la interfaz (sin pasar por el master). El **master** puede salir por cualquier par (es la salida por defecto de Tracktion: ajuste del equipo, no de la sesión). Al abrir una sesión en un equipo sin esa salida, la pista pasa al master.
+- Las cabeceras muestran el tipo (FX, GRUPO, INSTRUMENTO); FX y grupos no tienen botón de grabar ni entrada, y no aceptan clips. Al borrar una FX se quitan los envíos que iban a ella; al borrar un grupo, sus pistas vuelven al master.
+- Exportar mezcla incluye todo (también lo que sale directo a una salida de la interfaz). La exportación de stems por grupo llega en S6.
+- Pruebas: tipos, buses aux, envíos pre/post, salidas sin bucles, borrado, guardar/abrir y cinco renders (grupo, grupo silenciado, fader a -inf con envío post y pre, FX silenciada).
+
+### 0.2.0 — S2 Timecode (rama `s2-timecode`, 18 dic 2026; entra en el instalador 0.3.0)
 
 - Sesión en TC: fps a elegir al crearla (23,976, 24, **25 por defecto**, 29,97 ND y DF, 30, 50) e inicio **00:00:00:00 por defecto**. Se cambian después en Archivo > Timecode de la sesión, eligiendo si los clips mantienen su TC o su sitio; si un clip quedaría antes del inicio, no se cambia nada.
 - Contador en TC (o compases, o minutos:segundos; clic derecho o Ventana). Doble clic en el contador o Transporte > Ir a un TC: se escribe un TC y el cursor va allí. Se admite `HH:MM:SS:FF` o solo cifras alineadas por la derecha, como en Pro Tools (`1000` = 10 s).
@@ -74,6 +87,9 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 - **Marcadores** (añadido tras la prueba de S1): franja encima de la regla. Insert o Transporte > Nuevo marcador en el cursor; clic para ir, arrastrar para mover (a cuadros), doble clic para renombrar, clic derecho para mover a un TC o eliminar. Ventana > Marcadores: lista con su TC (como Memory Locations). Marcador anterior/siguiente en Transporte. Anclados al tiempo: no se mueven si cambia el tempo.
 - **Ciclo a la selección**: el ciclo va exactamente del inicio del primer clip seleccionado al final del último (Mayús o Ctrl + clic para seleccionar varios). Transporte > Ciclo a la selección de clips, clic derecho en el clip, o P en el perfil Cubase/Nuendo.
 - **Audio anclado al tiempo**: los clips de audio ya no siguen los compases, así que cambiar el tempo no mueve una locución de su TC (Tracktion los anclaba a compases). Se corrige también al abrir sesiones anteriores.
+- **Normalizar clip** (Edición > Normalizar clip…): por pico (dBFS), RMS (dBFS) o sonoridad integrada (LUFS, EBU R128), con valor objetivo. Al cambiar de tipo propone -1 dBFS, -20 dBFS o -23 LUFS; recuerda el último ajuste (preferencias del programa). Solo cambia la ganancia de clip. Avisa si un clip pasaría de 0 dBFS o si es demasiado corto para medir LUFS (< 0,4 s). Medida en `engine/Normalize`, con pruebas.
+- **La vista sigue al cursor en los saltos**: al ir a un TC, a un marcador, al inicio… si el cursor queda fuera de la vista, la vista se centra en él (también reproduciendo y en el modo sin desplazamiento).
+- **Desplazamiento al reproducir**: pasar página, cursor estacionario (el cursor fijo en el centro y la línea de tiempo pasando por debajo, como el scroll continuo de Pro Tools) o ninguno. Ventana > Desplazamiento, o Ctrl+Mayús+F para alternar (F en el perfil Cubase/Nuendo); aviso breve en pantalla. Se recuerda (preferencias del programa). La vista se actualiza a 60 Hz.
 - Plantillas: Spot de TV, Voz y Podcast en TC; Banda y Mezcla musical en compases.
 - Pruebas automáticas: timecode (drop-frame incluido) y motor real (colocar, cambiar inicio, BWF, guardar y abrir).
 

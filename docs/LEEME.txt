@@ -27,6 +27,23 @@ por defecto). Se eligen al crear la sesion y se cambian en Archivo > Timecode de
 - Un WAV con marca de tiempo (BWF) se puede llevar a su TC de origen: clic derecho en
   el clip > Colocar en su TC de origen.
 - Clic derecho en el contador: ver timecode, compases o minutos y segundos.
+- Marcadores: Insert (o Transporte > Nuevo marcador). Clic en la franja de la regla para
+  ir, arrastrar para mover, doble clic para renombrar. Ventana > Marcadores: la lista.
+- Ciclo a la seleccion: selecciona uno o varios clips (Mayus o Ctrl + clic) y
+  Transporte > Ciclo a la seleccion de clips.
+- Al saltar a un TC o a un marcador, la vista se mueve para mostrar el cursor.
+- Desplazamiento al reproducir (Ventana, o Ctrl+Mayus+F): pasar pagina, cursor
+  estacionario (fijo en el centro) o ninguno.
+- Normalizar clip (Edicion): por pico, RMS o LUFS integrados, con el objetivo que elijas.
+
+Mezcla para post
+----------------
+- Pista > Nueva pista de efectos (FX): recibe envios (p. ej. una reverb).
+- Pista > Nueva pista de grupo: suma las pistas que salen a ella (un stem: dialogo,
+  musica, efectos).
+- En el mezclador, cada pista tiene su salida (master, un grupo o un par de salidas de la
+  interfaz) y 4 envios a pistas FX (clic: elegir FX, pre-fader, silenciar o quitar).
+- La salida del master (debajo de su fader) puede ser cualquier par de la interfaz.
 
 Ayuda
 -----

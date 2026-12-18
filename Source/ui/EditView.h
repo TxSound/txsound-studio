@@ -29,6 +29,7 @@ public:
 
     void resized() override;
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
     bool isInterestedInFileDrag (const juce::StringArray&) override;
@@ -38,7 +39,17 @@ public:
     // Comandos
     void splitAtCursor();
     void deleteSelection();
+    /** Abre el dialogo de normalizar (pico, RMS o LUFS, con objetivo) y lo aplica a los clips seleccionados. */
     void normaliseSelection();
+
+    /** Desplazamiento de la vista al reproducir: pasar pagina, cursor estacionario (centrado) o ninguno. */
+    enum class ScrollMode { page, continuous, none };
+    ScrollMode getScrollMode() const            { return scrollMode; }
+    void setScrollMode (ScrollMode);
+    void cycleScrollMode();
+
+    /** Muestra el cursor si esta fuera de la vista (tras un salto). */
+    void revealCursor();
     void fadeToCursor (bool fadeIn);
     void zoom (double factor);
     void zoomToFit();
@@ -101,6 +112,10 @@ private:
 
     double viewStart = 0.0, pixelsPerSecond = 40.0;
     int scrollY = 0, crossfadeTick = 0;
+    ScrollMode scrollMode = ScrollMode::page;
+    double lastCursor = -1.0, lastCursorStamp = 0.0;
+    juce::String notice;            // aviso breve (modo de desplazamiento)
+    juce::uint32 noticeUntil = 0;
 
     friend class Lanes;
     friend class Ruler;

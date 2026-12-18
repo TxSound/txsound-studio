@@ -2,6 +2,7 @@
 #include "engine/TrackHelpers.h"
 #include "engine/Markers.h"
 #include "engine/Routing.h"
+#include "engine/Normalize.h"
 
 namespace txs
 {
@@ -803,7 +804,10 @@ EditView::EditView (AppContext& c) : ctx (c)
     vScroll.addListener (this);
     hScroll.setAutoHide (false);
     vScroll.setAutoHide (false);
-    startTimerHz (30);
+
+    const auto m = ctx.studio.getEngine().getPropertyStorage().getPropertiesFile().getValue ("txScrollMode", "page");
+    scrollMode = m == "continuous" ? ScrollMode::continuous : m == "none" ? ScrollMode::none : ScrollMode::page;
+    startTimerHz (60);
 }
 
 EditView::~EditView()
@@ -925,12 +929,34 @@ void EditView::timerCallback()
     {
         auto& tc = e->getTransport();
 
-        if (tc.isPlaying() && ! lanes->isMouseButtonDown())
-        {
-            const double pos = tc.getPosition().inSeconds();
-            const double visible = lanes->getWidth() / pixelsPerSecond;
+        const double pos = tc.getPosition().inSeconds();
+        const double visible = lanes->getWidth() / pixelsPerSecond;
+        const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
 
-            if (pos > viewStart + visible * 0.95 || pos < viewStart)
+        // Salto del cursor (contador, marcador, inicio...): si queda fuera de la vista, se centra en el.
+        // Al reproducir el cursor avanza como mucho lo transcurrido; mas que eso (o hacia atras) es un salto.
+        const double expected = tc.isPlaying() ? (now - lastCursorStamp) * 1.5 + 0.05 : 0.0005;
+        const bool jumped = lastCursor >= 0.0 && (pos < lastCursor - 0.0005 || pos > lastCursor + expected);
+        lastCursor = pos;
+        lastCursorStamp = now;
+
+        if (jumped && ! lanes->isMouseButtonDown() && ! ruler->isMouseButtonDown())
+            revealCursor();
+
+        if (tc.isPlaying() && ! lanes->isMouseButtonDown() && visible > 0.0)
+        {
+            if (scrollMode == ScrollMode::continuous)
+            {
+                // Cursor estacionario: fijo en el centro y la linea de tiempo pasando por debajo
+                const double target = juce::jmax (0.0, pos - visible * 0.5);
+
+                if (std::abs (target - viewStart) * pixelsPerSecond >= 0.5)
+                {
+                    viewStart = target;
+                    updateScrollBars();
+                }
+            }
+            else if (scrollMode == ScrollMode::page && (pos > viewStart + visible * 0.95 || pos < viewStart))
             {
                 viewStart = juce::jmax (0.0, pos - visible * 0.05);
                 updateScrollBars();
@@ -939,7 +965,7 @@ void EditView::timerCallback()
     }
 
     // Fundidos cruzados automaticos en todos los clips (tambien en las tomas recien grabadas)
-    if (++crossfadeTick % 15 == 0)
+    if (++crossfadeTick % 30 == 0)
         for (auto t : tracks)
             for (auto c : t->getClips())
                 if (auto ac = dynamic_cast<te::AudioClipBase*> (c))
@@ -948,6 +974,12 @@ void EditView::timerCallback()
 
     ruler->repaint();
     lanes->repaint();
+
+    if (notice.isNotEmpty() && juce::Time::getMillisecondCounter() > noticeUntil)
+    {
+        notice = {};
+        repaint();
+    }
 }
 
 void EditView::mouseWheelMove (const juce::MouseEvent& m, const juce::MouseWheelDetails& w)
@@ -1067,45 +1099,6 @@ void EditView::deleteSelectedTrack()
     selectedTrackID = {};
 }
 
-void EditView::normaliseSelection()
-{
-    auto e = ctx.edit();
-
-    if (e == nullptr)
-        return;
-
-    e->getUndoManager().beginNewTransaction ("Normalizar");
-
-    for (auto c : getSelectedClips())
-    {
-        auto file = c->getAudioFile().getFile();
-        juce::AudioFormatManager fm;
-        fm.registerBasicFormats();
-        std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (file));
-
-        if (reader == nullptr)
-            continue;
-
-        auto pos = c->getPosition();
-        const auto start = (juce::int64) (pos.getOffset().inSeconds() * c->getSpeedRatio() * reader->sampleRate);
-        const auto num = (juce::int64) (pos.getLength().inSeconds() * c->getSpeedRatio() * reader->sampleRate);
-
-        float peak = 0.0f;
-        juce::AudioBuffer<float> buf ((int) reader->numChannels, 8192);
-
-        for (juce::int64 p = start; p < start + num; p += 8192)
-        {
-            const int n = (int) juce::jmin ((juce::int64) 8192, start + num - p);
-            reader->read (&buf, 0, n, p, true, true);
-
-            for (int ch = 0; ch < buf.getNumChannels(); ++ch)
-                peak = juce::jmax (peak, buf.getMagnitude (ch, 0, n));
-        }
-
-        if (peak > 0.0f)
-            c->setGainDB (-1.0f - juce::Decibels::gainToDecibels (peak));
-    }
-}
 
 void EditView::fadeToCursor (bool fadeIn)
 {
@@ -1588,6 +1581,174 @@ void EditView::showMarkerMenu (te::MarkerClip& mk)
         lanes->repaint();
     });
     menu.showMenuAsync ({});
+}
+
+//==============================================================================
+//  Normalizar
+//==============================================================================
+void EditView::normaliseSelection()
+{
+    auto e = ctx.edit();
+
+    if (e == nullptr)
+        return;
+
+    juce::Array<te::AudioClipBase::Ptr> clips;
+
+    for (auto c : getSelectedClips())
+        clips.add (c);
+
+    if (clips.isEmpty())
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Normalizar"),
+                                                T ("Selecciona uno o varios clips."));
+        return;
+    }
+
+    auto& props = ctx.studio.getEngine().getPropertyStorage().getPropertiesFile();
+    const auto last = Normalize::load (props);
+
+    auto* w = new juce::AlertWindow (T ("Normalizar"),
+                                     T ("Ajusta la ganancia de cada clip seleccionado para que su medida llegue al objetivo. "
+                                        "El archivo de audio no cambia."),
+                                     juce::MessageBoxIconType::NoIcon);
+    const juce::StringArray modes { Normalize::nameOf (Normalize::Mode::peak) + " (dBFS)",
+                                    "RMS (dBFS)",
+                                    Normalize::nameOf (Normalize::Mode::lufs) };
+    w->addComboBox ("mode", modes, T ("Tipo"));
+    w->addTextEditor ("target", juce::String (last.target, 1), T ("Objetivo"));
+    auto* box = w->getComboBoxComponent ("mode");
+    box->setSelectedItemIndex ((int) last.mode, juce::dontSendNotification);
+    box->onChange = [w, box]
+    {
+        // Al cambiar de tipo se propone su objetivo habitual
+        const auto m = (Normalize::Mode) box->getSelectedItemIndex();
+        w->getTextEditor ("target")->setText (juce::String (Normalize::defaultTarget (m), 1));
+    };
+    w->addButton (T ("Normalizar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton (T ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, clips, &props] (int result)
+    {
+        if (result != 1)
+            return;
+
+        Normalize::Settings s;
+        s.mode = (Normalize::Mode) w->getComboBoxComponent ("mode")->getSelectedItemIndex();
+        const auto text = w->getTextEditor ("target")->getText().trim().replaceCharacter (',', '.');
+        s.target = text.getFloatValue();
+
+        if (text.isEmpty() || ! text.containsAnyOf ("0123456789") || s.target > 0.0f || s.target < -60.0f)
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Normalizar"),
+                                                    T ("El objetivo debe estar entre -60 y 0."));
+            return;
+        }
+
+        Normalize::save (props, s);
+        auto ed = ctx.edit();
+
+        if (ed == nullptr)
+            return;
+
+        ed->getUndoManager().beginNewTransaction ("Normalizar");
+        juce::AudioFormatManager fm;
+        fm.registerBasicFormats();
+        int silent = 0, overs = 0;
+
+        for (auto c : clips)
+        {
+            std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (c->getAudioFile().getFile()));
+
+            if (reader == nullptr)
+                continue;
+
+            auto pos = c->getPosition();
+            const auto start = (juce::int64) (pos.getOffset().inSeconds() * c->getSpeedRatio() * reader->sampleRate);
+            const auto num = (juce::int64) (pos.getLength().inSeconds() * c->getSpeedRatio() * reader->sampleRate);
+            auto m = Normalize::measure (*reader, start, num);
+            auto gain = m ? Normalize::gainFor (*m, s) : std::nullopt;
+
+            if (! gain)
+            {
+                ++silent;
+                continue;
+            }
+
+            c->setGainDB (*gain);
+
+            if (m->peakDb + *gain > 0.0f)
+                ++overs;
+        }
+
+        juce::String note;
+
+        if (overs > 0)
+            note << juce::String (overs) << (overs == 1 ? T (" clip supera") : T (" clips superan"))
+                 << T (" 0 dBFS de pico con esa ganancia: puede saturar. Baja el objetivo o usa un limitador.\n");
+
+        if (silent > 0)
+            note << juce::String (silent) << (silent == 1 ? T (" clip no se ha cambiado") : T (" clips no se han cambiado"))
+                 << (s.mode == Normalize::Mode::lufs ? T (": silencio o demasiado corto para medir la sonoridad (menos de 0,4 s).")
+                                                     : T (": silencio."));
+
+        if (note.isNotEmpty())
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Normalizar"), note.trim());
+    }), true);
+}
+
+//==============================================================================
+//  Desplazamiento de la vista
+//==============================================================================
+void EditView::setScrollMode (ScrollMode m)
+{
+    scrollMode = m;
+    notice = m == ScrollMode::continuous ? T ("Desplazamiento: cursor estacionario")
+           : m == ScrollMode::none ? T ("Desplazamiento: ninguno") : T ("Desplazamiento: pasar página");
+    noticeUntil = juce::Time::getMillisecondCounter() + 1600;
+    repaint();
+    ctx.studio.getEngine().getPropertyStorage().getPropertiesFile()
+        .setValue ("txScrollMode", m == ScrollMode::continuous ? "continuous" : m == ScrollMode::none ? "none" : "page");
+}
+
+void EditView::cycleScrollMode()
+{
+    setScrollMode (scrollMode == ScrollMode::page ? ScrollMode::continuous
+                 : scrollMode == ScrollMode::continuous ? ScrollMode::none : ScrollMode::page);
+}
+
+void EditView::revealCursor()
+{
+    auto e = ctx.edit();
+
+    if (e == nullptr || lanes->getWidth() <= 0)
+        return;
+
+    const double pos = e->getTransport().getPosition().inSeconds();
+    const double visible = lanes->getWidth() / pixelsPerSecond;
+
+    if (pos >= viewStart && pos <= viewStart + visible * 0.98)
+        return;
+
+    // Pasar pagina deja el cursor cerca del borde izquierdo; los demas modos, en el centro
+    viewStart = juce::jmax (0.0, pos - visible * (scrollMode == ScrollMode::page ? 0.1 : 0.5));
+    updateScrollBars();
+    resized();
+}
+
+void EditView::paintOverChildren (juce::Graphics& g)
+{
+    if (notice.isEmpty() || juce::Time::getMillisecondCounter() > noticeUntil)
+        return;
+
+    auto r = lanes->getBounds().removeFromTop (60).withSizeKeepingCentre (340, 34).translated (0, 16);
+    g.setColour (juce::Colour (0xe0181b20));
+    g.fillRoundedRectangle (r.toFloat(), 6.0f);
+    g.setColour (txui::accent);
+    g.drawRoundedRectangle (r.toFloat(), 6.0f, 1.0f);
+    g.setColour (txui::text);
+    g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+    g.drawText (notice, r, juce::Justification::centred);
 }
 
 } // namespace txs

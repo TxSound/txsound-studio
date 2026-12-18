@@ -26,6 +26,7 @@ namespace
             { Cmd::deleteSelection, KP (KP::deleteKey) },
             { Cmd::deleteSelection, KP (KP::backspaceKey) },
             { Cmd::addMarker,       KP (KP::insertKey) },
+            { Cmd::cycleScroll,     KP ('f', ctrl | shift, 0) },
         };
     }
 
@@ -87,6 +88,7 @@ namespace
             { Cmd::loopToSelection, KP ('p', 0, 0) },
             { Cmd::prevMarker,      KP ('b', shift, 0) },
             { Cmd::nextMarker,      KP ('n', shift, 0) },
+            { Cmd::cycleScroll,     KP ('f', 0, 0) },            // autodesplazamiento de Cubase/Nuendo
         });
         return b;
     }
