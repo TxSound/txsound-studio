@@ -20,7 +20,8 @@ namespace Cmd
         gotoTimecode, spotClip, sessionTimecode, displayTimecode, displayBars, displayMinSec,
         addMarker, prevMarker, nextMarker, showMarkers, loopToSelection,
         addFxTrack, addGroupTrack,
-        scrollPage, scrollContinuous, scrollNone, cycleScroll
+        scrollPage, scrollContinuous, scrollNone, cycleScroll,
+        mixerWindow
     };
 }
 

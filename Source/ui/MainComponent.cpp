@@ -52,17 +52,27 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
     };
 
     commands.registerAllCommandsForTarget (this);
+    commands.setFirstCommandTarget (this);   // los atajos llegan tambien desde la ventana de Mezcla aparte
     applyShortcutProfile();
     addKeyListener (commands.getKeyMappings());
     setWantsKeyboardFocus (true);
 
     studio.addChangeListener (this);
-    updateLayout();
     setSize (1400, 860);
+
+    if (studio.getEngine().getPropertyStorage().getPropertiesFile().getBoolValue ("txMixerDetached", false))
+        setMixerDetached (true);
+
+    updateLayout();
 }
 
 MainComponent::~MainComponent()
 {
+    if (mixerWindow != nullptr)
+        mixerWindow->saveState();
+
+    mixerWindow.reset();
+    commands.setFirstCommandTarget (nullptr);
     studio.removeChangeListener (this);
     juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
     setLookAndFeel (nullptr);
@@ -100,9 +110,13 @@ void MainComponent::updateLayout()
     const bool hasEdit = studio.getEdit() != nullptr;
     startScreen.setVisible (! hasEdit);
     transport.setVisible (hasEdit);
+    if (mixerDetached)
+        mixerShown = false;
+
     editView.setVisible (hasEdit && ! mixerShown);
-    mixerView.setVisible (hasEdit && mixerShown);
+    mixerView.setVisible (hasEdit && (mixerShown || mixerDetached));
     transport.setMixerShown (mixerShown);
+    updateMixerWindow();
 
     if (onTitleChange)
         onTitleChange (hasEdit ? studio.getSessionName() + "  —  " + TXSTUDIO_PRODUCT_NAME : juce::String (TXSTUDIO_PRODUCT_NAME));
@@ -115,8 +129,68 @@ void MainComponent::updateLayout()
 
 void MainComponent::showMixer (bool m)
 {
+    if (mixerDetached)
+    {
+        // Mezcla en su ventana: la tecla de alternar lleva a una u otra ventana
+        if (m && mixerWindow != nullptr && mixerWindow->isVisible())
+            mixerWindow->toFront (true);
+        else if (auto top = getTopLevelComponent())
+            top->toFront (true);
+
+        transport.setMixerShown (false);
+        return;
+    }
+
     mixerShown = m;
     updateLayout();
+}
+
+void MainComponent::setMixerDetached (bool d)
+{
+    if (d == mixerDetached)
+        return;
+
+    mixerDetached = d;
+    studio.getEngine().getPropertyStorage().getPropertiesFile().setValue ("txMixerDetached", d);
+
+    if (d)
+    {
+        removeChildComponent (&mixerView);
+        mixerWindow = std::make_unique<FloatingWindow> (T ("Mezcla — ") + TXSTUDIO_PRODUCT_NAME, "mixer",
+                                                        studio.getEngine().getPropertyStorage().getPropertiesFile(),
+                                                        commands, juce::Rectangle<int> (1200, 760));
+        mixerWindow->setView (&mixerView);
+        mixerWindow->onClose = [this] { juce::MessageManager::callAsync ([sp = juce::Component::SafePointer<MainComponent> (this)]
+                                                                         { if (sp != nullptr) sp->setMixerDetached (false); }); };
+        mixerShown = false;
+    }
+    else
+    {
+        if (mixerWindow != nullptr)
+        {
+            mixerWindow->saveState();
+            mixerWindow->setView (nullptr);
+            mixerWindow.reset();
+        }
+
+        addChildComponent (mixerView);
+    }
+
+    updateLayout();
+    commands.commandStatusChanged();
+}
+
+void MainComponent::updateMixerWindow()
+{
+    if (mixerWindow == nullptr)
+        return;
+
+    const bool hasEdit = studio.getEdit() != nullptr;
+    mixerWindow->setName (hasEdit ? T ("Mezcla — ") + studio.getSessionName() + "  —  " + TXSTUDIO_PRODUCT_NAME
+                                  : T ("Mezcla — ") + TXSTUDIO_PRODUCT_NAME);
+
+    if (mixerWindow->isVisible() != hasEdit)
+        mixerWindow->setVisible (hasEdit);
 }
 
 void MainComponent::paint (juce::Graphics& g)
@@ -131,7 +205,9 @@ void MainComponent::resized()
     startScreen.setBounds (r);
     transport.setBounds (r.removeFromTop (60));
     editView.setBounds (r);
-    mixerView.setBounds (r);
+
+    if (! mixerDetached)
+        mixerView.setBounds (r);
 }
 
 void MainComponent::addTrack (bool stereo)
@@ -153,7 +229,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::playStop, Cmd::record, Cmd::returnToStart, Cmd::toggleLoop, Cmd::toggleClick,
                   Cmd::addMonoTrack, Cmd::addStereoTrack, Cmd::addInstrumentTrack, Cmd::deleteTrack,
                   Cmd::split, Cmd::deleteSelection, Cmd::normalize, Cmd::fadeIn, Cmd::fadeOut,
-                  Cmd::toggleMixer, Cmd::zoomIn, Cmd::zoomOut, Cmd::zoomToFit,
+                  Cmd::toggleMixer, Cmd::mixerWindow, Cmd::zoomIn, Cmd::zoomOut, Cmd::zoomToFit,
                   Cmd::helpShortcuts, Cmd::about,
                   Cmd::gotoTimecode, Cmd::spotClip, Cmd::sessionTimecode,
                   Cmd::displayTimecode, Cmd::displayBars, Cmd::displayMinSec,
@@ -207,6 +283,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::addInstrumentTrack: set (T ("Nueva pista de instrumento"), "Pista"); break;
         case Cmd::deleteTrack:     set (T ("Eliminar pista seleccionada"), "Pista"); break;
         case Cmd::toggleMixer:     set (T ("Alternar edición / mezcla"), "Ventana"); info.setTicked (mixerShown); break;
+        case Cmd::mixerWindow:     set (T ("Mezcla en ventana aparte"), "Ventana"); info.setTicked (mixerDetached); break;
         case Cmd::zoomIn:          set (T ("Acercar"), "Ventana"); break;
         case Cmd::zoomOut:         set (T ("Alejar"), "Ventana"); break;
         case Cmd::zoomToFit:       set (T ("Ver toda la sesión"), "Ventana"); break;
@@ -340,7 +417,13 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::normalize:        editView.normaliseSelection(); break;
         case Cmd::fadeIn:           editView.fadeToCursor (true); break;
         case Cmd::fadeOut:          editView.fadeToCursor (false); break;
-        case Cmd::toggleMixer:      showMixer (! mixerShown); break;
+        case Cmd::toggleMixer:
+            if (mixerDetached)
+                showMixer (mixerWindow == nullptr || ! mixerWindow->isActiveWindow());
+            else
+                showMixer (! mixerShown);
+            break;
+        case Cmd::mixerWindow:      setMixerDetached (! mixerDetached); break;
         case Cmd::zoomIn:           editView.zoom (1.5); break;
         case Cmd::zoomOut:          editView.zoom (1.0 / 1.5); break;
         case Cmd::zoomToFit:        editView.zoomToFit(); break;
@@ -411,7 +494,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::addMarker); add (Cmd::prevMarker); add (Cmd::nextMarker);
             break;
         case 4:
-            add (Cmd::toggleMixer);
+            add (Cmd::toggleMixer); add (Cmd::mixerWindow);
             m.addSeparator();
             add (Cmd::zoomIn); add (Cmd::zoomOut); add (Cmd::zoomToFit);
             m.addSeparator();

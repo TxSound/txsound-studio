@@ -224,8 +224,7 @@ int main()
         ver (envio != nullptr && Routing::getSends (*voz).size() == 1 && Routing::sendDestination (*envio) == reverb,
              "envio de la voz a la reverb");
         ver (! Routing::isPreFader (*envio), "el envio nace post-fader");
-        ver (Routing::addSend (*reverb, *delay) == nullptr && Routing::addSend (*dialogo, *reverb) == nullptr,
-             "FX y grupos no llevan envios (sin bucles)");
+        ver (Routing::addSend (*reverb, *reverb) == nullptr, "una FX no se envia a si misma");
         ver (TrackHelpers::getInserts (voz->pluginList).isEmpty() && TrackHelpers::getInserts (reverb->pluginList).isEmpty(),
              "envios y retornos no ocupan inserts");
         TrackHelpers::insertPluginAt (voz->pluginList, e.getPluginCache().createNewPlugin (te::EqualiserPlugin::xmlTypeName, {}), 0, false);
@@ -245,10 +244,13 @@ int main()
         ver (Routing::setOutput (*dialogo, aStems), "grupo DIA a otro grupo");
         ver (! Routing::setOutput (*stems, aDia) && Routing::currentOutput (*stems).type == Routing::Output::Type::master,
              "un grupo no puede salir a otro que ya le alimenta (bucle)");
-        bool ofreceBucle = false;
+        bool marcaBucle = false, ofreceseMisma = false;
         for (auto& o : Routing::outputsFor (*stems))
-            ofreceBucle = ofreceBucle || o.id == dialogo->itemID.toString() || o.id == stems->itemID.toString();
-        ver (! ofreceBucle, "la lista de salidas no ofrece bucles");
+        {
+            marcaBucle = marcaBucle || (o.id == dialogo->itemID.toString() && o.loop);
+            ofreceseMisma = ofreceseMisma || o.id == stems->itemID.toString();
+        }
+        ver (marcaBucle && ! ofreceseMisma, "la lista de salidas marca los bucles y no se ofrece a si misma");
         Routing::setOutput (*dialogo, {});
 
         // La senal pasa de verdad (render como Exportar)
@@ -288,6 +290,73 @@ int main()
         ver (v2 != nullptr && sala != nullptr && Routing::isFx (*sala) && Routing::isFx (*pista ("FX 2")) && Routing::isGroup (*pista ("Grupo 2"))
              && sends2.size() == 1 && Routing::sendDestination (*sends2[0]) == sala
              && Routing::currentOutput (*v2).label == "Grupo 2", "tipos, envios y salidas se guardan");
+    }
+
+    // --- Buses entre si (S2c): grupo -> grupo, FX -> grupo, envios desde FX y grupos, sin bucles
+    {
+        auto edit = te::createEmptyEdit (engine, dir.getChildFile ("Buses.txstudio"));
+        auto& e = *edit;
+        auto seno = escribirSeno (dir.getChildFile ("seno-buses.wav"));
+
+        auto voz = TrackHelpers::addAudioTrack (e, true, "Voz");
+        voz->insertWaveClip ("seno", seno, { { {}, te::TimePosition::fromSeconds (1.0) }, {} }, false);
+        auto otra = TrackHelpers::addAudioTrack (e, false, "Otra");
+        ver (! voz->getColour().isTransparent() && voz->getColour() != otra->getColour(),
+             "las pistas nuevas tienen color propio y distinto de la vecina");
+
+        auto a = Routing::addGroupTrack (e, "A");
+        auto b = Routing::addGroupTrack (e, "B");
+        auto fx1 = Routing::addFxTrack (e, "FX1");
+        auto fx2 = Routing::addFxTrack (e, "FX2");
+        auto aGrupo = [] (te::AudioTrack* g) { return Routing::Output { Routing::Output::Type::group, g->itemID.toString(), {} }; };
+
+        ver (Routing::setOutput (*voz, aGrupo (a)) && Routing::setOutput (*a, aGrupo (b)), "voz -> A -> B");
+        ver (! Routing::setOutput (*b, aGrupo (a)), "B -> A rechazado (bucle)");
+        ver (Routing::createsLoop (*b, *a) && Routing::createsLoop (*b, *voz) && ! Routing::createsLoop (*voz, *b),
+             "deteccion de bucles a varios pasos");
+        ver (Routing::setOutput (*fx1, aGrupo (b)), "FX -> grupo");
+        ver (Routing::addSend (*b, *fx1) == nullptr, "B no puede enviar a una FX que sale por B (bucle)");
+        ver (Routing::addSend (*fx1, *fx2) != nullptr, "FX1 envia a FX2");
+        ver (Routing::addSend (*fx2, *fx1) == nullptr && Routing::addSend (*fx2, *fx2) == nullptr,
+             "FX2 no puede volver a FX1 ni a si misma");
+        auto envioA = Routing::addSend (*a, *fx2);
+        ver (envioA != nullptr, "un grupo envia a una FX");
+        ver (! Routing::setSendDestination (*Routing::getSends (*fx1)[0], *fx1) && Routing::sendDestination (*Routing::getSends (*fx1)[0]) == fx2,
+             "cambiar el destino a uno que forma bucle no cambia nada");
+
+        auto render = dir.getChildFile ("render-buses.wav");
+        auto& envioFx1 = *Routing::getSends (*fx1)[0];
+        envioA->setMute (true);
+        envioFx1.setMute (true);
+        ver (picoDelRender (e, render) > 0.2f, "render: voz -> A -> B -> master suena");
+        b->setMute (true);
+        ver (picoDelRender (e, render) < 0.001f, "render: B silenciado -> silencio");
+        b->setMute (false);
+        b->getVolumePlugin()->setVolumeDb (-100.0f);
+        ver (picoDelRender (e, render) < 0.001f, "render: fader de B a -inf -> silencio");
+
+        // El grupo A envia (pre-fader) a FX2, que sale al master: suena aunque el fader de B este a -inf.
+        // (Silenciar un grupo silencia tambien lo que entra en el, envios incluidos: asi lo hace Tracktion.)
+        envioA->setMute (false);
+        Routing::setPreFader (*envioA, true);
+        ver (picoDelRender (e, render) > 0.2f, "render: envio desde un grupo suena");
+        envioA->removeFromParent();
+
+        // Voz (fader a -inf) -> envio pre a FX1 -> B
+        voz->getVolumePlugin()->setVolumeDb (-100.0f);
+        auto envioVoz = Routing::addSend (*voz, *fx1);
+        Routing::setPreFader (*envioVoz, true);
+        b->getVolumePlugin()->setVolumeDb (0.0f);
+        ver (picoDelRender (e, render) > 0.2f, "render: FX -> grupo suena");
+        b->setMute (true);
+        ver (picoDelRender (e, render) < 0.001f, "render: FX -> grupo silenciado -> silencio");
+
+        // FX1 -> FX2 -> master
+        b->setMute (false);
+        b->getVolumePlugin()->setVolumeDb (-100.0f);
+        envioFx1.setMute (false);
+        Routing::setPreFader (envioFx1, true);
+        ver (picoDelRender (e, render) > 0.2f, "render: envio de FX a FX suena");
     }
 
     // --- Normalizar: medidas de un seno de 1 kHz a -6 dBFS (estereo, 3 s)

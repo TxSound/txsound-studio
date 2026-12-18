@@ -45,6 +45,14 @@ void setInstrument (te::AudioTrack& t, te::Plugin::Ptr plugin)
     t.pluginList.insertPlugin (plugin, 0, nullptr);
 }
 
+juce::Colour defaultColour (int n)
+{
+    // Mismos tonos que la paleta de la interfaz, alternados para que pistas vecinas se distingan
+    static const juce::uint32 c[] = { 0xff4f8be0, 0xffe0524f, 0xff4caf6a, 0xffe8c547, 0xff9b6fd6, 0xffe8803a, 0xff3fb8d8,
+                                      0xffd86fc0, 0xff9bc53d, 0xffb08a5a, 0xff3fa7a0, 0xffe0708a, 0xff6c6fe0, 0xff8a9aa8 };
+    return juce::Colour (c[juce::jmax (0, n) % (int) std::size (c)]);
+}
+
 te::AudioTrack* addInstrumentTrack (te::Edit& edit, const juce::String& name)
 {
     auto tracks = te::getAudioTracks (edit);
@@ -54,6 +62,7 @@ te::AudioTrack* addInstrumentTrack (te::Edit& edit, const juce::String& name)
     if (track == nullptr)
         return nullptr;
 
+    track->setColour (defaultColour (tracks.size()));
     setStereo (*track, true);
     track->state.setProperty (txInstrumentId, true, &edit.getUndoManager());
     track->setName (name.isNotEmpty() ? name : "Instrumento " + juce::String (tracks.size() + 1));
@@ -79,8 +88,7 @@ te::AudioTrack* addAudioTrack (te::Edit& edit, bool stereo, const juce::String& 
     setStereo (*track, stereo);
     track->setName (name.isNotEmpty() ? name : (stereo ? "Audio est " : "Audio ") + juce::String (tracks.size() + 1));
 
-    if (! colour.isTransparent())
-        track->setColour (colour);
+    track->setColour (colour.isTransparent() ? defaultColour (tracks.size()) : colour);
 
     // Primera entrada del formato que no use otra pista
     auto inputs = getInputsFor (edit.engine, stereo);

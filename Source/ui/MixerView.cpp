@@ -3,6 +3,7 @@
 #include "engine/TrackHelpers.h"
 #include "engine/MeterTapPlugin.h"
 #include "engine/Routing.h"
+#include "TrackColours.h"
 
 namespace txs
 {
@@ -179,6 +180,16 @@ namespace
 
     //==========================================================================
     /** Un envio a una pista FX: destino (boton) y nivel (barra en dB). */
+    /** Aviso de conexion rechazada: formaria un bucle de realimentacion. */
+    void warnLoop (te::AudioTrack& from, te::AudioTrack& to)
+    {
+        const auto msg = &from == &to
+            ? T ("Una pista no puede enviarse a sí misma.")
+            : T ("«") + to.getName() + T ("» ya recibe la señal de «") + from.getName()
+              + T ("» (directamente o a través de otros buses). Conectarlas formaría un bucle de realimentación, así que no se ha cambiado nada.");
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Conexión no permitida"), msg);
+    }
+
     struct SendRow : public juce::Component
     {
         SendRow (te::AudioTrack& t, int i) : track (&t), index (i)
@@ -248,15 +259,23 @@ namespace
                 te::AudioTrack::Ptr fxPtr (fx);
                 te::Plugin::Ptr current (send.get());
                 const bool ticked = send != nullptr && Routing::sendDestination (*send) == fx;
+                const bool loop = ! ticked && Routing::createsLoop (*t, *fx);
 
-                fxMenu.addItem (fx->getName(), true, ticked, [t, fxPtr, current]
+                fxMenu.addItem (fx->getName() + (loop ? T ("   (bucle)") : juce::String()), true, ticked, [t, fxPtr, current, loop]
                 {
+                    if (loop)
+                        return warnLoop (*t, *fxPtr);
+
                     t->edit.getUndoManager().beginNewTransaction ("Envio");
+                    bool ok = true;
 
                     if (auto s = dynamic_cast<te::AuxSendPlugin*> (current.get()))
-                        Routing::setSendDestination (*s, *fxPtr);
+                        ok = Routing::setSendDestination (*s, *fxPtr);
                     else
-                        Routing::addSend (*t, *fxPtr);
+                        ok = Routing::addSend (*t, *fxPtr) != nullptr;
+
+                    if (! ok)
+                        warnLoop (*t, *fxPtr);
                 });
             }
 
@@ -337,7 +356,7 @@ namespace
             juce::String sig;
 
             for (auto& o : options)
-                sig << (int) o.type << o.id << o.label << "|";
+                sig << (int) o.type << o.id << o.label << (o.loop ? "L" : "") << "|";
 
             if (sig != signature)
             {
@@ -353,7 +372,7 @@ namespace
                          && (i == 0 || options[i - 1].type != Routing::Output::Type::device))
                         addSectionHeading (T ("Salidas de la interfaz"));
 
-                    addItem (T ("→ ") + options[i].label, i + 1);
+                    addItem (T ("→ ") + options[i].label + (options[i].loop ? T ("   (bucle)") : juce::String()), i + 1);
                 }
             }
 
@@ -379,8 +398,15 @@ namespace
             track->edit.getUndoManager().beginNewTransaction ("Salida de pista");
 
             if (! Routing::setOutput (*track, options[i]))
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Salida"),
-                                                        T ("Esa salida crearía un bucle (el grupo ya recibe esta pista)."));
+            {
+                auto g = dynamic_cast<te::AudioTrack*> (te::findTrackForID (track->edit, te::EditItemID::fromString (options[i].id)));
+
+                if (options[i].type == Routing::Output::Type::group && g != nullptr)
+                    warnLoop (*track, *g);
+                else
+                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Salida"),
+                                                            T ("No se ha podido usar esa salida."));
+            }
 
             signature = {};
             update();
@@ -537,9 +563,8 @@ public:
 
         addAndMakeVisible (output);
 
-        if (Routing::isSourceTrack (*track))
-            for (int i = 0; i < Routing::maxSends; ++i)
-                addAndMakeVisible (sends.add (new SendRow (*track, i)));
+        for (int i = 0; i < Routing::maxSends; ++i)   // tambien FX y grupos (p. ej. un grupo a la reverb)
+            addAndMakeVisible (sends.add (new SendRow (*track, i)));
 
         addChildComponent (routeInfo);
         routeInfo.setJustificationType (juce::Justification::centred);
@@ -609,6 +634,7 @@ public:
         addAndMakeVisible (name);
         name.setJustificationType (juce::Justification::centred);
         name.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+        name.setInterceptsMouseClicks (false, false);   // clic derecho: menu de la tira (color)
 
         if (auto vp = track->getVolumePlugin())
         {
@@ -639,8 +665,22 @@ public:
     {
         auto r = getLocalBounds().reduced (2).toFloat();
         txui::drawPanel (g, r.toNearestInt(), 6.0f);
-        g.setColour (track->getColour());
-        g.fillRoundedRectangle (r.removeFromTop (4.0f), 2.0f);
+        const auto colour = TrackColours::of (*track);
+        g.setGradientFill (juce::ColourGradient (colour.withAlpha (0.16f), 0.0f, r.getY(),
+                                                 colour.withAlpha (0.0f), 0.0f, r.getY() + r.getHeight() * 0.5f, false));
+        g.fillRoundedRectangle (r, 6.0f);
+        g.setColour (colour);
+        g.fillRoundedRectangle (r.removeFromTop (7.0f), 3.0f);
+    }
+
+    void mouseDown (const juce::MouseEvent& m) override
+    {
+        if (! m.mods.isPopupMenu())
+            return;
+
+        juce::PopupMenu menu;
+        TrackColours::addToMenu (menu, *track, &name);
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&name));
     }
 
     void resized() override
@@ -741,6 +781,14 @@ private:
     {
         name.setText (track->getName(), juce::dontSendNotification);
 
+        if (auto c = TrackColours::of (*track); c != lastColour)
+        {
+            lastColour = c;
+            name.setColour (juce::Label::backgroundColourId, c);
+            name.setColour (juce::Label::textColourId, TrackColours::textOn (c));
+            repaint();
+        }
+
         if (volume != nullptr)
         {
             if (! fader.isMouseButtonDown())
@@ -831,6 +879,7 @@ private:
     DbFader fader;
     LevelMeter meter;
     juce::TextButton arm { "R" }, solo { "S" }, mute { "M" };
+    juce::Colour lastColour;
 };
 
 //==============================================================================

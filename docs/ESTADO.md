@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 18 dic 2026 · Versión en curso: **0.3.0** · Fases: **S2 Timecode** completa (rama `s2-timecode`) y **S2b Mezcla para post** (rama `s2b-mezcla-post`, que incluye S2); pendientes de prueba real. S1 probada.
+Última actualización: 18 dic 2026 · Versión en curso: **0.3.1** · S1, S2 y S2b probadas (0.3.0). **Pulido 0.3.1** (rama `s2c-pulido`, sobre `s2b-mezcla-post`): pendiente de prueba real. Después, S3 vídeo.
 
 ## Producto
 
@@ -29,6 +29,7 @@
 | 18 dic 2026 | Submódulo `common` en `7816e30` (rama `edu-cabecera` de txsound-common, la misma que los plugins 1.0.3): licencias v2, logo nuevo en SVG, marca TxSound. Studio dibuja el logo desde el SVG común |
 | 18 dic 2026 | Instalador: `{commonpf64}\TxSound\Studio`, acceso en Inicio y escritorio opcional. AppId `{F9F692A8-B7B7-47CF-9838-DD5675A7934A}` (lo usa el catálogo del Hub) |
 | 18 dic 2026 | Plan por fases: S1 puesta al día · S2 timecode (sesión en TC, 00:00:00:00 por defecto e inicio configurable; colocar cada clip o pieza en el TC que se escriba; el vídeo y el AAF importados respetan su TC de origen; marcadores; ciclo ajustado a la selección de clips) · S2b mezcla para post (envíos a pistas de efectos, buses y grupos para stems, master y buses a cualquier salida de la interfaz) · S3 vídeo (FFmpeg dinámico, LGPL; sin el VideoComponent de JUCE) · S4 importar AAF (LibAAF, solo lectura) · S5 TxSound Connect como VST3 insertado (sin mezclar su código) · S6 exportación WAV BWF con TC (mezcla y stems; AAF de salida más adelante) · S7 asistente y pulido. Ninguna fase avanza sin prueba real de Chema |
+| 18 dic 2026 | Ventanas para trabajar con varios monitores: Edición, Mezcla y Vídeo independientes, cada una en cualquier monitor y recordando posición y tamaño. El vídeo de S3, en su ventana y a pantalla completa en el monitor elegido, compatible con la gestión de vídeo de TxSound Connect (que envía la imagen a Dirección y Locución) |
 
 ## Pendiente de decidir
 
@@ -63,6 +64,16 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.3.1 — Pulido tras probar 0.3.0 (rama `s2c-pulido`, 18 dic 2026)
+
+- **Zoom** (teclado y menú): se centra en los clips seleccionados o, si no hay ninguno, en el cursor. Ctrl+rueda sigue centrando donde está el ratón.
+- **Color de pista**: clic derecho en la cabecera (o en la tira del mezclador) > Color de pista: 16 colores o «Otro color…»; se puede deshacer. Se ve en la cabecera (franja ancha y tinte), en el carril, en los clips (barra del nombre en el color de la pista y cuerpo tintado) y en la tira del mezclador (franja superior y nombre). Las pistas nuevas reciben un color de la paleta, alternando tonos.
+- **Mezcla en ventana aparte** (Ventana > Mezcla en ventana aparte, Ctrl+Mayús+M): la Mezcla va en su propia ventana, en cualquier monitor; se recuerda entre sesiones, igual que su monitor, posición y tamaño. La ventana principal (Edición) también recuerda los suyos. Con la Mezcla aparte, «Alternar edición / mezcla» salta de una ventana a otra. Cerrar la ventana de Mezcla la devuelve a la principal. Los atajos funcionan en las dos.
+- **Buses entre sí**: FX y grupos también tienen envíos (un grupo a la reverb, una FX a otra); una FX puede salir a un grupo y un grupo a otro. Las conexiones que formarían un bucle (por salida o por envío, a cualquier número de pasos) se marcan «(bucle)» y, si se eligen, se avisa y no se cambia nada.
+- **Nota de Tracktion**: silenciar un grupo silencia también lo que entra en él, envíos incluidos (bajar su fader no).
+- **Diseño de ventanas (4 monitores)**: Edición, Mezcla y, en S3, Vídeo son ventanas independientes que recuerdan monitor, posición y tamaño (`FloatingWindow`, clave `txWindow.<id>` en los ajustes del equipo; si el monitor ya no está, se abre en el principal). En S3 el vídeo irá en su ventana, con pantalla completa en el monitor elegido, y debe encajar con la gestión de vídeo de TxSound Connect para que Connect envíe esa misma imagen a Dirección y Locución.
+- Pruebas de motor: 82 comprobaciones (nuevas: buses entre sí, bucles a varios pasos, render grupo → grupo, grupo → FX, FX → grupo y FX → FX, color de pistas nuevas).
 
 ### 0.3.0 — S2b Mezcla para post (rama `s2b-mezcla-post`, 18 dic 2026)
 

@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.3.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.3.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -97,6 +97,8 @@ target_sources(TxStudio PRIVATE
     Source/ui/TransportBar.cpp
     Source/ui/EditView.cpp
     Source/ui/MixerView.cpp
+    Source/ui/FloatingWindow.cpp
+    Source/ui/TrackColours.cpp
     Source/ui/LevelMeter.cpp
     Source/ui/PluginWindow.cpp
     Source/ui/Dialogs.cpp

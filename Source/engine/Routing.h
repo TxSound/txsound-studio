@@ -13,9 +13,10 @@ namespace te = tracktion;
     - Pista de grupo: suma las pistas que le envian su salida (un Grupo de Nuendo; el stem de dialogo,
       musica, efectos...). Por dentro es una pista de audio sin entrada a la que otras pistas apuntan.
     - Envios: AuxSend en la pista, post-fader por defecto (como Pro Tools); se pueden pasar a pre-fader.
-      Solo las pistas de audio e instrumento llevan envios: asi la mezcla nunca forma bucles.
+      Todas las pistas llevan envios (tambien FX y grupos). Las conexiones que formarian un bucle
+      (A -> B -> A, por salida o por envio) no se permiten.
     - Salidas: cada pista (audio, instrumento, FX o grupo) va al master, a un grupo o directamente a
-      cualquier par de salidas de la interfaz. El master va al par que se elija (salida por defecto).
+      cualquier par de salidas de la interfaz. Un grupo puede ir a otro grupo y una FX a un grupo. El master va al par que se elija (salida por defecto).
 */
 namespace txs::Routing
 {
@@ -42,14 +43,20 @@ juce::Array<te::AudioTrack*> getGroupTracks (te::Edit&);
 
 constexpr int maxSends = 4;
 
+/** true si conectar from -> to (salida o envio) formaria un bucle: to ya llega a from, o son la misma. */
+bool createsLoop (te::AudioTrack& from, te::AudioTrack& to);
+
+/** true si la senal de from llega a to (por salidas y envios, en cualquier numero de pasos). */
+bool reaches (te::AudioTrack& from, te::AudioTrack& to);
+
 /** Envios de la pista, en el orden en que se ven en el mezclador. */
 juce::Array<te::AuxSendPlugin*> getSends (te::AudioTrack&);
 
-/** Anade un envio a una pista FX (post-fader, a 0 dB). nullptr si no se puede. */
+/** Anade un envio a una pista FX (post-fader, a 0 dB). nullptr si no se puede (maximo de envios o bucle). */
 te::AuxSendPlugin* addSend (te::AudioTrack& source, te::AudioTrack& fxTrack);
 
-/** Cambia el destino de un envio a otra pista FX. */
-void setSendDestination (te::AuxSendPlugin&, te::AudioTrack& fxTrack);
+/** Cambia el destino de un envio a otra pista FX. false (sin cambiar nada) si crearia un bucle. */
+bool setSendDestination (te::AuxSendPlugin&, te::AudioTrack& fxTrack);
 
 bool isPreFader (te::AuxSendPlugin&);
 void setPreFader (te::AuxSendPlugin&, bool pre);
@@ -66,9 +73,10 @@ struct Output
     Type type = Type::master;
     juce::String id;        // grupo: itemID; salida: ID del dispositivo
     juce::String label;
+    bool loop = false;      // grupo que formaria un bucle: se muestra, pero no se puede elegir
 };
 
-/** Destinos posibles para la salida de la pista: master, grupos (sin bucles) y salidas de la interfaz. */
+/** Destinos de la salida: master, grupos (los que formarian bucle, marcados con loop) y salidas de la interfaz. */
 juce::Array<Output> outputsFor (te::AudioTrack&);
 
 /** Salida actual de la pista. */

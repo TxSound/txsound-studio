@@ -5,6 +5,7 @@
 
 #include "engine/StudioEngine.h"
 #include "ui/MainComponent.h"
+#include "ui/FloatingWindow.h"
 
 namespace txs
 {
@@ -13,7 +14,8 @@ class MainWindow : public juce::DocumentWindow
 {
 public:
     MainWindow (StudioEngine& studio, juce::ApplicationCommandManager& commands)
-        : DocumentWindow (TXSTUDIO_PRODUCT_NAME, juce::Colour (0xff0d0f12), DocumentWindow::allButtons)
+        : DocumentWindow (TXSTUDIO_PRODUCT_NAME, juce::Colour (0xff0d0f12), DocumentWindow::allButtons),
+          props (studio.getEngine().getPropertyStorage().getPropertiesFile())
     {
         setUsingNativeTitleBar (true);
         auto main = std::make_unique<MainComponent> (studio, commands);
@@ -23,13 +25,17 @@ public:
         setMenuBar (content);
         setResizable (true, false);
         setResizeLimits (1000, 640, 10000, 10000);
-        centreWithSize (getWidth(), getHeight());
+        // Monitor, posicion y tamano de la ultima vez (Edicion; Mezcla y Video tienen los suyos)
+        FloatingWindow::restoreState (*this, props, "main", getBounds());
+        restored = true;
         setVisible (true);
         content->grabKeyboardFocus();
     }
 
     ~MainWindow() override
     {
+        FloatingWindow::saveState (*this, props, "main");
+        props.saveIfNeeded();
         setMenuBar (nullptr);
     }
 
@@ -38,7 +44,14 @@ public:
         juce::JUCEApplication::getInstance()->systemRequestedQuit();
     }
 
+    void moved() override    { DocumentWindow::moved();   if (restored) FloatingWindow::saveState (*this, props, "main"); }
+    void resized() override  { DocumentWindow::resized(); if (restored) FloatingWindow::saveState (*this, props, "main"); }
+
     MainComponent* content = nullptr;
+
+private:
+    juce::PropertiesFile& props;
+    bool restored = false;
 };
 
 class Application : public juce::JUCEApplication

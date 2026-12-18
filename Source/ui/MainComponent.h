@@ -6,13 +6,15 @@
 #include "MixerView.h"
 #include "HelpBar.h"
 #include "Dialogs.h"
+#include "FloatingWindow.h"
 
 namespace txs
 {
 
 /**
     Ventana principal: menu, transporte, ventana de edicion / mezclador (como Pro Tools,
-    se alterna entre las dos con Ctrl+= o F3 segun el perfil) y barra de ayuda.
+    se alterna entre las dos con Ctrl+= o F3 segun el perfil) y barra de ayuda. La Mezcla tambien
+    puede ir en su propia ventana (Ventana > Mezcla en ventana aparte), en cualquier monitor.
     Sin sesion abierta muestra la pantalla de inicio.
 */
 class MainComponent : public juce::Component,
@@ -46,6 +48,8 @@ public:
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void showMixer (bool);
+    void setMixerDetached (bool);   // Mezcla en su propia ventana (otro monitor)
+    void updateMixerWindow();
     void addTrack (bool stereo);
     void applyShortcutProfile();
     void updateLayout();
@@ -64,6 +68,8 @@ private:
     juce::TooltipWindow tooltips { this, 600 };
 
     bool mixerShown = false;
+    bool mixerDetached = false;
+    std::unique_ptr<FloatingWindow> mixerWindow;   // despues de mixerView: se destruye antes
 };
 
 } // namespace txs

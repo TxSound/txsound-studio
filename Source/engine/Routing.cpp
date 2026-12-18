@@ -136,6 +136,49 @@ juce::Array<te::AuxSendPlugin*> getSends (te::AudioTrack& t)
 
     return r;
 }
+//==============================================================================
+// Bucles: la senal va de una pista a otra por su salida (a un grupo) o por un envio (a una FX)
+
+static juce::Array<te::AudioTrack*> feedsDirectly (te::AudioTrack& t)
+{
+    juce::Array<te::AudioTrack*> r;
+
+    if (auto dest = dynamic_cast<te::AudioTrack*> (t.getOutput().getDestinationTrack()))
+        r.addIfNotAlreadyThere (dest);
+
+    for (auto s : getSends (t))
+        if (auto fx = findFxTrack (t.edit, s->busNumber.get()))
+            r.addIfNotAlreadyThere (fx);
+
+    return r;
+}
+
+bool reaches (te::AudioTrack& from, te::AudioTrack& to)
+{
+    juce::Array<te::AudioTrack*> pending { &from }, seen;
+
+    while (! pending.isEmpty())
+    {
+        auto t = pending.removeAndReturn (pending.size() - 1);
+
+        if (t == &to)
+            return true;
+
+        if (seen.contains (t))
+            continue;
+
+        seen.add (t);
+        pending.addArray (feedsDirectly (*t));
+    }
+
+    return false;
+}
+
+bool createsLoop (te::AudioTrack& from, te::AudioTrack& to)
+{
+    return &from == &to || reaches (to, from);
+}
+
 
 static int volumeIndex (te::PluginList& list)
 {
@@ -152,7 +195,7 @@ te::AuxSendPlugin* addSend (te::AudioTrack& source, te::AudioTrack& fxTrack)
 {
     const int bus = fxBus (fxTrack);
 
-    if (! isSourceTrack (source) || bus < 0 || getSends (source).size() >= maxSends)
+    if (bus < 0 || getSends (source).size() >= maxSends || createsLoop (source, fxTrack))
         return nullptr;
 
     auto& edit = source.edit;
@@ -177,12 +220,19 @@ te::AuxSendPlugin* addSend (te::AudioTrack& source, te::AudioTrack& fxTrack)
     return send;
 }
 
-void setSendDestination (te::AuxSendPlugin& s, te::AudioTrack& fxTrack)
+bool setSendDestination (te::AuxSendPlugin& s, te::AudioTrack& fxTrack)
 {
     const int bus = fxBus (fxTrack);
+    auto owner = dynamic_cast<te::AudioTrack*> (s.getOwnerTrack());
 
-    if (bus >= 0)
-        s.busNumber = bus;
+    if (bus < 0 || owner == nullptr)
+        return false;
+
+    if (createsLoop (*owner, fxTrack))
+        return false;
+
+    s.busNumber = bus;
+    return true;
 }
 
 bool isPreFader (te::AuxSendPlugin& s)
@@ -289,9 +339,10 @@ juce::Array<Output> outputsFor (te::AudioTrack& t)
     juce::Array<Output> r;
     r.add ({ Output::Type::master, {}, "Master" });
 
+    // Los grupos que crearian un bucle se listan marcados (el mezclador los muestra y avisa)
     for (auto g : getGroupTracks (t.edit))
-        if (g != &t && ! g->getOutput().feedsInto (&t))
-            r.add ({ Output::Type::group, g->itemID.toString(), g->getName() });
+        if (g != &t)
+            r.add ({ Output::Type::group, g->itemID.toString(), g->getName(), createsLoop (t, *g) });
 
     auto master = masterOutput (t.edit.engine);
 
@@ -317,7 +368,7 @@ bool setOutput (te::AudioTrack& t, const Output& o)
             auto id = te::EditItemID::fromString (o.id);
             auto g = dynamic_cast<te::AudioTrack*> (te::findTrackForID (t.edit, id));
 
-            if (g == nullptr || g == &t || ! isGroup (*g) || g->getOutput().feedsInto (&t))
+            if (g == nullptr || ! isGroup (*g) || createsLoop (t, *g))
                 return false;
 
             out.setOutputToTrack (g);

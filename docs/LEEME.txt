@@ -44,6 +44,15 @@ Mezcla para post
 - En el mezclador, cada pista tiene su salida (master, un grupo o un par de salidas de la
   interfaz) y 4 envios a pistas FX (clic: elegir FX, pre-fader, silenciar o quitar).
 - La salida del master (debajo de su fader) puede ser cualquier par de la interfaz.
+- Las pistas FX y de grupo tambien tienen envios, una FX puede salir a un grupo y un grupo
+  a otro. Lo que formaria un bucle sale marcado "(bucle)" y no se permite.
+
+Ventanas y colores
+------------------
+- Ventana > Mezcla en ventana aparte (Ctrl+Mayus+M): la Mezcla en su propia ventana, para
+  llevarla a otro monitor. Edicion y Mezcla recuerdan monitor, posicion y tamano.
+- Clic derecho en la cabecera de una pista (o en su tira del mezclador): color de la pista.
+- El zoom de teclado se centra en el clip seleccionado o, si no hay, en el cursor.
 
 Ayuda
 -----

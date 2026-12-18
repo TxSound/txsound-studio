@@ -3,6 +3,7 @@
 #include "engine/Markers.h"
 #include "engine/Routing.h"
 #include "engine/Normalize.h"
+#include "TrackColours.h"
 
 namespace txs
 {
@@ -251,10 +252,15 @@ public:
     void paint (juce::Graphics& g) override
     {
         const bool selected = owner.selectedTrackID == track->itemID;
+        const auto colour = TrackColours::of (*track);
         g.setColour (selected ? juce::Colour (0xff2c323b) : juce::Colour (0xff20242a));
         g.fillRect (getLocalBounds());
-        g.setColour (track->getColour());
-        g.fillRect (0, 0, 5, getHeight());
+        // Tinte del color de la pista y franja ancha a la izquierda
+        g.setGradientFill (juce::ColourGradient (colour.withAlpha (selected ? 0.30f : 0.20f), 0.0f, 0.0f,
+                                                 colour.withAlpha (0.0f), (float) getWidth() * 0.85f, 0.0f, false));
+        g.fillRect (getLocalBounds());
+        g.setColour (colour);
+        g.fillRect (0, 0, 8, getHeight() - 1);
         g.setColour (txui::border);
         g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
     }
@@ -272,9 +278,21 @@ public:
             b->setBounds (buttons.removeFromLeft (34).reduced (2, 1));
     }
 
-    void mouseDown (const juce::MouseEvent&) override
+    void mouseDown (const juce::MouseEvent& m) override
     {
         owner.selectTrack (track.get());
+
+        if (! m.mods.isPopupMenu())
+            return;
+
+        juce::PopupMenu menu;
+        TrackColours::addToMenu (menu, *track, this);
+        menu.addItem (T ("Renombrar…"), [safe = juce::Component::SafePointer<TrackHeader> (this)]
+        {
+            if (safe != nullptr)
+                safe->name.showEditor();
+        });
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&name));
     }
 
     void mouseDoubleClick (const juce::MouseEvent&) override
@@ -296,12 +314,20 @@ private:
 
         if (! name.isBeingEdited() && name.getText() != track->getName())
             name.setText (track->getName(), juce::dontSendNotification);
+
+        if (auto c = TrackColours::of (*track); c != lastColour)
+        {
+            lastColour = c;
+            repaint();
+            owner.repaint();   // clips y carriles con el color nuevo
+        }
     }
 
     EditView& owner;
     te::AudioTrack::Ptr track;
     juce::Label name, format;
     juce::TextButton arm { "R" }, solo { "S" }, mute { "M" };
+    juce::Colour lastColour;
 };
 
 //==============================================================================
@@ -375,6 +401,8 @@ public:
             const bool selected = tracks[i]->itemID == owner.selectedTrackID;
             g.setColour (selected ? juce::Colour (0xff1a1e24) : juce::Colour (0xff15181c));
             g.fillRect (0, y, getWidth(), trackHeight - 1);
+            g.setColour (TrackColours::of (*tracks[i]).withAlpha (selected ? 0.07f : 0.04f));
+            g.fillRect (0, y, getWidth(), trackHeight - 1);
             g.setColour (txui::border.withAlpha (0.6f));
             g.drawHorizontalLine (y + trackHeight - 1, 0.0f, (float) getWidth());
         }
@@ -396,7 +424,7 @@ public:
 
             for (auto c : tracks[i]->getClips())
                 if (auto ac = dynamic_cast<te::AudioClipBase*> (c))
-                    drawClip (g, *ac, i, sel.isSelected (c), tracks[i]->getColour());
+                    drawClip (g, *ac, i, sel.isSelected (c), TrackColours::of (*tracks[i]));
         }
 
         // Grabacion en curso
@@ -460,14 +488,15 @@ public:
         if (colour.isTransparent())
             colour = txui::accent;
 
-        g.setColour (colour.withAlpha (0.28f));
+        g.setColour (colour.withMultipliedBrightness (0.55f).withAlpha (selected ? 0.75f : 0.62f));
         g.fillRoundedRectangle (r, 4.0f);
 
-        // Nombre
+        // Nombre sobre una barra del color de la pista
         auto titleBar = r.removeFromTop (15.0f);
-        g.setColour (colour.withAlpha (0.55f));
+        g.setColour (colour);
         g.fillRoundedRectangle (titleBar, 4.0f);
-        g.setColour (juce::Colours::white);
+        g.fillRect (titleBar.withTrimmedTop (8.0f));
+        g.setColour (TrackColours::textOn (colour));
         g.setFont (juce::FontOptions (11.0f));
         // Seleccionado o arrastrandose: su TC de inicio (para colocar a ojo y comprobar el spot)
         const auto title = selected || &clip == dragClip.get()
@@ -1126,9 +1155,34 @@ void EditView::fadeToCursor (bool fadeIn)
 
 void EditView::zoom (double factor)
 {
-    const double centre = viewStart + (lanes->getWidth() / pixelsPerSecond) * 0.5;
+    // Centro del zoom: los clips seleccionados o, si no hay, el cursor (TC actual)
+    double anchor = viewStart + (lanes->getWidth() / pixelsPerSecond) * 0.5;
+
+    if (auto e = ctx.edit())
+    {
+        auto clips = getSelectedClips();
+
+        if (! clips.isEmpty())
+        {
+            double s = clips.getFirst()->getPosition().getStart().inSeconds(), en = s;
+
+            for (auto c : clips)
+            {
+                s  = juce::jmin (s,  c->getPosition().getStart().inSeconds());
+                en = juce::jmax (en, c->getPosition().getEnd().inSeconds());
+            }
+
+            anchor = (s + en) * 0.5;
+        }
+        else
+        {
+            anchor = e->getTransport().getPosition().inSeconds();
+        }
+    }
+
     pixelsPerSecond = juce::jlimit (2.0, 2000.0, pixelsPerSecond * factor);
-    viewStart = juce::jmax (0.0, centre - (lanes->getWidth() / pixelsPerSecond) * 0.5);
+    viewStart = juce::jmax (0.0, anchor - (lanes->getWidth() / pixelsPerSecond) * 0.5);
+    updateScrollBars();
     resized();
     repaint();
 }

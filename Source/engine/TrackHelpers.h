@@ -14,6 +14,9 @@ namespace txs::TrackHelpers
 
     /** Crea una pista de audio al final de la sesion y le asigna la primera entrada libre
         del formato adecuado. */
+    /** Color por defecto de la pista numero n (paleta alternada). */
+    juce::Colour defaultColour (int n);
+
     te::AudioTrack* addAudioTrack (te::Edit&, bool stereo, const juce::String& name,
                                    juce::Colour colour = {});
 
