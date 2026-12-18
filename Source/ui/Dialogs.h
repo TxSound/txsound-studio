@@ -43,13 +43,12 @@ private:
 
 namespace Dialogs
 {
-    enum class SettingsTab { audio = 0, plugins, shortcuts, licence };
+    enum class SettingsTab { audio = 0, plugins, shortcuts };
 
     void showSettings (AppContext&, SettingsTab, std::function<void()> onShortcutProfileChanged);
     void showExport (AppContext&);
     void showAbout (AppContext&);
     void showShortcuts (AppContext&, const juce::String& profileId);
-    void showLicence (juce::Component& around, AppContext&);
 
     /** Perfil de atajos guardado. */
     juce::String getShortcutProfile (te::Engine&);

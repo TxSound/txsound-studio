@@ -1,15 +1,18 @@
 # TxSound Studio
 
-DAW de aprendizaje de **TX Sound**: sencillo y guiado, con los mismos conceptos y nombres que Pro Tools, Nuendo y Cubase.
-
-- **TxSound Studio Edu**: gratuita para alumnos, GPLv3.
-- **TxSound Studio** (Pro): de pago, mismo motor (licencia comercial de Tracktion cuando haya ventas).
+DAW gratuito de **TxSound** (GPLv3), pensado para piezas audiovisuales cortas (autopromos de TV, spots, piezas de redes): grabar, editar y mezclar con los mismos conceptos y nombres que Pro Tools, Nuendo y Cubase. Es gratis siempre: no hay edición de pago.
 
 Estado, decisiones y pendientes: [`docs/ESTADO.md`](docs/ESTADO.md).
 
-## Compilar
+## Compilar (Windows)
 
-Windows (lo hace GitHub Actions en cada push a `main`; el ejecutable queda como artefacto):
+En local, con CMake, Visual Studio 2022, el SDK de ASIO e Inno Setup 6 (no se usa GitHub Actions):
+
+```
+powershell -ExecutionPolicy Bypass -File herramientas\compilar-studio.ps1
+```
+
+Compila `TxSound Studio.exe` y crea `TxSound-Studio-Setup-<versión>.exe`. A mano:
 
 ```
 cmake -B build -A x64 -DASIO_SDK_DIR=<ruta al SDK de ASIO>
@@ -27,7 +30,9 @@ Linux (comprobación de compilación): `cmake -G Ninja -B build -DCMAKE_BUILD_TY
 | `Source/ui` | Ventana principal, transporte, ventana de edición, mezclador, medidores, diálogos |
 | `Source/edu` | Ayuda contextual (equivalencias Pro Tools / Nuendo) y perfiles de atajos |
 | `Resources/help/es.json` | Textos de ayuda (se editan sin tocar el código) |
-| `common` | Submódulo `txsound-common`: aspecto TxSound, LUFS, licencias |
+| `installer` | Instalador Inno Setup (`TxSoundStudio.iss`) |
+| `herramientas` | Guion de compilación local |
+| `common` | Submódulo `txsound-common`: aspecto TxSound, logo, LUFS |
 
 ## Licencia
 

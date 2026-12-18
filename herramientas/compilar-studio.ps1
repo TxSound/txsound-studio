@@ -1,0 +1,46 @@
+# Compila TxSound Studio en este PC (CMake + Visual Studio 2022 + SDK de ASIO) y crea su instalador (Inno Setup 6).
+# No usa GitHub Actions. Uso (PowerShell normal):
+#   powershell -ExecutionPolicy Bypass -File herramientas\compilar-studio.ps1
+# Parametros opcionales:
+#   -AsioSdk <carpeta>        SDK de ASIO (por defecto W:\CLAUDE\TxSound\asiosdk; si falta, se descarga la copia fijada)
+#   -Instaladores <carpeta>   salida del instalador (por defecto W:\CLAUDE\TxSound\Instaladores\studio)
+#   -SoloInstalador           no compila: solo regenera el instalador con lo ya compilado
+param(
+    [string]$AsioSdk = "W:\CLAUDE\TxSound\asiosdk",
+    [string]$Instaladores = "W:\CLAUDE\TxSound\Instaladores\studio",
+    [string]$Logs = "W:\CLAUDE\TxSound\Logs",
+    [int]$Paralelo = 4,
+    [switch]$SoloInstalador
+)
+$ErrorActionPreference = "Stop"
+$repo = Split-Path $PSScriptRoot -Parent
+New-Item -ItemType Directory -Force -Path $Instaladores, $Logs | Out-Null
+
+# Version: la de project() en CMakeLists.txt
+$version = (Select-String -Path (Join-Path $repo "CMakeLists.txt") -Pattern 'project\(TxSoundStudio VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+Write-Host "TxSound Studio $version" -ForegroundColor Cyan
+
+# SDK de ASIO de Steinberg 2.3.4 (GPLv3), copia en GitHub con commit fijado
+if (-not (Test-Path (Join-Path $AsioSdk "common\iasiodrv.h"))) {
+    git clone --quiet https://github.com/jcelerier/asio-2 $AsioSdk
+    git -C $AsioSdk checkout --quiet 1bc070d1c7b8f0bf92f9d3b7c72e5880a7dcffdb
+    if (-not (Test-Path (Join-Path $AsioSdk "common\iasiodrv.h"))) { throw "No se ha podido preparar el SDK de ASIO" }
+}
+
+if (-not $SoloInstalador) {
+    $log = Join-Path $Logs "txsound-studio-build.log"
+    $build = Join-Path $repo "build"
+    cmake -S $repo -B $build -G "Visual Studio 17 2022" -A x64 ("-DASIO_SDK_DIR=" + ($AsioSdk -replace '\\', '/')) 2>&1 | Tee-Object -FilePath $log
+    if ($LASTEXITCODE -ne 0) { throw "Fallo al configurar (ver $log)" }
+    cmake --build $build --config Release --target TxStudio --parallel $Paralelo 2>&1 | Tee-Object -FilePath $log -Append
+    if ($LASTEXITCODE -ne 0) { throw "Fallo al compilar (ver $log)" }
+}
+
+$iscc = @((Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"), (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe")) |
+    Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $iscc) { throw "No se encuentra ISCC.exe de Inno Setup 6" }
+$iss = Join-Path $repo "installer\TxSoundStudio.iss"
+& $iscc ("/O" + $Instaladores) ("/DAppVersion=" + $version) ("/DAsioSdkDir=" + $AsioSdk) $iss 2>&1 |
+    Tee-Object -FilePath (Join-Path $Logs "txsound-studio-iscc.log")
+if ($LASTEXITCODE -ne 0) { throw "Fallo al crear el instalador" }
+Get-Item (Join-Path $Instaladores "TxSound-Studio-Setup-$version.exe") | Select-Object FullName, @{n = "MB"; e = { [math]::Round($_.Length / 1MB, 1) } }

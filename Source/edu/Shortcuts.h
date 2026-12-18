@@ -16,7 +16,7 @@ namespace Cmd
         addMonoTrack, addStereoTrack, addInstrumentTrack, deleteTrack,
         split, deleteSelection, normalize, fadeIn, fadeOut,
         toggleMixer, zoomIn, zoomOut, zoomToFit,
-        helpShortcuts, licence, about
+        helpShortcuts, about
     };
 }
 

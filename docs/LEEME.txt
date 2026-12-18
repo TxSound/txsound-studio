@@ -1,12 +1,12 @@
-TxSound Studio Edu — TX Sound
-==============================
+TxSound Studio
+==============
 
-Estudio de grabacion y mezcla para aprender. Usa los mismos conceptos y nombres
+DAW gratuito de TxSound para grabar, editar y mezclar. Usa los mismos conceptos y nombres
 que Pro Tools, Nuendo y Cubase: pistas, clips, inserts, master, fundidos...
 
 Primeros pasos
 --------------
-1. Ejecuta "TxSound Studio Edu.exe" (no necesita instalacion).
+1. Abre "TxSound Studio" desde el menu Inicio.
 2. Archivo > Ajustes > Audio: elige tu interfaz (ASIO si la tiene) y el tamano de bufer.
    En la misma pestana decide que entradas son pares estereo.
 3. Archivo > Ajustes > Plugins: pulsa "Options > Scan for new or updated VST3 plug-ins"
@@ -25,7 +25,7 @@ o estilo Cubase/Nuendo; se cambia en Ajustes > Atajos).
 
 Licencias
 ---------
-TxSound Studio Edu es software libre bajo la licencia GNU GPL v3 (LICENCIA-GPLv3.txt).
-Su codigo fuente esta disponible para quien reciba el programa.
+TxSound Studio es gratuito y software libre bajo la licencia GNU GPL v3 (LICENCIA-GPLv3.txt).
+Codigo fuente: https://github.com/TxSound/txsound-studio
 Usa Tracktion Engine (GPLv3), JUCE (AGPLv3) y el SDK de ASIO de Steinberg (GPLv3).
 VST y ASIO son marcas de Steinberg Media Technologies GmbH.

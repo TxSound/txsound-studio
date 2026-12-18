@@ -1,36 +1,38 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 5 dic 2026 · Versión en curso: **0.1.0** (primera entrega)
+Última actualización: 18 dic 2026 · Versión en curso: **0.1.1** · Fase en curso: **S1 Puesta al día** (rama `s1-puesta-al-dia`)
 
 ## Producto
 
 | | |
 | --- | --- |
-| Nombre | **TxSound Studio** (marca TX Sound) |
-| Edición gratuita | **TxSound Studio Edu** — alumnos, GPLv3, licencia de regalo con código de producto `studio` |
-| Edición de pago | **TxSound Studio** (Pro) — mismo motor, más adelante |
+| Nombre | **TxSound Studio** (marca TxSound) |
+| Precio | **Gratis siempre**, GPLv3. No hay edición de pago ni licencia |
 | Plataforma | Windows primero (ASIO + WASAPI). Código preparado para macOS (sin dependencias de Windows fuera de JUCE) |
-| Objetivo | DAW sencillo y guiado para aprender con los conceptos y nombres de Pro Tools / Nuendo / Cubase. No sustituye a Nuendo en posproducción broadcast |
+| Objetivo | Piezas audiovisuales cortas (autopromos de TV, spots, piezas de redes) de principio a fin: importar AAF y vídeo con timecode → grabar (también con TxSound Connect insertado) → editar tomas → procesar con la suite TxSound → exportar a Pro Tools/Nuendo. No es para cine ni series. Prioridad absoluta: fiabilidad |
 
 ## Decisiones
 
 | Fecha | Decisión |
 | --- | --- |
-| 5 dic 2026 | Motor Tracktion Engine sobre JUCE 8. Edu bajo GPLv3; licencia comercial de Tracktion solo cuando haya ventas de la Pro |
+| 5 dic 2026 | Motor Tracktion Engine sobre JUCE 8, bajo GPLv3 |
 | 5 dic 2026 | Dependencias fijadas: **Tracktion Engine v3.2.0** + **JUCE 8.0.6+** (commit `19edd538`, el que fija Tracktion 3.2.0) |
-| 5 dic 2026 | Compilación en GitHub Actions (`windows-latest`), como el Channel Strip. Repo recomendado **público**: cumple la GPL y los minutos de Actions son gratis |
-| 5 dic 2026 | ASIO con el SDK oficial de Steinberg 2.3.4 bajo GPLv3 (copia en GitHub `jcelerier/asio-2`, commit fijado). La Pro necesitará la licencia propietaria de ASIO (gratuita, firmada con Steinberg) |
+| 18 dic 2026 | Compilación en local (CMake + VS 2022 + SDK de ASIO, `herramientas\compilar-studio.ps1`) e instalador Inno Setup. Sin GitHub Actions (se quita el workflow) |
+| 5 dic 2026 | ASIO con el SDK oficial de Steinberg 2.3.4 bajo GPLv3 (copia en GitHub `jcelerier/asio-2`, commit fijado) |
 | 5 dic 2026 | Sesión = carpeta `Documentos\TxSound Studio\Sesiones\<nombre>\` con `<nombre>.txstudio`, `Audio\` y `Exportaciones\` (como una sesión de Pro Tools) |
 | 5 dic 2026 | Pistas mono / estéreo; entradas físicas en mono por defecto y pares estéreo configurables (equivale a Setup > I/O de Pro Tools) |
 | 5 dic 2026 | Inserts pre-fader, 5 por canal (A–E, como Pro Tools). Escaneo de VST3 fuera de proceso |
 | 5 dic 2026 | El audio no se estira al cambiar el tempo (comportamiento por defecto de Pro Tools/Nuendo) |
 | 5 dic 2026 | Exportación propia con normalización a sonoridad: render a 32 bits flotante → medida BS.1770 (LUFS integrados + true peak con sobremuestreo x4) → ganancia limitada por el techo dBTP → WAV 24 bits o 16 bits con dither TPDF → verificación del archivo final |
 | 5 dic 2026 | Medición del master con una toma interna oculta al final de los inserts del master (compensa la ganancia del fader del master) |
+| 18 dic 2026 | Studio gratis siempre: se quitan la edición Pro y la licencia (no hay código de producto `studio` en TxSound Licencias v2). Ejecutable `TxSound Studio.exe` |
+| 18 dic 2026 | Submódulo `common` en `7816e30` (rama `edu-cabecera` de txsound-common, la misma que los plugins 1.0.3): licencias v2, logo nuevo en SVG, marca TxSound. Studio dibuja el logo desde el SVG común |
+| 18 dic 2026 | Instalador: `{commonpf64}\TxSound\Studio`, acceso en Inicio y escritorio opcional. AppId `{F9F692A8-B7B7-47CF-9838-DD5675A7934A}` (lo usa el catálogo del Hub) |
+| 18 dic 2026 | Plan por fases: S1 puesta al día · S2 timecode · S3 vídeo (FFmpeg dinámico, LGPL; sin el VideoComponent de JUCE) · S4 importar AAF (LibAAF, solo lectura) · S5 TxSound Connect como VST3 insertado (sin mezclar su código) · S6 exportación WAV BWF con TC (mezcla y stems; AAF de salida más adelante) · S7 asistente y pulido. Ninguna fase avanza sin prueba real de Chema |
 
 ## Pendiente de decidir
 
-- **JUCE 9 / Tracktion 3.5.** Tracktion Engine ya desarrolla la 3.5 sobre JUCE 9 (render con LUFS, multicanal, ARA generalizado). Para la Edu (GPL) JUCE va bajo AGPLv3, así que da igual la licencia; para la Pro habría que revisar las condiciones de JUCE 9. Propuesta: seguir en 3.2/JUCE 8 hasta la 0.3 y migrar cuando Tracktion publique la etiqueta 3.5.
-- **Licencias.** El código de `txsound-common` usa RSA-2048 con hasta 2 equipos (no Ed25519). Confirmar si se cambia el sistema o se corrige la documentación. En la Edu la licencia es de cortesía (GPL): no protege nada.
+- **JUCE 9 / Tracktion 3.5.** Tracktion Engine ya desarrolla la 3.5 sobre JUCE 9 (render con LUFS, multicanal, ARA generalizado). Al ser GPL, la licencia de JUCE (AGPLv3) no es problema. Propuesta: seguir en 3.2/JUCE 8 y migrar cuando Tracktion publique la etiqueta 3.5.
 
 ## Arquitectura
 
@@ -43,7 +45,6 @@ Source/
     TrackHelpers           Pistas mono/estéreo, entradas, armado, inserts
     MeterTapPlugin         Toma de medida del master: picos, LUFS M/S/I, correlación, cola para espectro
     LoudnessExport         Exportación con normalización a sonoridad y verificación
-    Licence.h              Licencia "studio" (txsound-common)
   ui/
     MainComponent          Menús, comandos, alterna Edición / Mezcla, pantalla de inicio
     TransportBar           Transporte, contador compases/minutos, tempo, metrónomo, ciclo
@@ -53,12 +54,24 @@ Source/
   edu/
     HelpCatalog            Ayuda contextual con equivalencias Pro Tools / Nuendo (Resources/help/es.json)
     Shortcuts              Perfiles de atajos: estilo Pro Tools y estilo Cubase/Nuendo
-common/                    Submódulo txsound-common (aspecto, LUFS, licencias)
+common/                    Submódulo txsound-common (aspecto, logo, LUFS)
+installer/                 Instalador Inno Setup (TxSoundStudio.iss)
+herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
 
-### 0.1.0 — primera entrega (en curso)
+### 0.1.1 — S1 Puesta al día (rama `s1-puesta-al-dia`, 18 dic 2026)
+
+- Fader con tapa y escala, escala en medidores, carpeta de sesión, atajos para teclado español, pista de instrumento (ya en `main`).
+- Gratis siempre: fuera la edición Pro, la licencia y el menú Ayuda > Licencia. Nombre único «TxSound Studio».
+- `common` actualizado (licencias v2, logo nuevo, marca TxSound). Logo nuevo en la pantalla de inicio y en el icono.
+- Compilación local con ASIO e instalador `TxSound-Studio-Setup-<versión>.exe`. Sin GitHub Actions.
+- Studio en el catálogo del Hub (rama `hub-fase1`), como producto gratuito sin licencia.
+
+Pendiente de probar en real: instalación, arranque, ASIO, grabación, carga de los VST3 TxSound, instalar/actualizar/desinstalar desde el Hub.
+
+### 0.1.0 — primera entrega
 
 Hecho y probado en Linux (compilación + interfaz bajo Xvfb, sin interfaz de audio):
 
@@ -75,14 +88,14 @@ Hecho y probado en Linux (compilación + interfaz bajo Xvfb, sin interfaz de aud
 
 Pendiente de probar en Windows: ASIO real, grabación, latencia, carga de los VST3 TxSound y de terceros, ventanas de plugin.
 
-### Próximas entregas (propuesta)
+### Propuesta anterior (5 dic; queda por detrás del plan S1–S7)
 
 - **0.2** Envíos a buses (aux) y pistas de bus, automatización de volumen y pan (lectura/escritura + dibujo), panel de medición con espectro (analizador de txsound-common) y goniómetro, MP3 (libmp3lame.dll), rejilla/ajuste a compases, instalador Inno Setup.
 - **0.3** Audios de práctica: multipistas del profesor con mezcla de referencia y comparación A/B con ajuste de sonoridad; nombres de plugins internos en castellano.
 - **0.4** Modo guiado: ejercicios paso a paso que comprueban acciones (crear pista, armar, grabar, cortar, fundido, insertar EQ, exportar a −23 LUFS…).
-- **Más adelante** TxSound Connect integrado (clases a distancia y locución remota), edición Pro, macOS.
+- **Más adelante** macOS.
 
 ## Cómo se prueba
 
-1. Push a `main` → GitHub Actions compila y publica el artefacto `TxSound-Studio-Edu-Windows` (zip con el .exe, LEEME y licencias).
-2. Chema lo prueba en su PC con Windows y manda capturas.
+1. `herramientas\compilar-studio.ps1` compila en este PC y deja el instalador en `W:\CLAUDE\TxSound\Instaladores\studio`.
+2. Chema lo prueba en real y da el visto bueno antes de pasar a la fase siguiente.

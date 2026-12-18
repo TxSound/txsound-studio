@@ -1,6 +1,6 @@
 /*
-    TxSound Studio — DAW de aprendizaje de TX Sound.
-    Edicion Edu: software libre bajo GPLv3 (motor Tracktion Engine, GPLv3).
+    TxSound Studio — DAW gratuito de TxSound.
+    Software libre bajo GPLv3 (motor Tracktion Engine, GPLv3).
 */
 
 #include "engine/StudioEngine.h"

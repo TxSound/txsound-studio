@@ -3,8 +3,7 @@
 #include "engine/Templates.h"
 #include "engine/TrackHelpers.h"
 #include "engine/LoudnessExport.h"
-#include "engine/Licence.h"
-#include "ui/LicenceWindow.h"
+#include "ui/Logo.h"
 
 namespace txs
 {
@@ -14,7 +13,7 @@ namespace txs
 //==============================================================================
 StartScreen::StartScreen (AppContext& c) : ctx (c)
 {
-    logo = juce::ImageCache::getFromMemory (BinaryData::txsoundlogoblanco_png, BinaryData::txsoundlogoblanco_pngSize);
+    logo = tx::logoImage (tx::LogoColor::blanco, 160);   // logo comun de la suite (txsound-common)
 
     newTitle.setText (T ("Nueva sesión"), juce::dontSendNotification);
     recentTitle.setText (T ("Sesiones recientes"), juce::dontSendNotification);
@@ -718,19 +717,13 @@ namespace Dialogs
     {
         juce::String s;
         s << TXSTUDIO_PRODUCT_NAME << "  " << TXSTUDIO_VERSION << "\n"
-          << T ("TX Sound — estudio de aprendizaje\n\n")
+          << T ("DAW gratuito de TxSound.\n\n")
           << T ("Motor: Tracktion Engine (GPLv3) sobre JUCE.\n")
-          << T ("La edición Edu es software libre bajo GPLv3: su código fuente está disponible.\n")
+          << T ("Software libre bajo GPLv3: su código fuente está disponible.\n")
           << T ("Los plugins TxSound se distribuyen por separado.\n\n")
           << "VST es una marca de Steinberg Media Technologies GmbH.";
         juce::ignoreUnused (ctx);
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Acerca de"), s);
-    }
-
-    void showLicence (juce::Component& around, AppContext& ctx)
-    {
-        static juce::SharedResourcePointer<StudioLicence> licence;
-        tx::showLicenceWindow (around, ctx.lnf, *licence, TXSTUDIO_PRODUCT_NAME, [] {});
     }
 }
 

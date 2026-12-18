@@ -14,10 +14,7 @@ if(MSVC)
 endif()
 
 # ---------------------------------------------------------------------------
-# Edicion: Edu (gratuita, GPLv3) o Pro (de pago, licencia comercial de Tracktion)
-# ---------------------------------------------------------------------------
-set(TXSTUDIO_EDITION "Edu" CACHE STRING "Edu o Pro")
-set_property(CACHE TXSTUDIO_EDITION PROPERTY STRINGS Edu Pro)
+# TxSound Studio es gratuito siempre (GPLv3): una sola edicion.
 
 # ---------------------------------------------------------------------------
 # Dependencias fijadas (ver docs/ESTADO.md antes de cambiarlas)
@@ -68,17 +65,13 @@ add_subdirectory(common)
 # ---------------------------------------------------------------------------
 # Aplicacion
 # ---------------------------------------------------------------------------
-if(TXSTUDIO_EDITION STREQUAL "Pro")
-    set(TXSTUDIO_PRODUCT_NAME "TxSound Studio")
-else()
-    set(TXSTUDIO_PRODUCT_NAME "TxSound Studio Edu")
-endif()
+set(TXSTUDIO_PRODUCT_NAME "TxSound Studio")
 
 juce_add_gui_app(TxStudio
     PRODUCT_NAME "${TXSTUDIO_PRODUCT_NAME}"
     COMPANY_NAME "TxSound"
     BUNDLE_ID com.txsound.studio
-    ICON_BIG Resources/images/txsound-logo-blanco.png
+    ICON_BIG common/Resources/logo/icono-512.png
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "Grabacion de audio"
     NEEDS_CURL FALSE
@@ -86,8 +79,7 @@ juce_add_gui_app(TxStudio
 
 juce_add_binary_data(TxStudioData
     SOURCES
-        Resources/help/es.json
-        Resources/images/txsound-logo-blanco.png)
+        Resources/help/es.json)
 
 target_sources(TxStudio PRIVATE
     Source/Main.cpp
@@ -112,7 +104,6 @@ target_include_directories(TxStudio PRIVATE Source)
 target_compile_definitions(TxStudio PRIVATE
     TXSTUDIO_VERSION="${PROJECT_VERSION}"
     TXSTUDIO_PRODUCT_NAME="${TXSTUDIO_PRODUCT_NAME}"
-    TXSTUDIO_EDU=$<IF:$<STREQUAL:${TXSTUDIO_EDITION},Pro>,0,1>
     JUCE_APPLICATION_NAME_STRING="${TXSTUDIO_PRODUCT_NAME}"
     JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}"
     JUCE_PLUGINHOST_VST3=1

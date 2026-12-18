@@ -141,7 +141,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::addMonoTrack, Cmd::addStereoTrack, Cmd::addInstrumentTrack, Cmd::deleteTrack,
                   Cmd::split, Cmd::deleteSelection, Cmd::normalize, Cmd::fadeIn, Cmd::fadeOut,
                   Cmd::toggleMixer, Cmd::zoomIn, Cmd::zoomOut, Cmd::zoomToFit,
-                  Cmd::helpShortcuts, Cmd::licence, Cmd::about });
+                  Cmd::helpShortcuts, Cmd::about });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -193,7 +193,6 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::zoomOut:         set (T ("Alejar"), "Ventana"); break;
         case Cmd::zoomToFit:       set (T ("Ver toda la sesión"), "Ventana"); break;
         case Cmd::helpShortcuts:   set (T ("Atajos de teclado…"), "Ayuda", false); break;
-        case Cmd::licence:         set (T ("Licencia…"), "Ayuda", false); break;
         case Cmd::about:           set (T ("Acerca de…"), "Ayuda", false); break;
         default: break;
     }
@@ -216,7 +215,6 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::exportMix:        Dialogs::showExport (ctx); return true;
         case Cmd::settings:         Dialogs::showSettings (ctx, Dialogs::SettingsTab::audio, [this] { applyShortcutProfile(); }); return true;
         case Cmd::helpShortcuts:    Dialogs::showShortcuts (ctx, Dialogs::getShortcutProfile (studio.getEngine())); return true;
-        case Cmd::licence:          Dialogs::showLicence (*this, ctx); return true;
         case Cmd::about:            Dialogs::showAbout (ctx); return true;
         default: break;
     }
@@ -337,7 +335,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::zoomIn); add (Cmd::zoomOut); add (Cmd::zoomToFit);
             break;
         case 5:
-            add (Cmd::helpShortcuts); add (Cmd::licence); add (Cmd::about);
+            add (Cmd::helpShortcuts); add (Cmd::about);
             break;
         default: break;
     }
