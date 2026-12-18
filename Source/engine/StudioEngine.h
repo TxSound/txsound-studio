@@ -37,7 +37,9 @@ public:
     void setSessionsFolder (const juce::File&);
 
     /** Crea una sesion nueva a partir de una plantilla (ver Templates.h). */
-    juce::Result createSession (const juce::String& name, const juce::String& templateId);
+    /** rateId: tc::Rate::id (fps); startFrame: TC de inicio en cuadros (0 = 00:00:00:00). */
+    juce::Result createSession (const juce::String& name, const juce::String& templateId,
+                                const juce::String& rateId = "25", std::int64_t startFrame = 0);
 
     /** Abre una sesion existente. */
     juce::Result openSession (const juce::File& sessionFile);

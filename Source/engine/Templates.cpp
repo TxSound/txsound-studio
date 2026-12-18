@@ -1,5 +1,6 @@
 #include "Templates.h"
 #include "TrackHelpers.h"
+#include "SessionTimecode.h"
 #include "ui/Text.h"
 
 using tx::T;
@@ -40,17 +41,17 @@ const std::vector<Template>& getAll()
           { { T ("Bombo"), false, col::bat }, { T ("Caja"), false, col::bat }, { T ("OH"), true, col::bat },
             { T ("Bajo"), false, col::bajo }, { T ("Guitarra 1"), false, col::gtr }, { T ("Guitarra 2"), false, col::gtr },
             { T ("Voz"), false, col::voz } },
-          120.0, true, -14.0f, -1.0f, T ("Música en plataformas (-14 LUFS)") },
+          120.0, true, -14.0f, -1.0f, T ("Música en plataformas (-14 LUFS)"), true },
 
         { T ("mezcla"), T ("Mezcla musical"),
           T ("Pistas preparadas para importar un multipista y mezclarlo."),
           { { T ("Bombo"), false, col::bat }, { T ("Caja"), false, col::bat }, { T ("OH"), true, col::bat },
             { T ("Bajo"), false, col::bajo }, { T ("Guitarras"), true, col::gtr }, { T ("Teclados"), true, col::musica },
             { T ("Voz"), false, col::voz }, { T ("Coros"), true, col::voz } },
-          120.0, false, -14.0f, -1.0f, T ("Música en plataformas (-14 LUFS)") },
+          120.0, false, -14.0f, -1.0f, T ("Música en plataformas (-14 LUFS)"), true },
 
         { T ("spot"), T ("Spot de TV"),
-          T ("Locución, música y efectos para una pieza de emisión. Exporta a -23 LUFS / -1 dBTP (EBU R128)."),
+          T ("Locución, música y efectos para una pieza de emisión, en timecode: coloca cada pieza en su TC. Exporta a -23 LUFS / -1 dBTP (EBU R128)."),
           { { T ("Locución"), false, col::voz }, { T ("Música"), true, col::musica }, { T ("Efectos"), true, col::fx } },
           120.0, false, -23.0f, -1.0f, T ("Emisión TV, EBU R128 (-23 LUFS, -1 dBTP)") },
     };
@@ -94,6 +95,7 @@ void apply (te::Edit& edit, const juce::String& id)
         mv->setVolumeDb (0.0f);
 
     setLoudnessTarget (edit, t->loudnessTarget, t->truePeakCeiling, t->loudnessNorm);
+    SessionTc::setDisplay (edit, t->barsDisplay ? SessionTc::Display::bars : SessionTc::Display::timecode);
     edit.getUndoManager().clearUndoHistory();
 }
 

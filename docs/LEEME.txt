@@ -16,6 +16,18 @@ Primeros pasos
 Las sesiones se guardan en Documentos\TxSound Studio\Sesiones\<nombre>\
 con sus grabaciones en la subcarpeta Audio y las exportaciones en Exportaciones.
 
+Timecode
+--------
+Cada sesion tiene su frecuencia (25 fps por defecto) y su TC de inicio (00:00:00:00
+por defecto). Se eligen al crear la sesion y se cambian en Archivo > Timecode de la sesion.
+- Doble clic en el contador: escribe un TC (10:00:05:12, o solo cifras: 1000 = 10 s)
+  y el cursor va alli.
+- Colocar un clip en un TC: clic derecho en el clip > Colocar en TC... (o menu Edicion).
+  Puedes colocar su inicio o su final.
+- Un WAV con marca de tiempo (BWF) se puede llevar a su TC de origen: clic derecho en
+  el clip > Colocar en su TC de origen.
+- Clic derecho en el contador: ver timecode, compases o minutos y segundos.
+
 Ayuda
 -----
 Pasa el raton por encima de cualquier elemento: la barra inferior explica que es

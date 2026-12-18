@@ -72,6 +72,33 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
     templateBox.onChange = [this] { updateTemplateInfo(); };
     addAndMakeVisible (templateBox);
 
+    // Timecode de la sesion: fps e inicio (se pueden cambiar despues en Archivo > Timecode de la sesion)
+    rateLabel.setText (T ("Frecuencia (fps)"), juce::dontSendNotification);
+    startLabel.setText (T ("Inicio (TC)"), juce::dontSendNotification);
+    for (auto* l : { &rateLabel, &startLabel })
+    {
+        l->setColour (juce::Label::textColourId, txui::dim);
+        addAndMakeVisible (l);
+    }
+
+    {
+        int rid = 1;
+        for (auto& r : tc::rates())
+        {
+            rateBox.addItem (T (r.name), rid);
+            if (&r == &tc::defaultRate()) rateBox.setSelectedId (rid, juce::dontSendNotification);
+            ++rid;
+        }
+    }
+    addAndMakeVisible (rateBox);
+    HelpCatalog::tag (rateBox, "session.rate");
+
+    startEditor.setText ("00:00:00:00");
+    startEditor.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 15.0f, juce::Font::plain));
+    startEditor.setJustification (juce::Justification::centred);
+    addAndMakeVisible (startEditor);
+    HelpCatalog::tag (startEditor, "session.start");
+
     templateInfo.setJustificationType (juce::Justification::topLeft);
     templateInfo.setColour (juce::Label::textColourId, txui::text);
     templateInfo.setFont (juce::FontOptions (14.0f));
@@ -82,8 +109,11 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
     {
         auto idx = templateBox.getSelectedId() - 1;
 
+        const auto ridx = rateBox.getSelectedId() - 1;
+        const auto& rate = juce::isPositiveAndBelow (ridx, (int) tc::rates().size()) ? tc::rates()[(size_t) ridx] : tc::defaultRate();
+
         if (onCreate && juce::isPositiveAndBelow (idx, (int) Templates::getAll().size()))
-            onCreate (nameEditor.getText(), Templates::getAll()[(size_t) idx].id);
+            onCreate (nameEditor.getText(), Templates::getAll()[(size_t) idx].id, rate.id, startEditor.getText());
     };
     addAndMakeVisible (createButton);
 
@@ -230,6 +260,17 @@ void StartScreen::resized()
     l.removeFromTop (12);
     templateLabel.setBounds (l.removeFromTop (20));
     templateBox.setBounds (l.removeFromTop (30));
+    l.removeFromTop (12);
+    {
+        auto labels = l.removeFromTop (20), fields = l.removeFromTop (30);
+        const int w = (labels.getWidth() - 12) / 2;
+        rateLabel.setBounds (labels.removeFromLeft (w));
+        rateBox.setBounds (fields.removeFromLeft (w));
+        labels.removeFromLeft (12);
+        fields.removeFromLeft (12);
+        startLabel.setBounds (labels);
+        startEditor.setBounds (fields);
+    }
     l.removeFromTop (12);
     locationLabel.setBounds (l.removeFromTop (20));
     {
@@ -711,6 +752,59 @@ namespace Dialogs
         ed->setText (Shortcuts::describeProfile (ctx.commands, profileId));
         ed->setSize (560, 520);
         launch (ed, T ("Atajos de teclado"), ctx.lnf);
+    }
+
+    void showSessionTimecode (AppContext& ctx)
+    {
+        auto e = ctx.edit();
+        if (e == nullptr) return;
+
+        auto* w = new juce::AlertWindow (T ("Timecode de la sesión"),
+            T ("La línea de tiempo empieza en el TC de inicio. Actual: ") + T (SessionTc::rate (*e).name)
+            + T (", inicio ") + SessionTc::startText (*e) + ".",
+            juce::MessageBoxIconType::NoIcon);
+
+        juce::StringArray names;
+        int current = 0;
+        for (size_t i = 0; i < tc::rates().size(); ++i)
+        {
+            names.add (T (tc::rates()[i].name));
+            if (&tc::rates()[i] == &SessionTc::rate (*e)) current = (int) i;
+        }
+
+        w->addComboBox ("fps", names, T ("Frecuencia (fps)"));
+        w->getComboBoxComponent ("fps")->setSelectedItemIndex (current, juce::dontSendNotification);
+        w->addTextEditor ("start", SessionTc::startText (*e), T ("Inicio (TC)"));
+        w->addComboBox ("keep", { T ("Mantener cada clip en su TC"), T ("Mantener los clips en su sitio (cambia su TC)") },
+                        T ("Si cambia el inicio"));
+        w->addButton (T ("Aplicar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+        w->addButton (T ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        w->setLookAndFeel (&ctx.lnf);
+
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([&ctx, w] (int result)
+        {
+            auto ed = ctx.edit();
+            if (result != 1 || ed == nullptr) return;
+
+            const auto idx = w->getComboBoxComponent ("fps")->getSelectedItemIndex();
+            const auto& rate = juce::isPositiveAndBelow (idx, (int) tc::rates().size()) ? tc::rates()[(size_t) idx] : tc::defaultRate();
+            const auto text = w->getTextEditorContents ("start").trim();
+            const auto start = tc::parse (text.toStdString(), rate);
+
+            if (! start)
+            {
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Timecode de la sesión"),
+                    T ("«") + text + T ("» no es un timecode válido a ") + T (rate.name) + T (". No se ha cambiado nada."));
+                return;
+            }
+
+            const bool keep = w->getComboBoxComponent ("keep")->getSelectedItemIndex() == 0;
+            const auto r = SessionTc::change (*ed, rate, *start, keep);
+
+            if (r.failed())
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Timecode de la sesión"),
+                                                        r.getErrorMessage());
+        }), true);
     }
 
     void showAbout (AppContext& ctx)

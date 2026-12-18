@@ -22,9 +22,20 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
         Dialogs::showSettings (ctx, Dialogs::SettingsTab::plugins, [this] { applyShortcutProfile(); });
     };
 
-    startScreen.onCreate = [this] (const juce::String& name, const juce::String& templateId)
+    startScreen.onCreate = [this] (const juce::String& name, const juce::String& templateId,
+                                   const juce::String& rateId, const juce::String& startTc)
     {
-        auto r = studio.createSession (name, templateId);
+        const auto* rate = tc::findRate (rateId.toStdString());
+        const auto start = tc::parse (startTc.trim().toStdString(), rate != nullptr ? *rate : tc::defaultRate());
+
+        if (! start)
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Nueva sesión"),
+                T ("El inicio «") + startTc.trim() + T ("» no es un timecode válido. Escribe HH:MM:SS:FF, por ejemplo 00:00:00:00."));
+            return;
+        }
+
+        auto r = studio.createSession (name, templateId, rateId, *start);
 
         if (r.failed())
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Nueva sesión"), r.getErrorMessage());
@@ -141,7 +152,9 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::addMonoTrack, Cmd::addStereoTrack, Cmd::addInstrumentTrack, Cmd::deleteTrack,
                   Cmd::split, Cmd::deleteSelection, Cmd::normalize, Cmd::fadeIn, Cmd::fadeOut,
                   Cmd::toggleMixer, Cmd::zoomIn, Cmd::zoomOut, Cmd::zoomToFit,
-                  Cmd::helpShortcuts, Cmd::about });
+                  Cmd::helpShortcuts, Cmd::about,
+                  Cmd::gotoTimecode, Cmd::spotClip, Cmd::sessionTimecode,
+                  Cmd::displayTimecode, Cmd::displayBars, Cmd::displayMinSec });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -194,6 +207,18 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::zoomToFit:       set (T ("Ver toda la sesión"), "Ventana"); break;
         case Cmd::helpShortcuts:   set (T ("Atajos de teclado…"), "Ayuda", false); break;
         case Cmd::about:           set (T ("Acerca de…"), "Ayuda", false); break;
+        case Cmd::gotoTimecode:    set (T ("Ir a un TC…"), "Transporte"); break;
+        case Cmd::spotClip:        set (T ("Colocar clip en TC…"), "Edición"); break;
+        case Cmd::sessionTimecode: set (T ("Timecode de la sesión (fps e inicio)…"), "Archivo"); break;
+        case Cmd::displayTimecode: set (T ("Contador y regla en timecode"), "Ventana");
+            if (auto e = studio.getEdit()) info.setTicked (SessionTc::display (*e) == SessionTc::Display::timecode);
+            break;
+        case Cmd::displayBars:     set (T ("Contador y regla en compases"), "Ventana");
+            if (auto e = studio.getEdit()) info.setTicked (SessionTc::display (*e) == SessionTc::Display::bars);
+            break;
+        case Cmd::displayMinSec:   set (T ("Contador y regla en minutos y segundos"), "Ventana");
+            if (auto e = studio.getEdit()) info.setTicked (SessionTc::display (*e) == SessionTc::Display::minSec);
+            break;
         default: break;
     }
 }
@@ -285,6 +310,12 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::zoomIn:           editView.zoom (1.5); break;
         case Cmd::zoomOut:          editView.zoom (1.0 / 1.5); break;
         case Cmd::zoomToFit:        editView.zoomToFit(); break;
+        case Cmd::gotoTimecode:     showMixer (false); transport.editCounter(); break;
+        case Cmd::spotClip:         showMixer (false); editView.spotSelection(); break;
+        case Cmd::sessionTimecode:  Dialogs::showSessionTimecode (ctx); break;
+        case Cmd::displayTimecode:  SessionTc::setDisplay (*e, SessionTc::Display::timecode); break;
+        case Cmd::displayBars:      SessionTc::setDisplay (*e, SessionTc::Display::bars); break;
+        case Cmd::displayMinSec:    SessionTc::setDisplay (*e, SessionTc::Display::minSec); break;
         default:                    return false;
     }
 
@@ -310,10 +341,14 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             add (Cmd::importAudio); add (Cmd::exportMix);
             m.addSeparator();
+            add (Cmd::sessionTimecode);
+            m.addSeparator();
             add (Cmd::settings);
             break;
         case 1:
             add (Cmd::undo); add (Cmd::redo);
+            m.addSeparator();
+            add (Cmd::spotClip);
             m.addSeparator();
             add (Cmd::split); add (Cmd::fadeIn); add (Cmd::fadeOut); add (Cmd::normalize);
             m.addSeparator();
@@ -325,7 +360,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::deleteTrack);
             break;
         case 3:
-            add (Cmd::playStop); add (Cmd::record); add (Cmd::returnToStart);
+            add (Cmd::playStop); add (Cmd::record); add (Cmd::returnToStart); add (Cmd::gotoTimecode);
             m.addSeparator();
             add (Cmd::toggleLoop); add (Cmd::toggleClick);
             break;
@@ -333,6 +368,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::toggleMixer);
             m.addSeparator();
             add (Cmd::zoomIn); add (Cmd::zoomOut); add (Cmd::zoomToFit);
+            m.addSeparator();
+            add (Cmd::displayTimecode); add (Cmd::displayBars); add (Cmd::displayMinSec);
             break;
         case 5:
             add (Cmd::helpShortcuts); add (Cmd::about);

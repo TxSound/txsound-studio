@@ -46,6 +46,11 @@ public:
     void importFiles (const juce::StringArray&, te::AudioTrack* target, double time);
     void deleteSelectedTrack();
 
+    /** Colocar los clips seleccionados en un TC (inicio o final), como el modo Spot de Pro Tools. */
+    void spotSelection();
+    /** Colocar cada clip seleccionado en su TC de origen (WAV con marca de tiempo BWF). */
+    void spotSelectionToOrigin();
+
     te::AudioTrack* getSelectedTrack() const;
     void selectTrack (te::AudioTrack*);
     juce::Array<te::AudioClipBase*> getSelectedClips() const;
@@ -56,6 +61,13 @@ public:
     double xToTime (float x) const              { return viewStart + x / pixelsPerSecond; }
 
     static constexpr int headerWidth = 210, rulerHeight = 30, trackHeight = 86, scrollSize = 14;
+
+    /** Lineas de la rejilla entre dos instantes, segun el formato de la sesion (compases, TC o min:seg). */
+    struct GridLine { double time; bool major; juce::String label; };
+    std::vector<GridLine> gridLines (te::Edit&, double tStart, double tEnd, float minMajorPx) const;
+
+    /** En modo TC, un instante ajustado al cuadro mas cercano (los clips caen en cuadros enteros). */
+    double snapToFrame (te::Edit&, double t) const;
 
 private:
     class Ruler;

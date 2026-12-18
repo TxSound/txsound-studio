@@ -46,6 +46,33 @@ TransportBar::TransportBar (AppContext& c) : ctx (c)
     counter.setColour (juce::Label::textColourId, txui::accent);
     counter.setInterceptsMouseClicks (true, false);
     counter.addMouseListener (this, false);
+
+    // Doble clic: escribir un TC y llevar el cursor alli (como el contador principal de Pro Tools)
+    counter.setEditable (false, true, false);
+    counter.onEditorShow = [this]
+    {
+        if (auto ed = counter.getCurrentTextEditor())
+            if (auto e = ctx.edit())
+            {
+                ed->setText (SessionTc::format (*e, e->getTransport().getPosition().inSeconds()), false);
+                ed->selectAll();
+                ed->setJustification (juce::Justification::centred);
+            }
+    };
+    counter.onTextChange = [this]
+    {
+        auto e = ctx.edit();
+        if (e == nullptr) return;
+
+        juce::String error;
+        if (auto t = SessionTc::parse (*e, counter.getText(), error))
+            e->getTransport().setPosition (te::TimePosition::fromSeconds (*t));
+        else
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Ir a un TC"), error);
+    };
+
+    counterSub.setInterceptsMouseClicks (true, false);
+    counterSub.addMouseListener (this, false);
     counterSub.setJustificationType (juce::Justification::centred);
     counterSub.setColour (juce::Label::textColourId, txui::dim);
     counterSub.setFont (juce::FontOptions (12.0f));
@@ -67,10 +94,48 @@ TransportBar::TransportBar (AppContext& c) : ctx (c)
     startTimerHz (25);
 }
 
-void TransportBar::mouseDown (const juce::MouseEvent& e)
+void TransportBar::mouseDown (const juce::MouseEvent& m)
 {
-    if (e.eventComponent == &counter)
-        showBars = ! showBars;
+    if (m.eventComponent != &counter && m.eventComponent != &counterSub)
+        return;
+
+    if (m.mods.isPopupMenu())
+        return showCounterMenu();
+
+    // Clic en la linea pequena: pasa al formato siguiente (TC -> compases -> min:seg)
+    if (m.eventComponent == &counterSub)
+        if (auto e = ctx.edit())
+        {
+            const auto d = SessionTc::display (*e);
+            SessionTc::setDisplay (*e, d == SessionTc::Display::timecode ? SessionTc::Display::bars
+                                     : d == SessionTc::Display::bars ? SessionTc::Display::minSec
+                                     : SessionTc::Display::timecode);
+        }
+}
+
+void TransportBar::editCounter()
+{
+    counter.showEditor();
+}
+
+void TransportBar::showCounterMenu()
+{
+    auto e = ctx.edit();
+    if (e == nullptr) return;
+
+    const auto d = SessionTc::display (*e);
+    juce::PopupMenu m;
+    m.addItem (T ("Ir a un TC…  (doble clic)"), [this] { editCounter(); });
+    m.addSeparator();
+    m.addItem (T ("Timecode (") + T (SessionTc::rate (*e).name) + ")", true, d == SessionTc::Display::timecode,
+               [this] { if (auto ed = ctx.edit()) SessionTc::setDisplay (*ed, SessionTc::Display::timecode); });
+    m.addItem (T ("Compases y tiempos"), true, d == SessionTc::Display::bars,
+               [this] { if (auto ed = ctx.edit()) SessionTc::setDisplay (*ed, SessionTc::Display::bars); });
+    m.addItem (T ("Minutos y segundos"), true, d == SessionTc::Display::minSec,
+               [this] { if (auto ed = ctx.edit()) SessionTc::setDisplay (*ed, SessionTc::Display::minSec); });
+    m.addSeparator();
+    m.addItem (T ("Timecode de la sesión…"), [this] { invoke (Cmd::sessionTimecode); });
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (counter));
 }
 
 void TransportBar::invoke (juce::CommandID id)
@@ -138,8 +203,20 @@ void TransportBar::timerCallback()
 
     const auto bars = Fmt::barsBeats (*e, pos);
     const auto secs = Fmt::minSec (pos.inSeconds());
-    counter.setText (showBars ? bars : secs, juce::dontSendNotification);
-    counterSub.setText (showBars ? secs : bars, juce::dontSendNotification);
+    const auto tcText = SessionTc::format (*e, pos.inSeconds());
+    const auto fps = T (SessionTc::rate (*e).name);
+    juce::String main, sub;
+
+    switch (SessionTc::display (*e))
+    {
+        case SessionTc::Display::timecode: main = tcText; sub = fps + "   " + secs; break;
+        case SessionTc::Display::bars:     main = bars;   sub = "TC " + tcText;   break;
+        case SessionTc::Display::minSec:   main = secs;   sub = "TC " + tcText;   break;
+    }
+
+    if (! counter.isBeingEdited())
+        counter.setText (main, juce::dontSendNotification);
+    counterSub.setText (sub, juce::dontSendNotification);
 
     playButton.setToggleState (tc.isPlaying(), juce::dontSendNotification);
     recordButton.setToggleState (tc.isRecording(), juce::dontSendNotification);

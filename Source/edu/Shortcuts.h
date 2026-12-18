@@ -16,7 +16,8 @@ namespace Cmd
         addMonoTrack, addStereoTrack, addInstrumentTrack, deleteTrack,
         split, deleteSelection, normalize, fadeIn, fadeOut,
         toggleMixer, zoomIn, zoomOut, zoomToFit,
-        helpShortcuts, about
+        helpShortcuts, about,
+        gotoTimecode, spotClip, sessionTimecode, displayTimecode, displayBars, displayMinSec
     };
 }
 

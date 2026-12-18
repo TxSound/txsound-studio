@@ -32,34 +32,21 @@ public:
             g.fillRect (juce::Rectangle<float> (x1, 0.0f, x2 - x1, 9.0f));
         }
 
-        // Compases
-        auto& ts = e->tempoSequence;
+        // Rejilla: compases, timecode o minutos:segundos, segun el contador
         const double tStart = juce::jmax (0.0, owner.xToTime (0.0f));
         const double tEnd = owner.xToTime ((float) getWidth());
-        const int firstBar = juce::jmax (0, ts.toBarsAndBeats (te::TimePosition::fromSeconds (tStart)).bars);
-        const double barLen = ts.toTime (te::tempo::BarsAndBeats { firstBar + 1 }).inSeconds()
-                            - ts.toTime (te::tempo::BarsAndBeats { firstBar }).inSeconds();
-        const float barPx = (float) (barLen * owner.pixelsPerSecond);
-        const int step = barPx < 18.0f ? 8 : barPx < 36.0f ? 4 : barPx < 70.0f ? 2 : 1;
-
         g.setFont (juce::FontOptions (11.0f));
 
-        for (int bar = firstBar; ; ++bar)
+        for (auto& line : owner.gridLines (*e, tStart, tEnd, 90.0f))
         {
-            const double t = ts.toTime (te::tempo::BarsAndBeats { bar }).inSeconds();
+            const float x = owner.timeToX (line.time);
+            g.setColour (txui::dim.withAlpha (line.major ? 0.8f : 0.35f));
+            g.drawVerticalLine ((int) x, line.major ? 10.0f : 20.0f, (float) getHeight());
 
-            if (t > tEnd)
-                break;
-
-            const float x = owner.timeToX (t);
-            const bool labelled = (bar % step) == 0;
-            g.setColour (txui::dim.withAlpha (labelled ? 0.8f : 0.35f));
-            g.drawVerticalLine ((int) x, labelled ? 10.0f : 20.0f, (float) getHeight());
-
-            if (labelled)
+            if (line.major && line.label.isNotEmpty())
             {
                 g.setColour (txui::text);
-                g.drawText (juce::String (bar + 1), (int) x + 3, 10, 40, 14, juce::Justification::left);
+                g.drawText (line.label, (int) x + 3, 10, 90, 14, juce::Justification::left);
             }
         }
 
@@ -338,21 +325,13 @@ public:
 
     void drawBarLines (juce::Graphics& g, te::Edit& e)
     {
-        auto& ts = e.tempoSequence;
         const double tStart = juce::jmax (0.0, owner.xToTime (0.0f));
         const double tEnd = owner.xToTime ((float) getWidth());
-        const int firstBar = juce::jmax (0, ts.toBarsAndBeats (te::TimePosition::fromSeconds (tStart)).bars);
         g.setColour (juce::Colours::white.withAlpha (0.05f));
 
-        for (int bar = firstBar; ; ++bar)
-        {
-            const double t = ts.toTime (te::tempo::BarsAndBeats { bar }).inSeconds();
-
-            if (t > tEnd || bar > firstBar + 2000)
-                break;
-
-            g.drawVerticalLine ((int) owner.timeToX (t), 0.0f, (float) getHeight());
-        }
+        for (auto& line : owner.gridLines (e, tStart, tEnd, 90.0f))
+            if (line.major || SessionTc::display (e) == SessionTc::Display::bars)
+                g.drawVerticalLine ((int) owner.timeToX (line.time), 0.0f, (float) getHeight());
     }
 
     void drawClip (juce::Graphics& g, te::AudioClipBase& clip, int trackIndex, bool selected, juce::Colour colour)
@@ -374,7 +353,11 @@ public:
         g.fillRoundedRectangle (titleBar, 4.0f);
         g.setColour (juce::Colours::white);
         g.setFont (juce::FontOptions (11.0f));
-        g.drawText (clip.getName(), titleBar.reduced (5.0f, 0.0f), juce::Justification::centredLeft, true);
+        // Seleccionado o arrastrandose: su TC de inicio (para colocar a ojo y comprobar el spot)
+        const auto title = selected || &clip == dragClip.get()
+                         ? clip.getName() + "   " + SessionTc::format (clip.edit, clip.getPosition().getStart().inSeconds())
+                         : clip.getName();
+        g.drawText (title, titleBar.reduced (5.0f, 0.0f), juce::Justification::centredLeft, true);
 
         // Forma de onda
         if (auto thumb = thumbnailFor (clip))
@@ -559,7 +542,7 @@ public:
         {
             case Mode::move:
             {
-                const double ns = juce::jmax (0.0, origStart + dt);
+                const double ns = juce::jmax (0.0, owner.snapToFrame (dragClip->edit, origStart + dt));
                 dragClip->setStart (te::TimePosition::fromSeconds (ns), false, true);
                 break;
             }
@@ -625,7 +608,11 @@ public:
     void showClipMenu (te::AudioClipBase& clip)
     {
         juce::PopupMenu menu;
-        menu.addSectionHeader (clip.getName());
+        menu.addSectionHeader (clip.getName() + "   " + SessionTc::format (clip.edit, clip.getPosition().getStart().inSeconds()));
+        menu.addItem (T ("Colocar en TC…"), [this] { owner.spotSelection(); });
+        menu.addItem (T ("Colocar en su TC de origen (BWF)"), SessionTc::fileOriginSeconds (clip.getOriginalFile()).has_value(),
+                      false, [this] { owner.spotSelectionToOrigin(); });
+        menu.addSeparator();
         menu.addItem (T ("Dividir en el cursor"), [this] { owner.splitAtCursor(); });
         menu.addItem (T ("Normalizar (pico a -1 dBFS)"), [this] { owner.normaliseSelection(); });
         menu.addItem (T ("Quitar fundidos"), [c = te::AudioClipBase::Ptr (&clip)]
@@ -1144,6 +1131,229 @@ void EditView::importFiles (const juce::StringArray& files, te::AudioTrack* targ
 
         first = false;
     }
+}
+
+//==============================================================================
+//  Rejilla y timecode
+//==============================================================================
+std::vector<EditView::GridLine> EditView::gridLines (te::Edit& e, double tStart, double tEnd, float minMajorPx) const
+{
+    std::vector<GridLine> lines;
+    const double pps = pixelsPerSecond;
+
+    switch (SessionTc::display (e))
+    {
+        case SessionTc::Display::bars:
+        {
+            auto& ts = e.tempoSequence;
+            const int firstBar = juce::jmax (0, ts.toBarsAndBeats (te::TimePosition::fromSeconds (tStart)).bars);
+            const double barLen = ts.toTime (te::tempo::BarsAndBeats { firstBar + 1 }).inSeconds()
+                                - ts.toTime (te::tempo::BarsAndBeats { firstBar }).inSeconds();
+            const float barPx = (float) (barLen * pps);
+            const int step = barPx < 18.0f ? 8 : barPx < 36.0f ? 4 : barPx < 70.0f ? 2 : 1;
+
+            for (int bar = firstBar; bar < firstBar + 4000; ++bar)
+            {
+                const double t = ts.toTime (te::tempo::BarsAndBeats { bar }).inSeconds();
+                if (t > tEnd) break;
+                const bool major = bar % step == 0;
+                lines.push_back ({ t, major, major ? juce::String (bar + 1) : juce::String() });
+            }
+            break;
+        }
+
+        case SessionTc::Display::timecode:
+        {
+            // Pasos en cuadros: 1, 2, 5, 10 cuadros; 1, 2, 5, 10, 30 s; 1, 2, 5, 10, 30 min; 1 h
+            const auto& r = SessionTc::rate (e);
+            const std::int64_t n = r.nominal;
+            const std::int64_t steps[] = { 1, 2, 5, 10, n, 2 * n, 5 * n, 10 * n, 30 * n, 60 * n, 120 * n,
+                                           300 * n, 600 * n, 1800 * n, 3600 * n };
+            const double framePx = tc::frameToSeconds (1, r) * pps;
+            std::int64_t major = steps[std::size (steps) - 1], minor = major;
+
+            for (size_t i = 0; i < std::size (steps); ++i)
+                if ((double) steps[i] * framePx >= minMajorPx)
+                {
+                    major = steps[i];
+                    minor = major;
+                    for (size_t j = i; j-- > 0;)
+                        if (major % steps[j] == 0 && (double) steps[j] * framePx >= 8.0) { minor = steps[j]; break; }
+                    break;
+                }
+
+            const auto first = SessionTc::frameAt (e, tStart);
+            for (auto f = first - (first % minor); lines.size() < 4000; f += minor)
+            {
+                const double t = SessionTc::timelineOf (e, f);
+                if (t > tEnd) break;
+                if (t < 0.0) continue;
+                const bool isMajor = f % major == 0;
+                lines.push_back ({ t, isMajor, isMajor ? juce::String (tc::toString (f, r)) : juce::String() });
+            }
+            break;
+        }
+
+        case SessionTc::Display::minSec:
+        {
+            const double steps[] = { 0.01, 0.05, 0.1, 0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600, 1800, 3600 };
+            double major = 3600, minor = 3600;
+
+            for (size_t i = 0; i < std::size (steps); ++i)
+                if (steps[i] * pps >= minMajorPx)
+                {
+                    major = steps[i];
+                    minor = i > 0 && steps[i - 1] * pps >= 8.0 ? steps[i - 1] : major;
+                    break;
+                }
+
+            const auto ratio = juce::roundToInt (major / minor);
+            for (auto k = (std::int64_t) std::floor (tStart / minor); lines.size() < 4000; ++k)
+            {
+                const double t = (double) k * minor;
+                if (t > tEnd) break;
+                const bool isMajor = ratio <= 1 || k % ratio == 0;
+                juce::String label;
+                if (isMajor)
+                    label = major >= 1.0 ? juce::String::formatted ("%d:%02d", (int) (t / 60.0), (int) std::fmod (t + 1.0e-6, 60.0))
+                                         : Fmt::minSec (t);
+                lines.push_back ({ t, isMajor, label });
+            }
+            break;
+        }
+    }
+
+    return lines;
+}
+
+double EditView::snapToFrame (te::Edit& e, double t) const
+{
+    if (SessionTc::display (e) != SessionTc::Display::timecode)
+        return t;
+
+    return SessionTc::timelineOf (e, tc::nearestFrame (SessionTc::startSeconds (e) + t, SessionTc::rate (e)));
+}
+
+void EditView::spotSelection()
+{
+    auto e = ctx.edit();
+    if (e == nullptr) return;
+
+    auto clips = getSelectedClips();
+    if (clips.isEmpty())
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Colocar en TC"),
+            T ("Selecciona primero un clip (clic sobre él)."));
+        return;
+    }
+
+    // Referencia: el primer clip (inicio) o el que acaba más tarde (final). Varios clips se mueven juntos.
+    double first = clips[0]->getPosition().getStart().inSeconds(), last = clips[0]->getPosition().getEnd().inSeconds();
+    for (auto c : clips)
+    {
+        first = juce::jmin (first, c->getPosition().getStart().inSeconds());
+        last = juce::jmax (last, c->getPosition().getEnd().inSeconds());
+    }
+
+    auto* w = new juce::AlertWindow (T ("Colocar en TC"),
+                                     clips.size() == 1 ? T ("Escribe el TC donde quieres el clip (") + T (SessionTc::rate (*e).name) + ")."
+                                                       : T ("Escribe el TC. Los ") + juce::String (clips.size())
+                                                         + T (" clips seleccionados se mueven juntos."),
+                                     juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("tc", SessionTc::format (*e, first), "TC");
+    w->addComboBox ("ref", { T ("Inicio del clip en ese TC"), T ("Final del clip en ese TC") }, T ("Qué se coloca"));
+    w->addButton (T ("Colocar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton (T ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->setLookAndFeel (&ctx.lnf);
+
+    if (auto ed = w->getTextEditor ("tc"))
+    {
+        ed->setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 18.0f, juce::Font::plain));
+        ed->setJustification (juce::Justification::centred);
+        ed->selectAll();
+    }
+
+    juce::Array<te::AudioClipBase::Ptr> keep;
+    for (auto c : clips) keep.add (c);
+
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, keep, first, last] (int result)
+    {
+        auto ed = ctx.edit();
+        if (result != 1 || ed == nullptr) return;
+
+        const bool atEnd = w->getComboBoxComponent ("ref")->getSelectedItemIndex() == 1;
+        juce::String error;
+        auto t = SessionTc::parse (*ed, w->getTextEditorContents ("tc"), error);
+
+        if (! t)
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Colocar en TC"), error);
+            return;
+        }
+
+        const double delta = *t - (atEnd ? last : first);
+
+        for (auto& c : keep)
+            if (c->getPosition().getStart().inSeconds() + delta < -1.0e-9)
+            {
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Colocar en TC"),
+                    T ("El clip empezaría antes del inicio de la sesión (") + SessionTc::startText (*ed) + T ("). No se ha movido."));
+                return;
+            }
+
+        ed->getUndoManager().beginNewTransaction (T ("Colocar en TC"));
+
+        for (auto& c : keep)
+            c->setStart (c->getPosition().getStart() + te::TimeDuration::fromSeconds (delta), false, true);
+
+        lanes->repaint();
+    }), true);
+}
+
+void EditView::spotSelectionToOrigin()
+{
+    auto e = ctx.edit();
+    if (e == nullptr) return;
+
+    juce::StringArray problems;
+    bool began = false;
+
+    for (auto c : getSelectedClips())
+    {
+        const auto origin = SessionTc::fileOriginSeconds (c->getOriginalFile());
+
+        if (! origin)
+        {
+            problems.add (c->getName() + T (": el archivo no tiene TC de origen."));
+            continue;
+        }
+
+        // El inicio del clip corresponde al punto del archivo en el que empieza (si está recortado)
+        const auto& r = SessionTc::rate (*e);
+        const auto frame = tc::nearestFrame (*origin + c->getPosition().getOffset().inSeconds(), r);
+        const double t = SessionTc::timelineOf (*e, frame);
+
+        if (t < -1.0e-9)
+        {
+            problems.add (c->getName() + T (": su TC (") + juce::String (tc::toString (frame, r))
+                          + T (") es anterior al inicio de la sesión (") + SessionTc::startText (*e) + ").");
+            continue;
+        }
+
+        if (! began)
+        {
+            e->getUndoManager().beginNewTransaction (T ("Colocar en TC de origen"));
+            began = true;
+        }
+
+        c->setStart (te::TimePosition::fromSeconds (t), false, true);
+    }
+
+    lanes->repaint();
+
+    if (! problems.isEmpty())
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Colocar en TC de origen"),
+                                                problems.joinIntoString ("\n"));
 }
 
 } // namespace txs

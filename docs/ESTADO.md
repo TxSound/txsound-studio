@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 18 dic 2026 · Versión en curso: **0.1.1** · Fase en curso: **S1 Puesta al día** (rama `s1-puesta-al-dia`)
+Última actualización: 18 dic 2026 · Versión en curso: **0.2.0** · Fase en curso: **S2 Timecode** (rama `s2-timecode`; S1 pendiente de prueba real)
 
 ## Producto
 
@@ -45,6 +45,8 @@ Source/
     TrackHelpers           Pistas mono/estéreo, entradas, armado, inserts
     MeterTapPlugin         Toma de medida del master: picos, LUFS M/S/I, correlación, cola para espectro
     LoudnessExport         Exportación con normalización a sonoridad y verificación
+    Timecode               TC SMPTE en C++ puro: 23,976 / 24 / 25 / 29,97 ND y DF / 30 / 50 fps, lectura de lo que se escribe
+    SessionTimecode        fps e inicio de la sesión, TC <-> línea de tiempo, cambiar inicio manteniendo el TC, TC de origen BWF
   ui/
     MainComponent          Menús, comandos, alterna Edición / Mezcla, pantalla de inicio
     TransportBar           Transporte, contador compases/minutos, tempo, metrónomo, ciclo
@@ -54,12 +56,25 @@ Source/
   edu/
     HelpCatalog            Ayuda contextual con equivalencias Pro Tools / Nuendo (Resources/help/es.json)
     Shortcuts              Perfiles de atajos: estilo Pro Tools y estilo Cubase/Nuendo
+Tests/                     TimecodeTests (sin JUCE) y EngineTests (motor real): ctest --test-dir build -C Release
 common/                    Submódulo txsound-common (aspecto, logo, LUFS)
 installer/                 Instalador Inno Setup (TxSoundStudio.iss)
 herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.2.0 — S2 Timecode (rama `s2-timecode`, 18 dic 2026, en curso)
+
+- Sesión en TC: fps a elegir al crearla (23,976, 24, **25 por defecto**, 29,97 ND y DF, 30, 50) e inicio **00:00:00:00 por defecto**. Se cambian después en Archivo > Timecode de la sesión, eligiendo si los clips mantienen su TC o su sitio; si un clip quedaría antes del inicio, no se cambia nada.
+- Contador en TC (o compases, o minutos:segundos; clic derecho o Ventana). Doble clic en el contador o Transporte > Ir a un TC: se escribe un TC y el cursor va allí. Se admite `HH:MM:SS:FF` o solo cifras alineadas por la derecha, como en Pro Tools (`1000` = 10 s).
+- Regla con el mismo formato que el contador; en TC las marcas caen en cuadros enteros.
+- **Colocar en TC** (Edición > Colocar clip en TC…, o clic derecho en el clip): el inicio o el final del clip va al TC escrito; varios clips se mueven juntos. Al arrastrar en modo TC los clips se ajustan a cuadros enteros. El clip seleccionado muestra su TC de inicio.
+- **TC de origen**: un WAV con marca de tiempo BWF se puede colocar en su TC de origen (clic derecho en el clip). Es la misma base que usarán el vídeo (S3) y el AAF (S4).
+- Plantillas: Spot de TV, Voz y Podcast en TC; Banda y Mezcla musical en compases.
+- Pruebas automáticas: timecode (drop-frame incluido) y motor real (colocar, cambiar inicio, BWF, guardar y abrir).
+
+Pendiente de probar en real: todo lo anterior con audio de verdad, en especial colocar una locución en un TC y comprobarlo reproduciendo.
 
 ### 0.1.1 — S1 Puesta al día (rama `s1-puesta-al-dia`, 18 dic 2026)
 

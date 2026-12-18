@@ -1,0 +1,125 @@
+// Pruebas de integracion del timecode con el motor real (Tracktion Engine), sin interfaz ni audio.
+//   TxStudioEngineTests            (trabaja en una carpeta temporal que borra al acabar)
+// No toca los ajustes ni las sesiones de TxSound Studio: usa su propio nombre de motor.
+#include <tracktion_engine/tracktion_engine.h>
+#include "engine/SessionTimecode.h"
+#include <cstdio>
+
+namespace te = tracktion;
+using namespace txs;
+
+static int fallos = 0;
+static void ver (bool ok, const char* que)
+{
+    std::printf ("%s  %s\n", ok ? "bien " : "FALLO", que);
+    if (! ok) ++fallos;
+}
+
+static bool cerca (double a, double b) { return std::abs (a - b) < 1.0e-6; }
+
+/** WAV de 2 s a 48 kHz con marca de tiempo BWF (muestras desde medianoche). */
+static juce::File escribirBwf (const juce::File& f, juce::int64 timeReference)
+{
+    juce::WavAudioFormat wav;
+    juce::StringPairArray meta;
+    meta.set (juce::WavAudioFormat::bwavTimeReference, juce::String (timeReference));
+    meta.set (juce::WavAudioFormat::bwavDescription, "prueba");
+    f.deleteFile();
+    std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (f.createOutputStream().release(), 48000.0, 1, 24, meta, 0));
+    juce::AudioBuffer<float> b (1, 96000);
+    b.clear();
+    w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+    return f;
+}
+
+static double inicioDe (te::Clip* c) { return c->getPosition().getStart().inSeconds(); }
+
+int main()
+{
+    std::setvbuf (stdout, nullptr, _IONBF, 0);
+    juce::ScopedJuceInitialiser_GUI juce;
+    te::Engine engine ("TxSound Studio Pruebas");
+
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas", {});
+    dir.createDirectory();
+    auto sesion = dir.getChildFile ("Prueba.txstudio");
+
+    {
+        auto edit = te::createEmptyEdit (engine, sesion);
+        auto& e = *edit;
+
+        // --- Sesion por defecto: 25 fps, 00:00:00:00
+        SessionTc::setup (e, tc::defaultRate(), 0);
+        juce::String err;
+        ver (SessionTc::format (e, 0.0) == "00:00:00:00", "sesion nueva empieza en 00:00:00:00");
+        ver (std::string (SessionTc::rate (e).id) == "25", "25 fps por defecto");
+        ver (cerca (*SessionTc::parse (e, "00:00:10:00", err), 10.0), "TC 00:00:10:00 = 10 s de la linea de tiempo");
+        ver (SessionTc::format (e, 10.0) == "00:00:10:00" && SessionTc::format (e, 10.039) == "00:00:10:00"
+             && SessionTc::format (e, 10.04) == "00:00:10:01", "contador: cuadro que contiene el instante");
+        ver (! SessionTc::parse (e, "00:00:10:25", err) && err.isNotEmpty(), "TC no valido: error explicado");
+
+        // --- Clip colocado en un TC
+        auto track = te::getAudioTracks (e).getFirst();
+        if (track == nullptr) { e.ensureNumberOfAudioTracks (1); track = te::getAudioTracks (e).getFirst(); }
+        auto wavA = escribirBwf (dir.getChildFile ("a.wav"), (juce::int64) 48000 * (10 * 3600 + 2));   // TC origen 10:00:02:00
+        auto clip = track->insertWaveClip ("a", wavA, { { te::TimePosition(), te::TimePosition::fromSeconds (2.0) }, {} }, false);
+        ver (clip != nullptr, "clip insertado");
+
+        auto t = SessionTc::parse (e, "00:00:05:12", err);
+        clip->setStart (te::TimePosition::fromSeconds (*t), false, true);
+        ver (SessionTc::format (e, inicioDe (clip.get())) == "00:00:05:12", "clip colocado en 00:00:05:12 queda en ese TC");
+        ver (cerca (clip->getPosition().getLength().inSeconds(), 2.0), "colocar no cambia la duracion");
+
+        // --- Inicio 10:00:00:00 manteniendo el TC de los clips
+        auto r = SessionTc::change (e, tc::defaultRate(), *tc::parse ("10:00:00:00", tc::defaultRate()), true);
+        ver (r.failed() && SessionTc::startText (e) == "00:00:00:00", "inicio posterior a un clip: se rechaza sin tocar nada");
+        ver (SessionTc::format (e, inicioDe (clip.get())) == "00:00:05:12", "... y el clip sigue en su TC");
+
+        r = SessionTc::change (e, tc::defaultRate(), *tc::parse ("00:00:00:00", tc::defaultRate()), true);   // sin cambio
+        clip->setStart (te::TimePosition::fromSeconds (*SessionTc::parse (e, "00:01:00:00", err)), false, true);
+        r = SessionTc::change (e, tc::defaultRate(), *tc::parse ("00:00:30:00", tc::defaultRate()), true);
+        ver (r.wasOk() && SessionTc::startText (e) == "00:00:30:00", "inicio cambiado a 00:00:30:00");
+        ver (SessionTc::format (e, inicioDe (clip.get())) == "00:01:00:00" && cerca (inicioDe (clip.get()), 30.0),
+             "mantener TC: el clip sigue en 00:01:00:00 (30 s desde el inicio)");
+        ver (! SessionTc::parse (e, "00:00:29:24", err), "TC anterior al inicio: se rechaza");
+
+        // --- Mantener en su sitio: cambia el TC del clip
+        r = SessionTc::change (e, tc::defaultRate(), *tc::parse ("10:00:00:00", tc::defaultRate()), false);
+        ver (r.wasOk() && cerca (inicioDe (clip.get()), 30.0) && SessionTc::format (e, 30.0) == "10:00:30:00",
+             "mantener en su sitio: el clip pasa a 10:00:30:00");
+
+        // --- TC de origen BWF
+        const auto origen = SessionTc::fileOriginSeconds (wavA);
+        ver (origen && cerca (*origen, 10 * 3600 + 2.0), "lee el TC de origen del BWF (10:00:02:00)");
+        ver (! SessionTc::fileOriginSeconds (dir.getChildFile ("no-existe.wav")), "archivo sin TC: nada");
+        const auto f = tc::nearestFrame (*origen + clip->getPosition().getOffset().inSeconds(), SessionTc::rate (e));
+        clip->setStart (te::TimePosition::fromSeconds (SessionTc::timelineOf (e, f)), false, true);
+        ver (SessionTc::format (e, inicioDe (clip.get())) == "10:00:02:00", "clip en su TC de origen: 10:00:02:00");
+
+        // --- Otra frecuencia: el clip no se mueve en el tiempo
+        r = SessionTc::change (e, *tc::findRate ("2997df"), *tc::parse ("00:00:00;00", *tc::findRate ("2997df")), false);
+        ver (r.wasOk() && cerca (inicioDe (clip.get()), 2.0), "cambio a 29,97 DF sin mover el clip");
+        ver (SessionTc::format (e, 0.0) == "00:00:00;00", "29,97 DF se muestra con ';'");
+
+        // --- Guardar y volver a abrir
+        SessionTc::setDisplay (e, SessionTc::Display::bars);
+        ver (te::EditFileOperations (e).save (true, true, false), "sesion guardada");
+    }
+
+    {
+        auto edit = te::loadEditFromFile (engine, sesion);
+        ver (edit != nullptr, "sesion abierta de nuevo");
+        if (edit != nullptr)
+        {
+            ver (std::string (SessionTc::rate (*edit).id) == "2997df" && SessionTc::startText (*edit) == "00:00:00;00",
+                 "fps e inicio se guardan en la sesion");
+            ver (SessionTc::display (*edit) == SessionTc::Display::bars, "formato del contador se guarda");
+            auto c = te::getAudioTracks (*edit).getFirst()->getClips().getFirst();
+            ver (c != nullptr && cerca (inicioDe (c), 2.0), "el clip sigue en su sitio");
+        }
+    }
+
+    dir.deleteRecursively();
+    std::printf (fallos ? "\n%d fallos\n" : "\nTodo bien\n", fallos);
+    return fallos ? 1 : 0;
+}

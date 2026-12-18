@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/StudioEngine.h"
+#include "engine/SessionTimecode.h"
 #include "edu/HelpCatalog.h"
 #include "edu/Shortcuts.h"
 #include "ui/Text.h"

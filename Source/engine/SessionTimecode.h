@@ -1,0 +1,52 @@
+#pragma once
+
+#include <tracktion_engine/tracktion_engine.h>
+#include "Timecode.h"
+
+namespace te = tracktion;
+
+/**
+    Timecode de la sesion: frecuencia (fps) e inicio, guardados en la propia sesion.
+
+    El instante 0 de la linea de tiempo es el TC de inicio (00:00:00:00 por defecto). Todo lo que se
+    coloca "en un TC" se convierte a segundos de la linea de tiempo restando ese inicio, en cuadros
+    enteros, asi que un clip colocado en un TC empieza exactamente en ese cuadro.
+*/
+namespace txs::SessionTc
+{
+enum class Display { timecode, bars, minSec };
+
+const tc::Rate& rate (const te::Edit&);
+std::int64_t startFrame (const te::Edit&);
+double startSeconds (const te::Edit&);            // segundos reales desde 00:00:00:00 hasta el inicio
+juce::String startText (const te::Edit&);
+
+/** Para una sesion nueva (sin clips). */
+void setup (te::Edit&, const tc::Rate&, std::int64_t startFrame);
+
+/** TC de un instante de la linea de tiempo. */
+juce::String format (const te::Edit&, double timelineSeconds);
+
+/** Cuadro (absoluto, desde 00:00:00:00) de un instante de la linea de tiempo. */
+std::int64_t frameAt (const te::Edit&, double timelineSeconds);
+
+/** Instante de la linea de tiempo de un cuadro absoluto (puede ser negativo: antes del inicio). */
+double timelineOf (const te::Edit&, std::int64_t absoluteFrame);
+
+/** Lo que escribe el usuario -> instante de la linea de tiempo. Falla si no es un TC valido para la
+    frecuencia de la sesion o si cae antes del inicio de la sesion; el error se explica en "error". */
+std::optional<double> parse (const te::Edit&, const juce::String& text, juce::String& error);
+
+/**
+    Cambia fps e inicio. Con keepClipsAtTimecode los clips, el cursor y el ciclo se desplazan para
+    seguir en el mismo TC (como «Mantener el timecode» en Pro Tools); falla, sin tocar nada, si
+    alguno quedaria antes del nuevo inicio.
+*/
+juce::Result change (te::Edit&, const tc::Rate&, std::int64_t newStartFrame, bool keepClipsAtTimecode);
+
+Display display (const te::Edit&);
+void setDisplay (te::Edit&, Display);
+
+/** TC de origen de un WAV/BWF (bext TimeReference), en segundos desde medianoche. */
+std::optional<double> fileOriginSeconds (const juce::File&);
+} // namespace txs::SessionTc

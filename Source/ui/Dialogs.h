@@ -16,7 +16,9 @@ public:
     void resized() override;
     void refresh();
 
-    std::function<void (const juce::String& name, const juce::String& templateId)> onCreate;
+    /** rateId = tc::Rate::id; startTc = lo escrito en «Inicio (TC)». */
+    std::function<void (const juce::String& name, const juce::String& templateId,
+                        const juce::String& rateId, const juce::String& startTc)> onCreate;
     std::function<void (const juce::File&)> onOpen;
 
 private:
@@ -30,7 +32,9 @@ private:
 
     AppContext& ctx;
     juce::Image logo;
-    juce::Label newTitle, nameLabel, templateLabel, templateInfo, recentTitle, locationLabel, locationPath;
+    juce::Label newTitle, nameLabel, templateLabel, templateInfo, recentTitle, locationLabel, locationPath, rateLabel, startLabel;
+    juce::ComboBox rateBox;
+    juce::TextEditor startEditor;
     juce::TextEditor nameEditor;
     juce::ComboBox templateBox;
     juce::TextButton locationButton { T ("Cambiar…") };
@@ -49,6 +53,9 @@ namespace Dialogs
     void showExport (AppContext&);
     void showAbout (AppContext&);
     void showShortcuts (AppContext&, const juce::String& profileId);
+
+    /** Frecuencia (fps) e inicio de TC de la sesion abierta. */
+    void showSessionTimecode (AppContext&);
 
     /** Perfil de atajos guardado. */
     juce::String getShortcutProfile (te::Engine&);

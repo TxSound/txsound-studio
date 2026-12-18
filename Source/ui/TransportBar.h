@@ -17,11 +17,15 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
 
     std::function<void (bool showMixer)> onViewChange;
+
+    /** Abre la edicion del contador para escribir un TC y llevar el cursor alli. */
+    void editCounter();
     void setMixerShown (bool);
 
 private:
     void timerCallback() override;
     void invoke (juce::CommandID);
+    void showCounterMenu();
 
     AppContext& ctx;
 
@@ -29,7 +33,6 @@ private:
                      recordButton { T ("●") }, loopButton { T ("Ciclo") }, clickButton { T ("Metrónomo") },
                      editViewButton { T ("Edición") }, mixViewButton { T ("Mezcla") };
     juce::Label counter, counterSub, tempoLabel, tempoValue, sigLabel;
-    bool showBars = true;
 };
 
 } // namespace txs

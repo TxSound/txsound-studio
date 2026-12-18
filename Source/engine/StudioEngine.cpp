@@ -2,6 +2,7 @@
 #include "MeterTapPlugin.h"
 #include "Templates.h"
 #include "TrackHelpers.h"
+#include "SessionTimecode.h"
 #include "ui/PluginWindow.h"
 
 namespace txs
@@ -138,7 +139,8 @@ void StudioEngine::setSessionsFolder (const juce::File& f)
     engine->getPropertyStorage().getPropertiesFile().setValue (sessionsRootKey, f.getFullPathName());
 }
 
-juce::Result StudioEngine::createSession (const juce::String& rawName, const juce::String& templateId)
+juce::Result StudioEngine::createSession (const juce::String& rawName, const juce::String& templateId,
+                                         const juce::String& rateId, std::int64_t startFrame)
 {
     auto name = juce::File::createLegalFileName (rawName.trim());
 
@@ -162,6 +164,9 @@ juce::Result StudioEngine::createSession (const juce::String& rawName, const juc
         return juce::Result::fail ("No se ha podido crear la sesion.");
 
     Templates::apply (*newEdit, templateId);
+    const auto* rate = tc::findRate (rateId.toStdString());
+    SessionTc::setup (*newEdit, rate != nullptr ? *rate : tc::defaultRate(), startFrame);
+    newEdit->getUndoManager().clearUndoHistory();
     attachEdit (std::move (newEdit));
     saveSession();
     addToRecent (file);

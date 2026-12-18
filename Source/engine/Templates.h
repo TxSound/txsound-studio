@@ -22,6 +22,7 @@ namespace txs::Templates
         float loudnessTarget = -16.0f;   // LUFS integrados para la exportacion
         float truePeakCeiling = -1.0f;   // dBTP
         juce::String loudnessNorm;       // norma de referencia (texto para el alumno)
+        bool barsDisplay = false;        // regla y contador en compases (musica); si no, en timecode
     };
 
     const std::vector<Template>& getAll();
