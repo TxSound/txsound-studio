@@ -74,6 +74,10 @@ Controladoras DAW (Mackie Control y HUI)
   puertos MIDI de entrada y salida. Se aplica al momento y se recuerda.
 - Faders, panoramicos (V-Pots), solo, mute, rec y select de cada canal, bancos de 8
   canales y transporte (play, stop, grabar, rebobinar, avanzar, ciclo). Sin EUCON.
-- Avid S3 / Artist con EuControl: en los ajustes de EuControl anade TxSound Studio con el
-  protocolo Mackie Control (o HUI). En Studio usa el primer puerto EuMidi para los canales
-  1-8 y, en Mackie Control, el segundo como extensor XT para los canales 9-16.
+- Avid S3 / Artist con EuControl: en el menu del icono de EuControl (bandeja de Windows),
+  «MIDI Setup...». En la fila de puertos 1-4 elige una aplicacion Mackie y pulsa «Apply and
+  Restart». En Studio: Mackie Control, entrada y salida «Euphonix EuMidi1» (canales 1-8) y,
+  como extensor XT, «Euphonix EuMidi2» (canales 9-16).
+- Diagnostico: «Registrar el MIDI de la controladora» anota todo lo que entra y sale por sus
+  puertos en Documentos\TxSound Studio\Registros\controladora-midi.txt. «Reconectar» vuelve a
+  enviar el estado a la controladora.

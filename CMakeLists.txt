@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.4.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.4.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -47,6 +47,9 @@ else()
         GIT_SUBMODULES ""
         SOURCE_SUBDIR modules)
     FetchContent_MakeAvailable(tracktion_engine)
+    # Enganche para el registro MIDI de las controladoras (solo en la copia descargada)
+    include(herramientas/cmake/ParcheTracktionMidi.cmake)
+    txs_parche_tracktion_midi("${tracktion_engine_SOURCE_DIR}/modules")
 endif()
 
 # SDK de ASIO (Steinberg, GPLv3 o licencia propietaria gratuita). Solo Windows.
@@ -129,7 +132,8 @@ target_compile_definitions(TxStudio PRIVATE
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_REPORT_APP_USAGE=0
     TRACKTION_ENABLE_TIMESTRETCH_SOUNDTOUCH=1
-    TRACKTION_ENABLE_CONTROL_SURFACES=1)
+    TRACKTION_ENABLE_CONTROL_SURFACES=1
+    TXS_TRACKTION_MIDI_LOG=$<IF:$<BOOL:${TXS_TRACKTION_MIDI_LOG}>,1,0>)
 
 if(TXSTUDIO_ASIO)
     target_include_directories(TxStudio PRIVATE "${ASIO_SDK_DIR}/common")

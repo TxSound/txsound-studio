@@ -447,6 +447,22 @@ namespace
             };
             addAndMakeVisible (rescan);
 
+            reconnectButton.setButtonText (T ("Reconectar"));
+            reconnectButton.setTooltip (T ("Vuelve a presentar Studio a la controladora y le envía todo el estado (pantallas, faders, luces)."));
+            reconnectButton.onClick = [this] { Controllers::reconnect (ctx.studio.getEngine()); };
+            addAndMakeVisible (reconnectButton);
+
+            logToggle.setButtonText (T ("Registrar el MIDI de la controladora (diagnóstico)"));
+            logToggle.setColour (juce::ToggleButton::textColourId, txui::text);
+            logToggle.setToggleState (Controllers::isMidiLogEnabled (ctx.studio.getEngine()), juce::dontSendNotification);
+            logToggle.setEnabled (Controllers::midiLogAvailable());
+            logToggle.onClick = [this] { Controllers::setMidiLogEnabled (ctx.studio.getEngine(), logToggle.getToggleState()); };
+            addAndMakeVisible (logToggle);
+
+            openLog.setButtonText (T ("Abrir registro"));
+            openLog.onClick = [] { auto f = Controllers::midiLogFile(); if (f.existsAsFile()) f.startAsProcess(); else f.getParentDirectory().startAsProcess(); };
+            addAndMakeVisible (openLog);
+
             for (auto* l : { &status, &help })
             {
                 l->setColour (juce::Label::textColourId, txui::dim);
@@ -457,9 +473,9 @@ namespace
 
             help.setText (T ("Faders, panorámicos (V-Pots), solo, mute, rec y select de cada canal, bancos de 8 canales "
                              "y transporte (play, stop, grabar, rebobinar, avanzar, ciclo). Sin EUCON.\n\n"
-                             "Avid S3 / Artist con EuControl: en los ajustes de EuControl, añade TxSound Studio con "
-                             "el protocolo Mackie Control (o HUI) y usa aquí sus puertos: «EuMidi 1» para los canales 1-8 "
-                             "y, en Mackie Control, «EuMidi 2» como extensor XT para los canales 9-16."),
+                             "Avid S3 / Artist con EuControl: en el menú del icono de EuControl, «MIDI Setup...», asigna el "
+                             "grupo de puertos 1-4 a una aplicación Mackie y pulsa «Apply and Restart». Aquí, Mackie Control con "
+                             "«Euphonix EuMidi1» (canales 1-8) y, como extensor XT, «Euphonix EuMidi2» (canales 9-16)."),
                           juce::dontSendNotification);
 
             load();
@@ -485,7 +501,19 @@ namespace
             row (outLabel, out);
             row (extInLabel, extIn);
             row (extOutLabel, extOut);
-            rescan.setBounds (r.removeFromTop (28).removeFromLeft (220).reduced (0, 2));
+            {
+                auto line = r.removeFromTop (28);
+                rescan.setBounds (line.removeFromLeft (220).reduced (0, 2));
+                line.removeFromLeft (8);
+                reconnectButton.setBounds (line.removeFromLeft (140).reduced (0, 2));
+            }
+            r.removeFromTop (4);
+            {
+                auto line = r.removeFromTop (28);
+                logToggle.setBounds (line.removeFromLeft (360));
+                line.removeFromLeft (8);
+                openLog.setBounds (line.removeFromLeft (140).reduced (0, 2));
+            }
             r.removeFromTop (8);
             status.setBounds (r.removeFromTop (22));
             r.removeFromTop (8);
@@ -583,7 +611,8 @@ namespace
         bool loading = false;
         juce::Label title, protocolLabel, inLabel, outLabel, extInLabel, extOutLabel, status, help;
         juce::ComboBox protocol, in, out, extIn, extOut;
-        juce::TextButton rescan;
+        juce::TextButton rescan, reconnectButton, openLog;
+        juce::ToggleButton logToggle;
     };
 
     class ShortcutsTab : public juce::Component

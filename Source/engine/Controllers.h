@@ -43,4 +43,18 @@ juce::StringArray midiOutputs (te::Engine&);
 te::ExternalController* find (te::Engine&, const juce::String& name);
 
 juce::String protocolName (Protocol);
+
+// Registro del MIDI de la controladora (diagnostico): todo lo que entra y sale por sus puertos, con hora,
+// en Documentos\TxSound Studio\Registros\controladora-midi.txt. Los medidores no se anotan.
+bool midiLogAvailable();                     // false si Tracktion no lleva el enganche (ver ParcheTracktionMidi.cmake)
+bool isMidiLogEnabled (te::Engine&);
+void setMidiLogEnabled (te::Engine&, bool);
+juce::File midiLogFile();
+
+/** Mackie Control: pide a la superficie (y al extensor) que se presente. Una Mackie real contesta y
+    Studio le reenvia todo el estado (pantallas, faders, luces). Se hace al aplicar los ajustes. */
+void sendMackieQuery (te::Engine&, const Settings&);
+
+/** Vuelve a presentar Studio a la controladora activa: la reinicia y le envia todo el estado. */
+void reconnect (te::Engine&);
 } // namespace txs::Controllers

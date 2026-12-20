@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 18 dic 2026 · Versión en curso: **0.4.0** · S1, S2 y S2b probadas (0.3.0). Pulido 0.3.1 (rama `s2c-pulido`) y **S8 Controladoras DAW** (rama `s8-controladoras`, sobre la anterior): pendientes de prueba real. Después, S3 vídeo.
+Última actualización: 18 dic 2026 · Versión en curso: **0.4.1** · S1, S2 y S2b probadas (0.3.0). Pulido 0.3.1 (rama `s2c-pulido`) y **S8 Controladoras DAW** (rama `s8-controladoras`, sobre la anterior): pendientes de prueba real. Después, S3 vídeo.
 
 ## Producto
 
@@ -65,6 +65,13 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.4.1 — Diagnóstico de controladoras (rama `s8-controladoras`, 20 dic 2026)
+
+- Prueba con la Avid S3: no respondía. Causa en EuControl, no en Studio: el botón «+» de la pestaña Applications solo añade la aplicación al filtro de foco (`AppFocusFilter` en `EuControl.cfg`); la emulación Mackie se configura en el menú del icono de EuControl, **«MIDI Setup...»** (ventana «EuControl - MIDI Port Setup»: grupos de puertos 1-4, 5-8…, columna «Mackie Application or MIDI CC», «Apply and Restart»), que arranca el ayudante `ExMackieControl.exe`. En este equipo nunca se había hecho; una consulta Mackie enviada a mano por EuMidi1/EuMidi2 no obtuvo respuesta.
+- **Registro MIDI** (Ajustes > Controladoras): todo lo que entra y sale por los puertos de la controladora, con hora, en `Documentos\TxSound Studio\Registros\controladora-midi.txt` (sin medidores; máx. 20 MB). Necesita un enganche mínimo en Tracktion (`txsControlSurfaceMidiLog`), que `herramientas/cmake/ParcheTracktionMidi.cmake` aplica al configurar sobre la copia descargada; si no se puede, Studio compila sin registro.
+- **Consulta de dispositivo Mackie** (`F0 00 00 66 14 00 F7`, y `15` para el extensor) al activar la controladora: una Mackie contesta y Tracktion le reenvía todo el estado.
+- **Reconectar**: reinicia la controladora activa y le envía el estado (pantallas, faders, luces).
 
 ### 0.4.0 — S8 Controladoras DAW, adelantada (rama `s8-controladoras`, 18 dic 2026)
 

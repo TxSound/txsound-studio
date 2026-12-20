@@ -115,6 +115,9 @@ void initialise (te::Engine& engine)
     if (find (engine, HuiSurface::name) == nullptr)
         ecm.addController (new HuiSurface (ecm));
 
+    if (isMidiLogEnabled (engine))
+        setMidiLogEnabled (engine, true);
+
     apply (engine, load (engine));
 }
 
@@ -155,7 +158,192 @@ void apply (te::Engine& engine, const Settings& s)
     auto& ui = engine.getUIBehaviour();
     ecm.setCurrentEdit (ui.getCurrentlyFocusedEdit(), ui.getCurrentlyFocusedSelectionManager());
 
+    sendMackieQuery (engine, s);
+
     save (engine, s);
+}
+
+} // namespace txs::Controllers
+
+//==============================================================================
+// Registro MIDI
+namespace txs::Controllers
+{
+
+static const char* keyLog = "txCtlLog";
+
+namespace
+{
+    struct MidiLog
+    {
+        juce::CriticalSection lock;
+        std::unique_ptr<juce::FileOutputStream> out;
+        juce::int64 written = 0;
+        static constexpr juce::int64 maxBytes = 20 * 1024 * 1024;
+
+        static MidiLog& get() { static MidiLog l; return l; }
+
+        static juce::String hex (const juce::MidiMessage& m)
+        {
+            return juce::String::toHexString (m.getRawData(), m.getRawDataSize(), 1).toUpperCase();
+        }
+
+        static bool isMeter (const juce::MidiMessage& m)
+        {
+            const auto* d = m.getRawData();
+            const int status = d[0] & 0xf0;
+            return status == 0xd0 || status == 0xa0;   // medidores Mackie (D0) y HUI (A0): muchisimos por segundo
+        }
+
+        void open()
+        {
+            const juce::ScopedLock sl (lock);
+            auto f = midiLogFile();
+            f.getParentDirectory().createDirectory();
+            f.deleteFile();
+            out = std::make_unique<juce::FileOutputStream> (f);
+
+            if (out->failedToOpen())
+            {
+                out.reset();
+                return;
+            }
+
+            written = 0;
+            line ("TxSound Studio " + juce::JUCEApplication::getInstance()->getApplicationVersion()
+                  + " - registro MIDI de la controladora - " + juce::Time::getCurrentTime().toString (true, true, true, true));
+            line ("Hora          Sentido  Puerto                          Bytes (hex)");
+        }
+
+        void close()
+        {
+            const juce::ScopedLock sl (lock);
+
+            if (out != nullptr)
+                line ("Registro detenido.");
+
+            out.reset();
+        }
+
+        void line (const juce::String& s)
+        {
+            if (out == nullptr || written > maxBytes)
+                return;
+
+            auto text = s + "\r\n";
+            out->writeText (text, false, false, nullptr);
+            out->flush();
+            written += text.length();
+
+            if (written > maxBytes)
+                out->writeText ("(Registro lleno: 20 MB.)\r\n", false, false, nullptr);
+        }
+
+        void message (bool in, const juce::String& port, const juce::MidiMessage& m)
+        {
+            if (isMeter (m))
+                return;
+
+            const juce::ScopedLock sl (lock);
+
+            if (out == nullptr)
+                return;
+
+            const auto t = juce::Time::getCurrentTime();
+            line (t.formatted ("%H:%M:%S.") + juce::String (t.getMilliseconds()).paddedLeft ('0', 3)
+                  + (in ? "  ENTRA   " : "  SALE    ") + port.paddedRight (' ', 32) + hex (m));
+        }
+    };
+}
+
+juce::File midiLogFile()
+{
+    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+              .getChildFile ("TxSound Studio").getChildFile ("Registros").getChildFile ("controladora-midi.txt");
+}
+
+bool midiLogAvailable()
+{
+   #if TXS_TRACKTION_MIDI_LOG
+    return true;
+   #else
+    return false;
+   #endif
+}
+
+bool isMidiLogEnabled (te::Engine& engine)
+{
+    return midiLogAvailable() && engine.getPropertyStorage().getPropertiesFile().getBoolValue (keyLog, false);
+}
+
+void setMidiLogEnabled (te::Engine& engine, bool on)
+{
+    on = on && midiLogAvailable();
+    auto& p = engine.getPropertyStorage().getPropertiesFile();
+    p.setValue (keyLog, on);
+    p.saveIfNeeded();
+
+   #if TXS_TRACKTION_MIDI_LOG
+    if (on)
+    {
+        MidiLog::get().open();
+        te::txsControlSurfaceMidiLog = [] (bool in, const juce::String& port, const juce::MidiMessage& m)
+        {
+            MidiLog::get().message (in, port, m);
+        };
+    }
+    else
+    {
+        te::txsControlSurfaceMidiLog = nullptr;
+        MidiLog::get().close();
+    }
+   #endif
+}
+
+void sendMackieQuery (te::Engine& engine, const Settings& s)
+{
+    if (s.protocol != Protocol::mcu)
+        return;
+
+    auto& dm = engine.getDeviceManager();
+
+    auto send = [&] (const juce::String& port, uint8_t model)
+    {
+        if (port.isEmpty())
+            return;
+
+        for (int i = 0; i < dm.getNumMidiOutDevices(); ++i)
+            if (auto d = dm.getMidiOutDevice (i))
+                if (d->getName() == port && d->isEnabled())
+                {
+                    const uint8_t q[] = { 0xf0, 0x00, 0x00, 0x66, model, 0x00, 0xf7 };   // consulta de dispositivo
+                    juce::MidiMessage m (q, (int) sizeof (q));
+
+                   #if TXS_TRACKTION_MIDI_LOG
+                    if (te::txsControlSurfaceMidiLog)
+                        te::txsControlSurfaceMidiLog (false, port, m);
+                   #endif
+
+                    d->fireMessage (m);
+                }
+    };
+
+    send (s.output, 0x14);       // Mackie Control
+    send (s.extOutput, 0x15);    // extensor XT
+}
+
+void reconnect (te::Engine& engine)
+{
+    auto s = load (engine);
+
+    for (auto c : engine.getExternalControllerManager().getControllers())
+        if (c->isEnabled())
+        {
+            c->getControlSurface().initialiseDevice (true);
+            c->updateDeviceState();
+        }
+
+    sendMackieQuery (engine, s);
 }
 
 } // namespace txs::Controllers
