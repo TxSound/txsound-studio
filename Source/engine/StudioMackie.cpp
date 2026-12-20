@@ -9,6 +9,12 @@ namespace
     std::atomic<float> lastRawFader1 { -1.0f };
 
     float studioZero() { return te::decibelsToVolumeFaderPosition (0.0f); }   // 0,7408 en Tracktion
+
+    juce::SpinLock curveLock;
+    std::vector<StudioMackie::CurvePoint> curve;   // ordenada de abajo arriba
+    std::atomic<bool> calibrating { false };
+
+    float dbToPos (float db)   { return db <= StudioMackie::bottomDb ? 0.0f : te::decibelsToVolumeFaderPosition (juce::jmin (6.0f, db)); }
 }
 
 void StudioMackie::setSurfaceZeroDb (float f)   { surfaceZero = juce::jlimit (0.3f, 0.97f, f); }
@@ -18,6 +24,39 @@ float StudioMackie::getLastRawFader1()          { return lastRawFader1; }
 float StudioMackie::toSurface (float p)
 {
     p = juce::jlimit (0.0f, 1.0f, p);
+
+    {
+        const juce::SpinLock::ScopedLockType sl (curveLock);
+
+        if (curve.size() >= 2)
+        {
+            // Por tramos, en dB (en el tramo de abajo del todo, en posicion de Studio)
+            const float db = p > 0.0f ? te::volumeFaderPositionToDB (p) : bottomDb;
+
+            if (db <= curve.front().db)
+                return curve.front().q;
+
+            for (size_t i = 0; i + 1 < curve.size(); ++i)
+            {
+                const auto& a = curve[i];
+                const auto& b = curve[i + 1];
+
+                if (db <= b.db)
+                {
+                    if (a.db <= bottomDb)
+                    {
+                        const float pb = dbToPos (b.db);
+                        return pb > 0.0f ? a.q + (b.q - a.q) * juce::jlimit (0.0f, 1.0f, p / pb) : b.q;
+                    }
+
+                    return a.q + (b.q - a.q) * (db - a.db) / (b.db - a.db);
+                }
+            }
+
+            return curve.back().q;
+        }
+    }
+
     const float p0 = studioZero(), q0 = surfaceZero;
     return p <= p0 ? p * q0 / p0 : q0 + (p - p0) * (1.0f - q0) / (1.0f - p0);
 }
@@ -25,8 +64,95 @@ float StudioMackie::toSurface (float p)
 float StudioMackie::toStudio (float q)
 {
     q = juce::jlimit (0.0f, 1.0f, q);
+
+    {
+        const juce::SpinLock::ScopedLockType sl (curveLock);
+
+        if (curve.size() >= 2)
+        {
+            if (q <= curve.front().q)
+                return dbToPos (curve.front().db);
+
+            for (size_t i = 0; i + 1 < curve.size(); ++i)
+            {
+                const auto& a = curve[i];
+                const auto& b = curve[i + 1];
+
+                if (q <= b.q)
+                {
+                    const float t = (q - a.q) / (b.q - a.q);
+
+                    if (a.db <= bottomDb)
+                        return dbToPos (b.db) * t;
+
+                    return dbToPos (a.db + (b.db - a.db) * t);
+                }
+            }
+
+            return dbToPos (curve.back().db);
+        }
+    }
+
     const float p0 = studioZero(), q0 = surfaceZero;
     return q <= q0 ? q * p0 / q0 : p0 + (q - q0) * (1.0f - p0) / (1.0f - q0);
+}
+
+void StudioMackie::setCalibrating (bool b)  { calibrating = b; }
+
+bool StudioMackie::isValidCurve (const std::vector<CurvePoint>& c)
+{
+    if (c.size() < 2)
+        return false;
+
+    for (size_t i = 0; i + 1 < c.size(); ++i)
+        if (! (c[i].db < c[i + 1].db && c[i].q < c[i + 1].q))
+            return false;
+
+    return true;
+}
+
+void StudioMackie::setCurve (std::vector<CurvePoint> c)
+{
+    std::sort (c.begin(), c.end(), [] (auto& a, auto& b) { return a.db < b.db; });
+
+    if (! c.empty() && ! isValidCurve (c))
+        c.clear();
+
+    const juce::SpinLock::ScopedLockType sl (curveLock);
+    curve = std::move (c);
+}
+
+std::vector<StudioMackie::CurvePoint> StudioMackie::getCurve()
+{
+    const juce::SpinLock::ScopedLockType sl (curveLock);
+    return curve;
+}
+
+juce::String StudioMackie::curveToString (const std::vector<CurvePoint>& c)
+{
+    juce::StringArray s;
+
+    for (auto& p : c)
+        s.add ((p.db <= bottomDb ? juce::String ("-inf") : juce::String (p.db, 1)) + ":" + juce::String (p.q, 5));
+
+    return s.joinIntoString (";");
+}
+
+std::vector<StudioMackie::CurvePoint> StudioMackie::curveFromString (const juce::String& text)
+{
+    std::vector<CurvePoint> c;
+
+    for (auto& item : juce::StringArray::fromTokens (text, ";", {}))
+    {
+        auto db = item.upToFirstOccurrenceOf (":", false, false).trim();
+        auto q = item.fromFirstOccurrenceOf (":", false, false).trim();
+
+        if (db.isNotEmpty() && q.isNotEmpty())
+            c.push_back ({ db == "-inf" ? bottomDb : db.getFloatValue(), q.getFloatValue() });
+    }
+
+    std::sort (c.begin(), c.end(), [] (auto& a, auto& b) { return a.db < b.db; });
+    return isValidCurve (c) ? c : std::vector<CurvePoint>();
 }
 
 juce::String StudioMackie::panText (float pan)
@@ -93,14 +219,22 @@ void StudioMackie::acceptMidiMessageInt (int devIdx, const juce::MidiMessage& m)
     const auto* d = m.getRawData();
     const int size = m.getRawDataSize();
 
+    if (size >= 3 && d[0] == 0xe0 && devIdx == deviceIdx)
+    {
+        lastRawFader1 = ((((int) d[2]) << 7) | d[1]) / 16383.0f;
+
+        if (calibrating)
+        {
+            sendMidiCommandToController (devIdx, d, 3);   // eco: el fader se queda donde se puso
+            return;
+        }
+    }
+
     // Fader con nuestra escala (solo sin flip y en modo panoramico/pistas)
     if (size >= 3 && d[0] >= 0xe0 && d[0] <= 0xe7 && ! flipped && assignmentMode == PanMode)
     {
         const int raw = (((int) d[2]) << 7) | d[1];
         const float q = raw / 16383.0f;
-
-        if (devIdx == deviceIdx && d[0] == 0xe0)
-            lastRawFader1 = q;
 
         sendMidiCommandToController (devIdx, d, 3);   // eco: la superficie espera su posicion de vuelta
         userMovedFader ((d[0] & 0x0f) + 8 * devIdx, toStudio (q));

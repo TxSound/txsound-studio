@@ -34,6 +34,19 @@ public:
     static float getSurfaceZeroDb();
     static constexpr float defaultSurfaceZeroDb = 0.81f;
 
+    /** Escala calibrada por puntos: dB de cada marca de la superficie y su posicion (0-1). La marca de
+        abajo del todo lleva db = bottomDb. Vacia = escala de fabrica (un solo punto: 0 dB en defaultSurfaceZeroDb). */
+    struct CurvePoint { float db = 0.0f, q = 0.0f; };
+    static constexpr float bottomDb = -1000.0f;
+    static void setCurve (std::vector<CurvePoint>);
+    static std::vector<CurvePoint> getCurve();
+    static bool isValidCurve (const std::vector<CurvePoint>&);   // posiciones crecientes con el nivel
+    static juce::String curveToString (const std::vector<CurvePoint>&);
+    static std::vector<CurvePoint> curveFromString (const juce::String&);
+
+    /** Durante la calibracion el fader 1 no mueve la pista 1 (solo se lee su posicion). */
+    static void setCalibrating (bool);
+
     /** Ultima posicion recibida del fader 1 (0-1), para calibrar. -1 si aun no se ha movido. */
     static float getLastRawFader1();
 

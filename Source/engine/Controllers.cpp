@@ -10,7 +10,7 @@ static const char* keyIn        = "txCtlIn";
 static const char* keyOut       = "txCtlOut";
 static const char* keyExtIn     = "txCtlExtIn";
 static const char* keyExtOut    = "txCtlExtOut";
-static const char* keyZeroDb   = "txCtlZeroDb";
+static const char* keyCurve    = "txCtlCurve";
 
 juce::String mcuName()   { return "Mackie Control Universal"; }
 juce::String xtName()    { return mcuName() + " XT #1"; }
@@ -122,8 +122,7 @@ void initialise (te::Engine& engine)
         ecm.addController (new StudioMackie (ecm));
     }
 
-    StudioMackie::setSurfaceZeroDb ((float) engine.getPropertyStorage().getPropertiesFile()
-                                        .getDoubleValue (keyZeroDb, StudioMackie::defaultSurfaceZeroDb));
+    StudioMackie::setCurve (StudioMackie::curveFromString (engine.getPropertyStorage().getPropertiesFile().getValue (keyCurve)));
 
     if (find (engine, HuiSurface::name) == nullptr)
         ecm.addController (new HuiSurface (ecm));
@@ -366,26 +365,15 @@ void reconnect (te::Engine& engine)
 namespace txs::Controllers
 {
 
-float surfaceZeroDb()   { return StudioMackie::getSurfaceZeroDb(); }
-
-void setSurfaceZeroDb (te::Engine& engine, float fraction)
+void setFaderCurve (te::Engine& engine, const std::vector<StudioMackie::CurvePoint>& c)
 {
-    StudioMackie::setSurfaceZeroDb (fraction);
+    StudioMackie::setCurve (c);
     auto& p = engine.getPropertyStorage().getPropertiesFile();
-    p.setValue (keyZeroDb, (double) StudioMackie::getSurfaceZeroDb());
+    p.setValue (keyCurve, StudioMackie::curveToString (StudioMackie::getCurve()));
     p.saveIfNeeded();
-    engine.getExternalControllerManager().updateDeviceState();
+    engine.getExternalControllerManager().updateDeviceState();   // los motores van a su sitio con la escala nueva
 }
 
-bool calibrateZeroDb (te::Engine& engine)
-{
-    const float q = StudioMackie::getLastRawFader1();
-
-    if (q < 0.3f || q > 0.97f)
-        return false;
-
-    setSurfaceZeroDb (engine, q);
-    return true;
-}
+bool hasFaderCurve()   { return StudioMackie::getCurve().size() >= 2; }
 
 } // namespace txs::Controllers

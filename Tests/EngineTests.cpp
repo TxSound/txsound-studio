@@ -506,10 +506,37 @@ int main()
             ver (std::abs (pistas[1]->getVolumePlugin()->getVolumeDb()) < 0.05f, "MCU: fader en el 0 dB de la superficie = 0 dB");
             ver (StudioMackie::panText (0.0f) == "<C>" && StudioMackie::panText (-0.5f) == "L50" && StudioMackie::panText (0.25f) == "R25",
                  "MCU: texto de panoramico");
-            mcu.acceptMidiMessage (0, juce::MidiMessage::pitchWheel (1, juce::roundToInt (0.9f * 16383.0f)));
-            ver (Controllers::calibrateZeroDb (engine) && std::abs (StudioMackie::getSurfaceZeroDb() - 0.9f) < 0.001f,
-                 "MCU: calibrar 0 dB con el fader 1");
-            Controllers::setSurfaceZeroDb (engine, StudioMackie::defaultSurfaceZeroDb);
+            // Escala calibrada por puntos (asistente): interpolacion en los dos sentidos
+            {
+                using P = StudioMackie::CurvePoint;
+                std::vector<P> c { { 12, 0.98f }, { 6, 0.92f }, { 0, 0.84f }, { -5, 0.77f }, { -10, 0.70f }, { -20, 0.56f },
+                                   { -30, 0.42f }, { -40, 0.30f }, { -60, 0.14f }, { StudioMackie::bottomDb, 0.0f } };
+                Controllers::setFaderCurve (engine, c);
+                auto pos = [] (float db) { return te::decibelsToVolumeFaderPosition (db); };
+                ver (Controllers::hasFaderCurve() && std::abs (StudioMackie::toSurface (pos (-20.0f)) - 0.56f) < 0.002f
+                     && std::abs (StudioMackie::toSurface (pos (0.0f)) - 0.84f) < 0.002f,
+                     "MCU: escala calibrada, Studio a la superficie en las marcas");
+                ver (std::abs (te::volumeFaderPositionToDB (StudioMackie::toStudio (0.63f)) - (-15.0f)) < 0.05f,
+                     "MCU: escala calibrada, entre marcas (-15 dB)");
+                ver (StudioMackie::toStudio (0.0f) == 0.0f && StudioMackie::toSurface (0.0f) == 0.0f
+                     && std::abs (te::volumeFaderPositionToDB (StudioMackie::toStudio (0.98f)) - 6.0f) < 0.01f,
+                     "MCU: escala calibrada, extremos (abajo y +12 limitado a +6)");
+                ver (std::abs (StudioMackie::toStudio (StudioMackie::toSurface (pos (-33.0f))) - pos (-33.0f)) < 0.0005f,
+                     "MCU: escala calibrada reversible");
+                ver (StudioMackie::curveFromString (StudioMackie::curveToString (c)).size() == c.size(), "MCU: escala guardada y leida");
+                std::vector<P> mala { { 0, 0.8f }, { -10, 0.9f } };
+                ver (! StudioMackie::isValidCurve (mala), "MCU: escala no creciente rechazada");
+                mcu.acceptMidiMessage (0, juce::MidiMessage::pitchWheel (2, juce::roundToInt (0.56f * 16383.0f)));
+                ver (std::abs (pistas[1]->getVolumePlugin()->getVolumeDb() + 20.0f) < 0.1f, "MCU: fader en la marca -20 = -20 dB");
+                StudioMackie::setCalibrating (true);
+                const float antes = pistas[0]->getVolumePlugin()->getSliderPos();
+                mcu.acceptMidiMessage (0, juce::MidiMessage::pitchWheel (1, 9000));
+                ver (pistas[0]->getVolumePlugin()->getSliderPos() == antes && std::abs (StudioMackie::getLastRawFader1() - 9000 / 16383.0f) < 0.0001f,
+                     "MCU: calibrando, el fader 1 se lee sin mover la pista");
+                StudioMackie::setCalibrating (false);
+                Controllers::setFaderCurve (engine, {});
+                ver (! Controllers::hasFaderCurve(), "MCU: escala de fabrica");
+            }
         }
         else
         {

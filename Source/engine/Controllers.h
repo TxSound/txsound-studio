@@ -1,6 +1,7 @@
 #pragma once
 
 #include <tracktion_engine/tracktion_engine.h>
+#include "StudioMackie.h"
 
 namespace te = tracktion;
 
@@ -55,11 +56,9 @@ juce::File midiLogFile();
     Studio le reenvia todo el estado (pantallas, faders, luces). Se hace al aplicar los ajustes. */
 void sendMackieQuery (te::Engine&, const Settings&);
 
-// Escala de fader Mackie: posicion del 0 dB de la superficie (0-1). Por defecto 0,81; se calibra con
-// el fader 1 de la superficie puesto en su 0 dB (calibrateZeroDb devuelve false si no se ha movido).
-float surfaceZeroDb();
-void setSurfaceZeroDb (te::Engine&, float fraction);
-bool calibrateZeroDb (te::Engine&);
+// Escala de fader Mackie calibrada por puntos (asistente de Ajustes > Controladoras). Vacia = de fabrica.
+void setFaderCurve (te::Engine&, const std::vector<StudioMackie::CurvePoint>&);
+bool hasFaderCurve();
 
 /** Vuelve a presentar Studio a la controladora activa: la reinicia y le envia todo el estado. */
 void reconnect (te::Engine&);

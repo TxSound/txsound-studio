@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 18 dic 2026 · Versión en curso: **0.4.2** · S1, S2 y S2b probadas (0.3.0). Pulido 0.3.1 (rama `s2c-pulido`) y **S8 Controladoras DAW** (rama `s8-controladoras`, sobre la anterior): pendientes de prueba real. Después, S3 vídeo.
+Última actualización: 18 dic 2026 · Versión en curso: **0.4.3** · S1, S2 y S2b probadas (0.3.0). Pulido 0.3.1 (rama `s2c-pulido`) y **S8 Controladoras DAW** (rama `s8-controladoras`, sobre la anterior): pendientes de prueba real. Después, S3 vídeo.
 
 ## Producto
 
@@ -65,6 +65,11 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.4.3 — Escala de fader calibrada por puntos (rama `s8-controladoras`, 20 dic 2026)
+
+- Prueba de 0.4.2 con la S3: pan, nombres y bancos bien; 0 dB bien tras calibrar, pero el resto de la escala muy desplazado. El registro no permite deducir la curva de EuControl: por MIDI solo llega la posición (14 bits, en pasos de 16), nunca el dB que marca la S3.
+- **Asistente de calibración** (Ajustes > Controladoras > «Calibrar escala...»): el fader 1 de la controladora en cada marca de su escala (+12, +6, 0, -5, -10, -20, -30, -40, -60 y abajo del todo), «Siguiente» en cada una. Studio guarda la posición MIDI de cada marca (`txCtlCurve` en los ajustes del equipo) e interpola en dB en los dos sentidos (fader físico a Studio y Studio al motor); el tramo de abajo del todo, en posición. Por encima de +6 dB (máximo de Studio) se queda en +6. Comprueba que cada marca quede más abajo que la anterior. Durante la calibración el fader 1 no mueve la pista 1. «De fábrica» vuelve a la escala de un punto (0 dB al 81 %), que sustituye al «Calibrar con el fader 1» de 0.4.2.
 
 ### 0.4.2 — Mackie Control con la Avid S3 (rama `s8-controladoras`, 20 dic 2026)
 
