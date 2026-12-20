@@ -81,3 +81,5 @@ Controladoras DAW (Mackie Control y HUI)
 - Diagnostico: «Registrar el MIDI de la controladora» anota todo lo que entra y sale por sus
   puertos en Documentos\TxSound Studio\Registros\controladora-midi.txt. «Reconectar» vuelve a
   enviar el estado a la controladora.
+- Escala de fader (Mackie): si el 0 dB de la controladora no coincide con el de Studio, pon el
+  fader 1 de la controladora en su 0 dB y pulsa «Calibrar con el fader 1».

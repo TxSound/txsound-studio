@@ -6,6 +6,7 @@
 #include "ui/Logo.h"
 #include "engine/Markers.h"
 #include "engine/Controllers.h"
+#include "engine/StudioMackie.h"
 
 namespace txs
 {
@@ -452,6 +453,25 @@ namespace
             reconnectButton.onClick = [this] { Controllers::reconnect (ctx.studio.getEngine()); };
             addAndMakeVisible (reconnectButton);
 
+            zeroLabel.setText (T ("0 dB del fader (Mackie)"), juce::dontSendNotification);
+            zeroLabel.setColour (juce::Label::textColourId, txui::text);
+            addAndMakeVisible (zeroLabel);
+            zeroValue.setColour (juce::Label::textColourId, txui::dim);
+            addAndMakeVisible (zeroValue);
+            calibrate.setButtonText (T ("Calibrar con el fader 1"));
+            calibrate.setTooltip (T ("Pon el fader 1 de la controladora exactamente en su 0 dB y pulsa aquí."));
+            calibrate.onClick = [this]
+            {
+                if (! Controllers::calibrateZeroDb (ctx.studio.getEngine()))
+                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Calibrar 0 dB"),
+                        T ("Mueve el fader 1 de la controladora hasta su 0 dB (con Studio en primer plano) y vuelve a pulsar «Calibrar»."));
+                timerCallback();
+            };
+            addAndMakeVisible (calibrate);
+            resetZero.setButtonText (T ("Restablecer"));
+            resetZero.onClick = [this] { Controllers::setSurfaceZeroDb (ctx.studio.getEngine(), StudioMackie::defaultSurfaceZeroDb); timerCallback(); };
+            addAndMakeVisible (resetZero);
+
             logToggle.setButtonText (T ("Registrar el MIDI de la controladora (diagnóstico)"));
             logToggle.setColour (juce::ToggleButton::textColourId, txui::text);
             logToggle.setToggleState (Controllers::isMidiLogEnabled (ctx.studio.getEngine()), juce::dontSendNotification);
@@ -506,6 +526,15 @@ namespace
                 rescan.setBounds (line.removeFromLeft (220).reduced (0, 2));
                 line.removeFromLeft (8);
                 reconnectButton.setBounds (line.removeFromLeft (140).reduced (0, 2));
+            }
+            r.removeFromTop (4);
+            {
+                auto line = r.removeFromTop (28);
+                zeroLabel.setBounds (line.removeFromLeft (220));
+                zeroValue.setBounds (line.removeFromLeft (130));
+                calibrate.setBounds (line.removeFromLeft (180).reduced (0, 2));
+                line.removeFromLeft (8);
+                resetZero.setBounds (line.removeFromLeft (110).reduced (0, 2));
             }
             r.removeFromTop (4);
             {
@@ -569,7 +598,7 @@ namespace
             for (auto* c : std::initializer_list<juce::Component*> { &in, &out, &inLabel, &outLabel })
                 c->setEnabled (any);
 
-            for (auto* c : std::initializer_list<juce::Component*> { &extIn, &extOut, &extInLabel, &extOutLabel })
+            for (auto* c : std::initializer_list<juce::Component*> { &extIn, &extOut, &extInLabel, &extOutLabel, &zeroLabel, &zeroValue, &calibrate, &resetZero })
                 c->setVisible (mcu);
         }
 
@@ -605,13 +634,15 @@ namespace
                 text = T ("Activa: ") + Controllers::protocolName (s.protocol) + T (" por «") + s.input + T ("».");
 
             status.setText (text, juce::dontSendNotification);
+            zeroValue.setText (juce::String (juce::roundToInt (Controllers::surfaceZeroDb() * 1000.0f) / 10.0f, 1) + T (" % del recorrido"), juce::dontSendNotification);
         }
 
         AppContext& ctx;
         bool loading = false;
         juce::Label title, protocolLabel, inLabel, outLabel, extInLabel, extOutLabel, status, help;
         juce::ComboBox protocol, in, out, extIn, extOut;
-        juce::TextButton rescan, reconnectButton, openLog;
+        juce::TextButton rescan, reconnectButton, openLog, calibrate, resetZero;
+        juce::Label zeroLabel, zeroValue;
         juce::ToggleButton logToggle;
     };
 

@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 18 dic 2026 · Versión en curso: **0.4.1** · S1, S2 y S2b probadas (0.3.0). Pulido 0.3.1 (rama `s2c-pulido`) y **S8 Controladoras DAW** (rama `s8-controladoras`, sobre la anterior): pendientes de prueba real. Después, S3 vídeo.
+Última actualización: 18 dic 2026 · Versión en curso: **0.4.2** · S1, S2 y S2b probadas (0.3.0). Pulido 0.3.1 (rama `s2c-pulido`) y **S8 Controladoras DAW** (rama `s8-controladoras`, sobre la anterior): pendientes de prueba real. Después, S3 vídeo.
 
 ## Producto
 
@@ -65,6 +65,19 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.4.2 — Mackie Control con la Avid S3 (rama `s8-controladoras`, 20 dic 2026)
+
+Tras la primera prueba real (EuControl «MIDI Setup»: puertos 1-4 para TxSound Studio): faders de entrada, solo y mute funcionaban; pantallas con el texto de bienvenida, faders abajo al conectar, escala desplazada unos 5 dB y encoders sin efecto. Lo que mostró el registro y lo corregido:
+
+- **`StudioMackie`** (subclase del MackieMCU de Tracktion) sustituye al MCU de Tracktion; el extensor XT sigue siendo el de Tracktion, colgado de este.
+- **Sesión en la controladora**: Tracktion solo pasa la sesión a las controladoras activas en ese momento; los puertos MIDI se abren después, así que la superficie se quedaba sin sesión (la entrada funcionaba porque va por otro camino) y nunca enviaba nombres, faders ni panoramicos. Ahora se le pasa en cuanto está activa (comprobación cada 0,5 s).
+- **Presentación de la superficie**: EuControl envía `F0 00 00 66 14 01 …` por los dos puertos (también por el del extensor, con 14). Al recibirlo se olvida lo enviado y se manda todo el estado de los 16 canales.
+- **Escala de fader**: la de Tracktion pone 0 dB al 74 % del recorrido. Conversión por tramos con el 0 dB de la superficie en el **81 %** por defecto (estimado de la prueba: 0 dB de Studio se veía como unos -5 dB en la S3), extremos iguales. **Calibrable**: Ajustes > Controladoras > «Calibrar con el fader 1» (fader 1 de la S3 en su 0 dB). Entrada en 14 bits completos (Tracktion dividía entre 0x3F70).
+- **Pantallas**: nombres arriba, panoramico abajo (`<C>`, `L50`, `R25`), al conectar, al cambiar de banco y al mover el pan.
+- **Encoders**: en el registro no llegó ningún mensaje de V-Pot (B0 10-17): EuControl no los enviaba. Studio enciende ahora la luz de asignación **Pan** estándar (nota 2A; Tracktion usaba 28, que en Mackie es Track) y el botón Pan (2A) deja los V-Pots en panoramico (Tracktion lo trataba como plugins). Pendiente de confirmar en la S3.
+- **Fallo al cerrar Studio con una sesión abierta** (también en 0.4.0-0.4.1): la sesión se destruía antes de que la interfaz soltase sus pistas. Ahora la interfaz se vacía antes.
+- El registro MIDI conserva el de la vez anterior (`controladora-midi-anterior.txt`).
 
 ### 0.4.1 — Diagnóstico de controladoras (rama `s8-controladoras`, 20 dic 2026)
 

@@ -9,6 +9,7 @@
 #include "engine/Normalize.h"
 #include "engine/Controllers.h"
 #include "engine/HuiSurface.h"
+#include "engine/StudioMackie.h"
 #include <cstdio>
 
 namespace te = tracktion;
@@ -52,7 +53,7 @@ struct UiPruebas : public te::UIBehaviour
     }
 };
 
-/** Como en la app: de las controladoras de Tracktion solo Mackie Control (el HUI lo anade Controllers). */
+/** Como en la app: ninguna controladora de Tracktion (Mackie y HUI los anade Controllers). */
 struct MotorPruebas : public te::EngineBehaviour
 {
     // Sin abrir la tarjeta de sonido ni los puertos MIDI: las pruebas renderizan sin dispositivos
@@ -61,8 +62,7 @@ struct MotorPruebas : public te::EngineBehaviour
     ControlSurfaces getDesiredControlSurfaces() override
     {
         ControlSurfaces c;
-        c.mackieMCU = true;
-        c.mackieC4 = c.iconProG2 = c.tranzport = c.alphaTrack = c.remoteSL = c.remoteSLCompact = c.automap = false;
+        c.mackieMCU = c.mackieC4 = c.iconProG2 = c.tranzport = c.alphaTrack = c.remoteSL = c.remoteSLCompact = c.automap = false;
         return c;
     }
 };
@@ -494,6 +494,22 @@ int main()
             mcu.acceptMidiMessage (0, juce::MidiMessage::noteOn (1, 0x12, (juce::uint8) 0x7f));
             mcu.acceptMidiMessage (0, juce::MidiMessage::noteOn (1, 0x12, (juce::uint8) 0x00));
             ver (pistas[2]->isMuted (false), "MCU: mute del canal 3");
+
+            // Escala de fader: 0 dB de Studio en el 0 dB de la superficie (81 % por defecto), extremos iguales
+            ver (dynamic_cast<StudioMackie*> (&mcu) != nullptr, "MCU: es el Mackie de Studio");
+            const float q0 = StudioMackie::getSurfaceZeroDb();
+            ver (std::abs (StudioMackie::toSurface (te::decibelsToVolumeFaderPosition (0.0f)) - q0) < 0.001f
+                 && StudioMackie::toSurface (0.0f) == 0.0f && std::abs (StudioMackie::toSurface (1.0f) - 1.0f) < 0.0001f,
+                 "MCU: 0 dB de Studio en el 0 dB de la superficie");
+            ver (std::abs (StudioMackie::toStudio (StudioMackie::toSurface (0.3f)) - 0.3f) < 0.0001f, "MCU: escala reversible");
+            mcu.acceptMidiMessage (0, juce::MidiMessage::pitchWheel (2, juce::roundToInt (q0 * 16383.0f)));
+            ver (std::abs (pistas[1]->getVolumePlugin()->getVolumeDb()) < 0.05f, "MCU: fader en el 0 dB de la superficie = 0 dB");
+            ver (StudioMackie::panText (0.0f) == "<C>" && StudioMackie::panText (-0.5f) == "L50" && StudioMackie::panText (0.25f) == "R25",
+                 "MCU: texto de panoramico");
+            mcu.acceptMidiMessage (0, juce::MidiMessage::pitchWheel (1, juce::roundToInt (0.9f * 16383.0f)));
+            ver (Controllers::calibrateZeroDb (engine) && std::abs (StudioMackie::getSurfaceZeroDb() - 0.9f) < 0.001f,
+                 "MCU: calibrar 0 dB con el fader 1");
+            Controllers::setSurfaceZeroDb (engine, StudioMackie::defaultSurfaceZeroDb);
         }
         else
         {

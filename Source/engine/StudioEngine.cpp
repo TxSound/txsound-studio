@@ -104,12 +104,11 @@ namespace
         bool areAutoTempoClipsRemappedWhenTempoChanges() override        { return false; }
         bool areClipSlotsEnabled() override                              { return false; }
 
-        // Controladoras: solo Mackie Control de Tracktion (HUI lo anade Controllers::initialise)
+        // Controladoras: ninguna de Tracktion; Mackie Control (StudioMackie) y HUI los anade Controllers::initialise
         ControlSurfaces getDesiredControlSurfaces() override
         {
             ControlSurfaces c;
-            c.mackieMCU = true;
-            c.mackieC4 = c.iconProG2 = c.tranzport = c.alphaTrack = c.remoteSL = c.remoteSLCompact = c.automap = false;
+            c.mackieMCU = c.mackieC4 = c.iconProG2 = c.tranzport = c.alphaTrack = c.remoteSL = c.remoteSLCompact = c.automap = false;
             return c;
         }
     };
@@ -252,8 +251,12 @@ void StudioEngine::closeSession()
     selectionManager->deselectAll();
     engine->getExternalControllerManager().setCurrentEdit (nullptr, nullptr);
     absoluteClips.reset();
-    edit.reset();
-    sendChangeMessage();
+
+    // La interfaz suelta sus pistas (Track::Ptr) ANTES de destruir la sesion: una pista que sobrevive
+    // a su Edit falla al destruirse (fallo al cerrar Studio con una sesion abierta)
+    auto old = std::move (edit);
+    sendSynchronousChangeMessage();
+    old.reset();
 }
 
 juce::File StudioEngine::getSessionFile() const

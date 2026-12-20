@@ -1,5 +1,6 @@
 #include "Controllers.h"
 #include "HuiSurface.h"
+#include "StudioMackie.h"
 
 namespace txs::Controllers
 {
@@ -9,6 +10,7 @@ static const char* keyIn        = "txCtlIn";
 static const char* keyOut       = "txCtlOut";
 static const char* keyExtIn     = "txCtlExtIn";
 static const char* keyExtOut    = "txCtlExtOut";
+static const char* keyZeroDb   = "txCtlZeroDb";
 
 juce::String mcuName()   { return "Mackie Control Universal"; }
 juce::String xtName()    { return mcuName() + " XT #1"; }
@@ -112,6 +114,17 @@ void initialise (te::Engine& engine)
     // En la controladora van todas las pistas de la sesion (audio, instrumento, FX y grupos), en su orden
     ecm.isVisibleOnControlSurface = [] (const te::Track& t) { return dynamic_cast<const te::AudioTrack*> (&t) != nullptr; };
 
+    // Mackie Control: el de Studio (StudioMackie), no el de Tracktion. Sus extensores los crea apply();
+    // el numero guardado se pone a 0 para que setXTCount los cree de nuevo sobre este MCU
+    if (find (engine, mcuName()) == nullptr)
+    {
+        engine.getPropertyStorage().setProperty (te::SettingID::xtCount, 0);
+        ecm.addController (new StudioMackie (ecm));
+    }
+
+    StudioMackie::setSurfaceZeroDb ((float) engine.getPropertyStorage().getPropertiesFile()
+                                        .getDoubleValue (keyZeroDb, StudioMackie::defaultSurfaceZeroDb));
+
     if (find (engine, HuiSurface::name) == nullptr)
         ecm.addController (new HuiSurface (ecm));
 
@@ -200,7 +213,9 @@ namespace
             const juce::ScopedLock sl (lock);
             auto f = midiLogFile();
             f.getParentDirectory().createDirectory();
-            f.deleteFile();
+            auto prev = f.getSiblingFile ("controladora-midi-anterior.txt");
+            prev.deleteFile();
+            f.moveFileTo (prev);   // el registro de la vez anterior se conserva
             out = std::make_unique<juce::FileOutputStream> (f);
 
             if (out->failedToOpen())
@@ -344,6 +359,33 @@ void reconnect (te::Engine& engine)
         }
 
     sendMackieQuery (engine, s);
+}
+
+} // namespace txs::Controllers
+
+namespace txs::Controllers
+{
+
+float surfaceZeroDb()   { return StudioMackie::getSurfaceZeroDb(); }
+
+void setSurfaceZeroDb (te::Engine& engine, float fraction)
+{
+    StudioMackie::setSurfaceZeroDb (fraction);
+    auto& p = engine.getPropertyStorage().getPropertiesFile();
+    p.setValue (keyZeroDb, (double) StudioMackie::getSurfaceZeroDb());
+    p.saveIfNeeded();
+    engine.getExternalControllerManager().updateDeviceState();
+}
+
+bool calibrateZeroDb (te::Engine& engine)
+{
+    const float q = StudioMackie::getLastRawFader1();
+
+    if (q < 0.3f || q > 0.97f)
+        return false;
+
+    setSurfaceZeroDb (engine, q);
+    return true;
 }
 
 } // namespace txs::Controllers
