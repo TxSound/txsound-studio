@@ -487,6 +487,17 @@ int main (int argc, char** argv)
             r.clic (borde (84).x, borde (0).y, 0, 2);
             ver ((int) e.state["txMixerWidth"] == 100, "doble clic: el de siempre", e.state["txMixerWidth"].toString());
 
+            // Escucha
+            commands.invokeDirectly (Cmd::monitorDim, false);
+            r.esperar (300);
+            auto esDim = [] (juce::TextButton& b) { return b.getButtonText() == "Dim"; };
+            auto arriba = buscar<juce::TextButton> (*buscar<TransportBar> (main), esDim), abajo = buscar<juce::TextButton> (*mezclador, esDim);
+            ver (arriba != nullptr && abajo != nullptr && arriba->getToggleState() && abajo->getToggleState() && Monitor::get().dim, "escucha: Dim se enciende en el transporte y en el mezclador");
+            foto ("24-escucha.png");
+            const auto pd = main.getLocalPoint (abajo, abajo->getLocalBounds().getCentre()).toFloat();
+            r.clic (pd.x, pd.y);
+            ver (! Monitor::get().dim, "y se apaga con un clic");
+
             // Dialogo de pistas
             commands.invokeDirectly (Cmd::addTracks, false);
             r.esperar (300);

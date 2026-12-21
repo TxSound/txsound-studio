@@ -2,6 +2,8 @@
 #include "LevelMeter.h"
 #include "engine/TrackHelpers.h"
 #include "engine/MeterTapPlugin.h"
+#include "engine/Monitor.h"
+#include "MonitorControls.h"
 #include "engine/Routing.h"
 #include "engine/Folders.h"
 #include "AutoLanes.h"
@@ -14,7 +16,7 @@ namespace txs
 
 namespace
 {
-    constexpr int defaultStripWidth = 100, minStripWidth = 84, maxStripWidth = 240, masterWidth = 168;
+    constexpr int defaultStripWidth = 100, minStripWidth = 84, maxStripWidth = 240, masterWidth = 168, monitorWidth = 132;
     const juce::Identifier txStripWidth ("txMixerWidth");
 
     //==========================================================================
@@ -994,24 +996,12 @@ public:
             l->setJustificationType (juce::Justification::centredLeft);
         }
 
-        addAndMakeVisible (outBox);
-        outBox.setWantsKeyboardFocus (false);
-        HelpCatalog::tag (outBox, "mix.masterOutput");
-        outBox.onChange = [this]
-        {
-            auto e = ctx.edit();
-
-            if (e == nullptr)
-                return;
-
-            auto outs = Routing::getHardwareOutputs (e->engine);
-            const int i = outBox.getSelectedId() - 1;
-
-            if (juce::isPositiveAndBelow (i, outs.size()))
-                Routing::setMasterOutput (e->engine, *outs[i]);
-
-            outSignature = {};
-        };
+        addAndMakeVisible (toMonitor);
+        toMonitor.setText (T ("→ Escucha"), juce::dontSendNotification);
+        toMonitor.setJustificationType (juce::Justification::centred);
+        toMonitor.setFont (juce::FontOptions (11.0f));
+        toMonitor.setColour (juce::Label::textColourId, txui::dim);
+        HelpCatalog::tag (toMonitor, "monitor.strip");
 
         title.setText ("MASTER", juce::dontSendNotification);
         title.setJustificationType (juce::Justification::centred);
@@ -1069,7 +1059,7 @@ public:
         r.removeFromBottom (4);
         autoMode.setBounds (r.removeFromBottom (20).reduced (2, 0));
         r.removeFromBottom (4);
-        outBox.setBounds (r.removeFromBottom (22));
+        toMonitor.setBounds (r.removeFromBottom (22));
         r.removeFromBottom (4);
 
         for (auto s : slots)
@@ -1112,29 +1102,6 @@ private:
 
         autoMode.update();
 
-        if (! outBox.isPopupActive())
-        {
-            auto outs = Routing::getHardwareOutputs (e->engine);
-            auto current = Routing::masterOutput (e->engine);
-            juce::String sig;
-
-            for (auto d : outs)
-                sig << d->getDeviceID() << (d == current ? "*" : "") << "|";
-
-            if (sig != outSignature)
-            {
-                outSignature = sig;
-                outBox.clear (juce::dontSendNotification);
-
-                for (int i = 0; i < outs.size(); ++i)
-                    outBox.addItem (T ("→ ") + Routing::outputName (*outs[i]), i + 1);
-
-                outBox.setSelectedId (outs.indexOf (current) + 1, juce::dontSendNotification);
-
-                if (outs.isEmpty())
-                    outBox.setText (T ("(sin salidas de audio)"), juce::dontSendNotification);
-            }
-        }
 
         auto inserts = TrackHelpers::getInserts (e->getMasterPluginList());
 
@@ -1168,13 +1135,166 @@ private:
     juce::OwnedArray<InsertSlot> slots;
     DbFader fader;
     LevelMeter meter;
-    juce::Label title, dbLabel, lufsM, lufsS, lufsI, corrLabel, normLabel;
-    juce::ComboBox outBox;
-    juce::String outSignature;
+    juce::Label title, dbLabel, lufsM, lufsS, lufsI, corrLabel, normLabel, toMonitor;
     AutoModeButton autoMode { [this] { return ctx.edit(); }, nullptr };
     int fastTick = 0;
     juce::Rectangle<int> lufsArea, corrBar;
     float correlation = 1.0f;
+};
+
+//==============================================================================
+//  Escucha
+//==============================================================================
+/** Lo que se oye por los monitores, despues del master: inserts propios, nivel y botones. No entra en lo que se exporta. */
+class MixerView::MonitorStrip : public juce::Component,
+                                private juce::Timer
+{
+public:
+    MonitorStrip (AppContext& c, std::function<void()> scan) : ctx (c)
+    {
+        HelpCatalog::tag (*this, "monitor.strip");
+
+        for (int i = 0; i < TrackHelpers::maxInserts; ++i)
+        {
+            auto s = slots.add (new InsertSlot (ctx, i, true));
+            s->onScan = scan;
+            HelpCatalog::tag (*s, "monitor.insert");
+            addAndMakeVisible (s);
+        }
+
+        addAndMakeVisible (fader);
+        fader.setRange (Monitor::minDb, Monitor::maxDb, 0.1);
+        fader.setSkewFactorFromMidPoint (-15.0);
+        HelpCatalog::tag (fader, "monitor.level");
+        fader.onValueChange = [this]
+        {
+            auto s = Monitor::get();
+            s.levelDb = (float) fader.getValue();
+            Monitor::set (ctx.studio.getEngine(), s);
+        };
+
+        addAndMakeVisible (meter);
+        HelpCatalog::tag (meter, "monitor.meter");
+        meter.source = [] (int ch) { return Monitor::getAndResetPeak (ch); };
+
+        addAndMakeVisible (buttons);
+        addAndMakeVisible (outBox);
+        outBox.setWantsKeyboardFocus (false);
+        HelpCatalog::tag (outBox, "mix.masterOutput");
+        outBox.onChange = [this]
+        {
+            auto& engine = ctx.studio.getEngine();
+            auto outs = Routing::getHardwareOutputs (engine);
+
+            if (const int i = outBox.getSelectedId() - 1; juce::isPositiveAndBelow (i, outs.size()))
+                Routing::setMasterOutput (engine, *outs[i]);
+
+            outSignature = {};
+        };
+
+        for (auto* l : { &title, &dbLabel, &latency })
+        {
+            addAndMakeVisible (l);
+            l->setJustificationType (juce::Justification::centred);
+        }
+
+        title.setText (T ("ESCUCHA"), juce::dontSendNotification);
+        title.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+        latency.setFont (juce::FontOptions (11.0f));
+        latency.setColour (juce::Label::textColourId, txui::dim);
+        HelpCatalog::tag (latency, "monitor.latency");
+        startTimerHz (10);
+        timerCallback();
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        auto r = getLocalBounds().reduced (2);
+        txui::drawPanel (g, r, 6.0f);
+        g.setColour (txui::warm);
+        g.fillRoundedRectangle (r.toFloat().removeFromTop (4.0f), 2.0f);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (8, 8);
+        title.setBounds (r.removeFromBottom (22));
+        r.removeFromBottom (4);
+        buttons.setBounds (r.removeFromBottom (22));
+        r.removeFromBottom (4);
+        outBox.setBounds (r.removeFromBottom (22));
+        r.removeFromBottom (4);
+
+        for (auto s : slots)
+            s->setBounds (r.removeFromTop (21).reduced (0, 1));
+
+        r.removeFromTop (4);
+        latency.setBounds (r.removeFromTop (18));
+        r.removeFromTop (4);
+        dbLabel.setBounds (r.removeFromTop (18));
+        auto faderArea = r.reduced (0, 2);
+        meter.setBounds (faderArea.removeFromRight (42));
+        fader.setBounds (faderArea);
+    }
+
+private:
+    void timerCallback() override
+    {
+        auto e = ctx.edit();
+        auto m = e != nullptr ? Monitor::of (*e) : nullptr;
+
+        if (m == nullptr)
+            return;
+
+        if (! fader.isMouseButtonDown())
+            fader.setValue (Monitor::get().levelDb, juce::dontSendNotification);
+
+        dbLabel.setText (fader.getTextFromValue (fader.getValue()) + " dB", juce::dontSendNotification);
+        auto inserts = TrackHelpers::getInserts (m->getPlugins());
+
+        for (int i = 0; i < slots.size(); ++i)
+        {
+            slots[i]->update (m->getPlugins(), i < inserts.size() ? inserts[i] : nullptr);
+            slots[i]->setEnabled (i <= inserts.size());
+        }
+
+        const double ms = m->getLatency() * 1000.0;
+        latency.setText (ms < 0.05 ? T ("sin retraso") : T ("retraso ") + juce::String (ms, 1).replaceCharacter ('.', ',') + " ms", juce::dontSendNotification);
+        latency.setColour (juce::Label::textColourId, ms > 12.0 ? txui::warm : txui::dim);
+
+        if (outBox.isPopupActive())
+            return;
+
+        auto outs = Routing::getHardwareOutputs (e->engine);
+        auto current = Routing::masterOutput (e->engine);
+        juce::String sig ("-");
+
+        for (auto d : outs)
+            sig << d->getDeviceID() << (d == current ? "*" : "") << "|";
+
+        if (sig == outSignature)
+            return;
+
+        outSignature = sig;
+        outBox.clear (juce::dontSendNotification);
+
+        for (int i = 0; i < outs.size(); ++i)
+            outBox.addItem (T ("→ ") + Routing::outputName (*outs[i]), i + 1);
+
+        outBox.setSelectedId (outs.indexOf (current) + 1, juce::dontSendNotification);
+
+        if (outs.isEmpty())
+            outBox.setText (T ("(sin salidas de audio)"), juce::dontSendNotification);
+    }
+
+    AppContext& ctx;
+    juce::OwnedArray<InsertSlot> slots;
+    DbFader fader;
+    LevelMeter meter;
+    MonitorButtons buttons { ctx };
+    juce::ComboBox outBox;
+    juce::String outSignature;
+    juce::Label title, dbLabel, latency;
 };
 
 //==============================================================================
@@ -1241,6 +1361,7 @@ MixerView::~MixerView()
 {
     strips.clear();
     master.reset();
+    monitor.reset();
 }
 
 void MixerView::editChanged()
@@ -1248,6 +1369,7 @@ void MixerView::editChanged()
     grips.clear();
     strips.clear();
     master.reset();
+    monitor.reset();
     signature = "-";
     rebuildIfNeeded();
 }
@@ -1260,6 +1382,9 @@ void MixerView::paint (juce::Graphics& g)
 void MixerView::resized()
 {
     auto r = getLocalBounds().reduced (4);
+
+    if (monitor != nullptr)
+        monitor->setBounds (r.removeFromRight (monitorWidth));
 
     if (master != nullptr)
         master->setBounds (r.removeFromRight (masterWidth));
@@ -1311,11 +1436,14 @@ void MixerView::rebuildIfNeeded()
         {
             master = std::make_unique<MasterStrip> (ctx, scan);
             addAndMakeVisible (*master);
+            monitor = std::make_unique<MonitorStrip> (ctx, scan);
+            addAndMakeVisible (*monitor);
         }
     }
     else
     {
         master.reset();
+        monitor.reset();
     }
 
     resized();

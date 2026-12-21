@@ -91,6 +91,28 @@ TransportBar::TransportBar (AppContext& c) : ctx (c)
     };
     sigLabel.setColour (juce::Label::textColourId, txui::dim);
 
+    // Escucha: nivel y botones a mano (los inserts, en el mezclador)
+    addAndMakeVisible (monitorLabel);
+    monitorLabel.setText (T ("Escucha"), juce::dontSendNotification);
+    monitorLabel.setColour (juce::Label::textColourId, txui::dim);
+    monitorLabel.setJustificationType (juce::Justification::centredRight);
+    addAndMakeVisible (monitorButtons);
+    addAndMakeVisible (monitorLevel);
+    monitorLevel.setSliderStyle (juce::Slider::LinearBar);
+    monitorLevel.setRange (Monitor::minDb, Monitor::maxDb, 0.1);
+    monitorLevel.setSkewFactorFromMidPoint (-15.0);
+    monitorLevel.setDoubleClickReturnValue (true, 0.0);
+    monitorLevel.setWantsKeyboardFocus (false);
+    monitorLevel.setColour (juce::Slider::trackColourId, txui::warm.withAlpha (0.45f));
+    monitorLevel.textFromValueFunction = [] (double v) { return (v <= Monitor::minDb ? T ("-∞") : Fmt::db ((float) v)) + " dB"; };
+    HelpCatalog::tag (monitorLevel, "monitor.level");
+    monitorLevel.onValueChange = [this]
+    {
+        auto s = Monitor::get();
+        s.levelDb = (float) monitorLevel.getValue();
+        Monitor::set (ctx.studio.getEngine(), s);
+    };
+
     startTimerHz (25);
 }
 
@@ -184,6 +206,20 @@ void TransportBar::resized()
     tempoValue.setBounds (r.removeFromLeft (70).reduced (0, 10));
     sigLabel.setBounds (r.removeFromLeft (44));
     clickButton.setBounds (r.removeFromLeft (100).reduced (2, 8));
+
+    // En una ventana estrecha, los de la escucha se quedan solo en el mezclador
+    const bool room = r.getWidth() >= 320;
+    monitorLabel.setVisible (room);
+    monitorLevel.setVisible (room);
+    monitorButtons.setVisible (room);
+
+    if (room)
+    {
+        r.removeFromRight (16);
+        monitorButtons.setBounds (r.removeFromRight (150).reduced (2, 8));
+        monitorLevel.setBounds (r.removeFromRight (90).reduced (2, 8));
+        monitorLabel.setBounds (r.removeFromRight (64));
+    }
 }
 
 void TransportBar::timerCallback()
@@ -197,6 +233,9 @@ void TransportBar::timerCallback()
         counterSub.setText ({}, juce::dontSendNotification);
         return;
     }
+
+    if (! monitorLevel.isMouseButtonDown())
+        monitorLevel.setValue (Monitor::get().levelDb, juce::dontSendNotification);
 
     auto& tc = e->getTransport();
     const auto pos = tc.getPosition();

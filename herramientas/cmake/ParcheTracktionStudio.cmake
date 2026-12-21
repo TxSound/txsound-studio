@@ -167,8 +167,25 @@ function(txs_parche_tracktion_muestra TE_DIR)
     file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
 endfunction()
 
+# Ruta de escucha (0.11): una lista de plugins despues del master (y de la claqueta), solo en la reproduccion. Los renders
+# construyen su grafo con la otra version de createNodeForEdit, que no se toca: nunca pasan por aqui.
+function(txs_parche_tracktion_escucha TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_escucha_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    _txs_cambiar("${TE_DIR}/plugins/tracktion_PluginList.h" "namespace tracktion { inline namespace engine\n{\n"
+                 "namespace tracktion { inline namespace engine\n{\n\nclass PluginList;\n\n/** TxSound: plugins de la ruta de escucha de una sesion (o nullptr). Solo suenan al reproducir. */\ninline std::function<PluginList* (Edit&)> txsMonitorPlugins;\n")
+    set(a "        if (auto outputDeviceNode = createNodeForDevice (epc, *device, playHeadState, std::move (node)))")
+    _txs_cambiar("${TE_DIR}/playback/graph/tracktion_EditNodeBuilder.cpp" "${a}"
+                 "        if (txsMonitorPlugins && node != nullptr && ! params.forRendering\n             && edit.engine.getDeviceManager().getDefaultWaveOutDeviceID() == device->getDeviceID())\n            if (auto monitorPlugins = txsMonitorPlugins (edit))\n                node = createPluginNodeForList (*monitorPlugins, nullptr, std::move (node), playHeadState, params);\n\n${a}")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
 function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     set(te "${TRACKTION_MODULES_DIR}/tracktion_engine")
+    txs_parche_tracktion_escucha("${te}")
     txs_parche_tracktion_tomas("${te}")
     txs_parche_tracktion_muestra("${te}")
     txs_parche_tracktion_retrospectiva("${te}")

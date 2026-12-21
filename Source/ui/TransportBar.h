@@ -1,6 +1,6 @@
 #pragma once
 
-#include "AppContext.h"
+#include "MonitorControls.h"
 
 namespace txs
 {
@@ -32,7 +32,9 @@ private:
     juce::TextButton rtzButton { T ("⏮") }, playButton { T ("▶") }, stopButton { T ("■") },
                      recordButton { T ("●") }, loopButton { T ("Ciclo") }, clickButton { T ("Metrónomo") },
                      editViewButton { T ("Edición") }, mixViewButton { T ("Mezcla") };
-    juce::Label counter, counterSub, tempoLabel, tempoValue, sigLabel;
+    juce::Label counter, counterSub, tempoLabel, tempoValue, sigLabel, monitorLabel;
+    juce::Slider monitorLevel;
+    MonitorButtons monitorButtons { ctx };
 };
 
 } // namespace txs

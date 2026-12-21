@@ -1,0 +1,246 @@
+#include "Monitor.h"
+#include "ui/Text.h"
+
+using tx::T;
+
+namespace txs
+{
+
+namespace
+{
+    const char* pluginsKey = "txMonitorPlugins";
+    const char* loadingKey = "txMonitorLoading";
+    const char* controlsKey = "txMonitorControls";
+
+    std::map<te::Edit*, Monitor*>& instances()      { static std::map<te::Edit*, Monitor*> m; return m; }
+
+    // Los lee el hilo de audio
+    std::atomic<float> levelDb { 0.0f }, peaks[2] { 0.0f, 0.0f };
+    std::atomic<bool> dimOn { false }, monoOn { false }, muteOn { false };
+
+    float targetGain()
+    {
+        if (muteOn || levelDb <= Monitor::minDb)
+            return 0.0f;
+
+        return juce::Decibels::decibelsToGain (levelDb + (dimOn ? Monitor::dimDb : 0.0f));
+    }
+}
+
+void Monitor::install()
+{
+    te::txsMonitorPlugins = [] (te::Edit& e) -> te::PluginList*
+    {
+        auto m = of (e);
+        return m != nullptr ? &m->plugins : nullptr;
+    };
+}
+
+Monitor* Monitor::of (te::Edit& e)
+{
+    auto it = instances().find (&e);
+    return it != instances().end() ? it->second : nullptr;
+}
+
+Monitor::Monitor (te::Edit& e) : edit (e), state (te::IDs::MASTERPLUGINS), plugins (e)
+{
+    auto& settings = edit.engine.getPropertyStorage().getPropertiesFile();
+
+    // Un plugin que cierra Studio al cargarse lo cerraria en todas las sesiones: si paso la ultima vez, se deja fuera
+    if (settings.getBoolValue (loadingKey, false))
+    {
+        settings.removeValue (pluginsKey);
+        skipped = true;
+    }
+    else if (auto xml = settings.getXmlValue (pluginsKey))
+    {
+        if (auto saved = juce::ValueTree::fromXml (*xml); saved.hasType (state.getType()))
+            state = saved;
+    }
+
+    for (int i = state.getNumChildren(); --i >= 0;)
+        if (state.getChild (i)[te::IDs::type].toString() == MonitorControlPlugin::xmlTypeName)
+            state.removeChild (i, nullptr);
+
+    const bool any = state.getNumChildren() > 0;
+    te::EditItemID::remapIDs (state, nullptr, edit);        // sus identificadores no pueden chocar con los de la sesion
+
+    juce::ValueTree control (te::IDs::PLUGIN);
+    control.setProperty (te::IDs::type, MonitorControlPlugin::xmlTypeName, nullptr);
+    te::EditItemID::readOrCreateNewID (edit, control);
+    state.appendChild (control, nullptr);
+
+    if (any)
+    {
+        settings.setValue (loadingKey, true);
+        settings.saveIfNeeded();
+    }
+
+    plugins.initialise (state);
+
+    if (any || skipped)
+    {
+        settings.removeValue (loadingKey);
+        settings.saveIfNeeded();
+    }
+
+    state.addListener (this);
+    instances()[&edit] = this;
+    edit.restartPlayback();
+}
+
+Monitor::~Monitor()
+{
+    cancelPendingUpdate();
+    save();
+    state.removeListener (this);
+
+    for (auto p : plugins.getPlugins())
+        p->windowState->closeWindowExplicitly();
+
+    instances().erase (&edit);
+    edit.getTransport().freePlaybackContext();      // la reproduccion aun los tiene cogidos
+    plugins.releaseObjects();
+}
+
+void Monitor::save()
+{
+    for (auto p : plugins.getPlugins())
+        p->flushPluginStateToValueTree();
+
+    auto copy = state.createCopy();
+
+    for (int i = copy.getNumChildren(); --i >= 0;)
+    {
+        auto c = copy.getChild (i);
+
+        if (c[te::IDs::type].toString() == MonitorControlPlugin::xmlTypeName)
+            copy.removeChild (i, nullptr);
+        else
+            for (int k = c.getNumChildren(); --k >= 0;)
+                if (c.getChild (k).hasType (te::IDs::AUTOMATIONCURVE))      // la escucha no se automatiza
+                    c.removeChild (k, nullptr);
+    }
+
+    auto& settings = edit.engine.getPropertyStorage().getPropertiesFile();
+
+    if (copy.getNumChildren() == 0)
+        settings.removeValue (pluginsKey);
+    else if (auto xml = copy.createXml())
+        settings.setValue (pluginsKey, xml.get());
+
+    settings.saveIfNeeded();
+}
+
+double Monitor::getLatency()
+{
+    double total = 0.0;
+
+    for (auto p : plugins.getPlugins())
+        if (p->isEnabled())
+            total += p->getLatencySeconds();
+
+    return total;
+}
+
+void Monitor::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& i)
+{
+    if (v.hasType (te::IDs::PLUGIN) && i == te::IDs::enabled)
+        triggerAsyncUpdate();
+}
+
+void Monitor::handleAsyncUpdate()
+{
+    edit.restartPlayback();     // Tracktion solo vigila lo que cuelga de la sesion
+    save();
+}
+
+//==============================================================================
+Monitor::Controls Monitor::get()
+{
+    return { levelDb, dimOn, monoOn, muteOn };
+}
+
+void Monitor::set (te::Engine& engine, Controls c)
+{
+    levelDb = juce::jlimit (minDb, maxDb, c.levelDb);
+    dimOn = c.dim;
+    monoOn = c.mono;
+    muteOn = c.mute;
+    engine.getPropertyStorage().getPropertiesFile().setValue (controlsKey, juce::String (levelDb.load(), 1) + (c.dim ? " dim" : "")
+                                                                               + (c.mono ? " mono" : "") + (c.mute ? " mute" : ""));
+}
+
+void Monitor::load (te::Engine& engine)
+{
+    const auto s = juce::StringArray::fromTokens (engine.getPropertyStorage().getPropertiesFile().getValue (controlsKey, "0"), false);
+    levelDb = juce::jlimit (minDb, maxDb, s[0].getFloatValue());
+    dimOn = s.contains ("dim");
+    monoOn = s.contains ("mono");
+    muteOn = s.contains ("mute");
+}
+
+float Monitor::getAndResetPeak (int channel)
+{
+    return juce::Decibels::gainToDecibels (peaks[juce::jlimit (0, 1, channel)].exchange (0.0f), -100.0f);
+}
+
+//==============================================================================
+const char* MonitorControlPlugin::xmlTypeName = "txmonitor";
+
+MonitorControlPlugin::MonitorControlPlugin (te::PluginCreationInfo info) : te::Plugin (info) {}
+
+MonitorControlPlugin::~MonitorControlPlugin()
+{
+    notifyListenersOfDeletion();
+}
+
+void MonitorControlPlugin::initialise (const te::PluginInitialisationInfo& info)
+{
+    gain.reset (info.sampleRate, 0.02);
+    mono.reset (info.sampleRate, 0.02);
+    gain.setCurrentAndTargetValue (targetGain());
+    mono.setCurrentAndTargetValue (monoOn ? 1.0f : 0.0f);
+}
+
+void MonitorControlPlugin::applyToBuffer (const te::PluginRenderContext& fc)
+{
+    if (fc.destBuffer == nullptr || fc.bufferNumSamples <= 0)
+        return;
+
+    auto& b = *fc.destBuffer;
+    const int channels = b.getNumChannels(), start = fc.bufferStartSample, n = fc.bufferNumSamples;
+    gain.setTargetValue (targetGain());
+    mono.setTargetValue (monoOn ? 1.0f : 0.0f);
+
+    // Sin nada que hacer, la senal pasa intacta
+    const bool untouched = ! gain.isSmoothing() && ! mono.isSmoothing() && gain.getTargetValue() == 1.0f && mono.getTargetValue() == 0.0f;
+
+    for (int i = 0; i < n && ! untouched; ++i)
+    {
+        const float g = gain.getNextValue(), m = mono.getNextValue();
+
+        if (channels >= 2 && m > 0.0f)
+        {
+            auto l = b.getWritePointer (0, start + i), r = b.getWritePointer (1, start + i);
+            const float mid = 0.5f * (*l + *r);
+            *l += (mid - *l) * m;
+            *r += (mid - *r) * m;
+        }
+
+        for (int c = 0; c < channels; ++c)
+            b.getWritePointer (c, start)[i] *= g;
+    }
+
+    for (int c = 0; c < juce::jmin (2, channels); ++c)
+    {
+        const float p = b.getMagnitude (c, start, n);
+        auto prev = peaks[c].load();
+        while (p > prev && ! peaks[c].compare_exchange_weak (prev, p)) {}
+    }
+
+    if (channels == 1)
+        peaks[1] = peaks[0].load();
+}
+
+} // namespace txs

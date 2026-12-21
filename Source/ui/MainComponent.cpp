@@ -243,7 +243,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::toggleAutoLanes, Cmd::suspendAutomation, Cmd::automationFollowsClips,
                   Cmd::invertPolarity, Cmd::selectByTimecode,
                   Cmd::nextEdge, Cmd::prevEdge, Cmd::clipEndToCursor, Cmd::addTracks, Cmd::recoverLast,
-                  Cmd::tracksTaller, Cmd::tracksShorter });
+                  Cmd::tracksTaller, Cmd::tracksShorter,
+                  Cmd::monitorDim, Cmd::monitorMono, Cmd::monitorMute });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -355,6 +356,9 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::clipToStart:      set (T ("Mover clips al inicio de la sesión"), "Edición"); break;
         case Cmd::clipToEnd:        set (T ("Mover clips al final (tras el último clip)"), "Edición"); break;
         case Cmd::toggleGainLine:   set (T ("Línea de ganancia de clip"), "Edición"); info.setTicked (editView.isGainLineOn()); break;
+        case Cmd::monitorDim:       set (T ("Escucha: atenuar 20 dB (Dim)"), "Escucha", false); info.setTicked (Monitor::get().dim); break;
+        case Cmd::monitorMono:      set (T ("Escucha: mono"), "Escucha", false); info.setTicked (Monitor::get().mono); break;
+        case Cmd::monitorMute:      set (T ("Escucha: silencio"), "Escucha", false); info.setTicked (Monitor::get().mute); break;
         case Cmd::togglePunch:      set (T ("Pinchazo in/out"), "Transporte");
             if (auto e = studio.getEdit()) info.setTicked (Recorder::isPunchOn (*e));
             break;
@@ -372,6 +376,18 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::openSession:
             studio.closeSession();
             return true;
+
+        case Cmd::monitorDim:
+        case Cmd::monitorMono:
+        case Cmd::monitorMute:
+        {
+            auto s = Monitor::get();
+            auto& b = info.commandID == Cmd::monitorDim ? s.dim : info.commandID == Cmd::monitorMono ? s.mono : s.mute;
+            b = ! b;
+            Monitor::set (studio.getEngine(), s);
+            commands.commandStatusChanged();
+            return true;
+        }
 
         case Cmd::saveSession:      studio.saveSession(); return true;
         case Cmd::closeSession:     studio.closeSession(); return true;
@@ -610,6 +626,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::cursorLeft); add (Cmd::cursorRight);
             m.addSeparator();
             add (Cmd::addMarker); add (Cmd::addCycleMarker); add (Cmd::prevMarker); add (Cmd::nextMarker);
+            m.addSeparator();
+            add (Cmd::monitorDim); add (Cmd::monitorMono); add (Cmd::monitorMute);
             break;
         case 5:
             add (Cmd::toggleMixer); add (Cmd::mixerWindow);

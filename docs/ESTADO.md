@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 21 dic 2026 · Versión en curso: **0.10.0** (rama `s2h-atajos`, sobre `s2g-marcadores-exportacion`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 21 dic 2026 · Versión en curso: **0.11.0** (rama `s2i-escucha`, sobre `s2h-atajos`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -68,6 +68,15 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.11.0 — Ruta de escucha (rama `s2i-escucha`, 21 dic 2026)
+
+- Tira **Escucha** en el mezclador, después del master: inserts propios (SoundID u otra corrección), nivel, Dim (-20 dB), Mono, Mute, medidor, salida y retraso de los inserts. Nivel y botones también en el transporte.
+- No entra en exportaciones, stems ni congelaciones, y no cambia las medidas del master. Comprobado: la mezcla exportada es idéntica, muestra a muestra, con la escucha silenciada y con inserts puestos.
+- Es del equipo, no de la sesión: plugins y nivel se guardan en los ajustes y valen para todas las sesiones. Si Studio se cierra mientras los carga, la vez siguiente arranca sin ellos y avisa.
+- Pasa por la escucha lo que va al master y la claqueta. Las pistas con salida directa a otro par de la interfaz no pasan.
+- En el código: `engine/Monitor` y el parche `txs_parche_tracktion_escucha` (los renders usan otro constructor de grafo, que no se toca).
+- Perfiles de Reaper, FL Studio, Logic y Studio One revisados contra los manuales oficiales y corregidos: `docs/ATAJOS.md`.
 
 ### 0.10.0 — Perfiles de atajos (rama `s2h-atajos`, 21 dic 2026)
 

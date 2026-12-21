@@ -8,6 +8,7 @@
 #include "engine/Sidechain.h"
 #include "engine/Solo.h"
 #include "engine/TrackHelpers.h"
+#include "engine/Monitor.h"
 
 using namespace txs;
 
@@ -45,8 +46,109 @@ struct LlavePlugin : te::Plugin
 };
 }
 
+/** Escucha: suena despues del master, no entra en lo que se exporta y se guarda con el equipo. */
+static void pruebasEscucha()
+{
+    te::Engine engine ("TxSound Studio Pruebas Escucha", std::make_unique<UiPruebas>(), std::make_unique<MotorPruebas>());
+    engine.getPluginManager().createBuiltInType<MonitorControlPlugin>();
+    auto& ajustes = engine.getPropertyStorage().getPropertiesFile();
+    for (auto k : { "txMonitorPlugins", "txMonitorLoading", "txMonitorControls" }) ajustes.removeValue (k);
+    Monitor::install();
+    Monitor::load (engine);
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas-escucha", {});
+    dir.createDirectory();
+    auto vivir = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+    auto onda = escribir (dir.getChildFile ("tono.wav"), 60.0, [] (double t) { return 0.25f * (float) std::sin (t * 2764.6); });
+    Tarjeta tarjeta (engine);
+
+    auto crear = [&] (const char* nombre)
+    {
+        auto edit = te::createEmptyEdit (engine, dir.getChildFile (nombre));
+        for (auto t : te::getAudioTracks (*edit)) edit->deleteTrack (t);
+        edit->getMasterVolumePlugin()->setVolumeDb (0.0f);
+        TrackHelpers::addAudioTrack (*edit, true, "Tono")->insertWaveClip ("t", onda, { { seg (0), seg (60) }, {} }, false);
+        return edit;
+    };
+
+    {
+        auto edit = crear ("Escucha.txstudio");
+        auto& e = *edit;
+        const auto antes = mezcla (e, dir.getChildFile ("antes.wav"), 0.0, 2.0);
+        auto monitor = std::make_unique<Monitor> (e);
+        ver (Monitor::of (e) == monitor.get() && TrackHelpers::getInserts (monitor->getPlugins()).isEmpty(), "escucha: empieza sin inserts");
+        auto& tr = e.getTransport();
+        e.playInStopEnabled = true;
+        tr.ensureContextAllocated (true);
+        vivir (300);
+        tarjeta.conectar (tr.getCurrentPlaybackContext());
+        tr.play (false);
+        ver (tarjeta.hasta (1.0), "escucha: reproduce", juce::String (tr.getPosition().inSeconds(), 2));
+        auto pico = [&] { vivir (250); tarjeta.pico = 0.0f; Monitor::getAndResetPeak (0); vivir (150); return tarjeta.pico.load(); };
+        const float normal = pico();
+        ver (normal > 0.2f && normal < 0.26f && std::abs (juce::Decibels::decibelsToGain (Monitor::getAndResetPeak (0)) - normal) < 0.01f, "sin tocar nada, suena igual que el master", juce::String (normal, 4));
+
+        Monitor::set (engine, { -6.0f, false, false, false });
+        ver (std::abs (pico() / normal - 0.501f) < 0.01f, "nivel de escucha a -6 dB");
+        Monitor::set (engine, { 0.0f, true, false, false });
+        ver (std::abs (pico() / normal - 0.1f) < 0.005f, "atenuar baja 20 dB");
+        Monitor::set (engine, { 0.0f, false, false, true });
+        ver (pico() == 0.0f, "silencio");
+        Monitor::set (engine, { 0.0f, false, true, false });
+        ver (std::abs (pico() / normal - 1.0f) < 0.01f, "mono: una senal igual en los dos lados no cambia");
+
+        // Un insert que resta 12 dB: se oye, pero no se exporta
+        auto p = e.getPluginCache().createNewPlugin (te::VolumeAndPanPlugin::xmlTypeName, {});
+        TrackHelpers::insertPluginAt (monitor->getPlugins(), p, 0, true);
+        dynamic_cast<te::VolumeAndPanPlugin*> (p.get())->setVolumeDb (-12.0f);
+        ver (monitor->getPlugins().size() == 2 && dynamic_cast<MonitorControlPlugin*> (monitor->getPlugins()[1]) != nullptr, "el insert va antes del nivel");
+        ver (std::abs (pico() / normal - 0.251f) < 0.01f && tr.isPlaying(), "un insert de escucha se oye al momento, sin parar", juce::String (tarjeta.pico / normal, 3));
+        p->setEnabled (false);
+        ver (std::abs (pico() / normal - 1.0f) < 0.01f, "y en bypass deja de oirse");
+        p->setEnabled (true);
+        Monitor::set (engine, { -30.0f, true, true, true });
+        tr.stop (false, false);
+        tarjeta.stopThread (2000);
+
+        const auto despues = mezcla (e, dir.getChildFile ("despues.wav"), 0.0, 2.0);
+        double peor = antes.getNumSamples() == despues.getNumSamples() && antes.getNumSamples() > 90000 ? 0.0 : 9.0;
+        for (int i = 0; i < antes.getNumSamples() && peor < 1.0; ++i) peor = juce::jmax (peor, (double) std::abs (antes.getSample (0, i) - despues.getSample (0, i)));
+        ver (peor == 0.0, "exportar da exactamente lo mismo, con la escucha silenciada y con inserts", juce::String (peor, 9));
+        te::EditFileOperations (e).save (true, true, false);
+        ver (! dir.getChildFile ("Escucha.txstudio").loadFileAsString().contains ("txmonitor"), "nada de la escucha va a la sesion");
+        monitor.reset();
+        ver (Monitor::of (e) == nullptr, "al cerrar la sesion se suelta");
+    }
+
+    {
+        auto edit = crear ("Otra.txstudio");
+        auto monitor = std::make_unique<Monitor> (*edit);
+        auto& in = monitor->getPlugins();
+        auto v = dynamic_cast<te::VolumeAndPanPlugin*> (in[0]);
+        ver (in.size() == 2 && v != nullptr && std::abs (v->getVolumeDb() + 12.0f) < 0.1f, "otra sesion: los mismos inserts con sus ajustes");
+        Monitor::set (engine, {});
+        Monitor::set (engine, { -30.0f, true, false, true });
+        Monitor::load (engine);
+        const auto c = Monitor::get();
+        ver (std::abs (c.levelDb + 30.0f) < 0.01f && c.dim && ! c.mono && c.mute, "nivel y botones se recuerdan");
+        monitor.reset();
+
+        // Si Studio se cerro cargandolos, la vez siguiente no se cargan
+        ajustes.setValue ("txMonitorLoading", true);
+        monitor = std::make_unique<Monitor> (*edit);
+        ver (monitor->wereSkipped() && TrackHelpers::getInserts (monitor->getPlugins()).isEmpty(), "tras un cierre al cargarlos, se dejan fuera");
+        monitor.reset();
+        monitor = std::make_unique<Monitor> (*edit);
+        ver (! monitor->wereSkipped(), "y la siguiente vez ya arranca normal");
+        monitor.reset();
+    }
+
+    Monitor::set (engine, {});
+    dir.deleteRecursively();
+}
+
 int pruebasMezcla()
 {
+    pruebasEscucha();
     te::Engine engine ("TxSound Studio Pruebas Mezcla", std::make_unique<UiPruebas>(), std::make_unique<MotorPruebas>());
     engine.getPluginManager().createBuiltInType<ClipGainPlugin>();
     engine.getPluginManager().createBuiltInType<LlavePlugin>();

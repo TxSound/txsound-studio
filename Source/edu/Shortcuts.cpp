@@ -55,8 +55,9 @@ namespace
         return base;
     }
 
-    // En los cuatro perfiles siguientes, la primera parte son teclas de cada programa; en la segunda, las de funciones
-    // que ese programa no trae asignadas (o usa con teclas incomodas en un teclado espanol).
+    // Los cuatro perfiles siguientes estan contrastados tecla a tecla con los manuales oficiales (docs/ATAJOS.md, dic 2026).
+    // La primera parte de cada uno sale en su manual. La segunda es de Studio: funciones que el manual no trae con tecla,
+    // o que en un teclado espanol necesitan otra mas comoda.
 
     std::vector<Binding> reaper()
     {
@@ -64,41 +65,41 @@ namespace
             { Cmd::record,           KP ('r', ctrl, 0) },
             { Cmd::toggleLoop,       KP ('r', 0, 0) },
             { Cmd::returnToStart,    KP ('w', 0, 0) },
-            { Cmd::returnToStart,    KP (KP::homeKey, ctrl, 0) },
-            { Cmd::toggleClick,      KP ('m', ctrl | shift, 0) },
+            { Cmd::returnToStart,    KP (KP::homeKey) },
             { Cmd::exportMix,        KP ('r', ctrl | alt, 0) },
             { Cmd::addMonoTrack,     KP ('t', ctrl, 0) },
             { Cmd::split,            KP ('s', 0, 0) },
-            { Cmd::fadeIn,           KP ('i', ctrl | alt, 0) },
-            { Cmd::fadeOut,          KP ('o', ctrl | alt, 0) },
-            { Cmd::normalize,        KP ('n', ctrl | shift, 0) },
             { Cmd::toggleMixer,      KP ('m', ctrl, 0) },
             { Cmd::zoomIn,           KP ('+', 0, 0) },
-            { Cmd::zoomIn,           KP ('=', 0, 0) },
             { Cmd::zoomIn,           KP (KP::numberPadAdd) },
             { Cmd::zoomOut,          KP ('-', 0, 0) },
             { Cmd::zoomOut,          KP (KP::numberPadSubtract) },
-            { Cmd::nudgeLeft,        KP (',', 0, 0) },
-            { Cmd::nudgeRight,       KP ('.', 0, 0) },
+            { Cmd::zoomToFit,        KP (KP::pageDownKey, ctrl, 0) },
+            { Cmd::tracksTaller,     KP (KP::pageUpKey) },
+            { Cmd::tracksShorter,    KP (KP::pageDownKey) },
             { Cmd::toggleGrid,       KP ('s', alt, 0) },
             { Cmd::addMarker,        KP ('m', 0, 0) },
-            { Cmd::addCycleMarker,   KP ('r', shift, 0) },       // region del tramo
+            { Cmd::addCycleMarker,   KP ('r', shift, 0) },       // region
             { Cmd::prevMarker,       KP ('[', 0, 0) },
             { Cmd::nextMarker,       KP (']', 0, 0) },
             { Cmd::gotoTimecode,     KP ('j', ctrl, 0) },
             { Cmd::toggleAutoLanes,  KP ('v', 0, 0) },
-            { Cmd::clearSolos,       KP (KP::F6Key, alt, 0) },
+            { Cmd::settings,         KP ('p', ctrl, 0) },
 
+            { Cmd::toggleClick,      KP ('m', ctrl | alt, 0) },
+            { Cmd::fadeIn,           KP ('i', ctrl | alt, 0) },
+            { Cmd::fadeOut,          KP ('o', ctrl | alt, 0) },
+            { Cmd::normalize,        KP ('n', ctrl | shift, 0) },
+            { Cmd::clearSolos,       KP ('s', ctrl | alt, 0) },
+            { Cmd::zoomIn,           KP ('=', 0, 0) },
             { Cmd::addTracks,        KP ('t', ctrl | shift, 0) },
             { Cmd::importAudio,      KP ('i', ctrl | shift, 0) },
             { Cmd::recoverLast,      KP ('r', ctrl | shift, 0) },
             { Cmd::prevMarker,       KP ('b', shift, 0) },
             { Cmd::nextMarker,       KP ('n', shift, 0) },
-            { Cmd::zoomToFit,        KP ('f', shift, 0) },
             { Cmd::loopToSelection,  KP ('p', 0, 0) },
             { Cmd::togglePunch,      KP ('p', ctrl | shift, 0) },
             { Cmd::selectByTimecode, KP ('t', shift | alt, 0) },
-            { Cmd::mixerWindow,      KP ('m', shift | alt, 0) },
         });
     }
 
@@ -141,24 +142,28 @@ namespace
     {
         return over (common(), {
             { Cmd::record,           KP ('r', 0, 0) },
-            { Cmd::recoverLast,      KP ('r', shift, 0) },       // Capture as Recording
+            { Cmd::recoverLast,      KP ('r', shift, 0) },       // Flashback Capture as Recording
             { Cmd::returnToStart,    KP (KP::returnKey) },
             { Cmd::toggleLoop,       KP ('c', 0, 0) },
             { Cmd::loopToSelection,  KP ('u', ctrl, 0) },
             { Cmd::toggleClick,      KP ('k', 0, 0) },
-            { Cmd::exportMix,        KP ('b', ctrl, 0) },
-            { Cmd::importAudio,      KP ('i', ctrl | shift, 0) },
+            { Cmd::exportMix,        KP ('b', ctrl, 0) },        // Bounce
+            { Cmd::exportMix,        KP ('e', ctrl, 0) },
+            { Cmd::importAudio,      KP ('i', ctrl, 0) },
             { Cmd::addTracks,        KP ('n', ctrl | alt, 0) },
             { Cmd::addMonoTrack,     KP ('a', ctrl | alt, 0) },
             { Cmd::addInstrumentTrack, KP ('s', ctrl | alt, 0) },
             { Cmd::split,            KP ('t', ctrl, 0) },
             { Cmd::toggleMixer,      KP ('x', 0, 0) },
+            { Cmd::mixerWindow,      KP ('2', ctrl, 0) },
+            { Cmd::clearSolos,       KP ('s', alt, 0) },
             { Cmd::zoomIn,           KP (KP::rightKey, ctrl, 0) },
             { Cmd::zoomOut,          KP (KP::leftKey, ctrl, 0) },
             { Cmd::zoomToFit,        KP ('z', 0, 0) },
             { Cmd::nudgeLeft,        KP (KP::leftKey, alt, 0) },
             { Cmd::nudgeRight,       KP (KP::rightKey, alt, 0) },
             { Cmd::clipToCursor,     KP (';', 0, 0) },
+            { Cmd::toggleGrid,       KP ('g', ctrl, 0) },
             { Cmd::addMarker,        KP ('\'', alt, 0) },
             { Cmd::addCycleMarker,   KP ('\'', shift | alt, 0) },
             { Cmd::prevMarker,       KP (',', alt, 0) },
@@ -167,10 +172,9 @@ namespace
             { Cmd::toggleAutoLanes,  KP ('a', 0, 0) },
             { Cmd::cycleScroll,      KP ('`', 0, 0) },           // Catch Playhead
             { Cmd::settings,         KP (',', ctrl, 0) },
-
             { Cmd::record,           KP (KP::numberPadMultiply) },
+
             { Cmd::gotoTimecode,     KP (KP::numberPadDivide) },
-            { Cmd::toggleGrid,       KP ('g', 0, 0) },
             { Cmd::fadeIn,           KP ('i', ctrl | alt, 0) },
             { Cmd::fadeOut,          KP ('o', ctrl | alt, 0) },
             { Cmd::togglePunch,      KP ('p', ctrl | shift, 0) },
@@ -182,8 +186,6 @@ namespace
     {
         return over (common(), {
             { Cmd::record,           KP (KP::numberPadMultiply) },
-            { Cmd::returnToStart,    KP (KP::numberPadDecimalPoint) },
-            { Cmd::returnToStart,    KP (',', 0, 0) },
             { Cmd::toggleLoop,       KP (KP::numberPadDivide) },
             { Cmd::toggleLoop,       KP ('/', 0, 0) },
             { Cmd::loopToSelection,  KP ('p', shift, 0) },
@@ -191,7 +193,6 @@ namespace
             { Cmd::toggleClick,      KP ('c', 0, 0) },
             { Cmd::togglePunch,      KP ('i', 0, 0) },
             { Cmd::exportMix,        KP ('e', ctrl, 0) },
-            { Cmd::importAudio,      KP ('o', ctrl | shift, 0) },
             { Cmd::addTracks,        KP ('t', 0, 0) },
             { Cmd::split,            KP ('x', alt, 0) },
             { Cmd::normalize,        KP ('n', alt, 0) },
@@ -199,6 +200,8 @@ namespace
             { Cmd::zoomIn,           KP ('e', 0, 0) },
             { Cmd::zoomOut,          KP ('w', 0, 0) },
             { Cmd::zoomToFit,        KP ('z', alt, 0) },
+            { Cmd::tracksTaller,     KP ('e', shift, 0) },
+            { Cmd::tracksShorter,    KP ('w', shift, 0) },
             { Cmd::nudgeLeft,        KP (KP::leftKey, alt, 0) },
             { Cmd::nudgeRight,       KP (KP::rightKey, alt, 0) },
             { Cmd::toggleGrid,       KP ('n', 0, 0) },
@@ -209,6 +212,9 @@ namespace
             { Cmd::cycleScroll,      KP ('f', 0, 0) },
             { Cmd::settings,         KP (',', ctrl, 0) },
 
+            { Cmd::returnToStart,    KP (KP::numberPadDecimalPoint) },
+            { Cmd::returnToStart,    KP (',', 0, 0) },
+            { Cmd::importAudio,      KP ('o', ctrl | shift, 0) },
             { Cmd::record,           KP ('*', shift, 0) },       // en teclado espanol es Mayus + '+'
             { Cmd::record,           KP ('+', shift, 0) },
             { Cmd::recoverLast,      KP (KP::numberPadMultiply, shift, 0) },

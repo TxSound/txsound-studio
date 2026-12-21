@@ -32,7 +32,9 @@ namespace Cmd
         // 0.8
         nextEdge, prevEdge, clipEndToCursor, addTracks, recoverLast, tracksTaller, tracksShorter,
         // 0.9
-        addCycleMarker
+        addCycleMarker,
+        // 0.11 (los tres seguidos y en este orden: MonitorButtons)
+        monitorDim, monitorMono, monitorMute
     };
 }
 

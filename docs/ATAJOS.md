@@ -1,0 +1,28 @@
+# Perfiles de atajos: revisión contra los manuales oficiales
+
+Revisión del 21 de diciembre de 2026. Pro Tools y Cubase / Nuendo los comprueba Chema con los programas delante. Reaper, FL Studio,
+Logic Pro y Studio One se han contrastado tecla a tecla con la documentación que publica cada fabricante.
+
+| Perfil | Documento |
+|---|---|
+| Reaper | ReaperUserGuide786c.pdf (reaper.fm/userguide.php) |
+| FL Studio | Manual en línea, página «Shortcuts» (image-line.com) |
+| Logic Pro | Guía de Apple, versión actual: Global Commands, Main Window Tracks, Main Window Tracks and Various Editors, Various Windows; Comando+B, en la página de bounce |
+| Studio One | Manual en línea 8.2 (fenderstudiopromanual.fender.com: el programa se llama ahora Fender Studio Pro) |
+
+En `Source/edu/Shortcuts.cpp`, la primera parte de cada perfil es lo que sale en su manual. La segunda son teclas de Studio.
+
+## Teclas de Studio (el manual no trae ninguna o no la publica)
+
+- **Reaper:** metrónomo (el manual dice que no tiene tecla de fábrica), fundidos, normalizar, quitar solos, nuevas pistas, importar,
+  retrospectiva, ciclo a la selección, pinchazo, selección por TC; Mayús+B y Mayús+N repiten `[` y `]`, incómodas en teclado español.
+- **FL Studio:** ciclo, nuevas pistas, importar, retrospectiva, fundidos, ciclo a la selección, pinchazo, selección por TC; Mayús+B y Mayús+N.
+- **Logic Pro:** fundidos, pinchazo (la suya lleva la tecla Control del Mac, que en Windows no existe), selección por TC; `/` del numérico repite `/`.
+- **Studio One:** volver al inicio, importar, retrospectiva, fundidos, selección por TC (su manual no publica una lista completa de teclas).
+
+## Corregido al revisar (respecto a la 0.10.0)
+
+- Reaper: Inicio vuelve al principio (era Ctrl+Inicio); Re Pág y Av Pág cambian la altura de las pistas; Ctrl+Av Pág ve toda la sesión;
+  Ctrl+P abre los ajustes. Se quitan `,` y `.` para desplazar clips: en Reaper mueven la selección de tiempo.
+- Logic: la rejilla es Comando+G (era G); importar, Comando+I; quitar solos, Opción+S; ventana de mezcla, Comando+2; también Comando+E para exportar.
+- Studio One: Mayús+E y Mayús+W cambian la altura de las pistas.

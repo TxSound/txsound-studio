@@ -5,6 +5,7 @@
 #include "Recorder.h"
 #include "Solo.h"
 #include "Automation.h"
+#include "Monitor.h"
 
 namespace te = tracktion;
 
@@ -74,6 +75,7 @@ private:
     std::unique_ptr<Solo::Watcher> soloWatcher;
     std::unique_ptr<Recorder> recorder;
     std::unique_ptr<Automation> automation;
+    std::unique_ptr<Monitor> monitor;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioEngine)
 };

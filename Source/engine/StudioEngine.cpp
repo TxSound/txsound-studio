@@ -151,6 +151,9 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
 
     engine->getPropertyStorage().setProperty (te::SettingID::retrospectiveRecord, Recorder::retrospectiveSeconds);
     engine->getPluginManager().createBuiltInType<MeterTapPlugin>();
+    engine->getPluginManager().createBuiltInType<MonitorControlPlugin>();
+    Monitor::install();
+    Monitor::load (*engine);
     engine->getPluginManager().createBuiltInType<ClipGainPlugin>();
     engine->getPluginManager().createBuiltInType<AutoMutePlugin>();
     Solo::install();
@@ -258,6 +261,13 @@ void StudioEngine::attachEdit (std::unique_ptr<te::Edit> newEdit)
 
     ClipGain::makeUnique (*edit);
     MeterTapPlugin::ensureOnMaster (*edit);
+    monitor = std::make_unique<Monitor> (*edit);
+
+    if (monitor->wereSkipped())
+        engine->getUIBehaviour().showWarningAlert (T ("Plugins de escucha desactivados"),
+                                                   T ("La última vez, Studio se cerró mientras cargaba los plugins de la escucha. Para que puedas trabajar, "
+                                                      "esta vez no se han cargado.\n\nVuelve a ponerlos en el mezclador, en la tira Escucha."));
+
     edit->getTransport().ensureContextAllocated();
     TrackHelpers::restoreInputs (*edit);
     Routing::restoreOutputs (*edit);
@@ -273,8 +283,13 @@ void StudioEngine::attachEdit (std::unique_ptr<te::Edit> newEdit)
 
 void StudioEngine::saveSession()
 {
-    if (edit != nullptr)
-        te::EditFileOperations (*edit).save (true, true, false);
+    if (edit == nullptr)
+        return;
+
+    te::EditFileOperations (*edit).save (true, true, false);
+
+    if (monitor != nullptr)
+        monitor->save();
 }
 
 void StudioEngine::closeSession()
@@ -297,6 +312,7 @@ void StudioEngine::closeSession()
     // a su Edit falla al destruirse (fallo al cerrar Studio con una sesion abierta)
     auto old = std::move (edit);
     sendSynchronousChangeMessage();
+    monitor.reset();
     old.reset();
 }
 

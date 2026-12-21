@@ -1,0 +1,103 @@
+#pragma once
+
+#include <tracktion_engine/tracktion_engine.h>
+
+namespace te = tracktion;
+
+namespace txs
+{
+
+/**
+    Ruta de escucha (como el Control Room de Nuendo, en sencillo).
+
+    Va DESPUES del master, solo al reproducir: inserts propios (la correccion de sala: SoundID, un ecualizador...),
+    nivel, atenuar, mono y silencio. Las exportaciones, los stems y las congelaciones no pasan por aqui, y las medidas
+    del master tampoco: se toman antes.
+
+    Es del estudio, no de la sesion: los plugins y el nivel se guardan en los ajustes del equipo y valen para todas las
+    sesiones. Una instancia por sesion abierta.
+*/
+class Monitor : private juce::ValueTree::Listener,
+                private juce::AsyncUpdater
+{
+public:
+    explicit Monitor (te::Edit&);
+    ~Monitor() override;
+
+    /** Engancha la escucha al final de la reproduccion. Una vez, al arrancar. */
+    static void install();
+
+    /** La de esa sesion (nullptr si no tiene). */
+    static Monitor* of (te::Edit&);
+
+    te::PluginList& getPlugins()                { return plugins; }
+
+    /** Retraso que anaden los inserts activos, en segundos. */
+    double getLatency();
+
+    /** Guarda los plugins con sus ajustes en el equipo. */
+    void save();
+
+    //==============================================================================
+    /** Controles: valen para todas las sesiones y se recuerdan. */
+    struct Controls
+    {
+        float levelDb = 0.0f;
+        bool dim = false, mono = false, mute = false;
+    };
+
+    static constexpr float minDb = -60.0f, maxDb = 6.0f, dimDb = -20.0f;
+
+    static Controls get();
+    static void set (te::Engine&, Controls);
+    static void load (te::Engine&);
+
+    /** Pico (dBFS) de lo que sale hacia los monitores, desde la ultima lectura. */
+    static float getAndResetPeak (int channel);
+
+    /** Si la ultima vez Studio se cerro cargando estos plugins, no se vuelven a cargar. */
+    bool wereSkipped() const                    { return skipped; }
+
+private:
+    void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
+    void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree&) override              { triggerAsyncUpdate(); }
+    void valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree&, int) override       { triggerAsyncUpdate(); }
+    void valueTreeChildOrderChanged (juce::ValueTree&, int, int) override               { triggerAsyncUpdate(); }
+    void handleAsyncUpdate() override;
+
+    te::Edit& edit;
+    juce::ValueTree state;
+    te::PluginList plugins;
+    bool skipped = false;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Monitor)
+};
+
+/** Final de la escucha: nivel, atenuar, mono, silencio y medida. Interno: no se ve como insert. */
+class MonitorControlPlugin : public te::Plugin
+{
+public:
+    explicit MonitorControlPlugin (te::PluginCreationInfo);
+    ~MonitorControlPlugin() override;
+
+    static const char* xmlTypeName;
+    static const char* getPluginName()                  { return "TxSound Escucha"; }
+
+    juce::String getName() const override               { return getPluginName(); }
+    juce::String getPluginType() override               { return xmlTypeName; }
+    juce::String getSelectableDescription() override    { return getName(); }
+    bool canBeDisabled() override                       { return false; }
+    bool canBeMoved() override                          { return false; }
+    bool shouldMeasureCpuUsage() const noexcept final   { return false; }
+    int getNumOutputChannelsGivenInputs (int n) override { return n; }
+    void initialise (const te::PluginInitialisationInfo&) override;
+    void deinitialise() override {}
+    void applyToBuffer (const te::PluginRenderContext&) override;
+
+private:
+    juce::SmoothedValue<float> gain, mono;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MonitorControlPlugin)
+};
+
+} // namespace txs

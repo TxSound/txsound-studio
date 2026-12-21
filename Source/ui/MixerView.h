@@ -30,6 +30,7 @@ public:
 private:
     class ChannelStrip;
     class MasterStrip;
+    class MonitorStrip;
     class WidthGrip;
 
     int stripWidth() const;
@@ -44,6 +45,7 @@ private:
     juce::OwnedArray<ChannelStrip> strips;
     juce::OwnedArray<WidthGrip> grips;          // en el borde derecho de cada canal
     std::unique_ptr<MasterStrip> master;
+    std::unique_ptr<MonitorStrip> monitor;
     juce::String signature;
 };
 
