@@ -14,7 +14,9 @@
 #include "engine/TrackHelpers.h"
 #include "ui/ExportDialog.h"
 #include "ui/MainComponent.h"
+#include "ui/LevelMeter.h"
 #include "ui/MarkerWindow.h"
+#include "ui/MeterStyle.h"
 #include "ui/PluginWindow.h"
 #include "ui/ShortcutEditor.h"
 #include "ui/Dialogs.h"
@@ -579,14 +581,15 @@ int main (int argc, char** argv)
         {
             auto mezclador = buscar<MixerView> (main);
             auto borde = [&] (int px) { return main.getLocalPoint (mezclador, juce::Point<int> (4 + px, 300)).toFloat(); };
-            r.arrastrar (borde (200).x, borde (200).y, borde (300).x, borde (300).y);
+            const int extra = MeterStyle::channelWidth() - 34;     // lo que anade el medidor ancho
+            r.arrastrar (borde (200 + 2 * extra).x, borde (0).y, borde (300 + 2 * extra).x, borde (0).y);
             const int ancho = e.state.getProperty ("txMixerWidth", 100);
             ver (std::abs (ancho - 150) <= 1, "mezclador: arrastrar el borde ensancha los canales", juce::String (ancho));
             foto ("17-ancho.png");
-            r.arrastrar (borde (2 * ancho).x, borde (0).y, borde (0).x, borde (0).y);
+            r.arrastrar (borde (2 * (ancho + extra)).x, borde (0).y, borde (0).x, borde (0).y);
             foto ("18-estrecho.png");
             ver ((int) e.state["txMixerWidth"] == 84, "y tiene un minimo", e.state["txMixerWidth"].toString());
-            r.clic (borde (84).x, borde (0).y, 0, 2);
+            r.clic (borde (84 + extra).x, borde (0).y, 0, 2);
             ver ((int) e.state["txMixerWidth"] == 100, "doble clic: el de siempre", e.state["txMixerWidth"].toString());
 
             // Escucha
@@ -596,6 +599,49 @@ int main (int argc, char** argv)
             auto arriba = buscar<juce::TextButton> (*buscar<TransportBar> (main), esDim), abajo = buscar<juce::TextButton> (*mezclador, esDim);
             ver (arriba != nullptr && abajo != nullptr && arriba->getToggleState() && abajo->getToggleState() && Monitor::get().dim, "escucha: Dim se enciende en el transporte y en el mezclador");
             foto ("24-escucha.png");
+            {
+                auto& ajustes = studio.getEngine().getPropertyStorage().getPropertiesFile();
+                const auto antes = MeterStyle::get();
+                auto med = buscar<LevelMeter> (*mezclador);
+                MeterStyle::set ({ 0, "dbfs" }, ajustes);
+                r.esperar (50);
+                const int estrecho = med->getWidth();
+                MeterStyle::Settings s { 2, "ebu", juce::Colour (0xff4f8be0), juce::Colour (0xfff0e060), juce::Colour (0xffff8c1a), -20.0f, -9.0f, false };
+                MeterStyle::set (s, ajustes);
+                r.esperar (150);
+                ver (estrecho == 34 && med->getWidth() == 76, "medidores mas anchos al momento", juce::String (med->getWidth()));
+                MeterStyle::load (ajustes);
+                ver (MeterStyle::get() == s, "ancho, unidades y colores se recuerdan");
+                foto ("27-medidores.png");
+
+                bool cabe = true, cero = true;
+                for (auto& u : MeterStyle::units())
+                    for (float alto : { 120.0f, 300.0f, 700.0f })
+                    {
+                        const auto m = LevelMeter::marks (u.offset, alto);
+                        cero = cero && std::find (m.begin(), m.end(), 0) != m.end();
+                        for (size_t i = 1; i < m.size(); ++i)
+                            cabe = cabe && alto * (LevelMeter::dbToProportion ((float) (m[i - 1] - u.offset)) - LevelMeter::dbToProportion ((float) (m[i] - u.offset))) > 12.0f;
+                    }
+                ver (cabe && cero, "la escala lleva su cero en todas las unidades y las cifras no se pisan");
+                MeterStyle::set (antes, ajustes);
+                r.esperar (100);
+
+                HelpCatalog ayuda;
+                AppContext ctx { studio, commands, ayuda, main.getLookAndFeel() };
+                MeterSettings aj (ctx);
+                aj.setLookAndFeel (&ctx.lnf);
+                aj.setSize (760, 600);
+                r.esperar (400);
+                if (capturas != juce::File())
+                {
+                    auto f = capturas.getChildFile ("28-ajustes-medidores.png");
+                    f.deleteFile();
+                    juce::FileOutputStream o (f);
+                    juce::PNGImageFormat().writeImageToStream (aj.createComponentSnapshot (aj.getLocalBounds()), o);
+                }
+                aj.setLookAndFeel (nullptr);
+            }
             const auto pd = main.getLocalPoint (abajo, abajo->getLocalBounds().getCentre()).toFloat();
             r.clic (pd.x, pd.y);
             ver (! Monitor::get().dim, "y se apaga con un clic");

@@ -1,5 +1,6 @@
 #include "MixerView.h"
 #include "LevelMeter.h"
+#include "MeterStyle.h"
 #include "engine/TrackHelpers.h"
 #include "engine/MeterTapPlugin.h"
 #include "engine/Monitor.h"
@@ -45,6 +46,9 @@ namespace
 
             for (double db : { 12.0, 6.0, 0.0, -6.0, -12.0, -24.0, -48.0, -60.0 })
             {
+                if (db > s.getMaximum() + 0.01)
+                    continue;                   // el de escucha acaba en +6
+
                 const float ty = bottom - (bottom - top) * (float) s.valueToProportionOfLength (db);
                 const bool zero = db == 0.0;
                 g.setColour (zero ? txui::accent : txui::dim.withAlpha (0.8f));
@@ -641,6 +645,7 @@ public:
         dbLabel.setFont (juce::FontOptions (11.0f));
 
         HelpCatalog::tag (meter, "mix.meter");
+        meter.onMenu = [this] { MeterStyle::showMenu (ctx); };
         addAndMakeVisible (meter);
 
         for (juce::TextButton* b : { &arm, static_cast<juce::TextButton*> (&solo), &mute })
@@ -764,7 +769,7 @@ public:
 
         dbLabel.setBounds (r.removeFromTop (16));
         auto faderArea = r.reduced (0, 0);
-        meter.setBounds (faderArea.removeFromRight (34));
+        meter.setBounds (faderArea.removeFromRight (MeterStyle::channelWidth()));
         fader.setBounds (faderArea);
     }
 
@@ -980,6 +985,7 @@ public:
         addAndMakeVisible (autoMode);
 
         HelpCatalog::tag (meter, "mix.meter");
+        meter.onMenu = [this] { MeterStyle::showMenu (ctx); };
         addAndMakeVisible (meter);
         meter.source = [this] (int ch)
         {
@@ -1079,7 +1085,7 @@ public:
         dbLabel.setBounds (r.removeFromTop (18));
 
         auto faderArea = r.reduced (0, 2);
-        meter.setBounds (faderArea.removeFromRight (46));
+        meter.setBounds (faderArea.removeFromRight (juce::jmax (46, MeterStyle::channelWidth())));
         fader.setBounds (faderArea);
     }
 
@@ -1175,6 +1181,7 @@ public:
 
         addAndMakeVisible (meter);
         HelpCatalog::tag (meter, "monitor.meter");
+        meter.onMenu = [this] { MeterStyle::showMenu (ctx); };
         meter.source = [] (int ch) { return Monitor::getAndResetPeak (ch); };
 
         addAndMakeVisible (buttons);
@@ -1233,7 +1240,7 @@ public:
         r.removeFromTop (4);
         dbLabel.setBounds (r.removeFromTop (18));
         auto faderArea = r.reduced (0, 2);
-        meter.setBounds (faderArea.removeFromRight (42));
+        meter.setBounds (faderArea.removeFromRight (juce::jmax (42, MeterStyle::channelWidth())));
         fader.setBounds (faderArea);
     }
 
@@ -1327,7 +1334,7 @@ public:
     {
         // El borde sigue al raton, aunque los canales de su izquierda tambien cambien
         if (m.mouseWasDraggedSinceMouseDown())
-            owner.setStripWidth (juce::roundToInt ((float) m.getEventRelativeTo (&owner.stripHolder).x / (float) (index + 1)));
+            owner.setStripWidth (juce::roundToInt ((float) m.getEventRelativeTo (&owner.stripHolder).x / (float) (index + 1)) - (MeterStyle::channelWidth() - 34));
     }
 
 private:
@@ -1354,11 +1361,13 @@ MixerView::MixerView (AppContext& c) : ctx (c)
     addAndMakeVisible (viewport);
     viewport.setViewedComponent (&stripHolder, false);
     viewport.setScrollBarsShown (false, true);
+    MeterStyle::changes().addChangeListener (this);
     startTimerHz (4);
 }
 
 MixerView::~MixerView()
 {
+    MeterStyle::changes().removeChangeListener (this);
     strips.clear();
     master.reset();
     monitor.reset();
@@ -1384,14 +1393,15 @@ void MixerView::resized()
     auto r = getLocalBounds().reduced (4);
 
     if (monitor != nullptr)
-        monitor->setBounds (r.removeFromRight (monitorWidth));
+        monitor->setBounds (r.removeFromRight (monitorWidth + juce::jmax (0, MeterStyle::channelWidth() - 54)));
 
     if (master != nullptr)
         master->setBounds (r.removeFromRight (masterWidth));
 
     viewport.setBounds (r);
     const int h = r.getHeight() - (viewport.isHorizontalScrollBarShown() ? viewport.getScrollBarThickness() : 0);
-    const int w = stripWidth();
+    // Con medidores anchos el canal crece lo justo para que el fader no se estreche
+    const int w = stripWidth() + MeterStyle::channelWidth() - 34;
     stripHolder.setSize (juce::jmax (r.getWidth(), strips.size() * w + 4), juce::jmax (100, h));
 
     for (int i = 0; i < strips.size(); ++i)
@@ -1399,6 +1409,14 @@ void MixerView::resized()
         strips[i]->setBounds (i * w, 0, w, stripHolder.getHeight());
         grips[i]->setBounds ((i + 1) * w - 3, 0, 6, stripHolder.getHeight());
     }
+}
+
+void MixerView::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    resized();
+    for (auto s : strips) s->resized();
+    if (master != nullptr) master->resized();
+    if (monitor != nullptr) monitor->resized();
 }
 
 void MixerView::timerCallback()

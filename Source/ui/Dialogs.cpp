@@ -5,6 +5,7 @@
 #include "engine/TrackHelpers.h"
 #include "ExportDialog.h"
 #include "MarkerWindow.h"
+#include "MeterStyle.h"
 #include "ShortcutEditor.h"
 #include "ui/Logo.h"
 
@@ -846,6 +847,7 @@ namespace
                                                                        true), true);
             tabs.addTab ("Atajos", bg, new ShortcutEditor (c, std::move (shortcutsChanged)), true);
             tabs.addTab ("Controladoras", bg, new ControllersTab (c), true);
+            tabs.addTab ("Medidores", bg, new MeterSettings (c), true);
             tabs.setCurrentTabIndex ((int) tab);
             addAndMakeVisible (tabs);
             setSize (760, 640);

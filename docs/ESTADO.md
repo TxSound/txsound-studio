@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 21 dic 2026 · Versión en curso: **0.13.0** (rama `s2k-editor-atajos`, sobre `s2j-color-marcadores`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 21 dic 2026 · Versión en curso: **0.14.0** (rama `s2l-medidores`, sobre `s2k-editor-atajos`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -68,6 +68,13 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.14.0 — Medidores de canal (rama `s2l-medidores`, 21 dic 2026)
+
+- Tres anchos: estrecho (el de antes), ancho (el nuevo por defecto) y muy ancho. El canal crece lo que crece el medidor: el fader no se estrecha. Encima, el pico más alto en cifras; clic en el medidor: ponerlo a cero.
+- Unidades: dBFS, dBu EBU (0 dBFS = +18), dBu SMPTE (0 dBFS = +24) o el cero en -20, -18, -14 o -12 dBFS. La lectura es siempre de pico de muestra: solo cambia dónde está el cero.
+- Colores: cuatro paletas (una para daltonismo) o tres colores propios, con el nivel al que empieza cada zona, y transición suave o zonas sólidas.
+- Clic derecho en cualquier medidor, o Ajustes > Medidores. Son del equipo, no de la sesión.
 
 ### 0.13.0 — Editor de atajos propios (rama `s2k-editor-atajos`, 21 dic 2026)
 

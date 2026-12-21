@@ -19,13 +19,19 @@ public:
     std::function<int()> numChannels = [] { return 2; };
 
     void paint (juce::Graphics&) override;
-    void mouseDown (const juce::MouseEvent&) override   { clipped[0] = clipped[1] = false; repaint(); }
+    /** Clic: apaga la luz de tope y olvida el pico maximo. Clic derecho: onMenu (ancho, unidades y colores). */
+    void mouseDown (const juce::MouseEvent&) override;
+    std::function<void()> onMenu;
 
     static float dbToProportion (float db);
+
+    /** Valores que se marcan en la escala, ya en la unidad elegida. offset: valor mostrado = dBFS + offset. */
+    static std::vector<int> marks (int offset, float height);
 
 private:
     void timerCallback() override;
 
+    float maximum = -100.0f;                            // pico mas alto desde el ultimo clic
     float level[2] { -100.0f, -100.0f }, hold[2] { -100.0f, -100.0f };
     int holdTicks[2] { 0, 0 };
     bool clipped[2] { false, false };
