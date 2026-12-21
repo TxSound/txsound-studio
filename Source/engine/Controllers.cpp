@@ -374,6 +374,6 @@ void setFaderCurve (te::Engine& engine, const std::vector<StudioMackie::CurvePoi
     engine.getExternalControllerManager().updateDeviceState();   // los motores van a su sitio con la escala nueva
 }
 
-bool hasFaderCurve()   { return StudioMackie::getCurve().size() >= 2; }
+bool hasFaderCurve()   { return ! StudioMackie::getCurve().empty(); }
 
 } // namespace txs::Controllers

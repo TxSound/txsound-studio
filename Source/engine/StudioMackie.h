@@ -8,12 +8,12 @@ namespace txs
 {
 
 /**
-    Mackie Control de Studio: el MackieMCU de Tracktion con lo que necesita una emulacion como
-    EuControl (Avid S3/Artist):
+    Mackie Control de Studio: el MackieMCU de Tracktion con lo que necesitan las superficies Mackie y
+    sus emulaciones:
 
-    - Escala de fader: la de Tracktion pone 0 dB en el 74 % del recorrido; las superficies Mackie lo
-      tienen mas arriba. Se convierte por tramos para que 0 dB de Studio caiga en el 0 dB de la
-      superficie (calibrable en Ajustes > Controladoras); los extremos (-inf y +6 dB) no cambian.
+    - Escala de fader: la de Tracktion no coincide con la impresa en las superficies. Se convierte por
+      tramos en dB, con una escala Mackie Control estandar de fabrica o con la calibrada en
+      Ajustes > Controladoras (FaderCalibrator).
     - Sesion: se pasa a todas las controladoras activas aunque sus puertos se abran despues de abrir
       la sesion (Tracktion solo se la pasa a las activas en ese momento; sin ella no se envian nombres,
       faders ni panoramicos).
@@ -29,17 +29,20 @@ public:
     explicit StudioMackie (te::ExternalControllerManager&);
     ~StudioMackie() override;
 
-    /** 0 dB de la superficie, como fraccion del recorrido (0-1). */
-    static void setSurfaceZeroDb (float fraction);
-    static float getSurfaceZeroDb();
-    static constexpr float defaultSurfaceZeroDb = 0.81f;
-
-    /** Escala calibrada por puntos: dB de cada marca de la superficie y su posicion (0-1). La marca de
-        abajo del todo lleva db = bottomDb. Vacia = escala de fabrica (un solo punto: 0 dB en defaultSurfaceZeroDb). */
+    /** Escala por puntos: dB de cada marca de la superficie y su posicion (0-1). La marca de abajo del
+        todo lleva db = bottomDb. Vacia = escala de fabrica. */
     struct CurvePoint { float db = 0.0f, q = 0.0f; };
     static constexpr float bottomDb = -1000.0f;
     static void setCurve (std::vector<CurvePoint>);
-    static std::vector<CurvePoint> getCurve();
+    static std::vector<CurvePoint> getCurve();       // la calibrada; vacia si esta la de fabrica
+
+    /** Mackie Control estandar (aproximada): 0 dB en el 75 % del recorrido, +10 arriba, -inf abajo. */
+    static const std::vector<CurvePoint>& factoryCurve();
+
+    /** Completa las marcas capturadas: por arriba, hasta el maximo real del fader (con la pendiente de las
+        dos marcas mas altas, +12 como mucho); por abajo, hasta -inf. Vacia si no hay dos marcas validas. */
+    static std::vector<CurvePoint> completeCurve (std::vector<CurvePoint> captured, float maxPosition);
+
     static bool isValidCurve (const std::vector<CurvePoint>&);   // posiciones crecientes con el nivel
     static juce::String curveToString (const std::vector<CurvePoint>&);
     static std::vector<CurvePoint> curveFromString (const juce::String&);

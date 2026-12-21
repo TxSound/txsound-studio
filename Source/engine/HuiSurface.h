@@ -8,7 +8,7 @@ namespace txs
 {
 
 /**
-    Controladora en protocolo HUI (Mackie HUI y emulaciones, p. ej. EuControl en modo HUI).
+    Controladora en protocolo HUI (Mackie HUI y emulaciones).
     Tracktion no trae HUI; esta clase lo implementa sobre su ControlSurface, igual que su MackieMCU.
 
     Alcance: 8 faders (14 bits, con toque), V-Pots como panoramicos (pulsar V-Sel: centro),

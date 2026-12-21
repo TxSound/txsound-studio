@@ -10,115 +10,16 @@
 #include "engine/Controllers.h"
 #include "engine/HuiSurface.h"
 #include "engine/StudioMackie.h"
-#include <cstdio>
+#include "engine/FaderCalibrator.h"
+#include "MackieEmulator.h"
+#include "Comun.h"
 
 namespace te = tracktion;
 using namespace txs;
 
-static int fallos = 0;
-static void ver (bool ok, const char* que)
+
+static int pruebasBase()
 {
-    std::printf ("%s  %s\n", ok ? "bien " : "FALLO", que);
-    if (! ok) ++fallos;
-}
-
-static bool cerca (double a, double b) { return std::abs (a - b) < 1.0e-6; }
-
-/** WAV de 2 s a 48 kHz con marca de tiempo BWF (muestras desde medianoche). */
-static juce::File escribirBwf (const juce::File& f, juce::int64 timeReference)
-{
-    juce::WavAudioFormat wav;
-    juce::StringPairArray meta;
-    meta.set (juce::WavAudioFormat::bwavTimeReference, juce::String (timeReference));
-    meta.set (juce::WavAudioFormat::bwavDescription, "prueba");
-    f.deleteFile();
-    std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (f.createOutputStream().release(), 48000.0, 1, 24, meta, 0));
-    juce::AudioBuffer<float> b (1, 96000);
-    b.clear();
-    w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
-    return f;
-}
-
-/** Ejecuta las tareas (render) en el mismo hilo: el UIBehaviour por defecto no las ejecuta. */
-struct UiPruebas : public te::UIBehaviour
-{
-    te::Edit* enFoco = nullptr;
-    te::SelectionManager* seleccion = nullptr;
-    te::Edit* getCurrentlyFocusedEdit() override                         { return enFoco; }
-    te::SelectionManager* getCurrentlyFocusedSelectionManager() override { return seleccion; }
-
-    void runTaskWithProgressBar (te::ThreadPoolJobWithProgress& job) override
-    {
-        while (job.runJob() != juce::ThreadPoolJob::jobHasFinished) {}
-    }
-};
-
-/** Como en la app: ninguna controladora de Tracktion (Mackie y HUI los anade Controllers). */
-struct MotorPruebas : public te::EngineBehaviour
-{
-    // Sin abrir la tarjeta de sonido ni los puertos MIDI: las pruebas renderizan sin dispositivos
-    bool autoInitialiseDeviceManager() override { return false; }
-
-    ControlSurfaces getDesiredControlSurfaces() override
-    {
-        ControlSurfaces c;
-        c.mackieMCU = c.mackieC4 = c.iconProG2 = c.tranzport = c.alphaTrack = c.remoteSL = c.remoteSLCompact = c.automap = false;
-        return c;
-    }
-};
-
-static double inicioDe (te::Clip* c) { return c->getPosition().getStart().inSeconds(); }
-
-/** WAV estereo de 1 s a 48 kHz: seno de 1 kHz a -6 dBFS. */
-static juce::File escribirSeno (const juce::File& f)
-{
-    juce::WavAudioFormat wav;
-    f.deleteFile();
-    std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (f.createOutputStream().release(), 48000.0, 2, 24, {}, 0));
-    juce::AudioBuffer<float> b (2, 48000);
-
-    for (int i = 0; i < b.getNumSamples(); ++i)
-        b.setSample (0, i, 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / 48000.0));
-
-    b.copyFrom (1, 0, b, 0, 0, b.getNumSamples());
-    w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
-    return f;
-}
-
-/** Renderiza la mezcla del primer segundo (como Exportar) y devuelve el pico. */
-static float picoDelRender (te::Edit& edit, const juce::File& destino)
-{
-    destino.deleteFile();
-    te::Renderer::Parameters p (edit);
-    p.destFile = destino;
-    p.audioFormat = edit.engine.getAudioFileFormatManager().getWavFormat();
-    p.bitDepth = 32;
-    p.sampleRateForAudio = 48000.0;
-    p.blockSizeForAudio = 512;
-    p.time = { te::TimePosition(), te::TimePosition::fromSeconds (1.0) };
-    p.tracksToDo = te::toBitSet (te::getAllTracks (edit));
-    p.usePlugins = true;
-    p.useMasterPlugins = true;
-    p.canRenderInMono = false;
-    p.checkNodesForAudio = false;
-
-    auto f = te::Renderer::renderToFile ("Prueba", p);
-    juce::AudioFormatManager fm;
-    fm.registerBasicFormats();
-    std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (f));
-
-    if (r == nullptr)
-        return -1.0f;
-
-    juce::Range<float> rangos[2];
-    r->readMaxLevels (0, r->lengthInSamples, rangos, 2);
-    return juce::jmax (rangos[0].getEnd(), -rangos[0].getStart(), rangos[1].getEnd(), -rangos[1].getStart());
-}
-
-int main()
-{
-    std::setvbuf (stdout, nullptr, _IONBF, 0);
-    juce::ScopedJuceInitialiser_GUI juce;
     auto uiPropia = std::make_unique<UiPruebas>();
     auto& ui = *uiPropia;
     te::Engine engine ("TxSound Studio Pruebas", std::move (uiPropia), std::make_unique<MotorPruebas>());
@@ -495,12 +396,17 @@ int main()
             mcu.acceptMidiMessage (0, juce::MidiMessage::noteOn (1, 0x12, (juce::uint8) 0x00));
             ver (pistas[2]->isMuted (false), "MCU: mute del canal 3");
 
-            // Escala de fader: 0 dB de Studio en el 0 dB de la superficie (81 % por defecto), extremos iguales
+            // Escala de fabrica: Mackie Control estandar (0 dB al 75 %, tope +10, que en Studio se queda en +6)
             ver (dynamic_cast<StudioMackie*> (&mcu) != nullptr, "MCU: es el Mackie de Studio");
-            const float q0 = StudioMackie::getSurfaceZeroDb();
+            const float q0 = 0.75f;
             ver (std::abs (StudioMackie::toSurface (te::decibelsToVolumeFaderPosition (0.0f)) - q0) < 0.001f
-                 && StudioMackie::toSurface (0.0f) == 0.0f && std::abs (StudioMackie::toSurface (1.0f) - 1.0f) < 0.0001f,
-                 "MCU: 0 dB de Studio en el 0 dB de la superficie");
+                 && StudioMackie::toSurface (0.0f) == 0.0f && std::abs (StudioMackie::toSurface (1.0f) - 0.9f) < 0.001f
+                 && StudioMackie::toStudio (1.0f) > 0.999f,
+                 "MCU: escala de fabrica, 0 dB, -inf y +6");
+            ver (StudioMackie::isValidCurve (StudioMackie::factoryCurve())
+                 && std::abs (te::volumeFaderPositionToDB (StudioMackie::toStudio (0.5f)) + 10.0f) < 0.05f
+                 && std::abs (te::volumeFaderPositionToDB (StudioMackie::toStudio (0.25f)) + 30.0f) < 0.05f,
+                 "MCU: escala de fabrica, marcas de -10 y -30");
             ver (std::abs (StudioMackie::toStudio (StudioMackie::toSurface (0.3f)) - 0.3f) < 0.0001f, "MCU: escala reversible");
             mcu.acceptMidiMessage (0, juce::MidiMessage::pitchWheel (2, juce::roundToInt (q0 * 16383.0f)));
             ver (std::abs (pistas[1]->getVolumePlugin()->getVolumeDb()) < 0.05f, "MCU: fader en el 0 dB de la superficie = 0 dB");
@@ -536,6 +442,93 @@ int main()
                 StudioMackie::setCalibrating (false);
                 Controllers::setFaderCurve (engine, {});
                 ver (! Controllers::hasFaderCurve(), "MCU: escala de fabrica");
+            }
+
+            // Completar las marcas saltadas
+            {
+                const auto b = StudioMackie::bottomDb;
+                auto c = StudioMackie::completeCurve ({ { 0, 0.7f }, { -10, 0.5f } }, 0.9f);
+                ver (c.size() == 4 && c.front().db == b && c.front().q == 0.0f && std::abs (c.back().db - 10.0f) < 0.01f && c.back().q == 0.9f,
+                     "calibrar: sin +12/+6, el tope es el maximo real con su nivel");
+                c = StudioMackie::completeCurve ({ { 0, 0.7f }, { -10, 0.6f } }, 1.0f);
+                ver (c.back().db == 12.0f && std::abs (c.back().q - 0.82f) < 0.001f, "calibrar: el tope nunca pasa de +12");
+                ver (StudioMackie::completeCurve ({ { 0, 0.7f } }, 0.9f).empty() && StudioMackie::completeCurve ({}, 0.9f).empty(),
+                     "calibrar: con una sola marca no hay escala");
+
+                using R = FaderCalibrator::Result;
+                FaderCalibrator k;
+                ver (k.capture (-1.0f) == R::noPosition && k.skip() == R::noPosition && k.isTopStep(), "calibrar: el paso del maximo no se salta");
+                k.capture (0.9f);
+                while (! k.isLastStep()) k.skip();
+                ver (k.skip() == R::tooFew && k.capture (0.0f) == R::tooFew, "calibrar: saltarlo todo no vale");
+                k.back();
+                ver (! k.isLastStep() && k.capture (0.4f) == R::ok, "calibrar: atras y capturar");
+            }
+
+            // Asistente completo con una superficie emulada: otra escala y un fader que no llega a +12
+            if (auto* sm8 = dynamic_cast<StudioMackie*> (&mcu))
+            {
+                const auto b = StudioMackie::bottomDb;
+                MackieEmulator emu (*sm8, { { 12, 1.0f }, { 6, 0.90f }, { 0, 0.79f }, { -5, 0.70f }, { -10, 0.60f }, { -20, 0.44f },
+                                            { -30, 0.31f }, { -40, 0.21f }, { -60, 0.08f }, { b, 0.0f } }, 0.95f);   // tope real: +9
+                const std::vector<float> impresas { 12, 6, 0, -5, -10, -20, -30, -40, -60 };
+                auto nivel = [&] (int pista) { return pistas[pista]->getVolumePlugin()->getVolumeDb(); };
+
+                StudioMackie::setCalibrating (true);
+                FaderCalibrator k;
+                emu.moveFader (0, 1.0f);
+                auto r = k.capture (StudioMackie::getLastRawFader1());
+
+                while (r == FaderCalibrator::Result::ok)
+                {
+                    const float m = k.currentMark();
+                    const bool laTiene = std::find (impresas.begin(), impresas.end(), m) != impresas.end();
+
+                    if (m == b)             { emu.moveFader (0, 0.0f); r = k.capture (StudioMackie::getLastRawFader1()); }
+                    else if (! laTiene || emu.heightOf (m) > 0.95f)   r = k.skip();
+                    else                    { emu.moveFaderToMark (0, m); r = k.capture (StudioMackie::getLastRawFader1()); }
+                }
+
+                StudioMackie::setCalibrating (false);
+                ver (r == FaderCalibrator::Result::finished, "emulador: asistente terminado saltando +12, +10 y +5");
+                const auto curva = k.curve();
+                ver (curva.size() == 10 && std::abs (curva.back().db - 9.0f) < 0.5f && std::abs (curva.back().q - 0.95f) < 0.001f,
+                     "emulador: tope calculado con el maximo real del fader (sobre +9)");
+                Controllers::setFaderCurve (engine, curva);
+
+                bool lee = true, mueve = true;
+
+                for (float db : { 6.0f, 3.0f, 0.0f, -2.5f, -5.0f, -7.0f, -10.0f, -15.0f, -20.0f, -25.0f, -30.0f, -35.0f, -40.0f, -50.0f, -60.0f })
+                {
+                    emu.moveFaderToMark (1, db);
+                    lee = lee && std::abs (nivel (1) - db) < 0.15f;
+                    pistas[2]->getVolumePlugin()->setVolumeDb (db);
+                    mcu.moveFader (2, pistas[2]->getVolumePlugin()->getSliderPos());
+                    mueve = mueve && std::abs (emu.faderDb (2) - db) < 0.15f;
+                }
+
+                ver (lee, "emulador: el fader en cada marca (y entre marcas) da ese nivel en Studio");
+                ver (mueve, "emulador: el motor va a la altura que marca ese nivel en la superficie");
+                emu.moveFader (1, 1.0f);
+                ver (std::abs (nivel (1) - 6.0f) < 0.05f && std::abs (emu.faderPos (1) - 0.95f) < 0.001f, "emulador: arriba del todo, +6 de Studio, sin tironear del motor");
+                emu.moveFader (1, 0.0f);
+                ver (pistas[1]->getVolumePlugin()->getSliderPos() == 0.0f, "emulador: abajo del todo, -inf");
+                emu.moveFaderToMark (8, -10.0f);
+                ver (std::abs (e.getMasterVolumePlugin()->getVolumeDb() + 10.0f) < 0.15f, "emulador: el fader master usa la misma escala");
+                e.getMasterVolumePlugin()->setVolumeDb (0.0f);
+
+                // Escala de fabrica con una Mackie estandar, y el resto de la superficie
+                Controllers::setFaderCurve (engine, {});
+                emu.moveFader (3, 0.5f);
+                ver (std::abs (nivel (3) + 10.0f) < 0.1f, "emulador: escala de fabrica, 50 % = -10 dB");
+                pistas[2]->setMute (false);
+                emu.press (0x12);
+                mcuCtl->updateDeviceState();
+                mcu.faderBankChanged (0, { "Locucion", "Dos", "Tres", "Cuatro", "Cinco", "Seis", "Siete", "Ocho" });
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (100);   // la pantalla se envia de forma asincrona
+                ver (pistas[2]->isMuted (false) && emu.light (0x12) && ! emu.light (0x11), "emulador: luz de mute del canal 3");
+                ver (emu.text (0, 0).startsWith ("Locuc") && emu.text (1, 0) == "<C>", "emulador: nombre y panoramico en la pantalla");
+                emu.press (0x12);
             }
         }
         else
@@ -601,6 +594,18 @@ int main()
     }
 
     dir.deleteRecursively();
+    return fallos;
+}
+
+// Sin argumentos se ejecutan todas 
+int main (int argc, char** argv)
+{
+    std::setvbuf (stdout, nullptr, _IONBF, 0);
+    juce::ScopedJuceInitialiser_GUI juce;
+    const juce::String que (argc > 1 ? argv[1] : "");
+
+    if (que != "edicion")   pruebasBase();
+
     std::printf (fallos ? "\n%d fallos\n" : "\nTodo bien\n", fallos);
     return fallos ? 1 : 0;
 }

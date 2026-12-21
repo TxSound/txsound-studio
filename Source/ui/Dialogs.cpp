@@ -7,6 +7,7 @@
 #include "engine/Markers.h"
 #include "engine/Controllers.h"
 #include "engine/StudioMackie.h"
+#include "engine/FaderCalibrator.h"
 
 namespace txs
 {
@@ -406,8 +407,8 @@ namespace
         juce::Label bufferTip;
     };
 
-    /** Asistente de calibracion de la escala de fader (Mackie): el fader 1 de la controladora en cada marca
-        de su escala, de arriba abajo; Studio guarda la posicion MIDI de cada una e interpola entre ellas. */
+    /** Asistente de calibracion de la escala de fader (Mackie): el fader 1 de la controladora arriba del todo y
+        en cada marca de su escala; las que no tenga se saltan (la logica, en FaderCalibrator). */
     class FaderCalibration : public juce::Component,
                              private juce::Timer
     {
@@ -425,19 +426,21 @@ namespace
             reading.setColour (juce::Label::textColourId, txui::dim);
 
             back.setButtonText (T ("Atrás"));
-            next.setButtonText (T ("Siguiente"));
+            skip.setButtonText (T ("Saltar"));
+            skip.setTooltip (T ("La controladora no tiene esta marca o el fader no llega a ella."));
             cancel.setButtonText (T ("Cancelar"));
-            back.onClick = [this] { if (! points.empty()) points.pop_back(); warning.setText ({}, juce::dontSendNotification); update(); };
-            next.onClick = [this] { capture(); };
+            back.onClick = [this] { calibrator.back(); warning.setText ({}, juce::dontSendNotification); update(); };
+            skip.onClick = [this] { handle (calibrator.skip()); };
+            next.onClick = [this] { handle (calibrator.capture (StudioMackie::getLastRawFader1())); };
             cancel.onClick = [this] { close(); };
 
-            for (auto* b : { &back, &next, &cancel })
+            for (auto* b : { &back, &skip, &next, &cancel })
                 addAndMakeVisible (b);
 
             StudioMackie::setCalibrating (true);
             update();
             startTimerHz (10);
-            setSize (520, 230);
+            setSize (560, 250);
         }
 
         ~FaderCalibration() override
@@ -449,20 +452,19 @@ namespace
         {
             auto r = getLocalBounds().reduced (16);
             step.setBounds (r.removeFromTop (20));
-            instruction.setBounds (r.removeFromTop (54));
+            instruction.setBounds (r.removeFromTop (66));
             reading.setBounds (r.removeFromTop (22));
             warning.setBounds (r.removeFromTop (40));
             auto row = r.removeFromBottom (30);
             cancel.setBounds (row.removeFromLeft (110));
             next.setBounds (row.removeFromRight (120));
             row.removeFromRight (8);
+            skip.setBounds (row.removeFromRight (100));
+            row.removeFromRight (8);
             back.setBounds (row.removeFromRight (100));
         }
 
     private:
-        static constexpr float marks[] = { 12.0f, 6.0f, 0.0f, -5.0f, -10.0f, -20.0f, -30.0f, -40.0f, -60.0f, StudioMackie::bottomDb };
-        static constexpr int numMarks = (int) (sizeof (marks) / sizeof (marks[0]));
-
         static juce::String markText (float db)
         {
             if (db <= StudioMackie::bottomDb)
@@ -473,13 +475,18 @@ namespace
 
         void update()
         {
-            const int i = (int) points.size();
-            step.setText (T ("Punto ") + juce::String (i + 1) + T (" de ") + juce::String (numMarks), juce::dontSendNotification);
-            instruction.setText (T ("Pon el fader 1 de la controladora en ") + markText (marks[i])
-                                   + T (" de su escala y pulsa «") + (i == numMarks - 1 ? T ("Guardar") : T ("Siguiente")) + T ("»."),
+            const bool last = calibrator.isLastStep();
+            const auto button = last ? T ("Guardar") : T ("Siguiente");
+            step.setText (T ("Paso ") + juce::String (calibrator.stepIndex() + 1) + T (" de ") + juce::String (calibrator.numSteps()),
+                          juce::dontSendNotification);
+            instruction.setText (calibrator.isTopStep()
+                                   ? T ("Sube el fader 1 de la controladora arriba del todo y pulsa «Siguiente».")
+                                   : T ("Pon el fader 1 en ") + markText (calibrator.currentMark()) + T (" de su escala y pulsa «") + button
+                                       + T ("». Si no tiene esa marca o no llega a ella, pulsa «Saltar»."),
                                  juce::dontSendNotification);
-            next.setButtonText (i == numMarks - 1 ? T ("Guardar") : T ("Siguiente"));
-            back.setEnabled (i > 0);
+            next.setButtonText (button);
+            back.setEnabled (calibrator.stepIndex() > 0);
+            skip.setEnabled (! calibrator.isTopStep());
             timerCallback();
         }
 
@@ -492,33 +499,46 @@ namespace
                              juce::dontSendNotification);
         }
 
-        void capture()
+        void handle (FaderCalibrator::Result r)
         {
-            const float q = StudioMackie::getLastRawFader1();
+            using R = FaderCalibrator::Result;
+            auto warn = [this] (const juce::String& s) { warning.setText (s, juce::dontSendNotification); };
 
-            if (q < 0)
+            switch (r)
             {
-                warning.setText (T ("Aún no ha llegado ninguna posición del fader 1. Muévelo con Studio en primer plano."), juce::dontSendNotification);
-                return;
+                case R::noPosition:
+                    warn (T ("Aún no ha llegado ninguna posición del fader 1. Muévelo con Studio en primer plano."));
+                    return;
+
+                case R::notLower:
+                    warn (T ("Esta posición no está más abajo que la anterior. Baja el fader a ") + markText (calibrator.currentMark())
+                            + T (" y vuelve a pulsar, o salta esta marca."));
+                    return;
+
+                case R::tooFew:
+                    warn (T ("Hacen falta al menos dos marcas (por ejemplo, 0 y -10 dB). Pulsa «Atrás» y captura alguna más."));
+                    return;
+
+                case R::finished:
+                {
+                    auto curve = calibrator.curve();
+
+                    if (curve.empty())
+                    {
+                        warn (T ("Las posiciones no forman una escala válida. Pulsa «Atrás» y repite las marcas."));
+                        return;
+                    }
+
+                    Controllers::setFaderCurve (engine, curve);
+                    close();
+                    return;
+                }
+
+                case R::ok:
+                    break;
             }
 
-            if (! points.empty() && q >= points.back().q)
-            {
-                warning.setText (T ("Esta posición no está más abajo que la anterior. Baja el fader a ") + markText (marks[points.size()])
-                                   + T (" y vuelve a pulsar."), juce::dontSendNotification);
-                return;
-            }
-
-            warning.setText ({}, juce::dontSendNotification);
-            points.push_back ({ marks[points.size()], q });
-
-            if ((int) points.size() == numMarks)
-            {
-                Controllers::setFaderCurve (engine, points);
-                close();
-                return;
-            }
-
+            warn ({});
             update();
         }
 
@@ -536,9 +556,9 @@ namespace
 
         te::Engine& engine;
         std::function<void()> onDone;
-        std::vector<StudioMackie::CurvePoint> points;
+        FaderCalibrator calibrator;
         juce::Label step, instruction, reading, warning;
-        juce::TextButton back, next, cancel;
+        juce::TextButton back, skip, next, cancel;
     };
 
     /** Controladoras DAW: protocolo (Mackie Control o HUI) y puertos MIDI. Se aplica al cambiar y se recuerda. */
@@ -594,7 +614,7 @@ namespace
             zeroValue.setColour (juce::Label::textColourId, txui::dim);
             addAndMakeVisible (zeroValue);
             calibrate.setButtonText (T ("Calibrar escala..."));
-            calibrate.setTooltip (T ("Asistente: el fader 1 de la controladora en cada marca de su escala (+12 a abajo del todo)."));
+            calibrate.setTooltip (T ("Asistente: el fader 1 de la controladora arriba del todo y en cada marca de su escala. Las que no tenga se saltan."));
             calibrate.onClick = [this]
             {
                 juce::DialogWindow::LaunchOptions o;
@@ -622,6 +642,16 @@ namespace
             openLog.onClick = [] { auto f = Controllers::midiLogFile(); if (f.existsAsFile()) f.startAsProcess(); else f.getParentDirectory().startAsProcess(); };
             addAndMakeVisible (openLog);
 
+            helpButton.setButtonText (T ("Ayuda..."));
+            helpButton.onClick = [this]
+            {
+                auto* w = new juce::AlertWindow (T ("Conectar una controladora"), controllerHelp(), juce::MessageBoxIconType::NoIcon);
+                w->addButton (T ("Cerrar"), 0, juce::KeyPress (juce::KeyPress::returnKey), juce::KeyPress (juce::KeyPress::escapeKey));
+                w->setLookAndFeel (&ctx.lnf);
+                w->enterModalState (true, nullptr, true);
+            };
+            addAndMakeVisible (helpButton);
+
             for (auto* l : { &status, &help })
             {
                 l->setColour (juce::Label::textColourId, txui::dim);
@@ -631,10 +661,8 @@ namespace
             }
 
             help.setText (T ("Faders, panorámicos (V-Pots), solo, mute, rec y select de cada canal, bancos de 8 canales "
-                             "y transporte (play, stop, grabar, rebobinar, avanzar, ciclo). Sin EUCON.\n\n"
-                             "Avid S3 / Artist con EuControl: en el menú del icono de EuControl, «MIDI Setup...», asigna el "
-                             "grupo de puertos 1-4 a una aplicación Mackie y pulsa «Apply and Restart». Aquí, Mackie Control con "
-                             "«Euphonix EuMidi1» (canales 1-8) y, como extensor XT, «Euphonix EuMidi2» (canales 9-16)."),
+                             "y transporte (play, stop, grabar, rebobinar, avanzar, ciclo). La escala de fábrica es la de una "
+                             "Mackie Control estándar; si la de tu controladora no coincide, calíbrala."),
                           juce::dontSendNotification);
 
             load();
@@ -681,6 +709,8 @@ namespace
                 logToggle.setBounds (line.removeFromLeft (360));
                 line.removeFromLeft (8);
                 openLog.setBounds (line.removeFromLeft (140).reduced (0, 2));
+                line.removeFromLeft (8);
+                helpButton.setBounds (line.removeFromLeft (110).reduced (0, 2));
             }
             r.removeFromTop (8);
             status.setBounds (r.removeFromTop (22));
@@ -689,6 +719,18 @@ namespace
         }
 
     private:
+        static juce::String controllerHelp()
+        {
+            return T ("Superficie con Mackie Control o HUI: ponla en ese modo, conéctala y elige aquí el mismo protocolo y sus puertos "
+                      "MIDI. Si tiene más de 8 faders, el segundo grupo de puertos va en «Extensor XT».\n\n"
+                      "Escala del fader (Mackie): el asistente pide primero el fader arriba del todo y después cada marca de su "
+                      "escala. Las marcas que no tenga, o a las que el fader no llegue, se saltan: Studio toma como tope el máximo "
+                      "real del fader.\n\n"
+                      "Superficies Avid / Euphonix con EuControl: Studio no usa EUCON. EuControl puede emular Mackie Control "
+                      "(menú del icono, «MIDI Setup...»), pero cambiar esa configuración puede interferir con EUCON y dejar a "
+                      "Pro Tools, Nuendo u otros programas sin reconocer la superficie. No lo recomendamos en un equipo que "
+                      "trabaje con EUCON; si lo pruebas, apunta antes la configuración para poder deshacerla.");
+        }
 
         void fill (juce::ComboBox& box, const juce::StringArray& names, const juce::String& current, bool optional)
         {
@@ -766,7 +808,7 @@ namespace
             else if (s.input.isEmpty())
                 text = T ("Elige la entrada MIDI de la controladora.");
             else if (! Controllers::midiInputs (engine).contains (s.input))
-                text = T ("El puerto «") + s.input + T ("» no está conectado. Enciende la controladora (o EuControl) y pulsa «Buscar puertos de nuevo».");
+                text = T ("El puerto «") + s.input + T ("» no está conectado. Enciende la controladora y pulsa «Buscar puertos de nuevo».");
             else if (s.output.isEmpty())
                 text = T ("Activa: ") + Controllers::protocolName (s.protocol) + T (". Sin salida MIDI los faders motorizados y las luces no se mueven.");
             else
@@ -780,7 +822,7 @@ namespace
         bool loading = false;
         juce::Label title, protocolLabel, inLabel, outLabel, extInLabel, extOutLabel, status, help;
         juce::ComboBox protocol, in, out, extIn, extOut;
-        juce::TextButton rescan, reconnectButton, openLog, calibrate, resetZero;
+        juce::TextButton rescan, reconnectButton, openLog, calibrate, resetZero, helpButton;
         juce::Label zeroLabel, zeroValue;
         juce::ToggleButton logToggle;
     };
