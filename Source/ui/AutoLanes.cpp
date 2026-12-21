@@ -277,8 +277,8 @@ void AutoLaneHeader::resized()
 {
     auto r = getLocalBounds().reduced (2, 4);
     auto top = r.removeFromTop (22);
-    close.setBounds (top.removeFromRight (22).reduced (1));
-    add.setBounds (top.removeFromRight (22).reduced (1));
+    close.setBounds (top.removeFromRight (24).reduced (1));
+    add.setBounds (top.removeFromRight (28).reduced (1));
     name.setBounds (top);
     value.setBounds (r.removeFromTop (20));
 }

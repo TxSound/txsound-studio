@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 21 dic 2026 · Versión en curso: **0.5.0** (rama `s2c-edicion`, sobre `s8-controladoras`) · S1, S2 y S2b probadas (0.3.0). **S8 Controladoras** cerrada en 0.4.4 sin más pruebas con la Avid S3. **S2c Edición y grabación**: pendiente de prueba real. Después, S2d automatización y S3 vídeo.
+Última actualización: 21 dic 2026 · Versión en curso: **0.6.0** (rama `s2d-automatizacion`, sobre `s2c-edicion`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización**: pendiente de prueba real. En curso, las mejoras pedidas tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`: imprescindible, edición, marcadores y exportación, atajos). Después, S3 vídeo.
 
 ## Producto
 
@@ -68,6 +68,17 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.6.0 — S2d Automatización (rama `s2d-automatizacion`, 21 dic 2026)
+
+- **Qué se automatiza**: volumen, panorama, mute, envíos y parámetros de plugins, en cualquier pista; en el master, volumen y sus plugins (con modos, todavía sin carril).
+- **Modos por pista**: Apagada, Lectura (por defecto), Toque (al soltar vuelve en 200 ms), Enganche (hasta parar) y Escritura (al parar pasa a Toque). Solo se escribe reproduciendo; cada pasada es un paso de deshacer. El grabador de automatización de Tracktion no se usa.
+- **Carriles** (botón A o Ctrl+Mayús+A): clic pone un punto; arrastrar mueve un punto o la línea; Alt + arrastrar marca un tramo; doble clic o Alt + clic quita un punto. En el de mute se pintan los tramos callados.
+- **Mute automatizable**: va antes de los envíos y del fader. El botón M normal sigue mandando siempre. Callada por la automatización, la M se ve a media luz.
+- **Los clips se llevan su automatización** al moverlos (menú Automatización, se puede desactivar). Suspender toda la automatización, para comparar.
+- **Controladoras** (Mackie Control y HUI): toque de fader, modos y mute, sobre la pista seleccionada; pulsar el modo encendido vuelve a Lectura. El fader con motor sigue la curva. Probado con superficies emuladas. Los modos HUI (zona 18) están contrastados con una referencia del protocolo; las notas Mackie 4A-4E, 50 y 51, no.
+- **Corregido** (también pasaba en 0.5.0): al exportar, el motor en vivo podía mover los mismos plugins; deshacer un cambio de fader solo cambiaba lo guardado; Select en Mackie Control elige la pista.
+- **Pruebas**: motor 304 comprobaciones (nuevo grupo `automatizacion`, reproduciendo con tarjeta simulada) e interfaz 38.
 
 ### 0.5.0 — S2c Edición y grabación (rama `s2c-edicion`, 21 dic 2026)
 
@@ -202,15 +213,3 @@ Pendiente de probar en Windows: ASIO real, grabación, latencia, carga de los VS
 1. `herramientas\compilar-studio.ps1` compila en este PC y deja el instalador en `W:\CLAUDE\TxSound\Instaladores\studio`.
 2. Chema lo prueba en real y da el visto bueno antes de pasar a la fase siguiente.
 
-## S2d en curso (rama s2d-automatizacion, sin instalador todavía)
-
-Hecho y con pruebas: motor, carriles en la pista, botones de modo, menú Automatización, mezclador, clips que llevan
-su automatización, y Mackie Control y HUI (toque, modos y mute, con superficies emuladas).
-
-Falta:
-- El botón «+» del carril se ve como «…» (es estrecho para el estilo del botón).
-- Compilar la aplicación completa (TxStudio) y TxStudioTests en esta rama, y reconfigurar desde cero para comprobar
-  el parche de Tracktion (`txsPreviousExplicitValue` se añadió a mano en la copia ya parcheada, igual que en el script).
-- Versión 0.6.0, instalador, ARRANQUE-STUDIO.txt y push de la rama.
-- Llevar a s2c-edicion dos arreglos: exportar sin el motor en vivo (LoudnessExport) y deshacer un fader (parche de Tracktion).
-- Notas Mackie 4A-4E, 50 y 51: no se han podido contrastar con documentación. Los modos HUI (zona 18) sí.
