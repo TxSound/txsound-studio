@@ -161,6 +161,7 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
 
     TrackHelpers::applyDefaultInputLayout (*engine);
     Controllers::initialise (*engine);
+    startTimerHz (30);
 
     auto saved = engine->getPropertyStorage().getPropertiesFile().getValue (sessionsRootKey);
 
@@ -168,8 +169,21 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
         sessionsRootOverride() = juce::File (saved);
 }
 
+/** Sin tarjeta abierta (no hay, o la tiene otro programa) nadie recoge los cambios de posicion, y el cursor volvia
+    a su sitio al soltar el raton. Se mantiene la ultima posicion pedida: se puede editar igual, aunque no suene. */
+void StudioEngine::timerCallback()
+{
+    if (edit == nullptr || engine->getDeviceManager().deviceManager.getCurrentAudioDevice() != nullptr)
+        return;
+
+    if (auto epc = edit->getTransport().getCurrentPlaybackContext())
+        if (const auto pending = epc->getPendingPositionChange())
+            edit->getTransport().setPosition (*pending);        // renueva el plazo en que Tracktion no la toca
+}
+
 StudioEngine::~StudioEngine()
 {
+    stopTimer();
     closeSession();
     selectionManager.reset();
     engine.reset();

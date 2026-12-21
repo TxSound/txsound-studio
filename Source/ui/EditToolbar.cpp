@@ -111,16 +111,21 @@ void EditToolbar::resized()
         r.removeFromLeft (7);
     };
 
+    // Con la interfaz ampliada en una pantalla pequena no cabe todo: sobran los rotulos, no los botones
+    const bool roomy = getWidth() >= 1060;
+    for (juce::Component* c : { (juce::Component*) &nudgeLabel, (juce::Component*) &recordLabel, (juce::Component*) &preRollLabel })
+        c->setVisible (roomy);
+
     put (grid, 66);
     put (gridUnit, 96);
     gap();
-    put (nudgeLabel, 68);
+    if (roomy) put (nudgeLabel, 68);
     put (nudgeUnit, 96);
     gap();
-    put (recordLabel, 50);
+    if (roomy) put (recordLabel, 50);
     put (recordMode, 96);
     put (punch, 116);
-    put (preRollLabel, 56);
+    if (roomy) put (preRollLabel, 56);
     put (preRoll, 64);
     put (recover, 84);
     gap();

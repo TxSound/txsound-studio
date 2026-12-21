@@ -1,4 +1,5 @@
 #include "HelpBar.h"
+#include "UiScale.h"
 
 namespace txs
 {
@@ -6,6 +7,30 @@ namespace txs
 HelpBar::HelpBar (AppContext& c) : ctx (c)
 {
     startTimerHz (8);
+}
+
+HelpBar::~HelpBar() = default;
+
+int HelpBar::preferredHeight()
+{
+    return juce::roundToInt ((float) UiScale::helpSize() * 1.28f) * 3 + 12;
+}
+
+void HelpBar::mouseDown (const juce::MouseEvent& m)
+{
+    if (! m.mods.isPopupMenu())
+        return;
+
+    juce::PopupMenu menu;
+    UiScale::addToMenu (menu, ctx);
+    menu.showMenuAsync ({});
+}
+
+void HelpBar::show (const juce::String& id)
+{
+    currentId = id;
+    entry = ctx.help.get (id);
+    repaint();
 }
 
 void HelpBar::timerCallback()
@@ -16,9 +41,7 @@ void HelpBar::timerCallback()
     if (id.isEmpty() || id == currentId)
         return;
 
-    currentId = id;
-    entry = ctx.help.get (id);
-    repaint();
+    show (id);
 }
 
 void HelpBar::paint (juce::Graphics& g)
@@ -27,38 +50,53 @@ void HelpBar::paint (juce::Graphics& g)
     g.setColour (txui::border);
     g.drawHorizontalLine (0, 0.0f, (float) getWidth());
 
-    auto r = getLocalBounds().reduced (12, 4);
-    auto icon = r.removeFromLeft (22).withSizeKeepingCentre (20, 20).toFloat();
+    const float size = (float) UiScale::helpSize();
+    auto r = getLocalBounds().reduced (12, 5);
+    auto icon = r.removeFromLeft (juce::roundToInt (size * 1.7f)).withSizeKeepingCentre (juce::roundToInt (size * 1.5f), juce::roundToInt (size * 1.5f)).toFloat();
     g.setColour (txui::accent);
     g.drawEllipse (icon, 1.5f);
-    g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+    g.setFont (juce::FontOptions (size, juce::Font::bold));
     g.drawText ("i", icon, juce::Justification::centred);
-    r.removeFromLeft (10);
+    r.removeFromLeft (12);
 
     if (! entry.isValid())
     {
         g.setColour (txui::dim);
-        g.setFont (juce::FontOptions (13.0f));
-        g.drawText (T ("Pasa el ratón por encima de cualquier elemento para ver qué es y cómo se llama en Pro Tools y en Nuendo."),
-                    r, juce::Justification::centredLeft, true);
+        g.setFont (juce::FontOptions (size));
+        g.drawFittedText (T ("Pasa el ratón por encima de cualquier elemento para ver qué es y cómo se llama en Pro Tools y en Nuendo."),
+                          r, juce::Justification::centredLeft, 2, 1.0f);
         return;
     }
 
-    auto equivalents = r.removeFromRight (juce::jmin (520, r.getWidth() / 2));
+    // Debajo de la explicacion, no en la otra punta: se leen seguidas. La letra solo baja si no cabe
+    auto build = [this, &r] (float s)
+    {
+        juce::AttributedString text;
+        text.setLineSpacing (0.0f);
+        text.append (entry.title + "   ", juce::FontOptions (s + 0.5f, juce::Font::bold), txui::text);
+        text.append (entry.text, juce::FontOptions (s), txui::text.withAlpha (0.82f));
 
-    juce::AttributedString text;
-    text.append (entry.title + "   ", juce::FontOptions (13.5f, juce::Font::bold), txui::text);
-    text.append (entry.text, juce::FontOptions (13.0f), txui::dim);
-    text.setJustification (juce::Justification::centredLeft);
-    text.draw (g, r.toFloat());
+        if (entry.proTools.isNotEmpty() || entry.nuendo.isNotEmpty())
+        {
+            text.append ("\n", juce::FontOptions (s));
+            text.append ("Pro Tools: ", juce::FontOptions (s, juce::Font::bold), txui::accent);
+            text.append (entry.proTools, juce::FontOptions (s), txui::text);
+            text.append ("       Nuendo / Cubase: ", juce::FontOptions (s, juce::Font::bold), txui::warm);
+            text.append (entry.nuendo, juce::FontOptions (s), txui::text);
+        }
 
-    juce::AttributedString eq;
-    eq.append ("Pro Tools: ", juce::FontOptions (12.0f, juce::Font::bold), txui::accent);
-    eq.append (entry.proTools + "\n", juce::FontOptions (12.0f), txui::text);
-    eq.append ("Nuendo / Cubase: ", juce::FontOptions (12.0f, juce::Font::bold), txui::warm);
-    eq.append (entry.nuendo, juce::FontOptions (12.0f), txui::text);
-    eq.setJustification (juce::Justification::centredLeft);
-    eq.draw (g, equivalents.reduced (10, 0).toFloat());
+        text.setJustification (juce::Justification::centredLeft);
+        juce::TextLayout layout;
+        layout.createLayout (text, (float) r.getWidth());
+        return layout;
+    };
+
+    auto layout = build (size);
+
+    for (float s = size - 1.0f; s >= 11.0f && layout.getHeight() > (float) r.getHeight() + 1.0f; s -= 1.0f)
+        layout = build (s);
+
+    layout.draw (g, r.toFloat().withSizeKeepingCentre ((float) r.getWidth(), juce::jmin ((float) r.getHeight(), layout.getHeight())));
 }
 
 } // namespace txs

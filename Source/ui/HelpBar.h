@@ -11,7 +11,15 @@ class HelpBar : public juce::Component,
 {
 public:
     explicit HelpBar (AppContext&);
+    ~HelpBar() override;
     void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+
+    /** Alto con el tamano de texto elegido: dos lineas de explicacion y una de equivalencias. */
+    static int preferredHeight();
+
+    /** Muestra la ayuda de un elemento (la barra lo hace sola con el que hay bajo el raton). */
+    void show (const juce::String& id);
 
 private:
     void timerCallback() override;

@@ -6,17 +6,20 @@
 #include "engine/StudioEngine.h"
 #include "ui/MainComponent.h"
 #include "ui/FloatingWindow.h"
+#include "ui/UiScale.h"
 
 namespace txs
 {
 
-class MainWindow : public juce::DocumentWindow
+class MainWindow : public juce::DocumentWindow,
+                   private juce::ChangeListener
 {
 public:
     MainWindow (StudioEngine& studio, juce::ApplicationCommandManager& commands)
         : DocumentWindow (TXSTUDIO_PRODUCT_NAME, juce::Colour (0xff0d0f12), DocumentWindow::allButtons),
           props (studio.getEngine().getPropertyStorage().getPropertiesFile())
     {
+        UiScale::load (props);          // antes de crear nada: la ventana y los menus nacen ya con su tamano
         setUsingNativeTitleBar (true);
         auto main = std::make_unique<MainComponent> (studio, commands);
         main->onTitleChange = [this] (const juce::String& t) { setName (t); };
@@ -24,7 +27,8 @@ public:
         setContentOwned (main.release(), true);
         setMenuBar (content);
         setResizable (true, false);
-        setResizeLimits (1000, 640, 10000, 10000);
+        setMinimum();
+        UiScale::changes().addChangeListener (this);
         // Monitor, posicion y tamano de la ultima vez (Edicion; Mezcla y Video tienen los suyos)
         FloatingWindow::restoreState (*this, props, "main", getBounds());
         restored = true;
@@ -34,6 +38,7 @@ public:
 
     ~MainWindow() override
     {
+        UiScale::changes().removeChangeListener (this);
         FloatingWindow::saveState (*this, props, "main");
         props.saveIfNeeded();
         setMenuBar (nullptr);
@@ -50,6 +55,15 @@ public:
     MainComponent* content = nullptr;
 
 private:
+    /** 1000 x 640, o menos si con la escala elegida no cabe en la pantalla (un proyector). */
+    void setMinimum()
+    {
+        const auto screen = UiScale::screenFor (this);
+        setResizeLimits (juce::jmin (1000, screen.getWidth()), juce::jmin (640, screen.getHeight() - 40), 10000, 10000);
+    }
+
+    void changeListenerCallback (juce::ChangeBroadcaster*) override    { setMinimum(); }
+
     juce::PropertiesFile& props;
     bool restored = false;
 };

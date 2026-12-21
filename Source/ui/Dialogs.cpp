@@ -5,6 +5,7 @@
 #include "engine/TrackHelpers.h"
 #include "ExportDialog.h"
 #include "MarkerWindow.h"
+#include "UiScale.h"
 #include "MeterStyle.h"
 #include "ShortcutEditor.h"
 #include "ui/Logo.h"
@@ -848,6 +849,7 @@ namespace
             tabs.addTab ("Atajos", bg, new ShortcutEditor (c, std::move (shortcutsChanged)), true);
             tabs.addTab ("Controladoras", bg, new ControllersTab (c), true);
             tabs.addTab ("Medidores", bg, new MeterSettings (c), true);
+            tabs.addTab ("Interfaz", bg, new InterfaceSettings (c), true);
             tabs.setCurrentTabIndex ((int) tab);
             addAndMakeVisible (tabs);
             setSize (760, 640);
@@ -867,7 +869,7 @@ namespace
             : DocumentWindow (title, juce::Colour (0xff1b1e23), closeButton)
         {
             setUsingNativeTitleBar (true);
-            setContentOwned (content, true);
+            setContentOwned (UiScale::fitted (std::unique_ptr<juce::Component> (content), UiScale::screenFor (nullptr)).release(), true);
             setResizable (true, false);
             setLookAndFeel (&lnf);
             setAlwaysOnTop (true);
@@ -997,7 +999,7 @@ namespace
     {
         juce::DialogWindow::LaunchOptions o;
         o.dialogTitle = title;
-        o.content.setOwned (content);
+        o.content.setOwned (UiScale::fitted (std::unique_ptr<juce::Component> (content), UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow())).release());
         o.dialogBackgroundColour = juce::Colour (0xff1b1e23);
         o.escapeKeyTriggersCloseButton = true;
         o.useNativeTitleBar = true;

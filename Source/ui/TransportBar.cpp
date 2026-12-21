@@ -202,7 +202,9 @@ void TransportBar::resized()
     counterSub.setBounds (counterArea);
 
     r.removeFromLeft (12);
-    tempoLabel.setBounds (r.removeFromLeft (54));
+    tempoLabel.setVisible (getWidth() >= 1000);
+    if (tempoLabel.isVisible())
+        tempoLabel.setBounds (r.removeFromLeft (54));
     tempoValue.setBounds (r.removeFromLeft (70).reduced (0, 10));
     sigLabel.setBounds (r.removeFromLeft (44));
     clickButton.setBounds (r.removeFromLeft (100).reduced (2, 8));

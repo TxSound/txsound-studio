@@ -18,6 +18,7 @@ namespace txs
 namespace
 {
     constexpr int defaultStripWidth = 100, minStripWidth = 84, maxStripWidth = 240, masterWidth = 168, monitorWidth = 148;
+    constexpr int minFader = 160;       // alto que se guarda para el fader en ventanas bajas
     const juce::Identifier txStripWidth ("txMixerWidth");
 
     //==========================================================================
@@ -44,6 +45,8 @@ namespace
             // Escala
             g.setFont (juce::FontOptions (9.5f));
 
+            float lastY = -100.0f;
+
             for (double db : { 12.0, 6.0, 0.0, -6.0, -12.0, -24.0, -48.0, -60.0 })
             {
                 if (db > s.getMaximum() + 0.01)
@@ -51,6 +54,12 @@ namespace
 
                 const float ty = bottom - (bottom - top) * (float) s.valueToProportionOfLength (db);
                 const bool zero = db == 0.0;
+                const float zeroY = bottom - (bottom - top) * (float) s.valueToProportionOfLength (0.0);
+
+                if (! zero && (ty - lastY < 10.0f || std::abs (ty - zeroY) < 10.0f))
+                    continue;                   // fader muy corto: antes que pisarse, se saltan (el cero, nunca)
+
+                lastY = ty;
                 g.setColour (zero ? txui::accent : txui::dim.withAlpha (0.8f));
                 g.drawText (db <= -59.9 ? T ("-∞") : juce::String ((int) db),
                             juce::Rectangle<float> ((float) x, ty - 6.0f, (float) scaleW - 6.0f, 12.0f),
@@ -752,15 +761,20 @@ public:
         output.setBounds (r.removeFromTop (22));
         r.removeFromTop (4);
 
-        for (auto s : slots)
-            s->setBounds (r.removeFromTop (19).reduced (0, 1));
+        // Si la ventana es muy baja, antes que el fader se van los ultimos envios y luego los ultimos inserts
+        const int rest = r.getHeight() - 3 - 2 - 40 - 16 - minFader;
+        const int shownSends = juce::jlimit (0, Routing::maxSends, (rest - slots.size() * 19) / 19);
+        const int shownSlots = juce::jlimit (2, juce::jmax (2, slots.size()), (rest - shownSends * 19) / 19);
+
+        for (int i = 0; i < slots.size(); ++i)
+            slots[i]->setBounds (i < shownSlots ? r.removeFromTop (19).reduced (0, 1) : juce::Rectangle<int>());
 
         // Envios (las FX y los grupos dejan el hueco: los faders quedan alineados)
         r.removeFromTop (3);
-        auto sendArea = r.removeFromTop (Routing::maxSends * 19);
+        auto sendArea = r.removeFromTop (shownSends * 19);
 
-        for (auto s : sends)
-            s->setBounds (sendArea.removeFromTop (19).reduced (0, 1));
+        for (int i = 0; i < sends.size(); ++i)
+            sends[i]->setBounds (i < shownSends ? sendArea.removeFromTop (19).reduced (0, 1) : juce::Rectangle<int>());
 
         r.removeFromTop (2);
         auto panArea = r.removeFromTop (40);
@@ -1048,6 +1062,7 @@ public:
         txui::drawWell (g, lufsArea.toFloat());
 
         // Correlacion
+        if (corrBar.isEmpty()) return;
         auto bar = corrBar.toFloat();
         txui::drawWell (g, bar, 3.0f);
         const float cx = bar.getCentreX() + bar.getWidth() * 0.5f * correlation;
@@ -1068,20 +1083,28 @@ public:
         toMonitor.setBounds (r.removeFromBottom (22));
         r.removeFromBottom (4);
 
-        for (auto s : slots)
-            s->setBounds (r.removeFromTop (21).reduced (0, 1));
+        const int shown = juce::jlimit (2, juce::jmax (2, slots.size()), (r.getHeight() - 148 - minFader) / 21);
+        for (int i = 0; i < slots.size(); ++i)
+            slots[i]->setBounds (i < shown ? r.removeFromTop (21).reduced (0, 1) : juce::Rectangle<int>());
 
         r.removeFromTop (8);
-        lufsArea = r.removeFromTop (84);
+        const bool low = r.getHeight() < 170 + minFader;       // ventana muy baja: sin objetivo ni correlacion, para dejar sitio al fader
+        normLabel.setVisible (! low);
+        corrLabel.setVisible (! low);
+        lufsArea = r.removeFromTop (low ? 65 : 84);
         auto la = lufsArea.reduced (8, 4);
         lufsM.setBounds (la.removeFromTop (19));
         lufsS.setBounds (la.removeFromTop (19));
         lufsI.setBounds (la.removeFromTop (19));
         normLabel.setBounds (la);
         r.removeFromTop (6);
-        corrLabel.setBounds (r.removeFromTop (14));
-        corrBar = r.removeFromTop (12);
-        r.removeFromTop (6);
+        corrBar = {};
+        if (! low)
+        {
+            corrLabel.setBounds (r.removeFromTop (14));
+            corrBar = r.removeFromTop (12);
+            r.removeFromTop (6);
+        }
         dbLabel.setBounds (r.removeFromTop (18));
 
         auto faderArea = r.reduced (0, 2);
@@ -1232,8 +1255,9 @@ public:
         outBox.setBounds (r.removeFromBottom (22));
         r.removeFromBottom (4);
 
-        for (auto s : slots)
-            s->setBounds (r.removeFromTop (21).reduced (0, 1));
+        const int shown = juce::jlimit (2, juce::jmax (2, slots.size()), (r.getHeight() - 48 - minFader) / 21);
+        for (int i = 0; i < slots.size(); ++i)
+            slots[i]->setBounds (i < shown ? r.removeFromTop (21).reduced (0, 1) : juce::Rectangle<int>());
 
         r.removeFromTop (4);
         latency.setBounds (r.removeFromTop (18));

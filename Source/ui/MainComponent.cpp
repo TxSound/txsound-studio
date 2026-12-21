@@ -1,5 +1,6 @@
 #include "MainComponent.h"
 #include "MeterStyle.h"
+#include "UiScale.h"
 #include "engine/TrackHelpers.h"
 #include "engine/Markers.h"
 #include "engine/Routing.h"
@@ -63,6 +64,7 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
     setWantsKeyboardFocus (true);
 
     studio.addChangeListener (this);
+    UiScale::changes().addChangeListener (this);
     setSize (1400, 860);
 
     if (studio.getEngine().getPropertyStorage().getPropertiesFile().getBoolValue ("txMixerDetached", false))
@@ -79,6 +81,7 @@ MainComponent::~MainComponent()
     mixerWindow.reset();
     commands.setFirstCommandTarget (nullptr);
     studio.removeChangeListener (this);
+    UiScale::changes().removeChangeListener (this);
     juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
     setLookAndFeel (nullptr);
 }
@@ -93,8 +96,14 @@ void MainComponent::applyShortcutProfile()
     Shortcuts::applyProfile (commands, Dialogs::getShortcutProfile (studio.getEngine()));
 }
 
-void MainComponent::changeListenerCallback (juce::ChangeBroadcaster*)
+void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
 {
+    if (source == &UiScale::changes())
+    {
+        helpBar.repaint();
+        return resized();
+    }
+
     editView.editChanged();
     mixerView.editChanged();
     startScreen.refresh();
@@ -206,7 +215,7 @@ void MainComponent::paint (juce::Graphics& g)
 void MainComponent::resized()
 {
     auto r = getLocalBounds();
-    helpBar.setBounds (r.removeFromBottom (46));
+    helpBar.setBounds (r.removeFromBottom (HelpBar::preferredHeight()));
     startScreen.setBounds (r);
     transport.setBounds (r.removeFromTop (60));
     editView.setBounds (r);
@@ -634,6 +643,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         case 5:
             add (Cmd::toggleMixer); add (Cmd::mixerWindow);
+            m.addSeparator();
+            UiScale::addToMenu (m, ctx);
             m.addSeparator();
             add (Cmd::zoomIn); add (Cmd::zoomOut); add (Cmd::zoomToFit);
             add (Cmd::tracksTaller); add (Cmd::tracksShorter);

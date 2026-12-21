@@ -19,6 +19,9 @@
 #include "ui/MeterStyle.h"
 #include "ui/PluginWindow.h"
 #include "ui/ShortcutEditor.h"
+#include "ui/UiScale.h"
+#include "ui/HelpBar.h"
+#include "ui/InfoBar.h"
 #include "ui/Dialogs.h"
 
 using namespace txs;
@@ -92,6 +95,16 @@ int main (int argc, char** argv)
     crearDemo (dir);
     const juce::File capturas (argc > 1 ? juce::File (juce::String::fromUTF8 (argv[1])) : juce::File());
     {
+        {
+            // Sin tarjeta real: si otro programa la tiene cogida, Windows puede no contestar nunca al abrirla
+            te::PropertyStorage ajustes ("TxSound Studio Pruebas Interfaz");
+            juce::XmlElement x ("DEVICESETUP");
+            x.setAttribute ("deviceType", "Windows Audio");
+            x.setAttribute ("audioOutputDeviceName", "");
+            x.setAttribute ("audioInputDeviceName", "");
+            ajustes.setXmlProperty (te::SettingID::audio_device_setup, x);
+            ajustes.flushSettingsToDisk();
+        }
         StudioEngine studio ("TxSound Studio Pruebas Interfaz");
         juce::ApplicationCommandManager commands;
         MainComponent main (studio, commands);
@@ -746,6 +759,53 @@ int main (int argc, char** argv)
             tr.stop (true, false);
             tarjeta.stopThread (2000);
             r.esperar (100);
+        }
+
+        {
+            // Escala de la interfaz y barra de ayuda
+            auto& ajustes = studio.getEngine().getPropertyStorage().getPropertiesFile();
+            auto ayudaAbajo = buscar<HelpBar> (main);
+            ayudaAbajo->show ("edit.ruler");
+            foto ("29-ayuda.png");
+            const int altoAntes = ayudaAbajo->getHeight();
+            UiScale::setHelpSize (22, ajustes);
+            ver (ayudaAbajo->getHeight() > altoAntes && ayudaAbajo->getBottom() == main.getHeight(), "la barra de ayuda crece con su texto", juce::String (altoAntes) + " a " + juce::String (ayudaAbajo->getHeight()));
+            ayudaAbajo->show ("edit.ruler");
+            foto ("30-ayuda-grande.png");
+            UiScale::setHelpSize (15, ajustes);
+
+            juce::DocumentWindow w ("prueba", juce::Colours::black, 0);
+            w.setBounds (100, 100, 1200, 700);
+            w.addToDesktop();
+            auto fisico = [&w] { return w.getScreenBounds().toFloat() * juce::Desktop::getInstance().getGlobalScaleFactor(); };
+            const auto a = fisico();
+            UiScale::set (150, ajustes);
+            r.esperar (50);
+            const auto b = fisico();
+            ver (std::abs (juce::Desktop::getInstance().getGlobalScaleFactor() - 1.5f) < 0.001f && std::abs (a.getWidth() - b.getWidth()) < 4.0f && std::abs (a.getX() - b.getX()) < 4.0f,
+                 "a 150 % todo crece y la ventana no se mueve ni cambia de tamano", b.toString());
+            UiScale::set (999, ajustes);
+            ver (UiScale::percent() == 200, "como mucho, 200 %");
+            UiScale::load (ajustes);
+            ver (UiScale::percent() == 200, "la escala se recuerda");
+            UiScale::set (100, ajustes);
+            w.removeFromDesktop();
+
+            // Lo que queda en una pantalla de 1920 x 1080 al 200 %
+            auto info = buscar<InfoBar> (main);
+            main.setSize (960, 500);
+            r.esperar (100);
+            foto ("31-edicion-200.png");
+            commands.invokeDirectly (Cmd::toggleMixer, false);
+            r.esperar (500);
+            foto ("32-mezcla-200.png");
+            auto med = buscar<LevelMeter> (*buscar<MixerView> (main));
+            ver (info != nullptr && med != nullptr && med->getHeight() >= 100, "a 200 % en un proyector, el fader sigue siendo util", juce::String (med->getHeight()));
+
+            auto grande = std::make_unique<juce::Component>();
+            grande->setSize (980, 720);
+            auto marco = UiScale::fitted (std::move (grande), { 0, 0, 960, 520 });
+            ver (marco->getWidth() <= 960 && marco->getHeight() <= 480 && buscar<juce::Viewport> (*marco) != nullptr, "un cuadro que no cabe lleva barras de desplazamiento");
         }
 
         studio.saveSession();

@@ -24,7 +24,8 @@ namespace txs
     Avisa con sendChangeMessage() cada vez que se abre, crea o cierra una sesion.
 */
 class StudioEngine : public juce::ChangeBroadcaster,
-                     private juce::AsyncUpdater
+                     private juce::AsyncUpdater,
+                     private juce::Timer
 {
 public:
     explicit StudioEngine (const juce::String& settingsName = "TxSound Studio");      // las pruebas usan otros ajustes
@@ -67,6 +68,7 @@ private:
     void attachEdit (std::unique_ptr<te::Edit>);
     void addToRecent (const juce::File&);
     void handleAsyncUpdate() override               { saveSession(); }              // tras una grabacion
+    void timerCallback() override;
 
     std::unique_ptr<te::Engine> engine;
     std::unique_ptr<te::SelectionManager> selectionManager;

@@ -78,7 +78,7 @@ void InfoBar::resized()
     put (endName, 46);    put (end, 104);
     put (lengthName, 68); put (length, 104);
     r.removeFromLeft (14);
-    put (levelName, 44);  put (level, 250);
+    put (levelName, 44);  put (level, juce::jlimit (90, 250, r.getWidth() - 180));
     put (gainName, 66);   put (gain, 70);
     r.removeFromLeft (8);
     put (polarity, 34);
