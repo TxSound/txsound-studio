@@ -1,0 +1,249 @@
+#include "Recorder.h"
+#include "Takes.h"
+#include "ClipGain.h"
+#include "TrackHelpers.h"
+#include "ui/Text.h"
+
+using tx::T;
+
+namespace txs
+{
+
+static const juce::Identifier txRecMode ("txRecMode"), txPreRoll ("txPreRoll"), txLayered ("txLayered");
+static std::atomic<bool> muteWhileRecording { true };
+
+static constexpr double minPunch = 0.5, minLoop = 2.0;     // limites de Tracktion
+
+//==============================================================================
+Recorder::Recorder (te::Edit& e) : edit (e)
+{
+    muteWhileRecording = mode (edit) == Mode::replace;
+    edit.getTransport().addListener (this);
+}
+
+Recorder::~Recorder()
+{
+    edit.getTransport().removeListener (this);
+}
+
+Recorder::Mode Recorder::mode (const te::Edit& e)
+{
+    return e.state[txRecMode].toString() == "mix" ? Mode::mix : Mode::replace;
+}
+
+void Recorder::setMode (te::Edit& e, Mode m)
+{
+    e.state.setProperty (txRecMode, m == Mode::mix ? "mix" : "replace", nullptr);
+    muteWhileRecording = m == Mode::replace;
+}
+
+bool Recorder::shouldMuteWhileRecording()               { return muteWhileRecording; }
+bool Recorder::isPunchOn (const te::Edit& e)            { return e.recordingPunchInOut; }
+double Recorder::preRoll (const te::Edit& e)            { return e.state.getProperty (txPreRoll, 2.0); }
+void Recorder::setPreRoll (te::Edit& e, double s)       { e.state.setProperty (txPreRoll, juce::jlimit (0.0, 30.0, s), nullptr); }
+bool Recorder::isLayered (const te::Clip& c)            { return (bool) c.state.getProperty (txLayered, false); }
+
+static double zoneLength (te::Edit& e)                  { return e.getTransport().getLoopRange().getLength().inSeconds(); }
+
+juce::String Recorder::setPunch (te::Edit& e, bool on)
+{
+    if (on && zoneLength (e) < minPunch)
+        return T ("Marca antes en la regla la zona del pinchazo: arrastra desde el punto de entrada hasta el de salida (medio segundo como mínimo).");
+
+    if (on)
+        e.getTransport().looping = false;
+
+    e.recordingPunchInOut = on;
+    return {};
+}
+
+juce::String Recorder::setLoop (te::Edit& e, bool on)
+{
+    if (on && zoneLength (e) <= 0.0)
+        return T ("Arrastra sobre la regla para marcar la zona que se repetirá.");
+
+    if (on)
+        e.recordingPunchInOut = false;
+
+    e.getTransport().looping = on;
+    return {};
+}
+
+/** Posicion exacta (la del transporte se actualiza unas veces por segundo). */
+static double now (te::TransportControl& tr)
+{
+    if (auto pc = tr.getCurrentPlaybackContext(); pc != nullptr && tr.isPlaying())
+        return pc->getPosition().inSeconds();
+
+    return tr.getPosition().inSeconds();
+}
+
+juce::String Recorder::press()
+{
+    auto& tr = edit.getTransport();
+
+    if (tr.isRecording())
+    {
+        tr.stopRecording (false);       // sale del pinchazo; la reproduccion sigue
+        return {};
+    }
+
+    if (! TrackHelpers::anyTrackArmed (edit))
+        return T ("No hay ninguna pista armada. Pulsa el botón R de la pista que quieres grabar.");
+
+    if (tr.looping && zoneLength (edit) < minLoop)
+        return T ("Para grabar en ciclo, la zona debe durar al menos 2 segundos.");
+
+    if (isPunchOn (edit))
+    {
+        if (zoneLength (edit) < minPunch)
+            return T ("La zona del pinchazo debe durar al menos medio segundo.");
+
+        const auto zone = tr.getLoopRange();
+
+        if (tr.isPlaying())
+        {
+            if (now (tr) >= zone.getStart().inSeconds())
+                return T ("El cursor ya ha pasado el punto de entrada. Para, o quita el pinchazo in/out para entrar al vuelo.");
+        }
+        else
+        {
+            const double in = zone.getStart().inSeconds(), pre = preRoll (edit), cursor = tr.getPosition().inSeconds();
+
+            if (pre > 0.0 || cursor > in)
+                tr.setPosition (te::TimePosition::fromSeconds (juce::jmax (0.0, in - pre)));
+        }
+    }
+
+    tr.record (false);
+
+    if (! tr.isRecording())
+        return T ("No se ha podido empezar a grabar. Comprueba en Ajustes > Audio que la entrada de la pista está activa.");
+
+    if (isPunchOn (edit))
+        startTimer (100);
+
+    return {};
+}
+
+void Recorder::timerCallback()
+{
+    auto& tr = edit.getTransport();
+
+    if (! tr.isRecording() || ! isPunchOn (edit))
+    {
+        stopTimer();
+        return;
+    }
+
+    // Tracktion graba hasta 0,8 s despues del out (margen de latencia) y recorta el clip en el out
+    if (now (tr) > tr.getLoopRange().getEnd().inSeconds() + 1.0)
+    {
+        stopTimer();
+        tr.stopRecording (false);
+    }
+}
+
+//==============================================================================
+void Recorder::recordingAboutToStart (te::InputDeviceInstance& in, te::EditItemID)
+{
+    // Aqui y no en press(): asi vale tambien si la grabacion la arranca una controladora
+    // En ciclo se superpone siempre: lo que hay que sustituir lo decide stackTakes
+    auto& tr = edit.getTransport();
+
+    if (auto wi = dynamic_cast<te::WaveInputDevice*> (&in.getInputDevice()))
+        wi->setMergeMode (te::WaveInputDevice::getMergeModes()[mode (edit) == Mode::replace && ! tr.looping ? 1 : 0]);
+
+    if (auto pc = tr.getCurrentPlaybackContext())
+        entry = pc->getUnloopedPosition().inSeconds() + edit.engine.getDeviceManager().getBlockLength().inSeconds();
+}
+
+void Recorder::recordingFinished (te::InputDeviceInstance&, te::EditItemID, const juce::ReferenceCountedArray<te::Clip>& clips)
+{
+    for (auto c : clips)
+    {
+        if (mode (edit) == Mode::mix)
+            c->state.setProperty (txLayered, true, &edit.getUndoManager());
+
+        if (auto wc = dynamic_cast<te::WaveAudioClip*> (c))
+            if (wc->hasAnyTakes())
+                stackTakes (*wc);
+    }
+
+    recorded = recorded || ! clips.isEmpty();
+    ClipGain::makeUnique (edit);        // sustituir puede haber partido clips con linea de ganancia
+}
+
+void Recorder::recordingStopped (te::SyncPoint, bool)
+{
+    stopTimer();
+
+    // Al parar, Tracktion avisa dos veces
+    if (std::exchange (recorded, false) && onRecorded)
+        onRecorded();
+}
+
+/** Tracktion graba el ciclo desde el principio de la zona, aunque se entre al vuelo mas tarde (rellena con silencio),
+    y lo corta en un archivo por vuelta. Aqui se coloca solo lo grabado de verdad: si se entro a mitad de la zona,
+    un clip desde la entrada hasta el final y otro desde el principio hasta la entrada, cada uno con sus tomas. */
+void Recorder::stackTakes (te::WaveAudioClip& clip)
+{
+    juce::Array<juce::File> files;
+
+    for (auto t : clip.state.getChildWithName (te::IDs::TAKES))
+        files.addIfNotAlreadyThere (te::SourceFileReference::findFileFromString (edit, t[te::IDs::source].toString()));
+
+    te::Clip::Ptr keep (&clip);
+    auto track = clip.getClipTrack();
+    const auto name = clip.getName();
+    const auto zone = edit.getTransport().getLoopRange();
+    const double start = zone.getStart().inSeconds(), length = zone.getLength().inSeconds();
+
+    if (files.isEmpty() || track == nullptr || length <= 0.0)
+        return;
+
+    const double entered = juce::jmax (0.0, entry - start);
+    const int silent = juce::jlimit (0, files.size() - 1, (int) (entered / length));   // vueltas dadas antes de entrar
+    double phase = entered - silent * length;
+
+    if (phase < 0.05 || phase > length - 0.05)
+        phase = 0.0;
+
+    files.removeRange (0, silent);
+    clip.removeFromParent();
+
+    auto place = [&] (const juce::Array<juce::File>& takes, double from, double to)
+    {
+        double longest = 0.0;
+
+        for (auto& f : takes)
+            longest = juce::jmax (longest, te::AudioFile (edit.engine, f).getLength());
+
+        to = juce::jmin (to, longest);
+
+        if (takes.isEmpty() || to - from < 0.02)
+            return;
+
+        const te::ClipPosition pos { { te::TimePosition::fromSeconds (start + from), te::TimePosition::fromSeconds (start + to) },
+                                     te::TimeDuration::fromSeconds (from) };
+
+        if (auto c = track->insertWaveClip (name, takes.getFirst(), pos, mode (edit) == Mode::replace))
+        {
+            if (mode (edit) == Mode::mix)
+                c->state.setProperty (txLayered, true, &edit.getUndoManager());
+
+            if (takes.size() > 1)
+                Takes::set (*c, takes, to);
+        }
+    };
+
+    place (files, phase, length);
+
+    if (phase > 0.0)
+    {
+        files.remove (0);
+        place (files, 0.0, phase);
+    }
+}
+
+} // namespace txs

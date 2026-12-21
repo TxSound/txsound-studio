@@ -1,0 +1,679 @@
+// Pruebas de S2c: rejilla, mover y desplazar clips, carpetas, solo, linea de ganancia, deteccion de silabas,
+// modos de grabacion y tomas. La grabacion es real, por un dispositivo de audio simulado (sin tarjeta).
+#include "Comun.h"
+#include "engine/SessionTimecode.h"
+#include "engine/Grid.h"
+#include "engine/ClipOps.h"
+#include "engine/Folders.h"
+#include "engine/Solo.h"
+#include "engine/ClipGain.h"
+#include "engine/SpeechSegments.h"
+#include "engine/Recorder.h"
+#include "engine/Takes.h"
+#include "engine/TrackHelpers.h"
+
+using namespace txs;
+
+namespace
+{
+te::TimePosition seg (double s)                 { return te::TimePosition::fromSeconds (s); }
+te::TimeRange zona (double a, double b)         { return { seg (a), seg (b) }; }
+
+/** WAV mono de duracion dada, con una funcion del tiempo. */
+juce::File escribir (const juce::File& f, double dur, std::function<float (double)> v)
+{
+    juce::WavAudioFormat wav;
+    f.deleteFile();
+    std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (f.createOutputStream().release(), 48000.0, 1, 24, {}, 0));
+    juce::AudioBuffer<float> b (1, (int) (dur * 48000.0));
+    for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, v (i / 48000.0));
+    w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+    return f;
+}
+
+/** Mezcla de la sesion entre a y b, canal izquierdo a 48 kHz. */
+juce::AudioBuffer<float> mezcla (te::Edit& edit, const juce::File& destino, double a, double b)
+{
+    destino.deleteFile();
+    te::Renderer::Parameters p (edit);
+    p.destFile = destino;
+    p.audioFormat = edit.engine.getAudioFileFormatManager().getWavFormat();
+    p.bitDepth = 32;
+    p.sampleRateForAudio = 48000.0;
+    p.blockSizeForAudio = 512;
+    p.time = zona (a, b);
+    p.tracksToDo = te::toBitSet (te::getAllTracks (edit));
+    p.usePlugins = p.useMasterPlugins = true;
+    p.canRenderInMono = p.checkNodesForAudio = false;
+    auto f = te::Renderer::renderToFile ("Prueba", p);
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (f));
+    juce::AudioBuffer<float> out;
+    if (r == nullptr) return out;
+    out.setSize (1, (int) r->lengthInSamples);
+    r->read (&out, 0, out.getNumSamples(), 0, true, false);
+    return out;
+}
+
+float nivel (const juce::AudioBuffer<float>& b, double a, double z)
+{
+    const int i = (int) (a * 48000.0), n = (int) ((z - a) * 48000.0);
+    return i + n <= b.getNumSamples() ? b.getMagnitude (0, i, n) : -1.0f;
+}
+
+//==============================================================================
+void pruebasRejilla (te::Engine& engine, const juce::File& dir)
+{
+    auto edit = te::createEmptyEdit (engine, dir.getChildFile ("Rejilla.txstudio"));
+    auto& e = *edit;
+    SessionTc::setup (e, tc::defaultRate(), 0);
+    e.tempoSequence.getTempo (0)->setBpm (120.0);
+
+    ver (Grid::isOn (e) && Grid::unit (e) == Grid::Unit::frames, "rejilla: en timecode, activa y a frames de entrada");
+    ver (cerca (Grid::nearest (e, 1.051, Grid::Unit::frames), 1.04) && cerca (Grid::nearest (e, 1.6, Grid::Unit::seconds), 2.0)
+         && cerca (Grid::nearest (e, 1.4, Grid::Unit::seconds), 1.0), "rejilla: frames y segundos");
+    ver (cerca (Grid::nearest (e, 1.3, Grid::Unit::beats), 1.5) && cerca (Grid::nearest (e, 1.9, Grid::Unit::beats), 2.0)
+         && cerca (Grid::nearest (e, 1.3, Grid::Unit::bars), 2.0) && cerca (Grid::nearest (e, 0.9, Grid::Unit::bars), 0.0),
+         "rejilla: tiempos y compases (120 BPM, 4/4)");
+    Grid::setOn (e, false);
+    ver (cerca (Grid::snap (e, 1.051), 1.051), "rejilla quitada: no ajusta");
+    Grid::setOn (e, true);
+    Grid::setUnit (e, Grid::Unit::beats);
+    ver (cerca (Grid::snap (e, 1.3), 1.5), "rejilla: usa la unidad de la sesion");
+    ver (cerca (Grid::step (e, 1.013, Grid::Unit::frames, 2), 1.093) && cerca (Grid::step (e, 1.1, Grid::Unit::beats, -1), 0.6)
+         && cerca (Grid::step (e, 1.1, Grid::Unit::bars, 1), 3.1), "nudge: frames, tiempos y compases conservan la distancia a la rejilla");
+
+    const auto& df = *tc::findRate ("2997df");
+    SessionTc::setup (e, df, *tc::parse ("00:00:58;10", df));
+    const double s = Grid::nearest (e, 1.9, Grid::Unit::seconds);
+    ver (SessionTc::format (e, s) == "00:01:00;02", "rejilla a segundos en 29,97 DF: el minuto empieza en ;02");
+    SessionTc::setup (e, tc::defaultRate(), 0);
+
+    // Clips
+    auto wav = escribir (dir.getChildFile ("clip.wav"), 1.0, [] (double) { return 0.25f; });
+    auto a = TrackHelpers::addAudioTrack (e, false, "A"), b = TrackHelpers::addAudioTrack (e, false, "B");
+    auto c1 = a->insertWaveClip ("uno", wav, { { seg (2.0), seg (3.0) }, {} }, false);
+    auto c2 = b->insertWaveClip ("dos", wav, { { seg (2.5), seg (3.5) }, {} }, false);
+    auto c3 = b->insertWaveClip ("tres", wav, { { seg (10.0), seg (11.0) }, {} }, false);
+    ClipOps::Clips bloque { c1.get(), c2.get() };
+    auto en = [&] (double x, double y) { return cerca (inicioDe (c1.get()), x) && cerca (inicioDe (c2.get()), y); };
+
+    ver (ClipOps::moveTo (bloque, 5.0) && en (5.0, 5.5), "mover al cursor: en bloque, conservando la distancia");
+    ver (ClipOps::moveTo (bloque, 0.0) && en (0.0, 0.5), "mover al inicio");
+    ver (ClipOps::moveTo (bloque, ClipOps::sessionEnd (e, bloque)) && en (11.0, 11.5), "mover al final: detras del ultimo clip");
+    ClipOps::nudge (bloque, Grid::Unit::frames, -1);
+    ver (en (10.96, 11.46), "nudge de los clips: un frame a la izquierda");
+    ClipOps::moveTo (bloque, 0.02);
+    ClipOps::nudge (bloque, Grid::Unit::frames, -1);
+    ver (en (0.0, 0.5), "nudge: no pasa del inicio de la sesion ni deshace el bloque");
+    e.getTransport().setPosition (seg (1.0));
+    ClipOps::nudgeCursor (e, Grid::Unit::beats, 1);
+    ver (cerca (e.getTransport().getPosition().inSeconds(), 1.5), "nudge del cursor");
+
+    a->setColour (juce::Colours::red);
+    ClipOps::setColour (*c1, juce::Colours::lime);
+    ver (ClipOps::colour (*c1) == juce::Colours::lime && ClipOps::colour (*c2).isTransparent() && a->getColour() == juce::Colours::red,
+         "color propio del clip, sin tocar el de la pista");
+    ClipOps::setColour (*c1, {});
+    ver (ClipOps::colour (*c1).isTransparent(), "y vuelta al color de la pista");
+}
+
+//==============================================================================
+void pruebasCarpetas (te::Engine& engine, const juce::File& dir)
+{
+    auto archivo = dir.getChildFile ("Carpetas.txstudio");
+    auto edit = te::createEmptyEdit (engine, archivo);
+    auto& e = *edit;
+    for (auto t : te::getAudioTracks (e)) e.deleteTrack (t);
+    auto nueva = [&] (const char* n) { return TrackHelpers::addAudioTrack (e, false, n); };
+    auto a = nueva ("a"), b = nueva ("b"), c = nueva ("c"), d = nueva ("d");
+    auto orden = [] (te::Edit& ed) { juce::String s; for (auto t : te::getAudioTracks (ed)) s << t->getName(); return s; };
+
+    ver (Folders::move (*c, a, nullptr) && orden (e) == "acbd", "reordenar: subir una pista");
+    ver (Folders::move (*a, d, nullptr) && orden (e) == "cbda", "reordenar: bajar al final");
+    ver (Folders::move (*d, nullptr, nullptr) && orden (e) == "dcba", "reordenar: a la primera");
+    ver (Folders::move (*b, b, nullptr) && orden (e) == "dcba", "reordenar: soltarla en su sitio no cambia nada");
+
+    auto F = Folders::add (e, "F");
+    ver (Folders::isFolder (*F) && Routing::isGroup (*F), "una carpeta es un grupo que agrupa pistas");
+    ver (Folders::moveInto (*c, F) && Folders::moveInto (*b, F) && orden (e) == "daFcb", "meter pistas en la carpeta");
+    ver (Folders::parentOf (*b) == F && b->getOutput().getDestinationTrack() == F, "lo que entra en la carpeta sale por ella");
+    ver (Folders::move (*F, nullptr, nullptr) && orden (e) == "Fcbda", "la carpeta se mueve con su contenido");
+    ver (Folders::move (*d, F, nullptr) && orden (e) == "Fcbda", "soltar fuera justo bajo la cabecera no parte la carpeta");
+
+    auto G = Folders::add (e, "G");
+    ver (Folders::moveInto (*F, G) && orden (e) == "daGFcb" && Folders::depth (*c) == 2, "carpeta dentro de carpeta");
+    ver (! Folders::moveInto (*G, F) && ! Folders::moveInto (*F, F) && orden (e) == "daGFcb", "una carpeta no entra en si misma");
+    Folders::setCollapsed (*G, true);
+    ver (Folders::visibleTracks (e).size() == 3 && ! Folders::isVisible (*c), "plegar oculta todo el contenido");
+    Folders::setCollapsed (*G, false);
+
+    ver (Folders::moveInto (*c, nullptr) && orden (e) == "daGFbc" && Folders::parentOf (*c) == G
+         && c->getOutput().getDestinationTrack() == G, "sacar una pista: sube a la carpeta de fuera y sale por ella");
+    Folders::moveInto (*c, nullptr);
+    ver (Folders::parentOf (*c) == nullptr && c->getOutput().getDestinationTrack() == nullptr, "y al sacarla del todo, al master");
+    Folders::moveInto (*c, F);
+    c->getOutput().setOutputToTrack (G);
+    Folders::moveInto (*c, nullptr);
+    Folders::moveInto (*c, nullptr);
+    ver (Folders::parentOf (*c) == nullptr, "sacar una pista con la salida cambiada a mano");
+
+    e.getUndoManager().beginNewTransaction();
+    const auto antes = orden (e);
+    Folders::moveInto (*a, F);
+    e.getUndoManager().undo();
+    ver (orden (e) == antes && Folders::parentOf (*a) == nullptr && a->getOutput().getDestinationTrack() == nullptr, "deshacer: orden, carpeta y salida");
+
+    ver (te::EditFileOperations (e).save (true, true, false), "sesion con carpetas guardada");
+    {
+        auto otra = te::loadEditFromFile (engine, archivo);
+        bool dentro = false;
+        for (auto t : te::getAudioTracks (*otra))
+            if (t->getName() == "b") dentro = Folders::depth (*t) == 2 && Folders::parentOf (*t)->getName() == "F";
+        ver (orden (*otra) == orden (e) && dentro, "carpetas y orden se guardan");
+    }
+
+    Folders::prepareForDeletion (*F);
+    Routing::prepareForDeletion (*F);
+    e.deleteTrack (F);
+    ver (Folders::parentOf (*b) == G && b->getOutput().getDestinationTrack() == G, "borrar una carpeta: su contenido sube un nivel");
+
+    auto H = Routing::addGroupTrack (e, "H");
+    Routing::setOutput (*d, { Routing::Output::Type::group, H->itemID.toString(), {} });
+    ver (Folders::makeFolder (*H) && Folders::parentOf (*d) == H, "convertir un grupo en carpeta mete sus pistas dentro");
+}
+
+//==============================================================================
+void pruebasSolo (te::Engine& engine, const juce::File& dir)
+{
+    auto edit = te::createEmptyEdit (engine, dir.getChildFile ("Solo.txstudio"));
+    auto& e = *edit;
+    Solo::Watcher vigila (e);
+    auto wav = escribirSeno (dir.getChildFile ("seno-solo.wav"));
+    auto pista = [&] (const char* n)
+    {
+        auto t = TrackHelpers::addAudioTrack (e, true, n);
+        t->insertWaveClip ("s", wav, { { {}, seg (1.0) }, {} }, false);
+        return t;
+    };
+
+    auto voz = pista ("voz"), otra = pista ("otra"), suelta = pista ("suelta");
+    auto g1 = Routing::addGroupTrack (e, "G1"), g2 = Routing::addGroupTrack (e, "G2");
+    auto fx = Routing::addFxTrack (e, "FX");
+    auto a = [] (te::AudioTrack* g) { return Routing::Output { Routing::Output::Type::group, g->itemID.toString(), {} }; };
+    Routing::setOutput (*voz, a (g1));
+    Routing::setOutput (*otra, a (g1));
+    Routing::setOutput (*g1, a (g2));
+    auto envio = Routing::addSend (*voz, *fx);
+    auto render = dir.getChildFile ("render-solo.wav");
+    auto suena = [] (te::AudioTrack* t) { return t->shouldBePlayed(); };
+
+    Solo::toggle (*voz, false);
+    ver (suena (voz) && suena (g1) && suena (g2) && suena (fx) && ! suena (otra) && ! suena (suelta),
+         "solo de una pista: suena con sus grupos y su FX, sin las demas");
+    ver (Solo::light (*voz) == Solo::Light::solo && Solo::light (*g2) == Solo::Light::linked && Solo::light (*otra) == Solo::Light::off,
+         "solo: luces de la pista en solo y de las encadenadas");
+    ver (picoDelRender (e, render) > 0.2f, "render: el solo a traves de dos grupos suena");
+
+    Solo::toggle (*suelta, false);
+    ver (suena (voz) && suena (suelta) && Solo::count (e) == 2, "los solos se suman");
+    Solo::toggle (*otra, true);
+    ver (Solo::count (e) == 1 && suena (otra) && suena (g1) && ! suena (voz) && ! suena (suelta), "solo exclusivo: quita los demas");
+    Solo::toggle (*otra, true);
+    ver (Solo::count (e) == 0 && suena (voz) && suena (suelta), "exclusivo otra vez: sin solos, suena todo");
+
+    Solo::toggle (*g1, false);
+    ver (suena (voz) && suena (otra) && suena (g2) && ! suena (suelta), "solo de un grupo: suenan las pistas que entran en el");
+    Solo::clearAll (e);
+
+    // Solo de la FX: se oye la reverb sin la voz directa
+    Solo::toggle (*fx, false);
+    ver (suena (fx) && ! suena (voz) && voz->txsProcessSilently, "solo de una FX: la pista que le envia no suena directa");
+    ver (picoDelRender (e, render) > 0.2f, "render: ... pero la FX recibe su envio");
+    envio->setMute (true);
+    ver (picoDelRender (e, render) < 0.001f, "render: con el envio silenciado, el solo de la FX es silencio (no pasa senal directa)");
+    envio->setMute (false);
+    Solo::clearAll (e);
+
+    // Solo safe
+    Solo::setSafe (*fx, true);
+    Solo::toggle (*suelta, false);
+    ver (suena (fx) && suena (suelta) && ! suena (voz) && Solo::light (*fx) == Solo::Light::safe, "solo safe: la FX sigue abierta con otra pista en solo");
+    Solo::setSafe (*fx, false);
+    ver (! suena (fx), "al quitar el safe se calla");
+    Solo::setSafe (*g1, true);
+    ver (suena (g1) && suena (g2), "grupo en safe: llega al master por los grupos que hay detras");
+    Solo::setSafe (*g1, false);
+    Solo::clearAll (e);
+
+    // Mute manda, y el enrutamiento cambia el solo en marcha
+    voz->setMute (true);
+    Solo::toggle (*voz, false);
+    ver (! suena (voz), "solo y mute a la vez: manda el mute");
+    voz->setMute (false);
+    Solo::clearAll (e);
+    Solo::toggle (*voz, false);
+    Routing::setOutput (*voz, {});
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+    ver (! suena (g1) && suena (voz), "cambiar la salida recalcula el solo");
+}
+
+//==============================================================================
+void pruebasGanancia (te::Engine& engine, const juce::File& dir)
+{
+    using namespace ClipGain;
+    auto v = withRange ({}, { 1.0, 2.0, -6.0f });
+    v = withRange (v, { 1.5, 3.0, 3.0f });
+    ver (v.size() == 2 && cerca (v[0].end, 1.5) && cerca (v[1].start, 1.5) && at (v, 1.2) == -6.0f && at (v, 2.5) == 3.0f && at (v, 5.0) == 0.0f,
+         "ganancia: un tramo nuevo recorta el que habia debajo");
+    v = withRange (v, { 1.2, 1.3, 0.0f });
+    ver (v.size() == 3 && at (v, 1.25) == 0.0f && at (v, 1.1) == -6.0f, "ganancia: 0 dB quita el tramo");
+    ver (withRange (withRange ({}, { 0, 1, 2.0f }), { 1, 2, 2.0f }).size() == 1, "ganancia: tramos seguidos iguales se unen");
+    auto p = toPoints (withRange ({}, { 1.0, 2.0, -6.0f }));
+    ver (std::abs (interpolate (p, 1.0) + 3.0f) < 0.01f && interpolate (p, 1.5) == -6.0f && interpolate (p, 0.5) == 0.0f
+         && interpolate (p, 2.006) == 0.0f, "ganancia: rampa de 10 ms en cada borde");
+
+    auto archivo = dir.getChildFile ("Ganancia.txstudio");
+    auto render = dir.getChildFile ("render-ganancia.wav");
+    auto edit = te::createEmptyEdit (engine, archivo);
+    auto& e = *edit;
+    auto wav = escribir (dir.getChildFile ("fijo.wav"), 4.0, [] (double) { return 0.25f; });
+    auto t = TrackHelpers::addAudioTrack (e, false, "Voz");
+    auto c = t->insertWaveClip ("fijo", wav, { { seg (1.0), seg (5.0) }, {} }, false);
+    const float base = nivel (mezcla (e, render, 0.0, 6.0), 1.5, 1.8);
+    ver (base > 0.1f, "ganancia: clip de prueba suena");
+
+    e.getUndoManager().beginNewTransaction();
+    setRange (*c, 1.0, 2.0, -12.0f);
+    auto m = mezcla (e, render, 0.0, 6.0);
+    auto rel = [&] (double a, double b) { return juce::Decibels::gainToDecibels (nivel (m, a, b) / base); };
+    ver (std::abs (rel (2.1, 2.9) + 12.0f) < 0.1f && std::abs (rel (1.2, 1.9)) < 0.1f && std::abs (rel (3.1, 4.5)) < 0.1f,
+         "render: -12 dB solo en el tramo (segundos 1-2 del archivo)");
+
+    c->setStart (seg (2.0), false, true);
+    m = mezcla (e, render, 0.0, 7.0);
+    ver (std::abs (rel (3.1, 3.9) + 12.0f) < 0.1f && std::abs (rel (2.2, 2.9)) < 0.1f, "render: al mover el clip, la ganancia va con el");
+    c->setStart (seg (2.5), true, false);
+    m = mezcla (e, render, 0.0, 7.0);
+    ver (std::abs (rel (3.1, 3.9) + 12.0f) < 0.1f && std::abs (rel (2.6, 2.9)) < 0.1f, "render: al recortar el principio, no se desplaza");
+
+    auto d = t->splitClip (*c, seg (3.5));
+    makeUnique (e);
+    ver (d != nullptr && find (*d) != nullptr && find (*c) != nullptr && find (*d) != find (*c) && find (*d)->itemID != find (*c)->itemID,
+         "dividir: cada parte tiene su propia linea");
+    m = mezcla (e, render, 0.0, 7.0);
+    ver (std::abs (rel (3.1, 3.45) + 12.0f) < 0.1f && std::abs (rel (3.55, 3.95) + 12.0f) < 0.1f && std::abs (rel (4.1, 5.5)) < 0.1f,
+         "render: dividir no cambia lo que suena");
+    if (d != nullptr) clear (*d);
+    m = mezcla (e, render, 0.0, 7.0);
+    ver (std::abs (rel (3.1, 3.45) + 12.0f) < 0.1f && std::abs (rel (3.55, 3.95)) < 0.1f, "render: quitar la ganancia de una parte no toca la otra");
+    ver (std::abs (toSource (*c, 3.2) - 1.2) < 1.0e-6 && std::abs (toEdit (*c, 1.2) - 3.2) < 1.0e-6, "ganancia: tiempo de la sesion <-> archivo");
+
+    ver (te::EditFileOperations (e).save (true, true, false), "sesion con ganancia guardada");
+    auto otra = te::loadEditFromFile (engine, archivo);
+    m = mezcla (*otra, render, 0.0, 7.0);
+    ver (std::abs (rel (3.1, 3.45) + 12.0f) < 0.1f, "la linea de ganancia se guarda en la sesion");
+}
+
+//==============================================================================
+void pruebasSilabas()
+{
+    // «Voz» sintetica: 3 palabras; la segunda, con 3 silabas unidas por bajadas suaves; ruido de fondo a -65 dB
+    juce::Random azar (1);
+    auto golpe = [] (double t, double a, double b) { return t > a && t < b ? std::sin (juce::MathConstants<double>::pi * (t - a) / (b - a)) : 0.0; };
+    juce::MemoryBlock mem;
+    {
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::MemoryOutputStream (mem, false), 48000.0, 1, 24, {}, 0));
+        juce::AudioBuffer<float> b (1, 48000 * 3);
+        for (int i = 0; i < b.getNumSamples(); ++i)
+        {
+            const double t = i / 48000.0;
+            const double env = golpe (t, 0.30, 0.55) + golpe (t, 0.90, 1.12) + golpe (t, 1.10, 1.32) + golpe (t, 1.30, 1.55) + golpe (t, 2.10, 2.40);
+            b.setSample (0, i, (float) (0.4 * env * std::sin (t * 1200.0)) + 0.0006f * (azar.nextFloat() - 0.5f));
+        }
+        w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+    }
+
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatReader> r (wav.createReaderFor (new juce::MemoryInputStream (mem, false), true));
+    auto env = Speech::envelope (*r);
+    ver (std::abs ((int) env.size() - 600) <= 1, "silabas: envolvente cada 5 ms");
+    auto a = Speech::analyse (env);
+    ver (a.words.size() >= 3 && a.syllables.size() == 5, "silabas: 5 silabas detectadas");
+    auto s = Speech::find (a.syllables, 1.21);
+    ver (s != nullptr && std::abs (s->start - 1.11) < 0.03 && std::abs (s->end - 1.31) < 0.03, "silabas: limites de la del medio");
+    ver (Speech::find (a.words, 0.75) == nullptr && Speech::find (a.words, 0.42) != nullptr, "silabas: en la pausa no hay palabra");
+    ver (Speech::analyse (std::vector<float> (500, -100.0f)).words.empty(), "silabas: en silencio, nada");
+}
+
+//==============================================================================
+/** Una tarjeta de sonido simulada: un hilo que pide bloques sin parar, a unas 3 veces el tiempo real. La entrada es
+    funcion de la posicion (sin contar las vueltas del ciclo): asi se comprueba tambien que lo grabado cae en su sitio. */
+struct Tarjeta : juce::Thread
+{
+    static constexpr int bloque = 480;
+    static constexpr double velocidad = 3.0;
+
+    explicit Tarjeta (te::Engine& e) : Thread ("Tarjeta simulada"), io (e.getDeviceManager().getHostedAudioDeviceInterface())
+    {
+        te::HostedAudioDeviceInterface::Parameters p;
+        p.sampleRate = 48000.0;
+        p.blockSize = bloque;
+        p.inputChannels = 1;
+        p.outputChannels = 2;
+        io.initialise (p);
+        io.prepareToPlay (48000.0, bloque);
+        e.getDeviceManager().dispatchPendingUpdates();
+        // Va mas deprisa que el tiempo real: sin esto el motor lo toma por una sobrecarga y salta bloques
+        e.getDeviceManager().setCpuLimitBeforeMuting (1.0e6);
+    }
+
+    ~Tarjeta() override { stopThread (2000); }
+
+    void run() override
+    {
+        const double t0 = juce::Time::getMillisecondCounterHiRes();
+        juce::MidiBuffer midi;
+        juce::AudioBuffer<float> b (2, bloque);
+
+        for (juce::int64 n = 0; ! threadShouldExit();)
+        {
+            if (n * 1000.0 * bloque / 48000.0 > (juce::Time::getMillisecondCounterHiRes() - t0) * velocidad)
+            {
+                wait (1);
+                continue;
+            }
+
+            {
+                const juce::ScopedLock sl (lock);
+                const float v = entrada != nullptr && ctx->isPlaying() ? entrada (ctx->getUnloopedPosition().inSeconds() + 1.0e-4) : 0.0f;
+                for (int c = 0; c < 2; ++c) juce::FloatVectorOperations::fill (b.getWritePointer (c), v, bloque);
+            }
+
+            io.processBlock (b, midi);
+            pico = juce::jmax (pico.load(), b.getMagnitude (0, bloque));
+            ++n;
+        }
+    }
+
+    void conectar (te::EditPlaybackContext* c)                  { ctx = c; startThread(); }
+    void poner (std::function<float (double)> f)                { const juce::ScopedLock sl (lock); entrada = std::move (f); }
+
+    /** Espera (con la interfaz viva) a que la reproduccion llegue a u segundos, contando las vueltas del ciclo. */
+    bool hasta (double u)
+    {
+        for (int i = 0; i < 800; ++i)
+        {
+            if (ctx->getUnloopedPosition().inSeconds() >= u) return true;
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (5);
+        }
+        return false;
+    }
+
+    te::HostedAudioDeviceInterface& io;
+    te::EditPlaybackContext* ctx = nullptr;
+    juce::CriticalSection lock;
+    std::function<float (double)> entrada;
+    std::atomic<float> pico { 0.0f };
+};
+
+void pruebasGrabacion (te::Engine& engine, const juce::File& dir)
+{
+    auto edit = te::createEmptyEdit (engine, dir.getChildFile ("Grabar.txstudio"));
+    auto& e = *edit;
+    te::EditFileOperations (e).save (true, true, false);        // como en la app: el archivo de sesion ya existe
+    Tarjeta tarjeta (engine);
+    e.playInStopEnabled = true;
+    auto& tr = e.getTransport();
+    tr.ensureContextAllocated();
+    auto entradas = engine.getDeviceManager().getWaveInputDevices();
+    ver (! entradas.empty(), "tarjeta simulada con entrada");
+    if (entradas.empty()) return;
+
+    for (auto in : entradas)
+        in->setFilenameMask (dir.getFullPathName() + juce::File::getSeparatorString() + "%track%_%take%");
+
+    auto t = TrackHelpers::addAudioTrack (e, false, "Rec");
+    TrackHelpers::assignInput (*t, entradas.front());
+    TrackHelpers::setArmed (*t, false);
+    entradas.front()->setMonitorMode (te::InputDevice::MonitorMode::off);      // solo se quiere oir la reproduccion
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (200);           // el cambio reinicia el motor de audio
+    tarjeta.conectar (tr.getCurrentPlaybackContext());
+    Recorder rec (e);
+    int avisos = 0;
+    rec.onRecorded = [&] { ++avisos; };
+    auto casi = [] (double a, double b, double tol) { return std::abs (a - b) < tol; };
+    auto ini = [] (te::Clip* c) { return c->getPosition().getStart().inSeconds(); };
+    auto fin = [] (te::Clip* c) { return c->getPosition().getEnd().inSeconds(); };
+    auto render = dir.getChildFile ("render-grabar.wav");
+    auto viejo = escribir (dir.getChildFile ("viejo.wav"), 8.0, [] (double) { return 0.1f; });
+    auto limpiar = [&] (double cursor)
+    {
+        tr.stop (false, false);
+        juce::Array<te::Clip*> todos;
+        for (auto c : t->getClips()) todos.add (c);
+        for (auto c : todos) c->removeFromParent();
+        t->insertWaveClip ("viejo", viejo, { { {}, seg (8.0) }, {} }, false);
+        Recorder::setPunch (e, false);
+        Recorder::setLoop (e, false);
+        tr.setPosition (seg (cursor));
+        e.dispatchPendingUpdatesSynchronously();
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        avisos = 0;
+    };
+    auto grabados = [&]
+    {
+        juce::Array<te::Clip*> r;
+        for (auto c : t->getClips()) if (! c->getName().startsWith ("viejo")) r.add (c);
+        std::sort (r.begin(), r.end(), [] (te::Clip* a, te::Clip* b) { return inicioDe (a) < inicioDe (b); });
+        return r;
+    };
+    juce::AudioBuffer<float> m;
+    float v = 1.0f;                                                 // lo que mide el clip viejo (0,1) en la mezcla
+    auto mezclar = [&] { m = mezcla (e, render, 0.0, 8.0); };
+    auto suena = [&] (double a, double b, double esperado)          // maximo y minimo del tramo, en decimas
+    {
+        const int i = (int) (a * 48000.0), n = (int) ((b - a) * 48000.0);
+        if (i + n > m.getNumSamples()) return false;
+        auto r = m.findMinMax (0, i, n);
+        const bool ok = casi (r.getStart() / v, esperado, 0.1) && casi (r.getEnd() / v, esperado, 0.1);
+        if (! ok) std::printf ("       (%.2f-%.2f: %.2f a %.2f, esperado %.2f)\n", a, b, r.getStart() / v, r.getEnd() / v, esperado);
+        return ok;
+    };
+    auto volcar = [&]
+    {
+        for (auto c : t->getClips())
+            std::printf ("       [%s %.3f-%.3f, dentro del archivo %.3f, tomas %d]\n", c->getName().toRawUTF8(), ini (c), fin (c),
+                         c->getPosition().getOffset().inSeconds(), Takes::count (*c));
+    };
+
+    limpiar (0.0);
+    mezclar();
+    v = nivel (m, 0.5, 7.5);
+    ver (rec.press().isNotEmpty() && ! tr.isRecording(), "grabar sin pista armada: avisa");
+    TrackHelpers::setArmed (*t, true);
+
+    // --- Sustituir (la entrada cambia de nivel en 3,0 s: lo grabado tiene que cambiar ahi)
+    limpiar (2.0);
+    Recorder::setMode (e, Recorder::Mode::replace);
+    tarjeta.poner ([] (double u) { return u < 3.0 ? 0.5f : 0.3f; });
+    ver (rec.press().isEmpty() && tr.isRecording(), "sustituir: empieza a grabar");
+    tarjeta.hasta (2.5);
+    tarjeta.pico = 0.0f;
+    tarjeta.hasta (3.8);
+    ver (tarjeta.pico < 0.01f, "sustituir: mientras se graba no se oye lo que habia");
+    tarjeta.hasta (4.0);
+    tr.stop (false, false);
+    auto g = grabados();
+    ver (g.size() == 1 && casi (ini (g[0]), 2.0, 0.005) && casi (fin (g[0]), 4.0, 0.15), "sustituir: un clip donde se ha grabado");
+    ver (t->getClips().size() == 3 && avisos == 1, "sustituir: lo que habia queda recortado a los lados");
+    mezclar();
+    ver (suena (0.5, 1.95, 1.0) && suena (2.05, 2.97, 5.0) && suena (3.03, 3.9, 3.0) && suena (4.3, 7.5, 1.0), "render: lo grabado cae en su sitio");
+    volcar();
+
+    // --- Mezclar
+    limpiar (2.0);
+    Recorder::setMode (e, Recorder::Mode::mix);
+    rec.press();
+    tarjeta.hasta (2.3);
+    tarjeta.pico = 0.0f;
+    tarjeta.hasta (4.0);
+    ver (tarjeta.pico > 0.05f, "mezclar: se sigue oyendo lo que habia");
+    tr.stop (false, false);
+    g = grabados();
+    ver (g.size() == 1 && Recorder::isLayered (*g[0]) && t->getClips().size() == 2, "mezclar: el clip nuevo se superpone, el viejo sigue entero");
+    mezclar();
+    ver (suena (2.05, 2.97, 6.0) && suena (3.03, 3.9, 4.0), "render: mezclar suma los dos");
+    volcar();
+
+    // --- Pinchazo al vuelo
+    limpiar (0.0);
+    Recorder::setMode (e, Recorder::Mode::replace);
+    tr.play (false);
+    tarjeta.hasta (1.0);
+    ver (rec.press().isEmpty() && tr.isRecording(), "al vuelo: entra con la reproduccion en marcha");
+    tarjeta.hasta (2.0);
+    rec.press();
+    ver (tr.isPlaying() && ! tr.isRecording(), "al vuelo: sale y la reproduccion sigue");
+    tarjeta.hasta (2.6);
+    ver (tr.getPosition().inSeconds() > 2.2, "al vuelo: el cursor avanza tras salir");
+    rec.press();
+    tarjeta.hasta (3.5);
+    rec.press();
+    tr.stop (false, false);
+    g = grabados();
+    ver (g.size() == 2 && casi (ini (g[0]), 1.0, 0.15) && casi (fin (g[0]), 2.0, 0.15) && casi (ini (g[1]), 2.6, 0.15),
+         "al vuelo: dos pinchazos, dos clips en su sitio");
+    mezclar();
+    ver (suena (1.2, 1.9, 5.0) && suena (2.2, 2.55, 1.0) && suena (2.8, 2.97, 5.0) && suena (3.03, 3.4, 3.0), "render: los dos pinchazos en sincronia");
+    volcar();
+
+    // --- Pinchazo in/out
+    limpiar (0.0);
+    tarjeta.poner ([] (double u) { return u < 3.0 ? 0.9f : u < 4.0 ? 0.5f : u < 4.5 ? 0.3f : 0.9f; });
+    tr.setLoopRange (zona (2.0, 2.2));
+    ver (Recorder::setPunch (e, true).isNotEmpty() && ! Recorder::isPunchOn (e), "pinchazo in/out: zona demasiado corta, avisa");
+    tr.setLoopRange (zona (3.0, 4.5));
+    tr.looping = true;
+    ver (Recorder::setPunch (e, true).isEmpty() && ! tr.looping, "pinchazo in/out quita el ciclo");
+    Recorder::setPreRoll (e, 1.0);
+    tr.setPosition (seg (6.0));
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+    rec.press();
+    ver (casi (tr.getPosition().inSeconds(), 2.0, 0.3), "pinchazo in/out: empieza un pre-roll antes del in");
+    tarjeta.hasta (6.3);
+    ver (! tr.isRecording() && tr.isPlaying(), "pinchazo in/out: deja de grabar solo y sigue reproduciendo");
+    tr.stop (false, false);
+    g = grabados();
+    ver (g.size() == 1 && casi (ini (g[0]), 3.0, 0.005) && casi (fin (g[0]), 4.5, 0.005), "pinchazo in/out: el clip va justo del in al out");
+    mezclar();
+    ver (suena (0.5, 2.98, 1.0) && suena (3.02, 3.97, 5.0) && suena (4.03, 4.48, 3.0) && suena (4.52, 7.5, 1.0), "render: solo cambia la zona del pinchazo");
+    volcar();
+
+    // --- Tomas en ciclo: cada vuelta con su nivel (0,2 0,3 0,4...)
+    limpiar (0.0);
+    tarjeta.poner ([] (double u) { return 0.1f * (float) (1 + (int) (u / 2.0)); });
+    tr.setLoopRange (zona (2.0, 4.0));
+    ver (Recorder::setLoop (e, true).isEmpty() && ! Recorder::isPunchOn (e), "el ciclo quita el pinchazo in/out");
+    rec.press();
+    tarjeta.hasta (8.7);
+    tr.stop (false, false);
+    g = grabados();
+    volcar();
+    ver (g.size() == 1 && Takes::count (*g[0]) == 4, "ciclo: cuatro tomas apiladas en un clip, sin repetidas");
+
+    if (g.size() == 1 && Takes::count (*g[0]) == 4)
+    {
+        auto& c = *g[0];
+        ver (casi (ini (&c), 2.0, 0.005) && casi (fin (&c), 4.0, 0.005), "ciclo: el clip ocupa la zona");
+        ver (Takes::current (c) == 2, "ciclo: suena la ultima toma completa");
+        ver (Takes::list (c)[0].file.existsAsFile() && Takes::list (c)[3].file.existsAsFile(), "ciclo: archivos de las tomas");
+        mezclar();
+        ver (suena (2.05, 3.9, 4.0), "render: toma 3");
+        e.getUndoManager().beginNewTransaction();
+        const bool uno = Takes::select (c, 0);
+        mezclar();
+        ver (uno && suena (2.05, 3.9, 2.0) && Takes::count (c) == 4, "render: elegir la toma 1 (y no se pierde ninguna)");
+        const bool cuatro = Takes::select (c, 3);
+        mezclar();
+        ver (cuatro && suena (2.05, 2.5, 5.0) && casi (fin (&c), 4.0, 0.005), "render: la toma incompleta tambien se puede elegir");
+        e.getUndoManager().undo();
+        ver (Takes::current (c) == 2, "deshacer la eleccion de toma");
+        auto parte = t->splitClip (c, seg (3.0));
+        ver (parte != nullptr && Takes::count (*parte) == 4 && Takes::select (*parte, 1), "dividir: cada parte conserva las tomas");
+        mezclar();
+        ver (suena (2.05, 2.95, 4.0) && suena (3.05, 3.9, 3.0), "render: montaje con dos tomas distintas");
+        ver (te::EditFileOperations (e).save (true, true, false), "sesion con tomas guardada");
+        auto otra = te::loadEditFromFile (engine, dir.getChildFile ("Grabar.txstudio"));
+        int n = 0;
+        for (auto x : te::getAudioTracks (*otra)) for (auto y : x->getClips()) n = juce::jmax (n, Takes::count (*y));
+        ver (n == 4, "las tomas se guardan en la sesion");
+    }
+
+    // --- Entrar al vuelo a mitad del ciclo: en la primera vuelta y cuando ya ha dado varias
+    for (int vuelta = 0; vuelta < 2; ++vuelta)
+    {
+        limpiar (2.0);
+        Recorder::setLoop (e, true);
+        tr.play (false);
+        const double u = 3.2 + 2.0 * vuelta;
+        tarjeta.hasta (u);
+        rec.press();
+        tarjeta.hasta (u + 4.5);
+        rec.press();
+        ver (tr.isPlaying() && ! tr.isRecording(), "ciclo al vuelo: sale y sigue sonando");
+        tr.stop (false, false);
+        g = grabados();
+        volcar();
+        ver (g.size() == 2 && Takes::count (*g[0]) >= 2 && Takes::count (*g[1]) >= 2, "ciclo al vuelo: principio y final de la zona, con sus tomas");
+        mezclar();
+        ver (suena (2.05, 3.1, 4.0 + vuelta) && suena (3.45, 3.9, 3.0 + vuelta), "render: cada parte suena en su sitio");
+    }
+
+    // Entrar y salir dentro de la misma vuelta: solo cambia ese tramo
+    limpiar (2.0);
+    Recorder::setLoop (e, true);
+    tr.play (false);
+    tarjeta.hasta (4.8);
+    rec.press();
+    tarjeta.hasta (5.5);
+    rec.press();
+    tr.stop (false, false);
+    g = grabados();
+    volcar();
+    mezclar();
+    ver (g.size() == 1 && Takes::count (*g[0]) == 0 && suena (0.5, 2.75, 1.0) && suena (3.0, 3.4, 3.0) && suena (3.75, 7.0, 1.0),
+         "ciclo al vuelo, entrar y salir en la misma vuelta: solo cambia ese tramo");
+
+    tr.stop (false, false);
+    tarjeta.stopThread (2000);
+}
+} // namespace
+
+int pruebasEdicion (bool edicion, bool grabacion)
+{
+    struct Motor : MotorPruebas { bool muteTrackContentsWhilstRecording() override { return Recorder::shouldMuteWhileRecording(); } };
+    te::Engine engine (edicion ? "TxSound Studio Pruebas Edicion" : "TxSound Studio Pruebas Grabacion", std::make_unique<UiPruebas>(), std::make_unique<Motor>());
+    engine.getPluginManager().createBuiltInType<ClipGainPlugin>();
+    Solo::install();
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas-edicion", {});
+    dir.createDirectory();
+
+    if (edicion)
+    {
+        pruebasSilabas();
+        pruebasRejilla (engine, dir);
+        pruebasCarpetas (engine, dir);
+        pruebasSolo (engine, dir);
+        pruebasGanancia (engine, dir);
+    }
+
+    if (grabacion)
+        pruebasGrabacion (engine, dir);
+
+    te::txsTrackAudibility = nullptr;
+    dir.deleteRecursively();
+    return fallos;
+}

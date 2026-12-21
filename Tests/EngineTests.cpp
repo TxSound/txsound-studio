@@ -17,6 +17,7 @@
 namespace te = tracktion;
 using namespace txs;
 
+int pruebasEdicion (bool edicion, bool grabacion);       // EdicionTests.cpp (S2c)
 
 static int pruebasBase()
 {
@@ -597,14 +598,18 @@ static int pruebasBase()
     return fallos;
 }
 
-// Sin argumentos se ejecutan todas 
+// Sin argumentos se ejecutan todas; "base", "edicion" o "grabacion", solo esas (se pueden lanzar a la vez)
 int main (int argc, char** argv)
 {
     std::setvbuf (stdout, nullptr, _IONBF, 0);
     juce::ScopedJuceInitialiser_GUI juce;
     const juce::String que (argc > 1 ? argv[1] : "");
 
-    if (que != "edicion")   pruebasBase();
+    if (que.isEmpty() || que == "base")
+        pruebasBase();
+
+    if (que != "base")
+        pruebasEdicion (que != "grabacion", que != "edicion");
 
     std::printf (fallos ? "\n%d fallos\n" : "\nTodo bien\n", fallos);
     return fallos ? 1 : 0;

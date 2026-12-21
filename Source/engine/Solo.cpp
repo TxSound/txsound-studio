@@ -1,0 +1,231 @@
+#include "Solo.h"
+#include "Routing.h"
+#include <set>
+
+namespace txs::Solo
+{
+
+static const juce::Identifier txSoloSafe ("txSoloSafe");
+
+namespace
+{
+    struct Sets { std::set<const te::Track*> audible, silent; };
+
+    struct Graph
+    {
+        struct Node { te::AudioTrack* track = nullptr; te::AudioTrack* out = nullptr; juce::Array<te::AudioTrack*> sends; };
+        std::vector<Node> nodes;
+
+        explicit Graph (te::Edit& edit)
+        {
+            std::map<int, te::AudioTrack*> buses;
+            const auto tracks = te::getAudioTracks (edit);
+
+            for (auto t : tracks)
+                if (const int b = Routing::fxBus (*t); b >= 0)
+                    buses[b] = t;
+
+            for (auto t : tracks)
+            {
+                Node n;
+                n.track = t;
+                n.out = dynamic_cast<te::AudioTrack*> (t->getOutput().getDestinationTrack());
+
+                for (auto s : Routing::getSends (*t))
+                    if (auto i = buses.find (s->busNumber.get()); i != buses.end() && ! s->isMute())
+                        n.sends.add (i->second);
+
+                nodes.push_back (std::move (n));
+            }
+        }
+
+        const Node* find (const te::Track* t) const
+        {
+            for (auto& n : nodes)
+                if (n.track == t)
+                    return &n;
+
+            return nullptr;
+        }
+
+        /** Todo lo que recibe la senal de t. */
+        void downstream (const te::Track* t, std::set<const te::Track*>& r) const
+        {
+            if (! r.insert (t).second)
+                return;
+
+            if (auto n = find (t))
+            {
+                if (n->out != nullptr)
+                    downstream (n->out, r);
+
+                for (auto s : n->sends)
+                    downstream (s, r);
+            }
+        }
+
+        /** Lo que hace falta para que t tenga senal: por salida suena; por envio se procesa sin sonar. */
+        void upstream (const te::Track* t, bool silently, Sets& r, std::set<std::pair<const te::Track*, bool>>& seen) const
+        {
+            if (! seen.insert ({ t, silently }).second)
+                return;
+
+            (silently ? r.silent : r.audible).insert (t);
+
+            for (auto& n : nodes)
+            {
+                if (n.out == t)                 upstream (n.track, false, r, seen);
+                if (n.sends.contains (const_cast<te::AudioTrack*> (dynamic_cast<const te::AudioTrack*> (t))))
+                                                upstream (n.track, true, r, seen);
+            }
+        }
+    };
+
+    Sets compute (te::Edit& edit)
+    {
+        Graph g (edit);
+        Sets r;
+        std::set<std::pair<const te::Track*, bool>> seen;
+
+        for (auto& n : g.nodes)
+        {
+            if (n.track->isSolo (false))
+            {
+                g.downstream (n.track, r.audible);
+                g.upstream (n.track, false, r, seen);
+            }
+            else if (isSafe (*n.track))
+            {
+                r.audible.insert (n.track);
+
+                // Un bus en safe tiene que poder llegar al master por los grupos que haya detras
+                for (auto d = n.out; d != nullptr && r.audible.insert (d).second;)
+                {
+                    auto next = g.find (d);
+                    d = next != nullptr ? next->out : nullptr;
+                }
+            }
+        }
+
+        return r;
+    }
+}
+
+void install()
+{
+    te::txsTrackAudibility = [] (te::Track& t, bool anySolo, bool& audible, bool& silently)
+    {
+        auto at = dynamic_cast<te::AudioTrack*> (&t);
+
+        if (! anySolo || at == nullptr)
+            return;
+
+        if (at->isMuted (true))
+        {
+            audible = false;
+            return;
+        }
+
+        const auto r = compute (t.edit);
+        audible = r.audible.count (&t) > 0;
+        silently = ! audible && r.silent.count (&t) > 0;
+    };
+}
+
+int count (te::Edit& edit)
+{
+    int n = 0;
+
+    for (auto t : te::getAudioTracks (edit))
+        if (t->isSolo (false))
+            ++n;
+
+    return n;
+}
+
+void clearAll (te::Edit& edit)
+{
+    for (auto t : te::getAudioTracks (edit))
+        if (t->isSolo (false))
+            t->setSolo (false);
+}
+
+void toggle (te::AudioTrack& t, bool exclusive)
+{
+    const bool was = t.isSolo (false);
+
+    if (! exclusive)
+    {
+        t.setSolo (! was);
+        return;
+    }
+
+    const bool wasOnly = was && count (t.edit) == 1;
+
+    for (auto o : te::getAudioTracks (t.edit))
+        if (o != &t && o->isSolo (false))
+            o->setSolo (false);
+
+    t.setSolo (! wasOnly);
+}
+
+bool isSafe (const te::AudioTrack& t)      { return (bool) t.state.getProperty (txSoloSafe, false); }
+
+void setSafe (te::AudioTrack& t, bool on)
+{
+    if (on)
+        t.setSolo (false);
+
+    if (on) t.state.setProperty (txSoloSafe, true, &t.edit.getUndoManager());
+    else    t.state.removeProperty (txSoloSafe, &t.edit.getUndoManager());
+
+    refresh (t.edit);
+}
+
+Light light (te::AudioTrack& t)
+{
+    if (t.isSolo (false))   return Light::solo;
+    if (isSafe (t))         return Light::safe;
+
+    return t.edit.areAnyTracksSolo() && t.shouldBePlayed() ? Light::linked : Light::off;
+}
+
+void refresh (te::Edit& edit)              { edit.updateMuteSoloStatuses(); }
+
+//==============================================================================
+Watcher::Watcher (te::Edit& e) : edit (e), state (e.state)
+{
+    state.addListener (this);
+    refresh (edit);
+}
+
+Watcher::~Watcher()
+{
+    cancelPendingUpdate();
+    state.removeListener (this);
+}
+
+static bool matters (const juce::ValueTree& v)
+{
+    return v.hasType (te::IDs::TRACK) || v.hasType (te::IDs::OUTPUTDEVICES) || v.hasType (te::IDs::DEVICE)
+        || (v.hasType (te::IDs::PLUGIN) && v[te::IDs::type].toString().startsWith ("aux"));
+}
+
+void Watcher::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& id)
+{
+    if (v.hasType (te::IDs::TRACK) ? id == txSoloSafe
+                                   : v.hasType (te::IDs::PLUGIN) ? matters (v) && (id == te::IDs::busNum || id == te::IDs::volume)
+                                                                 : matters (v))
+        triggerAsyncUpdate();
+}
+
+void Watcher::valueTreeChildAdded (juce::ValueTree&, juce::ValueTree& c)            { if (matters (c)) triggerAsyncUpdate(); }
+void Watcher::valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree& c, int)     { if (matters (c)) triggerAsyncUpdate(); }
+
+void Watcher::handleAsyncUpdate()
+{
+    if (edit.areAnyTracksSolo())
+        refresh (edit);
+}
+
+} // namespace txs::Solo

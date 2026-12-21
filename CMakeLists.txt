@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.4.4 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.5.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -87,6 +87,17 @@ juce_add_binary_data(TxStudioData
     SOURCES
         Resources/help/es.json)
 
+# Edicion y grabacion (S2c): sin interfaz, tambien en las pruebas del motor
+set(TXSTUDIO_S2C_SOURCES
+    Source/engine/Solo.cpp
+    Source/engine/Grid.cpp
+    Source/engine/ClipOps.cpp
+    Source/engine/Folders.cpp
+    Source/engine/ClipGain.cpp
+    Source/engine/SpeechSegments.cpp
+    Source/engine/Recorder.cpp
+    Source/engine/Takes.cpp)
+
 target_sources(TxStudio PRIVATE
     Source/Main.cpp
     Source/engine/StudioEngine.cpp
@@ -103,6 +114,7 @@ target_sources(TxStudio PRIVATE
     Source/engine/StudioMackie.cpp
     Source/engine/FaderCalibrator.cpp
     Source/engine/Controllers.cpp
+    ${TXSTUDIO_S2C_SOURCES}
     Source/ui/MainComponent.cpp
     Source/ui/TransportBar.cpp
     Source/ui/EditView.cpp
@@ -184,7 +196,7 @@ option(TXSTUDIO_ENGINE_TESTS "Compilar TxStudioEngineTests" ON)
 if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     juce_add_console_app(TxStudioEngineTests PRODUCT_NAME "TxStudioEngineTests")
     target_sources(TxStudioEngineTests PRIVATE
-        Tests/EngineTests.cpp Source/engine/SessionTimecode.cpp Source/engine/Timecode.cpp Source/engine/Markers.cpp
+        Tests/EngineTests.cpp Tests/EdicionTests.cpp ${TXSTUDIO_S2C_SOURCES} Source/engine/SessionTimecode.cpp Source/engine/Timecode.cpp Source/engine/Markers.cpp
         Source/engine/Routing.cpp Source/engine/TrackHelpers.cpp Source/engine/MeterTapPlugin.cpp
         Source/engine/Normalize.cpp Source/engine/HuiSurface.cpp Source/engine/StudioMackie.cpp Source/engine/FaderCalibrator.cpp Source/engine/Controllers.cpp
         common/Source/dsp/Loudness.cpp)
@@ -196,5 +208,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
         tracktion::tracktion_core tracktion::tracktion_engine tracktion::tracktion_graph
         juce::juce_audio_devices juce::juce_audio_processors juce::juce_audio_utils juce::juce_dsp
         juce::juce_recommended_config_flags)
-    add_test(NAME TxStudioEngineTests COMMAND TxStudioEngineTests)
+    add_test(NAME TxStudioEngineTests COMMAND TxStudioEngineTests base)
+    add_test(NAME TxStudioEditTests COMMAND TxStudioEngineTests edicion)
+    add_test(NAME TxStudioRecordTests COMMAND TxStudioEngineTests grabacion)
 endif()
