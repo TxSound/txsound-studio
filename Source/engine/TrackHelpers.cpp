@@ -1,5 +1,6 @@
 #include "TrackHelpers.h"
 #include "MeterTapPlugin.h"
+#include "Automation.h"
 
 namespace txs::TrackHelpers
 {
@@ -230,6 +231,7 @@ bool isUserInsert (te::Plugin& p)
     return dynamic_cast<te::VolumeAndPanPlugin*> (&p) == nullptr
         && dynamic_cast<te::LevelMeterPlugin*> (&p) == nullptr
         && dynamic_cast<MeterTapPlugin*> (&p) == nullptr
+        && dynamic_cast<AutoMutePlugin*> (&p) == nullptr
         && dynamic_cast<te::AuxSendPlugin*> (&p) == nullptr      // envios: van en su propia seccion
         && dynamic_cast<te::AuxReturnPlugin*> (&p) == nullptr    // retorno de una pista FX
         && ! (bool) p.state.getProperty (txInstrumentId, false);
@@ -269,6 +271,7 @@ void insertPluginAt (te::PluginList& list, te::Plugin::Ptr plugin, int slot, boo
 
             // (y antes de los envios pre-fader: como en Pro Tools, los envios salen tras los inserts)
             if ((! isMaster && (dynamic_cast<te::VolumeAndPanPlugin*> (p) != nullptr
+                                  || dynamic_cast<AutoMutePlugin*> (p) != nullptr
                                   || dynamic_cast<te::AuxSendPlugin*> (p) != nullptr))
                  || dynamic_cast<MeterTapPlugin*> (p) != nullptr)
             {

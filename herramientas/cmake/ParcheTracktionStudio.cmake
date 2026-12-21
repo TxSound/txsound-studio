@@ -34,9 +34,48 @@ function(txs_parche_tracktion_puertos TE_DIR)
     file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
 endfunction()
 
+# Automatizacion (S2d). El grabador de Tracktion no se usa: Studio tiene el suyo (Source/engine/Automation.cpp).
+#   - txsParameterEvent: cada cambio hecho a mano o por un plugin (no por la curva), y cada toque.
+#   - txsSetWriting: mientras se escribe o se sujeta un control, la curva no lo mueve.
+#   - txsSetExplicitValue: valor que queda si la curva desaparece (deshacer la primera pasada).
+#   - Mover un control nunca cambia la curva por su cuenta (Tracktion movia el punto si solo habia uno).
+#   - Deshacer un cambio de fader mueve el fader (Tracktion solo cambiaba el valor guardado en la sesion).
+function(txs_parche_tracktion_automatizacion TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_automatizacion_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    set(h "${TE_DIR}/model/automation/tracktion_AutomatableParameter.h")
+    set(c "${TE_DIR}/model/automation/tracktion_AutomatableParameter.cpp")
+    _txs_cambiar("${h}" "class AutomatableParameter   : public"
+                 "class AutomatableParameter;\n\n/** TxSound: que ha pasado con un parametro. */\nenum class TxsParameterEvent { changed, gestureBegin, gestureEnd };\ninline std::function<void (AutomatableParameter&, TxsParameterEvent, float oldValue)> txsParameterEvent;\n\nclass AutomatableParameter   : public")
+    _txs_cambiar("${h}" "    /** this is called before and after playback or recording. */"
+                 "    /** TxSound: mientras se escribe, la curva no mueve el parametro. */\n    void txsSetWriting (bool b)                                     { isRecording = b; }\n    void txsSetExplicitValue (float v)                              { currentParameterValue = v; }\n    float txsPreviousExplicitValue = 0.0f;                          // antes del ultimo setParameter\n\n    /** this is called before and after playback or recording. */")
+    _txs_cambiar("${c}" "            curveHasChanged();\n\n            if (auto epc = ed.getTransport().getCurrentPlaybackContext())"
+                 "            if (txsParameterEvent)\n                txsParameterEvent (*this, TxsParameterEvent::changed, oldValue);\n\n            if (auto epc = ed.getTransport().getCurrentPlaybackContext())")
+    _txs_cambiar("${c}" "    currentParameterValue = value;\n    setParameterValue (value, false);"
+                 "    txsPreviousExplicitValue = currentParameterValue;\n    currentParameterValue = value;\n    setParameterValue (value, false);")
+    _txs_cambiar("${c}" "                        if (numPoints == 1)\n                            curve.movePoint (0, curve.getPointTime (0), value, false);"
+                 "                        juce::ignoreUnused (numPoints);")
+    _txs_cambiar("${c}" "                attachedValue->cancelPendingUpdate();\n                attachedValue->setValue (value);"
+                 "                if (isRecording)\n                {\n                    attachedValue->triggerAsyncUpdate();\n                }\n                else\n                {\n                    attachedValue->cancelPendingUpdate();\n                    attachedValue->setValue (value);\n                }")
+    _txs_cambiar("${c}" "    listeners.call (&Listener::parameterChangeGestureBegin, *this);\n"
+                 "    listeners.call (&Listener::parameterChangeGestureBegin, *this);\n\n    if (txsParameterEvent)\n        txsParameterEvent (*this, TxsParameterEvent::gestureBegin, currentBaseValue);\n")
+    _txs_cambiar("${c}" "    listeners.call (&Listener::parameterChangeGestureEnd, *this);\n"
+                 "    listeners.call (&Listener::parameterChangeGestureEnd, *this);\n\n    if (txsParameterEvent)\n        txsParameterEvent (*this, TxsParameterEvent::gestureEnd, currentBaseValue);\n")
+    _txs_cambiar("${c}" "    jassert(gestureCount == 0);\n    gestureCount++;" "    gestureCount++;")
+    _txs_cambiar("${c}" "    gestureCount--;\n    jassert(gestureCount == 0);" "    gestureCount--;")
+    _txs_cambiar("${c}" "        listeners.call (&Listener::currentValueChanged, *this);\n    }\n}\n\nvoid AutomatableParameter::valueTreeChildAdded"
+                 "        if (getEdit().getUndoManager().isPerformingUndoRedo())\n            attachedValue->updateParameterFromValue();\n\n        listeners.call (&Listener::currentValueChanged, *this);\n    }\n}\n\nvoid AutomatableParameter::valueTreeChildAdded")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+    message(STATUS "TxSound: enganches de automatizacion aplicados a Tracktion")
+endfunction()
+
 function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     set(te "${TRACKTION_MODULES_DIR}/tracktion_engine")
     txs_parche_tracktion_puertos("${te}")
+    txs_parche_tracktion_automatizacion("${te}")
     set(marca "${te}/txs_parche_studio_1.txt")
     if(EXISTS "${marca}")
         return()

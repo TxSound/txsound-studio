@@ -115,7 +115,13 @@ Result exportMix (te::Edit& edit, const Settings& s)
     p.canRenderInMono = false;
     p.checkNodesForAudio = false;
 
-    auto rendered = te::Renderer::renderToFile ("Exportando la mezcla", p);
+    // Sin el motor en vivo mientras dura: si no, los dos mueven a la vez los mismos plugins y faders
+    juce::File rendered;
+    {
+        edit.getTransport().stop (false, true);
+        const te::Edit::ScopedRenderStatus soloRender (edit, true);
+        rendered = te::Renderer::renderToFile ("Exportando la mezcla", p);
+    }
 
     if (! rendered.existsAsFile())
     {

@@ -48,6 +48,8 @@ struct MotorPruebas : public te::EngineBehaviour
 {
     // Sin abrir la tarjeta de sonido ni los puertos MIDI: las pruebas renderizan sin dispositivos
     bool autoInitialiseDeviceManager() override { return false; }
+    bool interpolateAutomation() override { return false; }
+    bool arePluginsRemappedWhenTempoChanges() override { return false; }
 
     ControlSurfaces getDesiredControlSurfaces() override
     {

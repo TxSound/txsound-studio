@@ -4,6 +4,7 @@
 #include "SessionTimecode.h"
 #include "Recorder.h"
 #include "Solo.h"
+#include "Automation.h"
 
 namespace te = tracktion;
 
@@ -72,6 +73,7 @@ private:
     std::unique_ptr<SessionTc::AbsoluteClips> absoluteClips;   // despues de edit: se destruye antes
     std::unique_ptr<Solo::Watcher> soloWatcher;
     std::unique_ptr<Recorder> recorder;
+    std::unique_ptr<Automation> automation;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioEngine)
 };

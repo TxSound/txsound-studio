@@ -120,6 +120,10 @@ namespace
         // Como en Pro Tools/Nuendo por defecto: el audio grabado no se estira al cambiar el tempo
         bool areAudioClipsRemappedWhenTempoChanges() override            { return false; }
         bool areAutoTempoClipsRemappedWhenTempoChanges() override        { return false; }
+        bool arePluginsRemappedWhenTempoChanges() override               { return false; }     // y su automatizacion tampoco
+
+        // Curvas exactas: por defecto Tracktion las trocea cada 10 ms (y rehace todos los trozos con cada cambio)
+        bool interpolateAutomation() override                            { return false; }
         bool areClipSlotsEnabled() override                              { return false; }
 
         // En Sustituir, lo que habia en la pista no se oye mientras se graba encima
@@ -147,6 +151,7 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
 
     engine->getPluginManager().createBuiltInType<MeterTapPlugin>();
     engine->getPluginManager().createBuiltInType<ClipGainPlugin>();
+    engine->getPluginManager().createBuiltInType<AutoMutePlugin>();
     Solo::install();
     selectionManager = std::make_unique<te::SelectionManager> (*engine);
 
@@ -259,6 +264,7 @@ void StudioEngine::attachEdit (std::unique_ptr<te::Edit> newEdit)
     Solo::refresh (*edit);
     recorder = std::make_unique<Recorder> (*edit);
     recorder->onRecorded = [this] { triggerAsyncUpdate(); };
+    automation = std::make_unique<Automation> (*edit);
     engine->getExternalControllerManager().setCurrentEdit (edit.get(), selectionManager.get());
 
     sendChangeMessage();
@@ -277,7 +283,9 @@ void StudioEngine::closeSession()
 
     edit->getTransport().stop (false, true);
     cancelPendingUpdate();
+    automation->finishAll();
     saveSession();
+    automation.reset();
     recorder.reset();
     soloWatcher.reset();
     selectionManager->deselectAll();
