@@ -59,7 +59,46 @@ class Application : public juce::JUCEApplication
 public:
     const juce::String getApplicationName() override       { return TXSTUDIO_PRODUCT_NAME; }
     const juce::String getApplicationVersion() override    { return TXSTUDIO_VERSION; }
-    bool moreThanOneInstanceAllowed() override             { return true; }   // el escaneo de plugins usa otro proceso
+
+    /** Una sola ventana de Studio: dos a la vez se pelearian por la tarjeta y podrian pisar la misma sesion.
+        El escaneo de plugins si es otro proceso (Tracktion lo lanza con «PluginScan»). */
+    bool moreThanOneInstanceAllowed() override             { return getCommandLineParameters().contains ("PluginScan"); }
+
+    /** Se ha hecho doble clic en una sesion (o en el programa) con Studio ya abierto. */
+    void anotherInstanceStarted (const juce::String& commandLine) override
+    {
+        if (window == nullptr)
+            return;
+
+        window->setMinimised (false);
+        window->toFront (true);
+        open (commandLine);
+    }
+
+    void open (const juce::String& commandLine)
+    {
+        const juce::File file (juce::File::isAbsolutePath (commandLine.trim().unquoted()) ? commandLine.trim().unquoted() : juce::String());
+
+        if (! file.hasFileExtension (StudioEngine::sessionExtension) || ! file.existsAsFile())
+            return;
+
+        if (auto e = studio->getEdit())
+        {
+            if (te::EditFileOperations (*e).getEditFile() == file)
+                return;                                     // ya es la que esta abierta
+
+            if (e->getTransport().isRecording() || juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0)
+            {
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, tx::T ("Abrir sesión"),
+                    tx::T ("No se ha abierto «") + file.getFileNameWithoutExtension()
+                      + tx::T ("»: antes hay que terminar de grabar o cerrar la ventana que está abierta."));
+                return;
+            }
+        }
+
+        if (const auto r = studio->openSession (file); r.failed())
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, tx::T ("Abrir sesión"), r.getErrorMessage());
+    }
 
     void initialise (const juce::String& commandLine) override
     {
@@ -72,10 +111,7 @@ public:
         window = std::make_unique<MainWindow> (*studio, *commands);
 
         // Abrir una sesion pasada por linea de comandos (doble clic en un .txstudio)
-        auto arg = commandLine.trim().unquoted().trim();
-
-        if (arg.endsWithIgnoreCase (StudioEngine::sessionExtension) && juce::File (arg).existsAsFile())
-            studio->openSession (juce::File (arg));
+        open (commandLine);
     }
 
     void shutdown() override

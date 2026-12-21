@@ -32,6 +32,7 @@ WizardSmallImageFile=..\common\Resources\logo\asistente-pequeno-*.bmp
 Compression=lzma2
 SolidCompression=yes
 CloseApplications=yes
+ChangesAssociations=yes
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
@@ -39,6 +40,10 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
 spanish.WelcomeLabel2=Se instalará TxSound Studio {#AppVersion}, el DAW gratuito de TxSound.%n%nLas sesiones se guardan en Documentos\TxSound Studio. Los plugins TxSound se instalan aparte (TxSound Hub).
+
+[CustomMessages]
+spanish.SesionStudio=Sesión de TxSound Studio
+english.SesionStudio=TxSound Studio session
 
 [Tasks]
 Name: "escritorio"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -49,11 +54,19 @@ Type: files; Name: "{app}\TxSound Studio Edu.exe"
 
 [Files]
 Source: "..\build\TxStudio_artefacts\Release\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "sesion.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENCIA-GPLv3.txt"; Flags: ignoreversion
 Source: "..\docs\LEEME.txt"; DestDir: "{app}"; Flags: ignoreversion isreadme
 #ifdef AsioSdkDir
 Source: "{#AsioSdkDir}\LICENSE.txt"; DestDir: "{app}"; DestName: "LICENCIA-ASIO-SDK.txt"; Flags: ignoreversion
 #endif
+
+; Sesiones (.txstudio): icono propio y doble clic para abrirlas
+[Registry]
+Root: HKLM; Subkey: "Software\Classes\.txstudio"; ValueType: string; ValueData: "TxSound.Studio.Sesion"; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKLM; Subkey: "Software\Classes\TxSound.Studio.Sesion"; ValueType: string; ValueData: "{cm:SesionStudio}"; Flags: uninsdeletekey
+Root: HKLM; Subkey: "Software\Classes\TxSound.Studio.Sesion\DefaultIcon"; ValueType: string; ValueData: "{app}\sesion.ico"
+Root: HKLM; Subkey: "Software\Classes\TxSound.Studio.Sesion\shell\open\command"; ValueType: string; ValueData: """{app}\{#AppExe}"" ""%1"""
 
 [Icons]
 Name: "{commonprograms}\TxSound Studio"; Filename: "{app}\{#AppExe}"
