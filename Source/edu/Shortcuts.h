@@ -38,7 +38,7 @@ namespace Cmd
 
 /**
     Perfiles de atajos: el alumno trabaja con las teclas del DAW profesional que va a usar.
-    "protools": Pro Tools (Windows).  "cubase": Cubase / Nuendo.
+    "protools", "cubase" (Cubase / Nuendo), "reaper", "flstudio", "logic" (Comando = Ctrl, Opcion = Alt) y "studioone".
 */
 namespace Shortcuts
 {
@@ -47,6 +47,9 @@ namespace Shortcuts
 
     /** Aplica un perfil al gestor de comandos (borra las teclas anteriores). */
     void applyProfile (juce::ApplicationCommandManager&, const juce::String& id);
+
+    /** Si el perfil da alguna tecla a esa orden. */
+    bool hasKey (const juce::String& id, juce::CommandID);
 
     /** Teclas repetidas en un perfil (para las pruebas): debe salir vacio. */
     juce::StringArray findClashes (const juce::String& id);

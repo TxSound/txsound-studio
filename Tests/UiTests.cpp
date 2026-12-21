@@ -213,8 +213,24 @@ int main (int argc, char** argv)
         ver (! Folders::isCollapsed (*dia), "y la despliega");
 
         // --- Edicion (0.8)
-        ver (Shortcuts::findClashes ("protools").isEmpty() && Shortcuts::findClashes ("cubase").isEmpty(), "atajos: ninguna tecla repetida",
-             Shortcuts::findClashes ("protools").joinIntoString (", ") + " | " + Shortcuts::findClashes ("cubase").joinIntoString (", "));
+        for (auto& id : Shortcuts::getProfileIds())
+        {
+            juce::StringArray faltan;
+            for (auto cmd : { Cmd::playStop, Cmd::record, Cmd::returnToStart, Cmd::toggleLoop, Cmd::toggleClick, Cmd::undo, Cmd::redo, Cmd::saveSession, Cmd::exportMix, Cmd::importAudio, Cmd::addTracks,
+                              Cmd::split, Cmd::deleteSelection, Cmd::fadeIn, Cmd::fadeOut, Cmd::toggleMixer, Cmd::mixerWindow, Cmd::zoomIn, Cmd::zoomOut, Cmd::zoomToFit, Cmd::nudgeLeft, Cmd::nudgeRight,
+                              Cmd::toggleGrid, Cmd::addMarker, Cmd::addCycleMarker, Cmd::clipToCursor, Cmd::clipEndToCursor, Cmd::nextEdge, Cmd::prevEdge, Cmd::recoverLast, Cmd::togglePunch,
+                              Cmd::selectByTimecode, Cmd::toggleAutoLanes, Cmd::cycleScroll })
+                if (! Shortcuts::hasKey (id, cmd)) faltan.add (commands.getNameOfCommand (cmd));
+            const auto repes = Shortcuts::findClashes (id);
+            ver (repes.isEmpty() && faltan.isEmpty(), ("atajos " + Shortcuts::getProfileName (id) + ": sin repetir y con lo esencial").toRawUTF8(), repes.joinIntoString (", ") + " | " + faltan.joinIntoString (", "));
+        }
+        {
+            Shortcuts::applyProfile (commands, "logic");
+            auto* km = commands.getKeyMappings();
+            ver (km->findCommandForKeyPress (juce::KeyPress ('t', juce::ModifierKeys::commandModifier, 0)) == Cmd::split
+                     && km->findCommandForKeyPress (juce::KeyPress (juce::KeyPress::rightKey, juce::ModifierKeys::commandModifier, 0)) == Cmd::zoomIn, "al elegir un perfil se aplican sus teclas");
+            Shortcuts::applyProfile (commands, "protools");
+        }
         {
             auto vista = buscar<EditView> (main);
             auto& tr = e.getTransport();

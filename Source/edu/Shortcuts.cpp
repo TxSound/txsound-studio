@@ -45,6 +45,180 @@ namespace
         };
     }
 
+    /** Las teclas del programa mandan sobre las comunes: si coinciden, la comun desaparece. */
+    std::vector<Binding> over (std::vector<Binding> base, const std::vector<Binding>& own)
+    {
+        for (auto& o : own)
+            base.erase (std::remove_if (base.begin(), base.end(), [&o] (auto& b) { return b.key == o.key; }), base.end());
+
+        base.insert (base.end(), own.begin(), own.end());
+        return base;
+    }
+
+    // En los cuatro perfiles siguientes, la primera parte son teclas de cada programa; en la segunda, las de funciones
+    // que ese programa no trae asignadas (o usa con teclas incomodas en un teclado espanol).
+
+    std::vector<Binding> reaper()
+    {
+        return over (common(), {
+            { Cmd::record,           KP ('r', ctrl, 0) },
+            { Cmd::toggleLoop,       KP ('r', 0, 0) },
+            { Cmd::returnToStart,    KP ('w', 0, 0) },
+            { Cmd::returnToStart,    KP (KP::homeKey, ctrl, 0) },
+            { Cmd::toggleClick,      KP ('m', ctrl | shift, 0) },
+            { Cmd::exportMix,        KP ('r', ctrl | alt, 0) },
+            { Cmd::addMonoTrack,     KP ('t', ctrl, 0) },
+            { Cmd::split,            KP ('s', 0, 0) },
+            { Cmd::fadeIn,           KP ('i', ctrl | alt, 0) },
+            { Cmd::fadeOut,          KP ('o', ctrl | alt, 0) },
+            { Cmd::normalize,        KP ('n', ctrl | shift, 0) },
+            { Cmd::toggleMixer,      KP ('m', ctrl, 0) },
+            { Cmd::zoomIn,           KP ('+', 0, 0) },
+            { Cmd::zoomIn,           KP ('=', 0, 0) },
+            { Cmd::zoomIn,           KP (KP::numberPadAdd) },
+            { Cmd::zoomOut,          KP ('-', 0, 0) },
+            { Cmd::zoomOut,          KP (KP::numberPadSubtract) },
+            { Cmd::nudgeLeft,        KP (',', 0, 0) },
+            { Cmd::nudgeRight,       KP ('.', 0, 0) },
+            { Cmd::toggleGrid,       KP ('s', alt, 0) },
+            { Cmd::addMarker,        KP ('m', 0, 0) },
+            { Cmd::addCycleMarker,   KP ('r', shift, 0) },       // region del tramo
+            { Cmd::prevMarker,       KP ('[', 0, 0) },
+            { Cmd::nextMarker,       KP (']', 0, 0) },
+            { Cmd::gotoTimecode,     KP ('j', ctrl, 0) },
+            { Cmd::toggleAutoLanes,  KP ('v', 0, 0) },
+            { Cmd::clearSolos,       KP (KP::F6Key, alt, 0) },
+
+            { Cmd::addTracks,        KP ('t', ctrl | shift, 0) },
+            { Cmd::importAudio,      KP ('i', ctrl | shift, 0) },
+            { Cmd::recoverLast,      KP ('r', ctrl | shift, 0) },
+            { Cmd::prevMarker,       KP ('b', shift, 0) },
+            { Cmd::nextMarker,       KP ('n', shift, 0) },
+            { Cmd::zoomToFit,        KP ('f', shift, 0) },
+            { Cmd::loopToSelection,  KP ('p', 0, 0) },
+            { Cmd::togglePunch,      KP ('p', ctrl | shift, 0) },
+            { Cmd::selectByTimecode, KP ('t', shift | alt, 0) },
+            { Cmd::mixerWindow,      KP ('m', shift | alt, 0) },
+        });
+    }
+
+    std::vector<Binding> flStudio()
+    {
+        return over (common(), {
+            { Cmd::record,           KP ('r', 0, 0) },
+            { Cmd::returnToStart,    KP (KP::homeKey) },
+            { Cmd::toggleClick,      KP ('m', ctrl, 0) },
+            { Cmd::exportMix,        KP ('r', ctrl, 0) },
+            { Cmd::split,            KP (KP::insertKey) },       // cortar en el cursor
+            { Cmd::toggleMixer,      KP (KP::F9Key) },
+            { Cmd::zoomIn,           KP (KP::pageUpKey) },
+            { Cmd::zoomOut,          KP (KP::pageDownKey) },
+            { Cmd::zoomToFit,        KP ('4', shift, 0) },
+            { Cmd::zoomToFit,        KP ('$', shift, 0) },       // Mayus+4 en teclado americano
+            { Cmd::zoomToFit,        KP (0xb7, shift, 0) },      // y en el espanol
+            { Cmd::toggleGrid,       KP (KP::backspaceKey) },
+            { Cmd::addMarker,        KP ('t', ctrl, 0) },
+            { Cmd::addMarker,        KP ('t', alt, 0) },
+            { Cmd::prevMarker,       KP (KP::numberPadDivide, alt, 0) },
+            { Cmd::nextMarker,       KP (KP::numberPadMultiply, alt, 0) },
+            { Cmd::settings,         KP (KP::F10Key) },
+
+            { Cmd::toggleLoop,       KP ('l', ctrl | shift, 0) },
+            { Cmd::addTracks,        KP ('n', ctrl | shift, 0) },
+            { Cmd::importAudio,      KP ('i', ctrl | shift, 0) },
+            { Cmd::recoverLast,      KP ('r', ctrl | alt, 0) },
+            { Cmd::fadeIn,           KP ('i', ctrl | alt, 0) },
+            { Cmd::fadeOut,          KP ('o', ctrl | alt, 0) },
+            { Cmd::prevMarker,       KP ('b', shift, 0) },
+            { Cmd::nextMarker,       KP ('n', shift, 0) },
+            { Cmd::loopToSelection,  KP ('p', shift, 0) },
+            { Cmd::togglePunch,      KP ('p', ctrl | shift, 0) },
+            { Cmd::selectByTimecode, KP ('t', shift | alt, 0) },
+        });
+    }
+
+    std::vector<Binding> logic()        // Comando del Mac = Ctrl; Opcion = Alt
+    {
+        return over (common(), {
+            { Cmd::record,           KP ('r', 0, 0) },
+            { Cmd::recoverLast,      KP ('r', shift, 0) },       // Capture as Recording
+            { Cmd::returnToStart,    KP (KP::returnKey) },
+            { Cmd::toggleLoop,       KP ('c', 0, 0) },
+            { Cmd::loopToSelection,  KP ('u', ctrl, 0) },
+            { Cmd::toggleClick,      KP ('k', 0, 0) },
+            { Cmd::exportMix,        KP ('b', ctrl, 0) },
+            { Cmd::importAudio,      KP ('i', ctrl | shift, 0) },
+            { Cmd::addTracks,        KP ('n', ctrl | alt, 0) },
+            { Cmd::addMonoTrack,     KP ('a', ctrl | alt, 0) },
+            { Cmd::addInstrumentTrack, KP ('s', ctrl | alt, 0) },
+            { Cmd::split,            KP ('t', ctrl, 0) },
+            { Cmd::toggleMixer,      KP ('x', 0, 0) },
+            { Cmd::zoomIn,           KP (KP::rightKey, ctrl, 0) },
+            { Cmd::zoomOut,          KP (KP::leftKey, ctrl, 0) },
+            { Cmd::zoomToFit,        KP ('z', 0, 0) },
+            { Cmd::nudgeLeft,        KP (KP::leftKey, alt, 0) },
+            { Cmd::nudgeRight,       KP (KP::rightKey, alt, 0) },
+            { Cmd::clipToCursor,     KP (';', 0, 0) },
+            { Cmd::addMarker,        KP ('\'', alt, 0) },
+            { Cmd::addCycleMarker,   KP ('\'', shift | alt, 0) },
+            { Cmd::prevMarker,       KP (',', alt, 0) },
+            { Cmd::nextMarker,       KP ('.', alt, 0) },
+            { Cmd::gotoTimecode,     KP ('/', 0, 0) },
+            { Cmd::toggleAutoLanes,  KP ('a', 0, 0) },
+            { Cmd::cycleScroll,      KP ('`', 0, 0) },           // Catch Playhead
+            { Cmd::settings,         KP (',', ctrl, 0) },
+
+            { Cmd::record,           KP (KP::numberPadMultiply) },
+            { Cmd::gotoTimecode,     KP (KP::numberPadDivide) },
+            { Cmd::toggleGrid,       KP ('g', 0, 0) },
+            { Cmd::fadeIn,           KP ('i', ctrl | alt, 0) },
+            { Cmd::fadeOut,          KP ('o', ctrl | alt, 0) },
+            { Cmd::togglePunch,      KP ('p', ctrl | shift, 0) },
+            { Cmd::selectByTimecode, KP ('t', shift | alt, 0) },
+        });
+    }
+
+    std::vector<Binding> studioOne()
+    {
+        return over (common(), {
+            { Cmd::record,           KP (KP::numberPadMultiply) },
+            { Cmd::returnToStart,    KP (KP::numberPadDecimalPoint) },
+            { Cmd::returnToStart,    KP (',', 0, 0) },
+            { Cmd::toggleLoop,       KP (KP::numberPadDivide) },
+            { Cmd::toggleLoop,       KP ('/', 0, 0) },
+            { Cmd::loopToSelection,  KP ('p', shift, 0) },
+            { Cmd::loopToSelection,  KP ('p', 0, 0) },
+            { Cmd::toggleClick,      KP ('c', 0, 0) },
+            { Cmd::togglePunch,      KP ('i', 0, 0) },
+            { Cmd::exportMix,        KP ('e', ctrl, 0) },
+            { Cmd::importAudio,      KP ('o', ctrl | shift, 0) },
+            { Cmd::addTracks,        KP ('t', 0, 0) },
+            { Cmd::split,            KP ('x', alt, 0) },
+            { Cmd::normalize,        KP ('n', alt, 0) },
+            { Cmd::toggleMixer,      KP (KP::F3Key) },
+            { Cmd::zoomIn,           KP ('e', 0, 0) },
+            { Cmd::zoomOut,          KP ('w', 0, 0) },
+            { Cmd::zoomToFit,        KP ('z', alt, 0) },
+            { Cmd::nudgeLeft,        KP (KP::leftKey, alt, 0) },
+            { Cmd::nudgeRight,       KP (KP::rightKey, alt, 0) },
+            { Cmd::toggleGrid,       KP ('n', 0, 0) },
+            { Cmd::addMarker,        KP ('y', 0, 0) },
+            { Cmd::prevMarker,       KP ('b', shift, 0) },
+            { Cmd::nextMarker,       KP ('n', shift, 0) },
+            { Cmd::toggleAutoLanes,  KP ('a', 0, 0) },
+            { Cmd::cycleScroll,      KP ('f', 0, 0) },
+            { Cmd::settings,         KP (',', ctrl, 0) },
+
+            { Cmd::record,           KP ('*', shift, 0) },       // en teclado espanol es Mayus + '+'
+            { Cmd::record,           KP ('+', shift, 0) },
+            { Cmd::recoverLast,      KP (KP::numberPadMultiply, shift, 0) },
+            { Cmd::recoverLast,      KP ('r', ctrl | alt, 0) },
+            { Cmd::fadeIn,           KP ('i', ctrl | alt, 0) },
+            { Cmd::fadeOut,          KP ('o', ctrl | alt, 0) },
+            { Cmd::selectByTimecode, KP ('t', shift | alt, 0) },
+        });
+    }
+
     std::vector<Binding> proTools()
     {
         auto b = common();
@@ -118,16 +292,44 @@ namespace
             { Cmd::cycleScroll,     KP ('f', 0, 0) },            // autodesplazamiento de Cubase/Nuendo
             { Cmd::toggleGrid,      KP ('j', 0, 0) },
             { Cmd::togglePunch,     KP ('i', 0, 0) },
+            { Cmd::fadeIn,          KP ('i', ctrl | alt, 0) },
+            { Cmd::fadeOut,         KP ('o', ctrl | alt, 0) },
         });
         return b;
     }
 }
 
-juce::StringArray getProfileIds()               { return { "protools", "cubase" }; }
-
-juce::String getProfileName (const juce::String& id)
+namespace
 {
-    return id == "cubase" ? "Cubase / Nuendo" : "Pro Tools";
+    struct Profile { const char* id; const char* name; std::vector<Binding> (*bindings)(); };
+
+    // "cubase" se queda como identificador: ya esta guardado en los ajustes de quien lo usa
+    constexpr Profile profiles[] = { { "protools", "Pro Tools", proTools }, { "cubase", "Cubase / Nuendo", cubase }, { "reaper", "Reaper", reaper },
+                                     { "flstudio", "FL Studio", flStudio }, { "logic", "Logic Pro", logic }, { "studioone", "Studio One", studioOne } };
+
+    const Profile& find (const juce::String& id)
+    {
+        for (auto& p : profiles)
+            if (id == p.id)
+                return p;
+
+        return profiles[0];
+    }
+}
+
+juce::StringArray getProfileIds()
+{
+    juce::StringArray r;
+    for (auto& p : profiles) r.add (p.id);
+    return r;
+}
+
+juce::String getProfileName (const juce::String& id)        { return find (id).name; }
+
+bool hasKey (const juce::String& id, juce::CommandID cmd)
+{
+    const auto list = find (id).bindings();
+    return std::any_of (list.begin(), list.end(), [cmd] (auto& b) { return b.cmd == cmd; });
 }
 
 void applyProfile (juce::ApplicationCommandManager& cm, const juce::String& id)
@@ -135,14 +337,14 @@ void applyProfile (juce::ApplicationCommandManager& cm, const juce::String& id)
     auto* km = cm.getKeyMappings();
     km->clearAllKeyPresses();
 
-    for (auto& b : (id == "cubase" ? cubase() : proTools()))
+    for (auto& b : find (id).bindings())
         km->addKeyPress (b.cmd, b.key);
 }
 
 juce::StringArray findClashes (const juce::String& id)
 {
     juce::StringArray r;
-    const auto list = id == "cubase" ? cubase() : proTools();
+    const auto list = find (id).bindings();
 
     for (size_t i = 0; i < list.size(); ++i)
         for (size_t j = i + 1; j < list.size(); ++j)
@@ -159,7 +361,7 @@ juce::String describeProfile (juce::ApplicationCommandManager& cm, const juce::S
 
     juce::Array<juce::CommandID> done;
 
-    for (auto& b : (id == "cubase" ? cubase() : proTools()))
+    for (auto& b : find (id).bindings())
     {
         if (done.contains (b.cmd))
             continue;

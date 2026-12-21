@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 21 dic 2026 · Versión en curso: **0.9.0** (rama `s2g-marcadores-exportacion`, sobre `s2f-edicion`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0) y **marcadores y exportación** (0.9.0): pendientes de prueba real. En curso, lo último de lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`): los perfiles de atajos. Después, S3 vídeo.
+Última actualización: 21 dic 2026 · Versión en curso: **0.10.0** (rama `s2h-atajos`, sobre `s2g-marcadores-exportacion`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -68,6 +68,14 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.10.0 — Perfiles de atajos (rama `s2h-atajos`, 21 dic 2026)
+
+- Perfiles nuevos: **Reaper, FL Studio, Logic Pro y Studio One**, además de Pro Tools y Cubase / Nuendo (Ajustes > Atajos). En el de Logic, Comando es Ctrl y Opción es Alt.
+- Las teclas de cada programa mandan sobre las comunes de Studio. Lo que un programa no trae asignado lleva una tecla propia, para que lo esencial esté en todos.
+- Fuentes: manual en línea de FL Studio, ayuda de Logic 10.2.1 y listas de terceros para Reaper y Studio One. Lo que no salía en ellas es de memoria: Chema debe confirmarlo con los programas delante.
+- En el perfil de Nuendo, los fundidos tienen tecla: Ctrl+Alt+I y Ctrl+Alt+O.
+- Una prueba comprueba que ningún perfil repite teclas y que todos tienen lo esencial.
 
 ### 0.9.0 — Marcadores y exportación (rama `s2g-marcadores-exportacion`, 21 dic 2026)
 
