@@ -9,7 +9,7 @@ static const double preRolls[] = { 0.0, 1.0, 2.0, 3.0, 5.0, 10.0 };
 
 EditToolbar::EditToolbar (AppContext& c, GainTool& g) : ctx (c), gain (g)
 {
-    for (auto* b : { &grid, &punch, &gainLine })
+    for (auto* b : { &grid, &punch, &recover, &gainLine })
     {
         b->setWantsKeyboardFocus (false);
         addAndMakeVisible (b);
@@ -69,6 +69,7 @@ EditToolbar::EditToolbar (AppContext& c, GainTool& g) : ctx (c), gain (g)
             Recorder::setPreRoll (*e, preRolls[juce::jlimit (0, (int) std::size (preRolls) - 1, preRoll.getSelectedId() - 1)]);
     };
     punch.onClick = [this] { ctx.commands.invokeDirectly (Cmd::togglePunch, true); };
+    recover.onClick = [this] { ctx.commands.invokeDirectly (Cmd::recoverLast, true); };
     gainLine.onClick = [this] { ctx.commands.invokeDirectly (Cmd::toggleGainLine, true); };
     gainLevel.onChange = [this]
     {
@@ -82,6 +83,7 @@ EditToolbar::EditToolbar (AppContext& c, GainTool& g) : ctx (c), gain (g)
     HelpCatalog::tag (recordMode, "edit.recordMode");
     HelpCatalog::tag (punch, "edit.punch");
     HelpCatalog::tag (preRoll, "edit.punch");
+    HelpCatalog::tag (recover, "edit.recover");
     HelpCatalog::tag (gainLine, "edit.gainLine");
     HelpCatalog::tag (gainLevel, "edit.gainLine");
     startTimerHz (5);
@@ -120,6 +122,7 @@ void EditToolbar::resized()
     put (punch, 116);
     put (preRollLabel, 56);
     put (preRoll, 64);
+    put (recover, 84);
     gap();
     put (gainLine, 124);
     put (gainLevel, 92);

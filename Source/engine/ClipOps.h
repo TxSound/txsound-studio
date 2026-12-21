@@ -30,6 +30,9 @@ Clips isolate (te::Edit&, const juce::Array<te::AudioTrack*>&, double a, double 
 /** Lo mismo sin dividir: los clips que tocan ese tramo. */
 Clips within (const juce::Array<te::AudioTrack*>&, double a, double b);
 
+/** Siguiente (o anterior) inicio o final de clip desde un instante, en esas pistas. */
+std::optional<double> nextEdge (const juce::Array<te::AudioTrack*>&, double from, bool forward);
+
 // Color propio del clip; transparente = el de la pista
 juce::Colour colour (const te::Clip&);
 void setColour (te::Clip&, juce::Colour);

@@ -119,6 +119,19 @@ Clips isolate (te::Edit& e, const juce::Array<te::AudioTrack*>& tracks, double a
     return r;
 }
 
+std::optional<double> nextEdge (const juce::Array<te::AudioTrack*>& tracks, double from, bool forward)
+{
+    std::optional<double> best;
+
+    for (auto t : tracks)
+        for (auto c : t->getClips())
+            for (double e : { c->getPosition().getStart().inSeconds(), c->getPosition().getEnd().inSeconds() })
+                if (forward ? e > from + 0.0005 && (! best || e < *best) : e < from - 0.0005 && (! best || e > *best))
+                    best = e;
+
+    return best;
+}
+
 juce::Colour colour (const te::Clip& c)
 {
     const auto s = c.state[txColour].toString();

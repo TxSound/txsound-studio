@@ -14,7 +14,8 @@ namespace txs
 
 namespace
 {
-    constexpr int stripWidth = 100, masterWidth = 168;
+    constexpr int defaultStripWidth = 100, minStripWidth = 84, maxStripWidth = 240, masterWidth = 168;
+    const juce::Identifier txStripWidth ("txMixerWidth");
 
     //==========================================================================
     /** Aspecto de fader de mesa: escala en dB a la izquierda, ranura y tapa con raya central. */
@@ -1179,6 +1180,55 @@ private:
 //==============================================================================
 //  MixerView
 //==============================================================================
+/** Borde derecho de un canal: arrastrarlo cambia el ancho de todos. Doble clic: el de siempre. */
+class MixerView::WidthGrip : public juce::Component
+{
+public:
+    WidthGrip (MixerView& o, int i) : owner (o), index (i)
+    {
+        setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+        HelpCatalog::tag (*this, "mix.width");
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        if (isMouseOverOrDragging())
+        {
+            g.setColour (txui::accent.withAlpha (0.7f));
+            g.fillRect (getWidth() / 2 - 1, 0, 2, getHeight());
+        }
+    }
+
+    void mouseEnter (const juce::MouseEvent&) override          { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override           { repaint(); }
+    void mouseDoubleClick (const juce::MouseEvent&) override    { owner.setStripWidth (defaultStripWidth); }
+
+    void mouseDrag (const juce::MouseEvent& m) override
+    {
+        // El borde sigue al raton, aunque los canales de su izquierda tambien cambien
+        if (m.mouseWasDraggedSinceMouseDown())
+            owner.setStripWidth (juce::roundToInt ((float) m.getEventRelativeTo (&owner.stripHolder).x / (float) (index + 1)));
+    }
+
+private:
+    MixerView& owner;
+    int index;
+};
+
+int MixerView::stripWidth() const
+{
+    auto e = ctx.edit();
+    return e == nullptr ? defaultStripWidth : juce::jlimit (minStripWidth, maxStripWidth, (int) e->state.getProperty (txStripWidth, defaultStripWidth));
+}
+
+void MixerView::setStripWidth (int w)
+{
+    if (auto e = ctx.edit())
+        e->state.setProperty (txStripWidth, juce::jlimit (minStripWidth, maxStripWidth, w), nullptr);
+
+    resized();
+}
+
 MixerView::MixerView (AppContext& c) : ctx (c)
 {
     addAndMakeVisible (viewport);
@@ -1195,6 +1245,7 @@ MixerView::~MixerView()
 
 void MixerView::editChanged()
 {
+    grips.clear();
     strips.clear();
     master.reset();
     signature = "-";
@@ -1215,10 +1266,14 @@ void MixerView::resized()
 
     viewport.setBounds (r);
     const int h = r.getHeight() - (viewport.isHorizontalScrollBarShown() ? viewport.getScrollBarThickness() : 0);
-    stripHolder.setSize (juce::jmax (r.getWidth(), strips.size() * stripWidth), juce::jmax (100, h));
+    const int w = stripWidth();
+    stripHolder.setSize (juce::jmax (r.getWidth(), strips.size() * w + 4), juce::jmax (100, h));
 
     for (int i = 0; i < strips.size(); ++i)
-        strips[i]->setBounds (i * stripWidth, 0, stripWidth, stripHolder.getHeight());
+    {
+        strips[i]->setBounds (i * w, 0, w, stripHolder.getHeight());
+        grips[i]->setBounds ((i + 1) * w - 3, 0, 6, stripHolder.getHeight());
+    }
 }
 
 void MixerView::timerCallback()
@@ -1239,6 +1294,7 @@ void MixerView::rebuildIfNeeded()
         return;
 
     signature = sig;
+    grips.clear();
     strips.clear();
 
     auto scan = [this] { if (onScanPluginsRequested) onScanPluginsRequested(); };
@@ -1247,6 +1303,9 @@ void MixerView::rebuildIfNeeded()
     {
         for (auto t : Folders::visibleTracks (*e))
             stripHolder.addAndMakeVisible (strips.add (new ChannelStrip (ctx, *t, scan)));
+
+        for (int i = 0; i < strips.size(); ++i)
+            stripHolder.addAndMakeVisible (grips.add (new WidthGrip (*this, i)));       // encima de los canales
 
         if (master == nullptr)
         {

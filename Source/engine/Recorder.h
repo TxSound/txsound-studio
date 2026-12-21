@@ -47,6 +47,12 @@ public:
     /** Grabando: desde que instante de la linea de tiempo se dibuja lo que se esta grabando en esta vuelta. */
     double drawnFrom() const;
 
+    /** Grabacion retrospectiva: convierte en clip lo ultimo que ha entrado por las pistas armadas, aunque no se
+        estuviera grabando. Reproduciendo (o recien parado) cae donde sono; si no, en el cursor. Nunca tapa ni
+        recorta lo que ya hay. Devuelve un mensaje si no se puede. */
+    static constexpr int retrospectiveSeconds = 60;
+    juce::String recoverLast();
+
     /** Onda de lo que se esta grabando en una pista. «at»: segundo de esa onda que corresponde al cursor. */
     struct Live
     {

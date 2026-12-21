@@ -28,7 +28,9 @@ namespace Cmd
         // S2d
         toggleAutoLanes, suspendAutomation, automationFollowsClips,
         // 0.7
-        invertPolarity, selectByTimecode
+        invertPolarity, selectByTimecode,
+        // 0.8
+        nextEdge, prevEdge, clipEndToCursor, addTracks, recoverLast, tracksTaller, tracksShorter
     };
 }
 
@@ -43,6 +45,9 @@ namespace Shortcuts
 
     /** Aplica un perfil al gestor de comandos (borra las teclas anteriores). */
     void applyProfile (juce::ApplicationCommandManager&, const juce::String& id);
+
+    /** Teclas repetidas en un perfil (para las pruebas): debe salir vacio. */
+    juce::StringArray findClashes (const juce::String& id);
 
     /** Tabla legible de los atajos del perfil (para la ayuda). */
     juce::String describeProfile (juce::ApplicationCommandManager&, const juce::String& id);

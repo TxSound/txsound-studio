@@ -1,4 +1,5 @@
 #include "Dialogs.h"
+#include "engine/NewTracks.h"
 #include "BinaryData.h"
 #include "engine/Templates.h"
 #include "engine/TrackHelpers.h"
@@ -1286,6 +1287,121 @@ namespace
         void closeButtonPressed() override { setVisible (false); }
     };
 
+    /** Una fila por tipo de pista: cuantas y con que nombre. */
+    class NewTracksComponent : public juce::Component
+    {
+    public:
+        NewTracksComponent (AppContext& c, std::function<void (te::AudioTrack*)> f) : ctx (c), onCreated (std::move (f))
+        {
+            for (auto [l, text] : { std::pair (&typeTitle, "Tipo"), { &countTitle, "Pistas" }, { &nameTitle, "Nombre (opcional)" } })
+            {
+                l->setText (text, juce::dontSendNotification);
+                l->setColour (juce::Label::textColourId, txui::dim);
+                addAndMakeVisible (l);
+            }
+
+            for (int i = 0; i < NewTracks::numTypes; ++i)
+            {
+                auto& r = *rows.emplace_back (std::make_unique<Row>());
+                r.type.setText (NewTracks::typeName ((NewTracks::Type) i), juce::dontSendNotification);
+                r.count.setSliderStyle (juce::Slider::IncDecButtons);
+                r.count.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 44, 24);
+                r.count.setRange (0.0, 64.0, 1.0);
+                r.count.onValueChange = [this] { update(); };
+                addAndMakeVisible (r.type);
+                addAndMakeVisible (r.count);
+                addAndMakeVisible (r.name);
+            }
+
+            ok.onClick = [this] { create(); };
+            cancel.onClick = [this] { close(); };
+            addAndMakeVisible (ok);
+            addAndMakeVisible (cancel);
+            setSize (520, 44 + 34 * NewTracks::numTypes + 52);
+            update();
+        }
+
+        void paint (juce::Graphics& g) override     { g.fillAll (juce::Colour (0xff1b1e23)); }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (14, 10);
+            auto place = [] (juce::Rectangle<int> line, juce::Component& a, juce::Component& b, juce::Component& c)
+            {
+                a.setBounds (line.removeFromLeft (120));
+                b.setBounds (line.removeFromLeft (110).reduced (0, 3));
+                line.removeFromLeft (12);
+                c.setBounds (line.reduced (0, 3));
+            };
+            place (r.removeFromTop (28), typeTitle, countTitle, nameTitle);
+            for (auto& row : rows) place (r.removeFromTop (34), row->type, row->count, row->name);
+            auto buttons = r.removeFromBottom (32);
+            cancel.setBounds (buttons.removeFromRight (110).reduced (2));
+            ok.setBounds (buttons.removeFromRight (150).reduced (2));
+        }
+
+        bool keyPressed (const juce::KeyPress& k) override
+        {
+            if (k != juce::KeyPress::returnKey || ! ok.isEnabled()) return false;
+            create();
+            return true;
+        }
+
+    private:
+        struct Row { juce::Label type; juce::Slider count; juce::TextEditor name; };
+
+        int total() const
+        {
+            int n = 0;
+            for (auto& r : rows) n += (int) r->count.getValue();
+            return n;
+        }
+
+        void update()
+        {
+            const int n = total();
+            ok.setButtonText (n == 0 ? juce::String ("Crear") : n == 1 ? juce::String ("Crear 1 pista") : "Crear " + juce::String (n) + " pistas");
+            ok.setEnabled (n > 0);
+        }
+
+        void create()
+        {
+            auto e = ctx.edit();
+
+            if (e == nullptr)
+                return close();
+
+            std::vector<NewTracks::Request> list;
+            for (int i = 0; i < NewTracks::numTypes; ++i)
+                list.push_back ({ (NewTracks::Type) i, (int) rows[(size_t) i]->count.getValue(), rows[(size_t) i]->name.getText() });
+
+            e->getUndoManager().beginNewTransaction ("Nuevas pistas");
+            const int wanted = total();
+            const auto made = NewTracks::create (*e, list);
+
+            if (onCreated && ! made.isEmpty())
+                onCreated (made.getFirst());
+
+            if (made.size() < wanted)
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Nuevas pistas",
+                    T ("Se han creado ") + juce::String (made.size()) + " de " + juce::String (wanted) + T (": se ha llegado al máximo de pistas de efectos."));
+
+            close();
+        }
+
+        void close()
+        {
+            if (auto w = findParentComponentOfClass<juce::DialogWindow>())
+                w->exitModalState (0);
+        }
+
+        AppContext& ctx;
+        std::function<void (te::AudioTrack*)> onCreated;
+        juce::Label typeTitle, countTitle, nameTitle;
+        std::vector<std::unique_ptr<Row>> rows;
+        juce::TextButton ok, cancel { "Cancelar" };
+    };
+
     void launch (juce::Component* content, const juce::String& title, juce::LookAndFeel& lnf)
     {
         juce::DialogWindow::LaunchOptions o;
@@ -1336,6 +1452,12 @@ namespace Dialogs
         ed->setText (Shortcuts::describeProfile (ctx.commands, profileId));
         ed->setSize (560, 520);
         launch (ed, T ("Atajos de teclado"), ctx.lnf);
+    }
+
+    void showNewTracks (AppContext& ctx, std::function<void (te::AudioTrack*)> onCreated)
+    {
+        if (ctx.edit() != nullptr)
+            launch (new NewTracksComponent (ctx, std::move (onCreated)), "Nuevas pistas", ctx.lnf);
     }
 
     void showMarkers (AppContext& ctx)

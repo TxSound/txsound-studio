@@ -72,8 +72,48 @@ function(txs_parche_tracktion_automatizacion TE_DIR)
     message(STATUS "TxSound: enganches de automatizacion aplicados a Tracktion")
 endfunction()
 
+# Grabacion retrospectiva (0.8): Tracktion solo la hace en sesiones con «proyecto» (Studio no usa proyectos).
+#   - El clip se crea con el archivo, sin proyecto. Con el transporte parado, cae en el cursor.
+#   - Dos pistas con la misma entrada: la segunda no crea un archivo vacio.
+function(txs_parche_tracktion_retrospectiva TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_retrospectiva_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    set(f "${TE_DIR}/playback/devices/tracktion_WaveInputDevice.cpp")
+    _txs_cambiar("${f}" [=[            if (recordBuffer == nullptr)
+                return nullptr;]=] [=[            if (recordBuffer == nullptr || recordBuffer->fifo.getNumReady() == 0)
+                continue;]=])
+    _txs_cambiar("${f}" [=[            auto proj = getProjectForEdit (edit);
+
+            if (proj == nullptr)
+            {
+                jassertfalse; // TODO
+                return nullptr;
+            }
+
+            auto projectItem = proj->createNewItem (recordedFile, ProjectItem::waveItemType(),
+                                                    recordedFile.getFileNameWithoutExtension(),
+                                                    {}, ProjectItem::Category::recorded, true);
+
+            if (projectItem == nullptr)
+                continue;
+
+            jassert (projectItem->getID().isValid());
+
+]=] "")
+    _txs_cambiar("${f}" "insertWaveClip (clipName, projectItem->getID(), clipPos, false)" "insertWaveClip (clipName, recordedFile, clipPos, false)")
+    _txs_cambiar("${f}" [=[                if (position >= 5s)
+                    start = position - recordedLength;
+                else
+                    start = std::max<TimePosition> (0.0s, position);]=] [=[                start = std::max<TimePosition> (0.0s, position);]=])
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
 function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     set(te "${TRACKTION_MODULES_DIR}/tracktion_engine")
+    txs_parche_tracktion_retrospectiva("${te}")
     txs_parche_tracktion_puertos("${te}")
     txs_parche_tracktion_automatizacion("${te}")
     set(marca "${te}/txs_parche_studio_1.txt")

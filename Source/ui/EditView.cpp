@@ -117,6 +117,9 @@ public:
 
         dragMarker = nullptr;
         movedMarker = false;
+        gesture = Gesture::none;
+        zoomFrom = owner.pixelsPerSecond;
+        zoomAnchor = juce::jmax (0.0, owner.xToTime ((float) m.x));
 
         if (m.y < markerH)
         {
@@ -169,9 +172,21 @@ public:
             return;
         }
 
+        // La primera direccion manda: en vertical, zoom (abajo acerca; a los lados desplaza); en horizontal, ciclo
+        const int dx = m.getDistanceFromDragStartX(), dy = m.getDistanceFromDragStartY();
+
+        if (gesture == Gesture::none && juce::jmax (std::abs (dx), std::abs (dy)) > 4)
+        {
+            gesture = std::abs (dy) > std::abs (dx) ? Gesture::zoom : Gesture::loop;
+            if (gesture == Gesture::zoom) setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
+        }
+
+        if (gesture == Gesture::zoom)
+            return owner.zoomTo (zoomFrom * std::pow (2.0, dy / 45.0), zoomAnchor, (float) m.x);
+
         const double t = owner.snap (*e, juce::jmax (0.0, owner.xToTime ((float) m.x)), m.mods);
 
-        if (std::abs (m.getDistanceFromDragStartX()) > 4 && std::abs (t - dragStart) > 1.0e-6)
+        if (gesture == Gesture::loop && std::abs (t - dragStart) > 1.0e-6)
         {
             auto a = te::TimePosition::fromSeconds (juce::jmin (t, dragStart));
             auto b = te::TimePosition::fromSeconds (juce::jmax (t, dragStart));
@@ -182,6 +197,8 @@ public:
     void mouseUp (const juce::MouseEvent&) override
     {
         dragMarker = nullptr;
+        gesture = Gesture::none;
+        setMouseCursor (juce::MouseCursor::NormalCursor);
         repaint();
     }
 
@@ -198,6 +215,8 @@ private:
     double dragStart = 0.0, markerOrig = 0.0;
     Markers::Ptr dragMarker;
     bool movedMarker = false;
+    enum class Gesture { none, loop, zoom } gesture = Gesture::none;
+    double zoomFrom = 40.0, zoomAnchor = 0.0;
 };
 
 //==============================================================================
@@ -301,7 +320,7 @@ public:
             g.setFont (juce::FontOptions (11.0f));
             g.setColour (txui::dim);
             for (int i = 0; i < takes; ++i)
-                g.drawText (T ("Toma ") + juce::String (i + 1), 0, trackHeight + i * takeHeight, getWidth() - 10, takeHeight,
+                g.drawText (T ("Toma ") + juce::String (i + 1), 0, trackH (*track) + i * takeHeight, getWidth() - 10, takeHeight,
                             juce::Justification::centredRight);
         }
 
@@ -311,12 +330,14 @@ public:
 
     void resized() override
     {
-        auto r = getLocalBounds().withHeight (trackHeight).reduced (10, 6);
+        const int h = trackH (*track);
+        auto r = getLocalBounds().withHeight (h).reduced (10, h < 70 ? 1 : 6);
         r.removeFromLeft (2 + juce::jmin (5, Folders::depth (*track)) * indent);
         auto top = r.removeFromTop (24);
         if (fold.isVisible()) fold.setBounds (top.removeFromLeft (24).reduced (1, 2));
         name.setBounds (top);
-        format.setBounds (r.removeFromTop (16));
+        format.setVisible (h >= 80);
+        if (format.isVisible()) format.setBounds (r.removeFromTop (16));
         auto buttons = r.removeFromTop (26);
 
         for (juce::TextButton* b : { &arm, static_cast<juce::TextButton*> (&solo), &mute })
@@ -326,14 +347,23 @@ public:
         autoMode.setBounds (buttons.reduced (1));
 
         for (int i = 0; i < laneHeaders.size(); ++i)
-            laneHeaders[i]->setBounds (8, trackHeight + takes * takeHeight + i * autoHeight, getWidth() - 8, autoHeight);
+            laneHeaders[i]->setBounds (8, trackH (*track) + takes * takeHeight + i * autoHeight, getWidth() - 8, autoHeight);
     }
 
     void setTakes (int n)       { if (takes != n) { takes = n; resized(); repaint(); } }
 
+    /** Borde de abajo de la pista (encima de sus carriles): cambia su altura. */
+    bool onEdge (int y) const           { return std::abs (y - (trackH (*track) - 3)) <= 4; }
+
+    void mouseMove (const juce::MouseEvent& m) override
+    {
+        setMouseCursor (onEdge (m.y) ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::NormalCursor);
+    }
+
     void mouseDown (const juce::MouseEvent& m) override
     {
         owner.selectTrack (track.get());
+        resizeFrom = ! m.mods.isPopupMenu() && onEdge (m.y) ? trackH (*track) : 0;
 
         if (! m.mods.isPopupMenu())
             return;
@@ -367,6 +397,13 @@ public:
         for (auto c : track->getClips()) takes = juce::jmax (takes, Takes::count (*c));
         menu.addSeparator();
         menu.addItem (T ("Mostrar las tomas en carriles"), takes > 0, areTakesShown (*track), [t] { showTakes (*t, ! areTakesShown (*t)); });
+
+        juce::PopupMenu heights;
+        for (auto [text, h] : { std::pair (T ("Pequeña"), 54), { T ("Normal"), 86 }, { T ("Grande"), 140 }, { T ("Muy grande"), 240 } })
+            heights.addItem (text, true, trackH (*track) == h, [t, h = h, o = juce::Component::SafePointer<EditView> (&owner)] { setTrackH (*t, h); if (o != nullptr) o->rebuildIfNeeded(); });
+        heights.addSeparator();
+        heights.addItem (T ("Todas como esta"), [h = trackH (*track), o = juce::Component::SafePointer<EditView> (&owner)] { if (o != nullptr) o->setAllTrackHeights (h); });
+        menu.addSubMenu (T ("Altura (o arrastra el borde de abajo)"), heights);
         menu.addItem (T ("Mostrar la automatización en carriles"), true, ! Automation::lanes (*track).isEmpty(), [t] { Automation::toggleLanes (*t); });
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&name));
     }
@@ -374,6 +411,15 @@ public:
     // Arrastrar la cabecera: reordenar la pista o meterla en una carpeta
     void mouseDrag (const juce::MouseEvent& m) override
     {
+        if (resizeFrom > 0)
+        {
+            const int h = resizeFrom + m.getDistanceFromDragStartY();
+
+            if (m.mods.isAltDown() || m.mods.isCommandDown()) owner.setAllTrackHeights (h);     // todas a la vez
+            else                                              { setTrackH (*track, h); owner.rebuildIfNeeded(); }
+            return;
+        }
+
         if (m.mods.isPopupMenu() || (owner.drop.row < 0 && std::abs (m.getDistanceFromDragStartY()) < 6))
             return;
 
@@ -442,7 +488,7 @@ private:
     SoloButton solo { *track };
     AutoModeButton autoMode { [this] { return track != nullptr ? &track->edit : nullptr; }, track.get() };
     juce::OwnedArray<AutoLaneHeader> laneHeaders;
-    int takes = 0;
+    int takes = 0, resizeFrom = 0;
     bool autoMuted = false;
     juce::Colour lastColour;
 };
@@ -467,7 +513,7 @@ public:
         const float x1 = owner.timeToX (pos.getStart().inSeconds());
         const float x2 = owner.timeToX (pos.getEnd().inSeconds());
         const float y = (float) (owner.rowTop (trackIndex) - owner.scrollY);
-        return { x1, y + 3.0f, juce::jmax (2.0f, x2 - x1), (float) trackHeight - 7.0f };
+        return { x1, y + 3.0f, juce::jmax (2.0f, x2 - x1), (float) trackH (*owner.tracks[trackIndex]) - 7.0f };
     }
 
     te::SmartThumbnail* thumbnailFor (te::AudioClipBase& clip)
@@ -547,11 +593,47 @@ public:
 
                 const auto own = ClipOps::colour (*ac);
                 const auto colour = own.isTransparent() ? TrackColours::of (*tracks[i]) : own;
+                const bool leaving = trackShift != 0 && block.contains (c);     // se va a otra pista: aqui, su sombra
+
+                if (leaving) g.beginTransparencyLayer (0.3f);
                 drawClip (g, *ac, i, sel.isSelected (c), colour);
+                if (leaving) g.endTransparencyLayer();
 
                 if (owner.takesHeight (i) > 0)
                     drawTakes (g, *ac, i, colour);
             }
+        }
+
+        // Clips que se estan llevando a otra pista: se ven donde van a caer
+        if (trackShift != 0)
+            for (auto c : block)
+            {
+                auto ac = dynamic_cast<te::AudioClipBase*> (c);
+                const int row = destinationRow (*c);
+
+                if (ac == nullptr || ! juce::isPositiveAndBelow (row, tracks.size()))
+                    continue;
+
+                const auto own = ClipOps::colour (*ac);
+                drawClip (g, *ac, row, true, ! shiftAllowed ? txui::hot : own.isTransparent() ? TrackColours::of (*tracks[row]) : own);
+
+                if (! shiftAllowed)
+                {
+                    const auto r = clipBounds (*ac, row);
+                    g.setColour (juce::Colours::black.withAlpha (0.55f));
+                    g.fillRoundedRectangle (r, 4.0f);
+                    g.setColour (txui::hot);
+                    g.drawRoundedRectangle (r, 4.0f, 2.0f);
+                    g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+                    g.drawFittedText (T ("Aquí no: otro formato"), r.getSmallestIntegerContainer().reduced (4), juce::Justification::centred, 2);
+                }
+            }
+
+        // Arrastrando un clip: donde cae su inicio, en todas las pistas
+        if (dragClip != nullptr && mode == Mode::move && dragging)
+        {
+            g.setColour (juce::Colours::white.withAlpha (0.5f));
+            g.drawVerticalLine (juce::roundToInt (owner.timeToX (dragClip->getPosition().getStart().inSeconds())), 0.0f, (float) getHeight());
         }
 
         autoEditor.paint (g, getWidth(), getHeight());
@@ -565,7 +647,7 @@ public:
                 if (owner.rangeTracks.contains (tracks[i]->itemID))
                 {
                     const auto r = juce::Rectangle<float>::leftTopRightBottom (x1, (float) (owner.rowTop (i) - owner.scrollY), x2,
-                                                                               (float) (owner.rowTop (i) - owner.scrollY + trackHeight - 1));
+                                                                               (float) (owner.rowTop (i) - owner.scrollY + trackH (*tracks[i]) - 1));
                     g.setColour (juce::Colours::white.withAlpha (0.20f));
                     g.fillRect (r);
                     g.setColour (juce::Colours::white.withAlpha (0.75f));
@@ -595,7 +677,7 @@ public:
                     continue;
 
                 auto r = juce::Rectangle<float> (x1, (float) (owner.rowTop (i) - owner.scrollY) + 3.0f,
-                                                 juce::jmax (1.0f, x2 - x1), (float) trackHeight - 7.0f);
+                                                 juce::jmax (1.0f, x2 - x1), (float) trackH (*tracks[i]) - 7.0f);
                 g.setColour (txui::hot.withAlpha (0.35f));
                 g.fillRoundedRectangle (r, 4.0f);
                 drawLiveWave (g, *tracks[i], r.withTrimmedTop (14.0f));
@@ -862,7 +944,7 @@ public:
     juce::Rectangle<float> takeBounds (te::Clip& c, int trackIndex, int take) const
     {
         auto r = clipBounds (c, trackIndex);
-        return { r.getX(), (float) (owner.rowTop (trackIndex) - owner.scrollY + trackHeight + take * takeHeight) + 1.0f,
+        return { r.getX(), (float) (owner.rowTop (trackIndex) - owner.scrollY + trackH (*owner.tracks[trackIndex]) + take * takeHeight) + 1.0f,
                  r.getWidth(), (float) takeHeight - 3.0f };
     }
 
@@ -987,7 +1069,7 @@ public:
 
         auto clips = owner.tracks[h.trackIndex]->getClips();
 
-        if (const int below = p.y + owner.scrollY - owner.rowTop (h.trackIndex) - trackHeight; below >= owner.takesHeight (h.trackIndex) && below >= 0)
+        if (const int below = p.y + owner.scrollY - owner.rowTop (h.trackIndex) - trackH (*owner.tracks[h.trackIndex]); below >= owner.takesHeight (h.trackIndex) && below >= 0)
         {
             return h;       // carriles de automatizacion
         }
@@ -1269,6 +1351,8 @@ public:
             {
                 // El clip arrastrado cae en la rejilla; los demas seleccionados conservan su distancia
                 ClipOps::moveTo (block, snapped (origStart + dt) - blockOffset);
+                dragging = true;
+                updateShift (m.y);
                 break;
             }
             case Mode::trimStart:
@@ -1315,23 +1399,23 @@ public:
         if (dragClip != nullptr && mode == Mode::move && ! m.mouseWasDraggedSinceMouseDown() && block.size() > 1)
             owner.ctx.selection().selectOnly (dragClip.get());
 
-        if (dragClip != nullptr && mode == Mode::move && block.size() == 1)
+        if (dragClip != nullptr && mode == Mode::move && trackShift != 0 && shiftAllowed)
         {
-            // Cambio de pista (solo entre pistas del mismo formato, como en Pro Tools)
-            const int target = trackIndexAt (m.y);
+            // Cambio de pista, todos a la vez (solo entre pistas del mismo formato, como en Pro Tools)
+            std::vector<std::pair<te::Clip::Ptr, te::AudioTrack*>> moves;
 
-            if (target != dragTrackIndex && juce::isPositiveAndBelow (target, owner.tracks.size()))
-            {
-                auto dest = owner.tracks[target];
-                auto src = owner.tracks[dragTrackIndex];
+            for (auto c : block)
+                moves.push_back ({ c, owner.tracks[destinationRow (*c)] });
 
-                if (TrackHelpers::isStereo (*dest) == TrackHelpers::isStereo (*src) && Routing::isSourceTrack (*dest))
-                {
-                    dragClip->moveTo (*dest);
-                    owner.selectTrack (dest);
-                }
-            }
+            for (auto& [c, dest] : moves)
+                c->moveTo (*dest);
+
+            if (auto t = dynamic_cast<te::AudioTrack*> (dragClip->getTrack()))
+                owner.selectTrack (t);
         }
+
+        trackShift = 0;
+        dragging = false;
 
         if (mode == Mode::cursor && owner.hasTimeSelection())
             if (auto e = owner.ctx.edit(); e != nullptr && ! e->getTransport().isPlaying())
@@ -1347,6 +1431,41 @@ public:
         repaint();
     }
 
+    /** Pistas que pueden llevar clips, por orden de pantalla: grupos, FX y carpetas se saltan al subir o bajar. */
+    juce::Array<int> clipRows() const
+    {
+        juce::Array<int> r;
+
+        for (int i = 0; i < owner.tracks.size(); ++i)
+            if (Routing::isSourceTrack (*owner.tracks[i]))
+                r.add (i);
+
+        return r;
+    }
+
+    int destinationRow (te::Clip& c) const
+    {
+        const auto rows = clipRows();
+        const int at = rows.indexOf (owner.tracks.indexOf (dynamic_cast<te::AudioTrack*> (c.getTrack())));
+        return at >= 0 && juce::isPositiveAndBelow (at + trackShift, rows.size()) ? rows[at + trackShift] : -1;
+    }
+
+    void updateShift (int y)
+    {
+        const auto rows = clipRows();
+        const int target = rows.indexOf (trackIndexAt (juce::jlimit (0, getHeight() - 1, y))), from = rows.indexOf (dragTrackIndex);
+
+        if (target >= 0 && from >= 0)           // sobre un grupo o fuera de las pistas: se queda en la ultima valida
+            trackShift = target - from;
+
+        shiftAllowed = trackShift == 0 || std::all_of (block.begin(), block.end(), [this] (te::Clip* c)
+        {
+            const int row = destinationRow (*c);
+            auto src = dynamic_cast<te::AudioTrack*> (c->getTrack());
+            return row >= 0 && src != nullptr && TrackHelpers::isStereo (*owner.tracks[row]) == TrackHelpers::isStereo (*src);
+        });
+    }
+
     void showClipMenu (te::AudioClipBase& clip)
     {
         juce::PopupMenu menu;
@@ -1356,7 +1475,8 @@ public:
                       false, [this] { owner.spotSelectionToOrigin(); });
 
         juce::PopupMenu moveMenu;
-        moveMenu.addItem (T ("Al cursor"), [this] { owner.moveClipsTo (Place::cursor); });
+        moveMenu.addItem (T ("Al cursor (su inicio)"), [this] { owner.moveClipsTo (Place::cursor); });
+        moveMenu.addItem (T ("Al cursor (su final)"), [this] { owner.moveClipsTo (Place::endAtCursor); });
         moveMenu.addItem (T ("Al inicio de la sesión"), [this] { owner.moveClipsTo (Place::start); });
         moveMenu.addItem (T ("Al final (tras el último clip)"), [this] { owner.moveClipsTo (Place::end); });
         moveMenu.addSeparator();
@@ -1467,7 +1587,8 @@ private:
 
     te::AudioClipBase::Ptr dragClip;
     Mode mode = Mode::none;
-    int dragTrackIndex = -1;
+    int dragTrackIndex = -1, trackShift = 0;    // trackShift: pistas que sube o baja lo que se arrastra
+    bool shiftAllowed = true, dragging = false;
     double origStart = 0, origEnd = 0, origOffset = 0, origFadeIn = 0, origFadeOut = 0;
 
     std::atomic<bool> closing { false };
@@ -1584,6 +1705,73 @@ void EditView::resized()
     updateScrollBars();
 }
 
+static const juce::Identifier txHeight ("txHeight");
+
+int EditView::trackH (const te::AudioTrack& t)
+{
+    return juce::jlimit (minTrackHeight, maxTrackHeight, (int) t.state.getProperty (txHeight, defaultTrackHeight));
+}
+
+void EditView::setTrackH (te::AudioTrack& t, int h)
+{
+    // Cosa de la vista: se guarda con la sesion, sin paso de deshacer
+    t.state.setProperty (txHeight, juce::jlimit (minTrackHeight, maxTrackHeight, h), nullptr);
+}
+
+void EditView::setAllTrackHeights (int h)
+{
+    if (auto e = ctx.edit())
+        for (auto t : te::getAudioTracks (*e))
+            setTrackH (*t, h);
+
+    rebuildIfNeeded();
+}
+
+void EditView::stepTrackHeights (bool taller)
+{
+    auto t = getSelectedTrack();
+    const int now = t != nullptr ? trackH (*t) : defaultTrackHeight, steps[] { 54, 86, 140, 240, 360 };
+    int next = now;
+
+    if (taller)
+    {
+        for (int s : steps) if (s > now) { next = s; break; }
+    }
+    else
+    {
+        for (int s : steps) if (s < now) next = s;
+    }
+
+    setAllTrackHeights (next);
+}
+
+void EditView::zoomTo (double pps, double anchorTime, float x)
+{
+    pixelsPerSecond = juce::jlimit (2.0, 2000.0, pps);
+    viewStart = juce::jmax (0.0, anchorTime - x / pixelsPerSecond);
+    resized();
+    repaint();
+}
+
+void EditView::jumpToEdge (bool forward)
+{
+    auto e = ctx.edit();
+    auto t = getSelectedTrack();
+
+    if (e == nullptr || t == nullptr)
+        return;
+
+    if (auto to = ClipOps::nextEdge ({ t }, e->getTransport().getPosition().inSeconds(), forward))
+    {
+        e->getTransport().setPosition (te::TimePosition::fromSeconds (*to));
+        revealCursor();
+    }
+    else
+    {
+        showNotice (forward ? T ("No hay más clips a la derecha en esta pista") : T ("No hay más clips a la izquierda en esta pista"));
+    }
+}
+
 void EditView::rebuildIfNeeded()
 {
     auto e = ctx.edit();
@@ -1611,7 +1799,7 @@ void EditView::rebuildIfNeeded()
                 takes = juce::jmax (takes, Takes::count (*c));
 
         takeCounts.add (takes);
-        tops.add (tops.getLast() + trackHeight + takes * takeHeight + Automation::lanes (*t).size() * autoHeight);
+        tops.add (tops.getLast() + trackH (*t) + takes * takeHeight + Automation::lanes (*t).size() * autoHeight);
     }
 
     if (sig == trackSignature)
@@ -1671,7 +1859,7 @@ void EditView::updateAutoLanes()
 
         for (int n = 0; n < keys.size(); ++n)
         {
-            AutoLane l { {}, keys[n], tracks[i], rowTop (i) + trackHeight + takesHeight (i) + n * autoHeight };
+            AutoLane l { {}, keys[n], tracks[i], rowTop (i) + trackH (*tracks[i]) + takesHeight (i) + n * autoHeight };
 
             for (auto& item : items)
                 if (Automation::key (*item.param) == l.key)
@@ -1693,7 +1881,7 @@ void EditView::updateScrollBars()
     hScroll.setRangeLimits (0.0, juce::jmax (total, viewStart + visible));
     hScroll.setCurrentRange (viewStart, visible, juce::dontSendNotification);
 
-    const int contentH = contentHeight() + trackHeight;
+    const int contentH = contentHeight() + defaultTrackHeight;
     vScroll.setRangeLimits (0.0, juce::jmax (contentH, lanes->getHeight()));
     vScroll.setCurrentRange (scrollY, lanes->getHeight(), juce::dontSendNotification);
 }
@@ -1795,7 +1983,7 @@ void EditView::mouseWheelMove (const juce::MouseEvent& m, const juce::MouseWheel
     }
     else
     {
-        const int maxY = juce::jmax (0, contentHeight() + trackHeight - lanes->getHeight());
+        const int maxY = juce::jmax (0, contentHeight() + defaultTrackHeight - lanes->getHeight());
         scrollY = juce::jlimit (0, maxY, scrollY - juce::roundToInt (w.deltaY * 200.0f));
     }
 
@@ -2392,6 +2580,7 @@ void EditView::moveClipsTo (Place p)
 {
     if (auto e = ctx.edit())
         moveClipsTo (p == Place::cursor ? e->getTransport().getPosition().inSeconds()
+                   : p == Place::endAtCursor ? e->getTransport().getPosition().inSeconds() - (selectionBounds().end - selectionBounds().start)
                    : p == Place::end ? ClipOps::sessionEnd (*e, ClipOps::movable (ctx.selection())) : 0.0);
 }
 
@@ -2405,10 +2594,13 @@ void EditView::moveClipsTo (double time)
     if (clipsInSelection().isEmpty())
         return showNotice (T ("Selecciona antes un tramo o uno o varios clips"));
 
+    // Con un tramo, lo que se alinea es el tramo, aunque empiece o acabe en vacio
+    const bool isRange = hasTimeSelection();
+    const double rangeStart = range.start;
     e->getUndoManager().beginNewTransaction (T ("Mover clips"));
     const auto clips = clipsToEdit();
     Automation::ClipMove carried (clips);
-    ClipOps::moveTo (clips, time);
+    ClipOps::moveTo (clips, time + (isRange ? ClipOps::startOf (clips) - rangeStart : 0.0));
     carried.apply();
 
     // Que se vea donde han ido

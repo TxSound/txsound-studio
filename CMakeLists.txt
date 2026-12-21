@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.7.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.8.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -93,6 +93,7 @@ set(TXSTUDIO_S2C_SOURCES
     Source/engine/SurfaceAutomation.cpp
     Source/engine/Sidechain.cpp
     Source/engine/ClipLevel.cpp
+    Source/engine/NewTracks.cpp
     Source/engine/Solo.cpp
     Source/engine/Grid.cpp
     Source/engine/ClipOps.cpp

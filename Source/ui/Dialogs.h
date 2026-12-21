@@ -60,6 +60,9 @@ namespace Dialogs
     /** Lista de marcadores de la sesion (ir, renombrar, mover a un TC, eliminar). */
     void showMarkers (AppContext&);
 
+    /** Crear varias pistas de cualquier tipo a la vez. */
+    void showNewTracks (AppContext&, std::function<void (te::AudioTrack*)> onCreated);
+
     /** Perfil de atajos guardado. */
     juce::String getShortcutProfile (te::Engine&);
     void setShortcutProfile (te::Engine&, const juce::String&);

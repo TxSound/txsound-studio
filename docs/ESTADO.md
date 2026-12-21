@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 21 dic 2026 · Versión en curso: **0.7.0** (rama `s2e-imprescindible`, sobre `s2d-automatizacion`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y el bloque **imprescindible** (0.7.0): pendientes de prueba real. En curso, el resto de mejoras pedidas tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`: edición, marcadores y exportación, atajos). Después, S3 vídeo.
+Última actualización: 21 dic 2026 · Versión en curso: **0.8.0** (rama `s2f-edicion`, sobre `s2e-imprescindible`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0) y **edición** (0.8.0): pendientes de prueba real. En curso, el resto de mejoras pedidas tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`: marcadores y exportación, atajos). Después, S3 vídeo.
 
 ## Producto
 
@@ -68,6 +68,19 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.8.0 — Edición (rama `s2f-edicion`, 21 dic 2026)
+
+- **Saltar de clip en clip** (Tab y Mayús+Tab; en el perfil de Nuendo también N y B): inicios y finales de la pista elegida.
+- **Al cursor por el inicio** (Ctrl+L) **o por el final** (Ctrl+Alt+L), clips o tramo. Con un tramo se alinea el tramo, aunque empiece en vacío.
+- **Entre pistas**: al arrastrar se ve el clip en la pista donde va a caer, ajustado a la rejilla, con una línea en su inicio. Varios a la vez; si alguno no cabe (mono/estéreo), se avisa en rojo y ninguno cambia de pista.
+- **Zoom en la regla**: arrastrar hacia abajo acerca y hacia arriba aleja, sobre el punto pinchado. En horizontal sigue marcando el ciclo.
+- **Altura de pista** arrastrando su borde inferior (con Ctrl, todas), en el menú de la pista o con Ctrl+↑/↓. **Ancho de canales** del mezclador arrastrando el borde de un canal; doble clic, el normal. Se guardan con la sesión.
+- **Nuevas pistas** (Ctrl+Mayús+N en Pro Tools, T en Nuendo): varias de cualquier tipo a la vez, con nombre numerado. En el perfil de Pro Tools, Ctrl+Mayús+N ya no crea una pista mono directamente.
+- **Metrónomo** junto al tempo.
+- **Grabación retrospectiva** (botón Recuperar, Ctrl+Alt+R): el último minuto que ha entrado por las pistas armadas. Si sonaba la sesión, cae en su sitio; parado, en el cursor. No tapa ni recorta lo que hay. Tracktion solo la hacía con proyectos: nuevo parche en `ParcheTracktionStudio.cmake`.
+- Corregido: en el perfil de Nuendo, la tecla `/` del teclado numérico (ciclo) chocaba con la selección por TC de la 0.7.0. Hay una prueba que impide teclas repetidas.
+- **Pruebas**: motor 357 comprobaciones e interfaz 68. Sin probar con tarjeta real.
 
 ### 0.7.0 — Imprescindible (rama `s2e-imprescindible`, 21 dic 2026)
 

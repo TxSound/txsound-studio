@@ -146,6 +146,40 @@ bool Recorder::pressFor (te::Edit* e)
     return false;
 }
 
+juce::String Recorder::recoverLast()
+{
+    auto& tr = edit.getTransport();
+
+    if (tr.isRecording())
+        return T ("Ya se está grabando.");
+
+    if (! TrackHelpers::anyTrackArmed (edit))
+        return T ("No hay ninguna pista armada. Pulsa el botón R de la pista en la que quieres recuperar lo último que ha entrado.");
+
+    tr.ensureContextAllocated();
+    auto pc = tr.getCurrentPlaybackContext();
+    juce::Array<te::Clip*> clips;
+
+    if (pc != nullptr)
+    {
+        edit.getUndoManager().beginNewTransaction (T ("Grabación retrospectiva"));
+        pc->applyRetrospectiveRecord (&clips, true);
+    }
+
+    clips.removeAllInstancesOf (nullptr);
+
+    if (clips.isEmpty())
+        return T ("Todavía no ha entrado nada por las pistas armadas. Comprueba su entrada en Ajustes > Audio.");
+
+    for (auto c : clips)
+        c->state.setProperty (txLayered, true, &edit.getUndoManager());
+
+    if (onRecorded)
+        onRecorded();
+
+    return {};
+}
+
 std::optional<Recorder::Live> Recorder::live (te::AudioTrack& track)
 {
     auto pc = track.edit.getTransport().getCurrentPlaybackContext();

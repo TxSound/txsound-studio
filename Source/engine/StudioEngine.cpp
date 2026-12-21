@@ -149,6 +149,7 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
                                            std::make_unique<StudioUIBehaviour> (*this),
                                            std::make_unique<StudioEngineBehaviour>());
 
+    engine->getPropertyStorage().setProperty (te::SettingID::retrospectiveRecord, Recorder::retrospectiveSeconds);
     engine->getPluginManager().createBuiltInType<MeterTapPlugin>();
     engine->getPluginManager().createBuiltInType<ClipGainPlugin>();
     engine->getPluginManager().createBuiltInType<AutoMutePlugin>();

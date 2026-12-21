@@ -30,6 +30,10 @@ public:
 private:
     class ChannelStrip;
     class MasterStrip;
+    class WidthGrip;
+
+    int stripWidth() const;
+    void setStripWidth (int);
 
     void timerCallback() override;
     void rebuildIfNeeded();
@@ -38,6 +42,7 @@ private:
     juce::Viewport viewport;
     juce::Component stripHolder;
     juce::OwnedArray<ChannelStrip> strips;
+    juce::OwnedArray<WidthGrip> grips;          // en el borde derecho de cada canal
     std::unique_ptr<MasterStrip> master;
     juce::String signature;
 };

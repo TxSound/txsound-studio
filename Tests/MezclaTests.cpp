@@ -2,6 +2,8 @@
 #include "Tarjeta.h"
 #include "engine/ClipLevel.h"
 #include "engine/ClipOps.h"
+#include "engine/Folders.h"
+#include "engine/NewTracks.h"
 #include "engine/Routing.h"
 #include "engine/Sidechain.h"
 #include "engine/Solo.h"
@@ -214,6 +216,26 @@ int pruebasMezcla()
         ver (ClipOps::isolate (e, { a }, 0.0, 4.0).size() == 1 && a->getClips().size() == 1, "tramo: si coincide con el clip no lo divide");
         ver (ClipOps::within ({ a, b }, 5.0, 6.0).isEmpty(), "tramo vacio");
         juce::ignoreUnused (ca);
+
+        // --- Saltar de clip en clip
+        b->insertWaveClip ("b2", rampa, { { seg (6), seg (8) }, {} }, false);
+        auto borde = [&] (double t, bool adelante) { return ClipOps::nextEdge ({ b }, t, adelante).value_or (-1.0); };
+        ver (cerca (borde (0.0, true), 4.0) && cerca (borde (4.0, true), 6.0) && cerca (borde (6.0, true), 8.0) && borde (8.0, true) < 0.0
+              && cerca (borde (7.0, false), 6.0) && cerca (borde (4.0, false), 0.0), "saltar de clip en clip: inicios y finales");
+
+        // --- Varias pistas a la vez
+        {
+            using N = NewTracks::Type;
+            const int antes = te::getAudioTracks (e).size();
+            e.getUndoManager().beginNewTransaction();
+            auto n = NewTracks::create (e, { { N::mono, 3, "Voz" }, { N::stereo, 1, "Cama" }, { N::fx, 2, {} }, { N::group, 1, {} }, { N::folder, 1, "Escena" }, { N::instrument, 1, {} } });
+            ver (n.size() == 9 && te::getAudioTracks (e).size() == antes + 9, "nuevas pistas: nueve de seis tipos");
+            ver (n.size() == 9 && n[0]->getName() == "Voz 1" && n[2]->getName() == "Voz 3" && n[3]->getName() == "Cama" && TrackHelpers::isStereo (*n[3])
+                  && ! TrackHelpers::isStereo (*n[0]) && Routing::isFx (*n[4]) && Routing::isGroup (*n[6]) && Folders::isFolder (*n[7]) && TrackHelpers::isInstrumentTrack (*n[8]),
+                 "nuevas pistas: nombres y tipos");
+            e.getUndoManager().undo();
+            ver (te::getAudioTracks (e).size() == antes, "nuevas pistas: un solo deshacer");
+        }
 
         // --- Nivel
         auto ruido = escribir (dir.getChildFile ("nivel.wav"), 4.0, [] (double t) { return (t < 2.0 ? 0.5f : 0.05f) * (float) std::sin (t * 6283.185); });

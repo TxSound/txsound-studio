@@ -545,6 +545,31 @@ void pruebasGrabacion (te::Engine& engine, const juce::File& dir)
     ver (g.size() == 1 && Takes::count (*g[0]) == 0 && suena (0.5, 2.75, 1.0) && suena (3.0, 3.4, 3.0) && suena (3.75, 7.0, 1.0),
          "ciclo al vuelo, entrar y salir en la misma vuelta: solo cambia ese tramo");
 
+    // --- Retrospectiva: sin grabar, se recupera lo que ha entrado (la entrada cambia de nivel en 3,0 s)
+    for (int caso = 0; caso < 2; ++caso)
+    {
+        limpiar (0.0);
+        tarjeta.poner ([] (double u) { return u < 3.0 ? 0.5f : 0.3f; });
+        tr.play (false);
+        tarjeta.hasta (4.5);
+        if (caso == 1) tr.stop (false, false);
+        const auto msg = rec.recoverLast();
+        const bool sonando = tr.isPlaying();
+        tr.stop (false, false);
+        g = grabados();
+        volcar();
+        ver (msg.isEmpty() && g.size() == 1 && avisos == 1 && sonando == (caso == 0), caso == 0 ? "retrospectiva: reproduciendo, sin parar" : "retrospectiva: recien parado", msg);
+        ver (t->getClips().size() == 2, "retrospectiva: lo que habia sigue entero");
+        mezclar();
+        // En la mezcla suenan los dos: 0,1 del viejo mas lo recuperado
+        ver (suena (1.0, 2.95, 6.0) && suena (3.05, 4.2, 4.0), "retrospectiva: render, cae donde sono");
+        e.getUndoManager().undo();
+        ver (grabados().isEmpty(), "retrospectiva: un solo deshacer");
+    }
+
+    TrackHelpers::setArmed (*t, false);
+    ver (rec.recoverLast().isNotEmpty(), "retrospectiva sin pista armada: avisa");
+
     tr.stop (false, false);
     tarjeta.stopThread (2000);
 }

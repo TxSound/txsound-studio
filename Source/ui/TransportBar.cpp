@@ -173,7 +173,6 @@ void TransportBar::resized()
 
     r.removeFromLeft (8);
     loopButton.setBounds (r.removeFromLeft (70).reduced (2, 8));
-    clickButton.setBounds (r.removeFromLeft (100).reduced (2, 8));
     r.removeFromLeft (16);
 
     auto counterArea = r.removeFromLeft (230);
@@ -183,7 +182,8 @@ void TransportBar::resized()
     r.removeFromLeft (12);
     tempoLabel.setBounds (r.removeFromLeft (54));
     tempoValue.setBounds (r.removeFromLeft (70).reduced (0, 10));
-    sigLabel.setBounds (r.removeFromLeft (60));
+    sigLabel.setBounds (r.removeFromLeft (44));
+    clickButton.setBounds (r.removeFromLeft (100).reduced (2, 8));
 }
 
 void TransportBar::timerCallback()

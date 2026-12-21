@@ -200,6 +200,84 @@ int main (int argc, char** argv)
         r.clic (24, fila (0) + 18);
         ver (! Folders::isCollapsed (*dia), "y la despliega");
 
+        // --- Edicion (0.8)
+        ver (Shortcuts::findClashes ("protools").isEmpty() && Shortcuts::findClashes ("cubase").isEmpty(), "atajos: ninguna tecla repetida",
+             Shortcuts::findClashes ("protools").joinIntoString (", ") + " | " + Shortcuts::findClashes ("cubase").joinIntoString (", "));
+        {
+            auto vista = buscar<EditView> (main);
+            auto& tr = e.getTransport();
+            auto cursor = [&] { return tr.getPosition().inSeconds(); };
+            r.clic (x (0) + 1, fila (1) + 40);
+            commands.invokeDirectly (Cmd::nextEdge, false);
+            const double a = cursor();
+            commands.invokeDirectly (Cmd::nextEdge, false);
+            const double b = cursor();
+            commands.invokeDirectly (Cmd::prevEdge, false);
+            ver (std::abs (a - 1.0) < 1.0e-3 && std::abs (b - 10.0) < 1.0e-3 && std::abs (cursor() - 1.0) < 1.0e-3, "saltar de clip en clip", juce::String (a) + " " + juce::String (b));
+
+            // Al cursor, por el final
+            tr.setPosition (te::TimePosition::fromSeconds (15.0));
+            studio.getSelectionManager().selectOnly (loc->getClips().getFirst());
+            commands.invokeDirectly (Cmd::clipEndToCursor, false);
+            ver (std::abs (inicio (loc->getClips().getFirst()) - 6.0) < 1.0e-6, "el final del clip, al cursor");
+            commands.invokeDirectly (Cmd::clipToCursor, false);
+            ver (std::abs (inicio (loc->getClips().getFirst()) - 15.0) < 1.0e-6, "y el inicio, al cursor");
+            e.getUndoManager().undo(); e.getUndoManager().undo();
+            r.esperar (100);
+
+            // A otra pista: a medio camino se ve donde cae
+            auto a1 = loc->getClips().getFirst(), a2 = inv->getClips().getFirst();
+            auto soltarEn = [&] (float x1, float y1, float x2, float y2, const char* nombre)
+            {
+                r.ahora += juce::RelativeTime::seconds (1.0);
+                r.mover (x1, y1);
+                r.evento (x1, y1, juce::ModifierKeys::leftButtonModifier);
+                for (int i = 1; i <= 5; ++i) r.mover (x1 + (x2 - x1) * (float) i / 5.0f, y1 + (y2 - y1) * (float) i / 5.0f, juce::ModifierKeys::leftButtonModifier);
+                if (nombre != nullptr) foto (nombre);
+                r.evento (x2, y2, 0);
+                r.esperar (120);
+            };
+            soltarEn (x (3), fila (1) + 10, x (14.013), fila (2) + 30, "12-otra-pista.png");
+            ver (a1->getTrack() == inv && std::abs (inicio (a1) * 25.0 - std::round (inicio (a1) * 25.0)) < 1.0e-6 && std::abs (inicio (a1) - 12.0) < 0.05, "arrastrar a otra pista, en la rejilla", juce::String (inicio (a1), 4));
+            e.getUndoManager().undo();
+            r.esperar (100);
+            ver (a1->getTrack() == loc && std::abs (inicio (a1) - 1.0) < 1.0e-6, "un solo deshacer");
+            soltarEn (x (3), fila (1) + 10, x (3), fila (3) + 30, "13-otro-formato.png");
+            ver (a1->getTrack() == loc, "de mono a estereo no se puede");
+            e.getUndoManager().undo();
+            r.esperar (100);
+            // Dos a la vez: la segunda no tiene pista mono debajo, asi que ninguna cambia
+            studio.getSelectionManager().selectOnly (a1);
+            studio.getSelectionManager().addToSelection (a2);
+            soltarEn (x (3), fila (1) + 10, x (3), fila (2) + 30, nullptr);
+            ver (a1->getTrack() == loc && a2->getTrack() == inv, "en bloque: o caben todos o no se mueve ninguno");
+            e.getUndoManager().undo();
+            r.esperar (100);
+
+            // Zoom en la regla: el punto donde se pincha no se mueve
+            const float regla = filas - 8;
+            const double t0 = vista->xToTime (400.0f - 210.0f);
+            r.ahora += juce::RelativeTime::seconds (1.0);
+            r.arrastrar (400, regla, 400, regla + 90);
+            ver (std::abs (vista->timeToX (t0 + 1.0) - vista->timeToX (t0) - 160.0f) < 2.0f && std::abs (vista->timeToX (t0) - 190.0f) < 1.5f, "regla: arrastrar hacia abajo acerca", juce::String (vista->timeToX (t0 + 1.0) - vista->timeToX (t0)));
+            foto ("14-zoom.png");
+            r.arrastrar (400, regla, 400, regla - 90);
+            ver (std::abs (vista->timeToX (1.0) - vista->timeToX (0.0) - 40.0f) < 0.5f && std::abs (vista->timeToX (0.0)) < 1.5f, "y hacia arriba aleja");
+            r.arrastrar (x (4), regla, x (8), regla);
+            ver (std::abs (tr.getLoopRange().getStart().inSeconds() - 4.0) < 0.05 && std::abs (tr.getLoopRange().getEnd().inSeconds() - 8.0) < 0.05, "en horizontal sigue marcando el ciclo");
+
+            // Alturas
+            r.arrastrar (100, fila (1) + 83, 100, fila (1) + 83 + 60);
+            ver (EditView::trackH (*loc) == 146 && EditView::trackH (*inv) == 86, "arrastrar el borde cambia la altura de esa pista", juce::String (EditView::trackH (*loc)));
+            foto ("15-alturas.png");
+            r.arrastrar (100, fila (1) + 143, 100, fila (1) + 143 - 92, juce::ModifierKeys::ctrlModifier);
+            ver (EditView::trackH (*loc) == 54 && EditView::trackH (*mus) == 54, "con Ctrl, la de todas", juce::String (EditView::trackH (*mus)));
+            foto ("16-bajas.png");
+            vista->setAllTrackHeights (86);
+            r.esperar (100);
+            ver (std::abs (inicio (cl) - 1.0) < 1.0e-6, "nada se ha movido por el camino");
+        }
+
         // --- Tramos (0.7)
         {
             auto info = buscar<InfoBar> (main);
@@ -295,6 +373,56 @@ int main (int argc, char** argv)
         commands.invokeDirectly (Cmd::toggleMixer, false);
         r.esperar (600);
         foto ("6-mezcla.png");
+        {
+            auto mezclador = buscar<MixerView> (main);
+            auto borde = [&] (int px) { return main.getLocalPoint (mezclador, juce::Point<int> (4 + px, 300)).toFloat(); };
+            r.arrastrar (borde (200).x, borde (200).y, borde (300).x, borde (300).y);
+            const int ancho = e.state.getProperty ("txMixerWidth", 100);
+            ver (std::abs (ancho - 150) <= 1, "mezclador: arrastrar el borde ensancha los canales", juce::String (ancho));
+            foto ("17-ancho.png");
+            r.arrastrar (borde (2 * ancho).x, borde (0).y, borde (0).x, borde (0).y);
+            foto ("18-estrecho.png");
+            ver ((int) e.state["txMixerWidth"] == 84, "y tiene un minimo", e.state["txMixerWidth"].toString());
+            r.clic (borde (84).x, borde (0).y, 0, 2);
+            ver ((int) e.state["txMixerWidth"] == 100, "doble clic: el de siempre", e.state["txMixerWidth"].toString());
+
+            // Dialogo de pistas
+            commands.invokeDirectly (Cmd::addTracks, false);
+            r.esperar (300);
+            juce::Component* dialogo = nullptr;
+            for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;)
+                if (auto w = dynamic_cast<juce::DialogWindow*> (juce::Desktop::getInstance().getComponent (i))) dialogo = w->getContentComponent();
+            const int antes = te::getAudioTracks (e).size();
+            if (dialogo != nullptr)
+            {
+                std::vector<juce::Slider*> n;
+                std::vector<juce::TextEditor*> nombres;
+                juce::TextButton* crear = nullptr;
+                for (auto h : dialogo->getChildren())
+                {
+                    if (auto s = dynamic_cast<juce::Slider*> (h)) n.push_back (s);
+                    if (auto s = dynamic_cast<juce::TextEditor*> (h)) nombres.push_back (s);
+                    if (auto s = dynamic_cast<juce::TextButton*> (h); s != nullptr && s->getButtonText().startsWith ("Crear")) crear = s;
+                }
+                n[0]->setValue (2, juce::sendNotificationSync);
+                n[3]->setValue (1, juce::sendNotificationSync);
+                nombres[0]->setText ("Doblaje");
+                ver (crear->getButtonText() == "Crear 3 pistas", "nuevas pistas: el boton dice cuantas", crear->getButtonText());
+                if (capturas != juce::File())
+                {
+                    auto f = capturas.getChildFile ("19-pistas.png");
+                    f.deleteFile();
+                    juce::FileOutputStream o (f);
+                    juce::PNGImageFormat().writeImageToStream (dialogo->createComponentSnapshot (dialogo->getLocalBounds()), o);
+                }
+                crear->triggerClick();
+                r.esperar (400);
+            }
+            ver (te::getAudioTracks (e).size() == antes + 3 && pista ("Doblaje 2") != nullptr, "nuevas pistas desde el dialogo");
+            e.getUndoManager().undo();
+            r.esperar (300);
+            ver (te::getAudioTracks (e).size() == antes, "y un deshacer las quita");
+        }
 
         // --- Ventana de un plugin con llave (Ducker, si esta instalado)
         {

@@ -35,8 +35,12 @@ namespace
             { Cmd::clipToCursor,    KP ('l', ctrl, 0) },
             { Cmd::toggleGainLine,  KP ('g', ctrl | shift, 0) },
             { Cmd::toggleAutoLanes, KP ('a', ctrl | shift, 0) },
-            { Cmd::selectByTimecode, KP (KP::numberPadDivide) },
             { Cmd::invertPolarity,  KP ('i', shift | alt, 0) },
+            { Cmd::nextEdge,        KP (KP::tabKey) },
+            { Cmd::prevEdge,        KP (KP::tabKey, shift, 0) },
+            { Cmd::clipEndToCursor, KP ('l', ctrl | alt, 0) },
+            { Cmd::tracksTaller,    KP (KP::downKey, ctrl, 0) },
+            { Cmd::tracksShorter,   KP (KP::upKey, ctrl, 0) },
         };
     }
 
@@ -51,7 +55,9 @@ namespace
             { Cmd::toggleClick,     KP (KP::numberPad7) },
             { Cmd::exportMix,       KP ('b', ctrl | alt, 0) },
             { Cmd::importAudio,     KP ('i', ctrl | shift, 0) },
-            { Cmd::addMonoTrack,    KP ('n', ctrl | shift, 0) },
+            { Cmd::addTracks,       KP ('n', ctrl | shift, 0) }, // ventana New Tracks
+            { Cmd::selectByTimecode, KP (KP::numberPadDivide) },
+            { Cmd::recoverLast,     KP ('r', ctrl | alt, 0) },
             { Cmd::addStereoTrack,  KP ('n', ctrl | shift | alt, 0) },
             { Cmd::split,           KP ('e', ctrl, 0) },
             { Cmd::split,           KP ('b', 0, 0) },
@@ -90,6 +96,12 @@ namespace
             { Cmd::toggleClick,     KP ('c', 0, 0) },
             { Cmd::exportMix,       KP ('e', ctrl | shift, 0) },
             { Cmd::importAudio,     KP ('i', ctrl, 0) },
+            { Cmd::addTracks,       KP ('t', 0, 0) },
+            { Cmd::nextEdge,        KP ('n', 0, 0) },
+            { Cmd::prevEdge,        KP ('b', 0, 0) },
+            { Cmd::recoverLast,     KP (KP::numberPadMultiply, shift, 0) },
+            { Cmd::recoverLast,     KP ('r', ctrl | alt, 0) },
+            { Cmd::selectByTimecode, KP ('t', shift | alt, 0) },
             { Cmd::addMonoTrack,    KP ('t', ctrl, 0) },
             { Cmd::addStereoTrack,  KP ('t', ctrl | alt, 0) },
             { Cmd::split,           KP ('x', alt, 0) },
@@ -124,6 +136,19 @@ void applyProfile (juce::ApplicationCommandManager& cm, const juce::String& id)
 
     for (auto& b : (id == "cubase" ? cubase() : proTools()))
         km->addKeyPress (b.cmd, b.key);
+}
+
+juce::StringArray findClashes (const juce::String& id)
+{
+    juce::StringArray r;
+    const auto list = id == "cubase" ? cubase() : proTools();
+
+    for (size_t i = 0; i < list.size(); ++i)
+        for (size_t j = i + 1; j < list.size(); ++j)
+            if (list[i].key == list[j].key)
+                r.add (list[i].key.getTextDescription());
+
+    return r;
 }
 
 juce::String describeProfile (juce::ApplicationCommandManager& cm, const juce::String& id)

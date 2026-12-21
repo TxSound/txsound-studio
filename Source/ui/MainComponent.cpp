@@ -241,7 +241,9 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::addFolderTrack, Cmd::toggleGrid, Cmd::nudgeLeft, Cmd::nudgeRight, Cmd::cursorLeft, Cmd::cursorRight,
                   Cmd::clipToCursor, Cmd::clipToStart, Cmd::clipToEnd, Cmd::togglePunch, Cmd::toggleGainLine, Cmd::clearSolos,
                   Cmd::toggleAutoLanes, Cmd::suspendAutomation, Cmd::automationFollowsClips,
-                  Cmd::invertPolarity, Cmd::selectByTimecode });
+                  Cmd::invertPolarity, Cmd::selectByTimecode,
+                  Cmd::nextEdge, Cmd::prevEdge, Cmd::clipEndToCursor, Cmd::addTracks, Cmd::recoverLast,
+                  Cmd::tracksTaller, Cmd::tracksShorter });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -273,6 +275,13 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::split:           set (T ("Dividir en el cursor"), "Edición"); break;
         case Cmd::deleteSelection: set (T ("Eliminar clip o tramo"), "Edición"); break;
         case Cmd::invertPolarity:  set (T ("Invertir la polaridad"), "Edición"); break;
+        case Cmd::nextEdge:        set (T ("Ir al siguiente inicio o final de clip"), "Edición"); break;
+        case Cmd::prevEdge:        set (T ("Ir al anterior inicio o final de clip"), "Edición"); break;
+        case Cmd::clipEndToCursor: set (T ("Mover clips al cursor (su final)"), "Edición"); break;
+        case Cmd::addTracks:       set (T ("Nuevas pistas…"), "Pista"); break;
+        case Cmd::recoverLast:     set (T ("Recuperar lo último que ha entrado (grabación retrospectiva)"), "Transporte"); break;
+        case Cmd::tracksTaller:    set (T ("Pistas más altas"), "Ventana"); break;
+        case Cmd::tracksShorter:   set (T ("Pistas más bajas"), "Ventana"); break;
         case Cmd::selectByTimecode: set (T ("Escribir la selección (TC de inicio y final)"), "Edición"); break;
         case Cmd::normalize:       set (T ("Normalizar clip…"), "Edición"); break;
         case Cmd::fadeIn:          set (T ("Fundido de entrada hasta el cursor"), "Edición"); break;
@@ -341,7 +350,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::nudgeRight:       set (T ("Desplazar clips a la derecha"), "Edición"); break;
         case Cmd::cursorLeft:       set (T ("Desplazar el cursor a la izquierda"), "Transporte"); break;
         case Cmd::cursorRight:      set (T ("Desplazar el cursor a la derecha"), "Transporte"); break;
-        case Cmd::clipToCursor:     set (T ("Mover clips al cursor"), "Edición"); break;
+        case Cmd::clipToCursor:     set (T ("Mover clips al cursor (su inicio)"), "Edición"); break;
         case Cmd::clipToStart:      set (T ("Mover clips al inicio de la sesión"), "Edición"); break;
         case Cmd::clipToEnd:        set (T ("Mover clips al final (tras el último clip)"), "Edición"); break;
         case Cmd::toggleGainLine:   set (T ("Línea de ganancia de clip"), "Edición"); info.setTicked (editView.isGainLineOn()); break;
@@ -448,6 +457,19 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::cursorLeft:       ClipOps::nudgeCursor (*e, Grid::nudgeUnit (*e), -1); break;
         case Cmd::cursorRight:      ClipOps::nudgeCursor (*e, Grid::nudgeUnit (*e), 1); break;
         case Cmd::clipToCursor:     editView.moveClipsTo (EditView::Place::cursor); break;
+        case Cmd::clipEndToCursor:  editView.moveClipsTo (EditView::Place::endAtCursor); break;
+        case Cmd::nextEdge:         editView.jumpToEdge (true); break;
+        case Cmd::prevEdge:         editView.jumpToEdge (false); break;
+        case Cmd::tracksTaller:     editView.stepTrackHeights (true); break;
+        case Cmd::tracksShorter:    editView.stepTrackHeights (false); break;
+        case Cmd::addTracks:
+            Dialogs::showNewTracks (ctx, [this] (te::AudioTrack* t) { editView.rebuildIfNeeded(); editView.selectTrack (t); });
+            break;
+        case Cmd::recoverLast:
+            if (auto r = studio.getRecorder())
+                if (auto msg = r->recoverLast(); msg.isNotEmpty())
+                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Grabación retrospectiva"), msg);
+            break;
         case Cmd::clipToStart:      editView.moveClipsTo (EditView::Place::start); break;
         case Cmd::clipToEnd:        editView.moveClipsTo (EditView::Place::end); break;
         case Cmd::toggleGainLine:   editView.toggleGainLine(); break;
@@ -516,7 +538,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 1:
             add (Cmd::undo); add (Cmd::redo);
             m.addSeparator();
-            add (Cmd::spotClip); add (Cmd::clipToCursor); add (Cmd::clipToStart); add (Cmd::clipToEnd);
+            add (Cmd::spotClip); add (Cmd::clipToCursor); add (Cmd::clipEndToCursor); add (Cmd::clipToStart); add (Cmd::clipToEnd);
+            m.addSeparator();
+            add (Cmd::prevEdge); add (Cmd::nextEdge);
             m.addSeparator();
             add (Cmd::toggleGrid); add (Cmd::nudgeLeft); add (Cmd::nudgeRight); add (Cmd::toggleGainLine);
             m.addSeparator();
@@ -527,6 +551,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::selectByTimecode);
             break;
         case 2:
+            add (Cmd::addTracks);
+            m.addSeparator();
             add (Cmd::addMonoTrack); add (Cmd::addStereoTrack); add (Cmd::addInstrumentTrack);
             add (Cmd::addFxTrack); add (Cmd::addGroupTrack); add (Cmd::addFolderTrack);
             m.addSeparator();
@@ -570,7 +596,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         }
         case 4:
-            add (Cmd::playStop); add (Cmd::record); add (Cmd::returnToStart); add (Cmd::gotoTimecode);
+            add (Cmd::playStop); add (Cmd::record); add (Cmd::recoverLast); add (Cmd::returnToStart); add (Cmd::gotoTimecode);
             m.addSeparator();
             add (Cmd::toggleLoop); add (Cmd::loopToSelection); add (Cmd::togglePunch); add (Cmd::toggleClick);
             m.addSeparator();
@@ -582,6 +608,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::toggleMixer); add (Cmd::mixerWindow);
             m.addSeparator();
             add (Cmd::zoomIn); add (Cmd::zoomOut); add (Cmd::zoomToFit);
+            add (Cmd::tracksTaller); add (Cmd::tracksShorter);
             m.addSeparator();
             add (Cmd::displayTimecode); add (Cmd::displayBars); add (Cmd::displayMinSec);
             m.addSeparator();

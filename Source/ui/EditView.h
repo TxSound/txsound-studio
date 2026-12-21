@@ -65,10 +65,14 @@ public:
     void deleteSelectedTrack();
 
     /** Mover los clips seleccionados, en bloque (S2c). */
-    enum class Place { cursor, start, end };
+    enum class Place { cursor, start, end, endAtCursor };       // endAtCursor: su final, en el cursor
     void moveClipsTo (Place);
     void moveClipsTo (double time);
     void nudgeClips (int steps);
+    void rebuildIfNeeded();
+
+    /** Lleva el cursor al siguiente (o anterior) inicio o final de clip de la pista elegida. */
+    void jumpToEdge (bool forward);
 
     bool isGainLineOn() const                   { return gainTool.on; }
     void toggleGainLine();
@@ -116,7 +120,13 @@ public:
     float timeToX (double seconds) const        { return (float) ((seconds - viewStart) * pixelsPerSecond); }
     double xToTime (float x) const              { return viewStart + x / pixelsPerSecond; }
 
-    static constexpr int headerWidth = 210, infoHeight = 28, toolbarHeight = 30, rulerHeight = 48, trackHeight = 86, takeHeight = 38, autoHeight = 58, scrollSize = 14;
+    static constexpr int headerWidth = 210, infoHeight = 28, toolbarHeight = 30, rulerHeight = 48, defaultTrackHeight = 86, minTrackHeight = 54, maxTrackHeight = 360, takeHeight = 38, autoHeight = 58, scrollSize = 14;
+
+    /** Altura de la pista (sin sus carriles); se guarda con la sesion. */
+    static int trackH (const te::AudioTrack&);
+    static void setTrackH (te::AudioTrack&, int);
+    void setAllTrackHeights (int);
+    void stepTrackHeights (bool taller);        // todas, al tamano siguiente
 
     // Filas de pista: la altura crece con los carriles de tomas (coordenadas del contenido, sin desplazamiento)
     int rowTop (int i) const                    { return juce::isPositiveAndBelow (i, rowTops.size()) ? rowTops[i] : 0; }
@@ -153,11 +163,11 @@ private:
 
     void timerCallback() override;
     void scrollBarMoved (juce::ScrollBar*, double) override;
-    void rebuildIfNeeded();
     void updateAutoLanes();
     int takesHeight (int row) const             { return juce::isPositiveAndBelow (row, rowTakes.size()) ? rowTakes[row] * takeHeight : 0; }
     void updateScrollBars();
     void showNotice (const juce::String&);
+    void zoomTo (double pxPerSecond, double anchorTime, float x);     // anchorTime queda en x
 
     // Arrastrar una cabecera de pista
     struct Drop { int row = -1; bool into = false, below = false; };
