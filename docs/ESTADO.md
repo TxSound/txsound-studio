@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 21 dic 2026 · Versión en curso: **0.8.0** (rama `s2f-edicion`, sobre `s2e-imprescindible`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0) y **edición** (0.8.0): pendientes de prueba real. En curso, el resto de mejoras pedidas tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`: marcadores y exportación, atajos). Después, S3 vídeo.
+Última actualización: 21 dic 2026 · Versión en curso: **0.9.0** (rama `s2g-marcadores-exportacion`, sobre `s2f-edicion`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0) y **marcadores y exportación** (0.9.0): pendientes de prueba real. En curso, lo último de lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`): los perfiles de atajos. Después, S3 vídeo.
 
 ## Producto
 
@@ -49,7 +49,7 @@ Source/
     Templates              Plantillas: vacía, voz, podcast, banda, mezcla musical, spot de TV (objetivo LUFS por plantilla)
     TrackHelpers           Pistas mono/estéreo, entradas, armado, inserts
     MeterTapPlugin         Toma de medida del master: picos, LUFS M/S/I, correlación, cola para espectro
-    LoudnessExport         Exportación con normalización a sonoridad y verificación
+    Exporter               Exportación por piezas y canales en un solo pase, sonoridad, formatos y cola
     Timecode               TC SMPTE en C++ puro: 23,976 / 24 / 25 / 29,97 ND y DF / 30 / 50 fps, lectura de lo que se escribe
     SessionTimecode        fps e inicio de la sesión, TC <-> línea de tiempo, cambiar inicio manteniendo el TC, TC de origen BWF
   ui/
@@ -68,6 +68,19 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.9.0 — Marcadores y exportación (rama `s2g-marcadores-exportacion`, 21 dic 2026)
+
+- **Anotaciones** en los marcadores (varias líneas): se ven en la lista y al pasar el ratón; una hojita indica que hay nota.
+- **Marcadores de ciclo** con nombre, inicio y final, en su propia franja de la regla: se crean arrastrando en un hueco o con Mayús+Insert (del tramo, los clips o la zona de ciclo); se ajustan por los bordes y se mueven por el centro. De un solo clip toman su nombre.
+- **Ventana de marcadores**: tabla con inicio, final, nombre y anotación, filtro, editar y exportar. Doble clic lleva el cursor y, si es de ciclo, pone ahí la zona de ciclo.
+- **Exportar** (`Exporter`, `ExportDialog`): piezas (sesión, selección, zona de ciclo o marcadores de ciclo) × lo que salga de cada una (mezcla, stems, pistas), con nombre por fichas, formato (WAV 16/24/32, AIFF, FLAC, OGG), frecuencia hasta 96 kHz, mono y carpeta. Vista previa de los nombres.
+- **Cola** de trabajos guardada con la sesión. Un trabajo sigue a sus marcadores si se mueven o cambian de nombre.
+- Mezcla y pistas salen **del mismo pase**: duran lo mismo y los stems sumados son la mezcla antes del master. Las pistas llevan inserts, fader y panorama, sin el master. La normalización solo afecta a la mezcla.
+- Los WAV llevan su **timecode** (BWF). No se sustituye ningún archivo salvo que se marque. Al cancelar no queda nada a medias.
+- **Dos correcciones en Tracktion** (parche `txs_parche_tracktion_muestra`): con plugins que retrasan, los primeros milisegundos de la mezcla exportada salían corridos; y todos los clips sonaban 2 muestras tarde. Ahora una pista sin tocar sale idéntica al archivo original.
+- Sin MP3 (JUCE necesita un codificador externo).
+- **Pruebas**: motor 408 comprobaciones e interfaz 77.
 
 ### 0.8.0 — Edición (rama `s2f-edicion`, 21 dic 2026)
 

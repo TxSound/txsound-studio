@@ -111,8 +111,66 @@ function(txs_parche_tracktion_retrospectiva TE_DIR)
     file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
 endfunction()
 
+# txsRenderTap: al exportar, Studio toma la senal de cada pista (tras su fader) en el mismo pase que la mezcla.
+function(txs_parche_tracktion_tomas TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_tomas_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    _txs_cambiar("${TE_DIR}/model/tracks/tracktion_AudioTrack.h" "/** */\nclass AudioTrack  : public ClipTrack,"
+                 "class AudioTrack;\n\n/** TxSound: solo en los renders, puede envolver el nodo de cada pista de audio. */\ninline std::function<std::unique_ptr<tracktion::graph::Node> (AudioTrack&, std::unique_ptr<tracktion::graph::Node>)> txsRenderTap;\n\n/** */\nclass AudioTrack  : public ClipTrack,")
+    _txs_cambiar("${TE_DIR}/model/tracks/tracktion_AudioTrack.h" "namespace tracktion { inline namespace engine\n{\n"
+                 "namespace tracktion { inline namespace graph { class Node; } }\n\nnamespace tracktion { inline namespace engine\n{\n")
+    set(a "            node = makeNode<SendNode> (std::move (node), getMidiInputDeviceBusID (at.itemID));\n    }\n")
+    _txs_cambiar("${TE_DIR}/playback/graph/tracktion_EditNodeBuilder.cpp" "${a}\n    return node;"
+                 "${a}    else if (txsRenderTap)\n    {\n        node = txsRenderTap (at, std::move (node));\n    }\n\n    return node;")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
+# Exactitud a la muestra (0.9), sobre todo para exportar:
+#   - Render con plugins que retrasan: el primer bloque parcial se escribia desde su principio y no desde donde tocaba
+#     (los primeros milisegundos de la mezcla salian corridos).
+#   - Un clip a su velocidad y a la frecuencia de la sesion se lee tal cual. Pasaba por un remuestreador a razon 1, que lo
+#     retrasaba 2 muestras: al volver a importar un stem ya no cuadraba con el original.
+function(txs_parche_tracktion_muestra TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_muestra_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    _txs_cambiar("${TE_DIR}/playback/graph/tracktion_NodeRenderContext.cpp" "buffer (block.data.channels, numOutputChans, blockSizeSamples);"
+                 "buffer (block.data.channels, numOutputChans, (int) block.data.offset, blockSizeSamples);")
+
+    set(f "${TE_DIR}/playback/graph/tracktion_WaveNode.cpp")
+    _txs_cambiar("${f}" [=[    const auto fileStart       = editTimeToFileSample (sectionEditTime.getStart());
+    const auto fileEnd         = editTimeToFileSample (sectionEditTime.getEnd());
+    const auto numFileSamples  = (int) (fileEnd - fileStart);
+
+    reader->setReadPosition (fileStart);
+
+    auto destBuffer = pc.buffers.audio;
+    auto numFrames = destBuffer.getNumFrames();]=] [=[    auto destBuffer = pc.buffers.audio;
+    auto numFrames = destBuffer.getNumFrames();
+
+    // TxSound: a su velocidad y a la frecuencia de la sesion, muestra por muestra y sin remuestrear
+    const bool txsExact = originalSpeedRatio == 1.0 && audioFileSampleRate == outputSampleRate && timelineRange.getLength() == (int64_t) numFrames;
+    const auto fileStart       = txsExact ? timelineRange.getStart() - tracktion::toSamples (editPosition.getStart() - offset, outputSampleRate)
+                                          : editTimeToFileSample (sectionEditTime.getStart());
+    const auto fileEnd         = txsExact ? fileStart + (int64_t) numFrames : editTimeToFileSample (sectionEditTime.getEnd());
+    const auto numFileSamples  = (int) (fileEnd - fileStart);
+
+    reader->setReadPosition (fileStart);
+]=])
+    _txs_cambiar("${f}" "            state.resampler.processAdding (ratio, src, dest, (int) numFrames, gains[channel & 1]);\n\n            if (lastSampleFadeLength"
+                 "\n            if (txsExact)\n                juce::FloatVectorOperations::addWithMultiply (dest, src, gains[channel & 1], (int) numFrames);\n            else\n                state.resampler.processAdding (ratio, src, dest, (int) numFrames, gains[channel & 1]);\n\n            if (lastSampleFadeLength")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
 function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     set(te "${TRACKTION_MODULES_DIR}/tracktion_engine")
+    txs_parche_tracktion_tomas("${te}")
+    txs_parche_tracktion_muestra("${te}")
     txs_parche_tracktion_retrospectiva("${te}")
     txs_parche_tracktion_puertos("${te}")
     txs_parche_tracktion_automatizacion("${te}")

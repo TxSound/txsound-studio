@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.8.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.9.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -89,6 +89,7 @@ juce_add_binary_data(TxStudioData
 
 # Edicion y grabacion (S2c): sin interfaz, tambien en las pruebas del motor
 set(TXSTUDIO_S2C_SOURCES
+    Source/engine/Exporter.cpp
     Source/engine/Automation.cpp
     Source/engine/SurfaceAutomation.cpp
     Source/engine/Sidechain.cpp
@@ -108,7 +109,6 @@ set(TXSTUDIO_APP_SOURCES
     Source/engine/MeterTapPlugin.cpp
     Source/engine/TrackHelpers.cpp
     Source/engine/Templates.cpp
-    Source/engine/LoudnessExport.cpp
     Source/engine/Timecode.cpp
     Source/engine/SessionTimecode.cpp
     Source/engine/Markers.cpp
@@ -131,6 +131,8 @@ set(TXSTUDIO_APP_SOURCES
     Source/ui/LevelMeter.cpp
     Source/ui/PluginWindow.cpp
     Source/ui/Dialogs.cpp
+    Source/ui/ExportDialog.cpp
+    Source/ui/MarkerWindow.cpp
     Source/ui/HelpBar.cpp
     Source/edu/HelpCatalog.cpp
     Source/edu/Shortcuts.cpp)
@@ -205,7 +207,7 @@ option(TXSTUDIO_ENGINE_TESTS "Compilar TxStudioEngineTests" ON)
 if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     juce_add_console_app(TxStudioEngineTests PRODUCT_NAME "TxStudioEngineTests")
     target_sources(TxStudioEngineTests PRIVATE
-        Tests/EngineTests.cpp Tests/EdicionTests.cpp Tests/AutomatizacionTests.cpp Tests/MezclaTests.cpp ${TXSTUDIO_S2C_SOURCES} Source/engine/SessionTimecode.cpp Source/engine/Timecode.cpp Source/engine/Markers.cpp
+        Tests/EngineTests.cpp Tests/EdicionTests.cpp Tests/AutomatizacionTests.cpp Tests/MezclaTests.cpp Tests/ExportarTests.cpp ${TXSTUDIO_S2C_SOURCES} Source/engine/SessionTimecode.cpp Source/engine/Timecode.cpp Source/engine/Markers.cpp
         Source/engine/Routing.cpp Source/engine/TrackHelpers.cpp Source/engine/MeterTapPlugin.cpp
         Source/engine/Normalize.cpp Source/engine/HuiSurface.cpp Source/engine/StudioMackie.cpp Source/engine/FaderCalibrator.cpp Source/engine/Controllers.cpp
         common/Source/dsp/Loudness.cpp)
@@ -222,12 +224,17 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     add_test(NAME TxStudioRecordTests COMMAND TxStudioEngineTests grabacion)
     add_test(NAME TxStudioAutomationTests COMMAND TxStudioEngineTests automatizacion)
     add_test(NAME TxStudioMixTests COMMAND TxStudioEngineTests mezcla)
+    add_test(NAME TxStudioExportTests COMMAND TxStudioEngineTests exportar)
 
     # Interfaz completa con raton simulado dentro del programa (ventana fuera de la pantalla)
     juce_add_console_app(TxStudioUiTests PRODUCT_NAME "TxStudioUiTests")
     target_sources(TxStudioUiTests PRIVATE Tests/UiTests.cpp Tests/EdicionTests.cpp ${TXSTUDIO_APP_SOURCES})
     target_include_directories(TxStudioUiTests PRIVATE Source common/Source)
     target_compile_definitions(TxStudioUiTests PRIVATE ${_txdefs} JUCE_ASIO=0)
+    if(MSVC)    # simbolos: si se cierra de golpe, la pila dice donde
+        target_compile_options(TxStudioUiTests PRIVATE /Zi)
+        target_link_options(TxStudioUiTests PRIVATE /DEBUG /OPT:REF /OPT:ICF)
+    endif()
     target_link_libraries(TxStudioUiTests PRIVATE
         TxStudioData txsound_common
         tracktion::tracktion_core tracktion::tracktion_engine tracktion::tracktion_graph

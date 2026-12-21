@@ -1,0 +1,848 @@
+#include "Exporter.h"
+#include "Markers.h"
+#include "MeterTapPlugin.h"
+#include "Routing.h"
+#include "SessionTimecode.h"
+#include "dsp/Loudness.h"
+#include "ui/Text.h"
+#include <juce_dsp/juce_dsp.h>
+#include <tracktion_graph/tracktion_graph.h>
+#include <map>
+#include <set>
+
+using tx::T;
+
+namespace txs::Exporter
+{
+namespace
+{
+constexpr int blockSize = 4096;
+
+/** Pico real (true peak) aproximado con sobremuestreo x4, como pide ITU-R BS.1770. */
+struct TruePeakMeter
+{
+    void prepare (int numChannels)
+    {
+        os = std::make_unique<juce::dsp::Oversampling<float>> ((size_t) numChannels, 2,
+                 juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, false);
+        os->initProcessing ((size_t) blockSize);
+    }
+
+    void process (juce::AudioBuffer<float>& buffer, int numSamples)
+    {
+        juce::dsp::AudioBlock<float> block (buffer.getArrayOfWritePointers(), (size_t) buffer.getNumChannels(), (size_t) numSamples);
+        auto up = os->processSamplesUp (block);
+
+        for (size_t c = 0; c < up.getNumChannels(); ++c)
+        {
+            auto* d = up.getChannelPointer (c);
+
+            for (size_t i = 0; i < up.getNumSamples(); ++i)
+                peak = juce::jmax (peak, std::abs (d[i]));
+        }
+
+        peak = juce::jmax (peak, buffer.getMagnitude (0, numSamples));
+    }
+
+    std::unique_ptr<juce::dsp::Oversampling<float>> os;
+    float peak = 0.0f;
+};
+
+//==============================================================================
+/** La senal de una pista durante el render, a un WAV intermedio de 32 bits en coma flotante. */
+struct Tap
+{
+    juce::File file;
+    std::unique_ptr<juce::AudioFormatWriter> writer;
+    juce::int64 startSample = 0, remaining = 0, toDrop = 0;
+    bool inGraph = false, failed = false;
+
+    bool open (const juce::File& f, double rate, juce::int64 start, juce::int64 length)
+    {
+        file = f;
+        startSample = start;
+        remaining = length;
+        auto out = f.createOutputStream();
+
+        if (out == nullptr)
+            return false;
+
+        writer.reset (juce::WavAudioFormat().createWriterFor (out.get(), rate, 2, 32, {}, 0));
+
+        if (writer != nullptr)
+            out.release();
+
+        return writer != nullptr;
+    }
+
+    /** Desde el hilo del render, un bloque detras de otro. */
+    void write (juce::int64 blockStart, const float* left, const float* right, int n)
+    {
+        if (writer == nullptr || blockStart < startSample)      // todavia calentando los plugins
+            return;
+
+        const int skip = (int) juce::jmin ((juce::int64) n, toDrop);
+        toDrop -= skip;
+        const int num = (int) juce::jmin ((juce::int64) (n - skip), remaining);
+
+        if (num <= 0)
+            return;
+
+        const float* chans[] = { left + skip, right + skip };
+        failed = ! writer->writeFromFloatArrays (chans, 2, num) || failed;
+        remaining -= num;
+    }
+};
+
+/** Deja pasar la senal de la pista tal cual y la copia a su Tap. */
+class TapNode final : public te::graph::Node
+{
+public:
+    TapNode (std::unique_ptr<te::graph::Node> n, Tap& t, size_t trackID) : input (std::move (n)), tap (t), id (trackID)
+    {
+        tap.inGraph = true;
+    }
+
+    te::graph::NodeProperties getNodeProperties() override
+    {
+        auto p = input->getNodeProperties();
+
+        if (p.nodeID != 0)
+            te::hash_combine (p.nodeID, id ^ (size_t) 0x5478536f756e64ull);
+
+        return p;
+    }
+
+    std::vector<te::graph::Node*> getDirectInputNodes() override    { return { input.get() }; }
+    bool isReadyToProcess() override                                { return input->hasProcessed(); }
+
+    void prepareToPlay (const te::graph::PlaybackInitialisationInfo& info) override
+    {
+        // Lo que retrasan los plugins hasta aqui (el resto de la mezcla lleva su propio retraso)
+        tap.toDrop = input->getNodeProperties().latencyNumSamples;
+        silence.assign ((size_t) info.blockSize, 0.0f);
+    }
+
+    void process (ProcessContext& pc) override
+    {
+        auto source = input->getProcessedOutput();
+        pc.buffers.midi.copyFrom (source.midi);
+        setAudioOutput (input.get(), source.audio);
+
+        const auto chans = source.audio.getNumChannels();
+        const auto n = (int) pc.numSamples;
+        const float* left = chans > 0 ? source.audio.getIterator (0).sample : silence.data();
+        tap.write (pc.referenceSampleRange.getStart(), left, chans > 1 ? source.audio.getIterator (1).sample : left, n);
+    }
+
+private:
+    std::unique_ptr<te::graph::Node> input;
+    Tap& tap;
+    size_t id;
+    std::vector<float> silence;
+};
+
+/** Mientras vive, las pistas pedidas llevan su toma en el grafo del render. */
+struct ScopedTaps
+{
+    explicit ScopedTaps (std::map<te::EditItemID, Tap>& taps)
+    {
+        te::txsRenderTap = [&taps] (te::AudioTrack& t, std::unique_ptr<te::graph::Node> n) -> std::unique_ptr<te::graph::Node>
+        {
+            auto it = taps.find (t.itemID);
+
+            if (it == taps.end() || n == nullptr)
+                return n;
+
+            return std::make_unique<TapNode> (std::move (n), it->second, (size_t) t.itemID.getRawID());
+        };
+    }
+
+    ~ScopedTaps()           { te::txsRenderTap = nullptr; }
+};
+
+//==============================================================================
+std::unique_ptr<juce::AudioFormat> makeFormat (Type t)
+{
+    switch (t)
+    {
+        case Type::wav:     return std::make_unique<juce::WavAudioFormat>();
+        case Type::aiff:    return std::make_unique<juce::AiffAudioFormat>();
+        case Type::flac:    return std::make_unique<juce::FlacAudioFormat>();
+        case Type::ogg:     return std::make_unique<juce::OggVorbisAudioFormat>();
+    }
+
+    return {};
+}
+
+int bitsFor (const Format& f)
+{
+    return f.type == Type::ogg ? 32 : f.type == Type::wav ? f.bits : juce::jmin (24, f.bits);
+}
+
+using Progress = std::function<bool (double)>;     // false: cancelar
+
+/** Del intermedio al archivo final: ganancia, mono, dither y formato. Se escribe con otro nombre y se renombra al acabar. */
+juce::String convert (const juce::File& source, const Format& f, const juce::StringPairArray& meta, FileResult& r, const Progress& progress)
+{
+    const auto writeError = T ("No se puede escribir en ") + r.file.getFullPathName();
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (source));
+
+    if (reader == nullptr)
+        return T ("No se ha podido leer el render intermedio.");
+
+    const auto partial = r.file.getSiblingFile (r.file.getFileName() + ".parcial");
+    partial.deleteFile();
+    const int bits = bitsFor (f), chans = f.mono ? 1 : 2;
+    juce::String error;
+    float peak = 0.0f;
+
+    {
+        auto format = makeFormat (f.type);
+        auto out = partial.createOutputStream();
+
+        if (out == nullptr)
+            return writeError;
+
+        std::unique_ptr<juce::AudioFormatWriter> writer (format->createWriterFor (out.get(), reader->sampleRate, (unsigned int) chans, bits, meta,
+                                                                                  f.type == Type::ogg ? 9 : f.type == Type::flac ? 5 : 0));
+        if (writer == nullptr)
+        {
+            out.reset();
+            partial.deleteFile();
+            return T ("Formato de archivo no admitido: ") + describe (f);
+        }
+
+        auto* stream = out.release();
+        juce::ignoreUnused (stream);
+        const float gain = juce::Decibels::decibelsToGain (r.gainDb);
+        const float lsb = 1.0f / 32768.0f;
+        juce::Random rnd;
+        juce::AudioBuffer<float> buffer (2, blockSize);
+
+        for (juce::int64 pos = 0; pos < reader->lengthInSamples && error.isEmpty(); pos += blockSize)
+        {
+            const int n = (int) juce::jmin ((juce::int64) blockSize, reader->lengthInSamples - pos);
+            reader->read (&buffer, 0, n, pos, true, true);
+
+            if (f.mono)
+            {
+                buffer.addFrom (0, 0, buffer, 1, 0, n);
+                buffer.applyGain (0, 0, n, 0.5f);
+            }
+
+            buffer.applyGain (0, n, gain);
+
+            for (int c = 0; c < chans; ++c)
+                peak = juce::jmax (peak, buffer.getMagnitude (c, 0, n));
+
+            if (bits == 16)
+                for (int c = 0; c < chans; ++c)
+                    for (int i = 0; i < n; ++i)
+                        buffer.addSample (c, i, (rnd.nextFloat() - rnd.nextFloat()) * lsb);
+
+            const float* data[] = { buffer.getReadPointer (0), buffer.getReadPointer (1) };
+
+            if (! writer->writeFromFloatArrays (data, chans, n))
+                error = writeError;
+            else if (! progress ((double) pos / (double) reader->lengthInSamples))
+                error = "cancelado";
+        }
+    }
+
+    r.seconds = (double) reader->lengthInSamples / reader->sampleRate;
+    r.silent = peak <= 1.0e-6f;
+    r.clipped = peak > 1.0f && ! (f.type == Type::wav && bits == 32);
+
+    if (error.isEmpty() && ! partial.moveFileTo (r.file))
+        error = writeError;
+
+    if (error.isNotEmpty())
+        partial.deleteFile();
+
+    return error;
+}
+
+/** Medir y convertir los archivos de una pieza, con barra de progreso y sin bloquear la ventana. */
+struct FinishJob : te::ThreadPoolJobWithProgress
+{
+    struct Item { juce::File source; FileResult result; bool isMix = false, done = false; };
+
+    FinishJob (const juce::String& name, const Job& j) : ThreadPoolJobWithProgress (name), job (j) {}
+    ~FinishJob() override                               { prepareForJobDeletion(); }
+
+    float getCurrentTaskProgress() override             { return progress.load(); }
+
+    JobStatus runJob() override
+    {
+        // Un archivo por vuelta: entre uno y otro la ventana puede cancelar
+        if (next < items.size() && error.isEmpty())
+        {
+            auto& i = items[next];
+            auto& r = i.result;
+            const auto base = (float) next / (float) items.size(), step = 1.0f / (float) items.size();
+            double unused = 0.0;
+
+            if (i.isMix)
+            {
+                float lufs = 0.0f, peak = 0.0f;
+
+                if (job.normalise)
+                {
+                    measureFile (i.source, lufs, peak, unused, job.format.mono);
+
+                    if (lufs > -70.0f)
+                    {
+                        r.gainDb = job.lufs - lufs;
+
+                        // El pico real resultante no puede pasar del techo
+                        if (r.gainDb > job.truePeak - peak)
+                        {
+                            r.gainDb = job.truePeak - peak;
+                            r.limitedByPeak = true;
+                        }
+                    }
+                }
+            }
+
+            error = convert (i.source, job.format, meta, r, [&] (double p)
+            {
+                progress = base + step * (float) p * 0.9f;
+                return ! shouldExit();
+            });
+
+            if (error.isEmpty())
+            {
+                i.done = true;
+
+                if (i.isMix)
+                    Exporter::measureFile (r.file, r.lufs, r.truePeak, unused);
+
+                i.source.deleteFile();
+                ++next;
+            }
+        }
+
+        if (next < items.size() && error.isEmpty())
+            return jobNeedsRunningAgain;
+
+        finished = true;
+        return jobHasFinished;
+    }
+
+    static void measureFile (const juce::File&, float& lufs, float& truePeakDb, double& lengthSeconds, bool asMono);
+
+    const Job& job;
+    std::vector<Item> items;
+    juce::StringPairArray meta;
+    size_t next = 0;
+    std::atomic<float> progress { 0.0f };
+    juce::String error;
+    bool finished = false;
+};
+
+void FinishJob::measureFile (const juce::File& file, float& lufs, float& truePeakDb, double& lengthSeconds, bool asMono)
+{
+    lufs = truePeakDb = -100.0f;
+    lengthSeconds = 0.0;
+
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (file));
+
+    if (reader == nullptr)
+        return;
+
+    const int fileChans = (int) juce::jmin (2u, reader->numChannels);
+    const int chans = asMono ? 1 : fileChans;
+    lengthSeconds = (double) reader->lengthInSamples / reader->sampleRate;
+
+    tx::LoudnessMeter meter;
+    meter.prepare (reader->sampleRate, chans);
+    TruePeakMeter tp;
+    tp.prepare (chans);
+    juce::AudioBuffer<float> whole (fileChans, blockSize);
+    juce::AudioBuffer<float> buffer (whole.getArrayOfWritePointers(), chans, blockSize);
+
+    for (juce::int64 pos = 0; pos < reader->lengthInSamples; pos += blockSize)
+    {
+        const int n = (int) juce::jmin ((juce::int64) blockSize, reader->lengthInSamples - pos);
+        whole.clear();
+        reader->read (&whole, 0, n, pos, true, fileChans > 1);
+
+        if (asMono && fileChans > 1)
+        {
+            whole.addFrom (0, 0, whole, 1, 0, n);
+            whole.applyGain (0, 0, n, 0.5f);
+        }
+
+        meter.process (buffer.getArrayOfReadPointers(), chans, n);
+        tp.process (buffer, n);
+    }
+
+    lufs = meter.getIntegrated();
+    truePeakDb = juce::Decibels::gainToDecibels (tp.peak, -100.0f);
+}
+
+//==============================================================================
+/** Final del ultimo clip. Edit::getLength cuenta tambien los marcadores, que pueden ir mas alla. */
+double contentEnd (te::Edit& e)
+{
+    double end = 0.0;
+    for (auto t : te::getAudioTracks (e)) end = juce::jmax (end, t->getLength().inSeconds());
+    return end;
+}
+
+juce::String sessionName (te::Edit& e)      { return e.editFileRetriever().getFileNameWithoutExtension(); }
+
+/** Las pistas del trabajo que tienen algo que exportar. Las que no llevan ningun clip van a «empty». */
+juce::Array<te::AudioTrack*> tracksOf (te::Edit& e, const Job& j, juce::StringArray* empty = nullptr)
+{
+    juce::Array<te::AudioTrack*> r;
+
+    for (auto t : te::getAudioTracks (e))       // en el orden de la sesion
+        if (j.tracks.contains (t->itemID))
+        {
+            if (! Routing::isSourceTrack (*t) || ! t->getClips().isEmpty())     r.add (t);
+            else if (empty != nullptr)                                          empty->add (t->getName());
+        }
+
+    return r;
+}
+
+/** Reparte nombres sin repetir ninguno (tampoco los de este mismo trabajo). */
+struct Names
+{
+    explicit Names (te::Edit& e, const Job& j) : job (j), session (sessionName (e)) {}
+
+    juce::File next (const Piece& p, const juce::String& channel)
+    {
+        const auto base = fileName (job.pattern, session, p.name, channel, ++number);
+        const auto ext = extension (job.format);
+
+        for (int i = 1;; ++i)
+        {
+            const auto f = job.folder.getChildFile ((i == 1 ? base : base + " (" + juce::String (i) + ")") + ext);
+
+            if (used.count (f.getFullPathName().toLowerCase()) == 0 && (job.replace ? ! f.isDirectory() : ! f.exists()))
+            {
+                used.insert (f.getFullPathName().toLowerCase());
+                return f;
+            }
+        }
+    }
+
+    const Job& job;
+    juce::String session;
+    std::set<juce::String> used;
+    int number = 0;
+};
+
+/** Con pistas en el mismo trabajo, la mezcla lleva su nombre para distinguirla. */
+juce::String mixChannel (const Job& j)      { return j.tracks.isEmpty() ? juce::String() : T ("Mezcla"); }
+} // namespace
+
+//==============================================================================
+juce::String extension (const Format& f)
+{
+    return f.type == Type::aiff ? ".aif" : f.type == Type::flac ? ".flac" : f.type == Type::ogg ? ".ogg" : ".wav";
+}
+
+juce::String describe (const Format& f)
+{
+    juce::String s = f.type == Type::ogg ? "OGG 320 kbps" : (f.type == Type::aiff ? "AIFF " : f.type == Type::flac ? "FLAC " : "WAV ");
+
+    if (f.type != Type::ogg)
+        s << bitsFor (f) << " bits";
+
+    s << ", " << juce::String (f.rate / 1000.0, std::fmod (f.rate, 1000.0) > 0.0 ? 1 : 0).replaceCharacter ('.', ',') << " kHz";
+    return f.mono ? s + ", mono" : s;
+}
+
+juce::String describe (te::Edit& e, const Job& j)
+{
+    const auto list = pieces (e, j);
+    juce::String s;
+
+    if (j.what == What::session)        s = T ("Toda la sesión");
+    else if (j.what == What::range)     s = SessionTc::format (e, j.start) + " - " + SessionTc::format (e, j.end);
+    else
+    {
+        juce::StringArray names;
+        for (auto& p : list) names.add (p.name);
+        s = names.isEmpty() ? T ("(sin marcadores de ciclo)") : names.joinIntoString (", ", 0, 3);
+        if (names.size() > 3) s << T (" y ") << names.size() - 3 << T (" más");
+    }
+
+    const int n = tracksOf (e, j).size();
+    s << T ("  ·  ") << (j.mix ? T ("Mezcla") : juce::String());
+
+    if (n > 0)
+        s << (j.mix ? " y " : "") << n << (n == 1 ? " pista" : " pistas");
+
+    s << T ("  ·  ") << describe (j.format);
+
+    if (j.mix && j.normalise)
+        s << T ("  ·  ") << juce::String (j.lufs, 1) << " LUFS";
+
+    return s + T ("  ·  ") + j.folder.getFileName();
+}
+
+std::vector<Piece> pieces (te::Edit& e, const Job& j)
+{
+    std::vector<Piece> r;
+
+    if (j.what == What::session)
+    {
+        if (const double end = contentEnd (e); end > 0.0)
+            r.push_back ({ {}, 0.0, end });
+    }
+    else if (j.what == What::range)
+    {
+        if (j.end > j.start)
+            r.push_back ({ "Tramo", j.start, j.end });
+    }
+    else
+    {
+        for (auto m : Markers::getCycles (e))
+            if (j.cycles.contains (m->itemID))
+                r.push_back ({ m->getName(), Markers::timeOf (*m), Markers::endOf (*m) });
+    }
+
+    return r;
+}
+
+juce::String fileName (const juce::String& pattern, const juce::String& session, const juce::String& piece,
+                       const juce::String& channel, int number)
+{
+    // Trozos separados por « - »: el que se queda vacio desaparece con su guion
+    juce::StringArray parts, kept;
+    parts.addTokens (pattern.replace (" - ", "\x01"), "\x01", {});
+
+    for (auto p : parts)
+    {
+        const bool hadToken = p.containsChar ('{');
+        p = p.replace ("{sesion}", session, true).replace ("{pieza}", piece, true).replace ("{canal}", channel, true)
+             .replace ("{n}", juce::String (number).paddedLeft ('0', 2), true).trim();
+
+        if (p.isNotEmpty() || ! hadToken)
+            kept.add (p);
+    }
+
+    kept.removeEmptyStrings();
+    auto s = juce::File::createLegalFileName (kept.joinIntoString (" - ").replaceCharacters ("/\\:", "---")).trim();
+    s = s.trimCharactersAtEnd (". ").substring (0, 150);
+    return s.isNotEmpty() ? s : juce::File::createLegalFileName (session + " " + juce::String (number).paddedLeft ('0', 2)).trim();
+}
+
+juce::StringArray preview (te::Edit& e, const Job& j)
+{
+    juce::StringArray r;
+    Names names (e, j);
+    const auto tracks = tracksOf (e, j);
+
+    for (auto& p : pieces (e, j))
+    {
+        if (j.mix)
+            r.add (names.next (p, mixChannel (j)).getFileName());
+
+        for (auto t : tracks)
+            r.add (names.next (p, t->getName()).getFileName());
+    }
+
+    return r;
+}
+
+juce::Array<te::AudioTrack*> stems (te::Edit& e)
+{
+    juce::Array<te::AudioTrack*> r;
+
+    for (auto t : te::getAudioTracks (e))
+        if (Routing::currentOutput (*t).type != Routing::Output::Type::group)
+            r.add (t);
+
+    return r;
+}
+
+//==============================================================================
+Result run (te::Edit& edit, const Job& job)
+{
+    Result result;
+    const auto list = pieces (edit, job);
+    juce::StringArray empty;
+    const auto tracks = tracksOf (edit, job, &empty);
+
+    if (contentEnd (edit) <= 0.0)
+        result.error = T ("La sesión está vacía: no hay nada que exportar.");
+    else if (list.empty())
+        result.error = job.what == What::cycles ? T ("No queda ninguno de los marcadores de ciclo elegidos.") : T ("El tramo está vacío.");
+    else if (! job.mix && tracks.isEmpty())
+        result.error = T ("Elige al menos la mezcla o una pista con clips.");
+    else if (job.folder == juce::File() || ! job.folder.createDirectory())
+        result.error = T ("No se puede escribir en la carpeta de destino: ") + job.folder.getFullPathName();
+
+    if (result.error.isNotEmpty())
+        return result;
+
+    if (tracks.size() + empty.size() < job.tracks.size())
+        result.warnings.add (T ("Alguna pista del trabajo ya no está en la sesión."));
+
+    const auto temp = job.folder.getNonexistentChildFile (".txs_exportando", {}, false);
+
+    if (! temp.createDirectory())
+    {
+        result.error = T ("No se puede escribir en la carpeta de destino: ") + job.folder.getFullPathName();
+        return result;
+    }
+
+    Names names (edit, job);
+
+    for (size_t n = 0; n < list.size() && result.error.isEmpty() && ! result.cancelled; ++n)
+    {
+        auto& piece = list[n];
+        const auto what = piece.name.isEmpty() ? sessionName (edit) : piece.name;
+        const auto title = T ("Exportando ") + what + (list.size() > 1 ? " (" + juce::String (n + 1) + " de " + juce::String (list.size()) + ")" : juce::String());
+
+        te::Renderer::Parameters p (edit);
+        p.destFile = temp.getChildFile ("mezcla.wav");
+        p.audioFormat = edit.engine.getAudioFileFormatManager().getWavFormat();
+        p.bitDepth = 32;                // coma flotante, sin recortes
+        p.sampleRateForAudio = job.format.rate;
+        p.blockSizeForAudio = 512;
+        p.time = { te::TimePosition::fromSeconds (piece.start), te::TimePosition::fromSeconds (piece.end) };
+        p.tracksToDo = te::toBitSet (te::getAllTracks (edit));
+        p.usePlugins = true;
+        p.useMasterPlugins = job.mix;
+        p.canRenderInMono = false;
+        p.checkNodesForAudio = false;
+        p.destFile.deleteFile();
+
+        std::map<te::EditItemID, Tap> taps;
+
+        for (auto t : tracks)
+            if (! taps[t->itemID].open (temp.getChildFile ("pista" + t->itemID.toString() + ".wav"), job.format.rate,
+                                        te::toSamples (p.time.getStart(), job.format.rate), te::toSamples (p.time.getLength(), job.format.rate)))
+                result.error = T ("No se puede escribir en la carpeta de destino: ") + job.folder.getFullPathName();
+
+        if (result.error.isNotEmpty())
+            break;
+
+        // Sin el motor en vivo mientras dura: si no, los dos mueven a la vez los mismos plugins y faders
+        juce::File rendered;
+        {
+            edit.getTransport().stop (false, true);
+            const te::Edit::ScopedRenderStatus soloRender (edit, true);
+            const ScopedTaps scoped (taps);
+            rendered = te::Renderer::renderToFile (title, p);
+        }
+
+        for (auto& [id, tap] : taps)
+        {
+            tap.writer.reset();         // cierra el archivo
+
+            if (tap.failed)
+                result.error = T ("No se ha podido escribir en el disco (¿está lleno?).");
+        }
+
+        if (! rendered.existsAsFile())
+        {
+            result.cancelled = true;    // Tracktion borra el archivo tambien si falla, y ya ha avisado del motivo
+            break;
+        }
+
+        FinishJob finish (T ("Guardando ") + what, job);
+
+        if (job.mix)
+        {
+            FinishJob::Item i;
+            i.source = rendered;
+            i.isMix = true;
+            i.result.file = names.next (piece, mixChannel (job));
+            finish.items.push_back (i);
+        }
+
+        for (auto t : tracks)
+        {
+            auto& tap = taps[t->itemID];
+
+            if (! tap.inGraph)          // una pista sin clips ni nada que suene
+            {
+                empty.addIfNotAlreadyThere (t->getName());
+                continue;
+            }
+
+            FinishJob::Item i;
+            i.source = tap.file;
+            i.result.channel = t->getName();
+            i.result.file = names.next (piece, t->getName());
+            finish.items.push_back (i);
+        }
+
+        if (job.format.type == Type::wav)
+            finish.meta = juce::WavAudioFormat::createBWAVMetadata (what, "TxSound Studio", {}, juce::Time::getCurrentTime(),
+                                                                   (juce::int64) std::llround ((SessionTc::startSeconds (edit) + piece.start) * job.format.rate), {});
+
+        if (result.error.isEmpty() && ! finish.items.empty())
+            edit.engine.getUIBehaviour().runTaskWithProgressBar (finish);
+
+        if (finish.error == "cancelado" || (! finish.finished && ! finish.items.empty()))
+            result.cancelled = result.error.isEmpty();
+        else if (finish.error.isNotEmpty())
+            result.error = finish.error;
+
+        for (auto& i : finish.items)
+            if (i.done)
+                result.files.push_back (i.result);
+    }
+
+    temp.deleteRecursively();
+
+    // El render pasa por la toma de medida del master: su medida integrada ya no es la de la escucha
+    if (auto tap = MeterTapPlugin::findOnMaster (edit))
+        tap->resetIntegrated();
+
+    if (! empty.isEmpty())
+        result.warnings.add (T ("Sin nada que exportar en: ") + empty.joinIntoString (", ") + ".");
+
+    if (edit.areAnyTracksSolo())
+        result.warnings.add (T ("Había pistas en solo: se ha exportado solo lo que sonaba."));
+
+    result.ok = result.error.isEmpty() && ! result.cancelled;
+    return result;
+}
+
+void measureFile (const juce::File& f, float& lufs, float& truePeakDb, double& seconds)
+{
+    FinishJob::measureFile (f, lufs, truePeakDb, seconds, false);
+}
+
+//==============================================================================
+namespace
+{
+const juce::Identifier queueID ("TXEXPORTS"), jobID ("JOB"), lastID ("LAST");
+
+juce::String join (const juce::Array<te::EditItemID>& ids)
+{
+    juce::StringArray s;
+    for (auto i : ids) s.add (i.toString());
+    return s.joinIntoString (" ");
+}
+
+juce::Array<te::EditItemID> split (const juce::String& text)
+{
+    juce::Array<te::EditItemID> r;
+    for (auto& s : juce::StringArray::fromTokens (text, " ", {}))
+        if (s.isNotEmpty())
+            r.add (te::EditItemID::fromString (s));
+    return r;
+}
+
+/** Relativa a la sesion si esta dentro de su carpeta: asi la cola vale tras mover la sesion a otro sitio. */
+juce::String storeFolder (te::Edit& e, const juce::File& f)
+{
+    const auto root = e.editFileRetriever().getParentDirectory();
+    return f == root ? "." : f.isAChildOf (root) ? "./" + f.getRelativePathFrom (root).replaceCharacter ('\\', '/') : f.getFullPathName();
+}
+
+juce::File loadFolder (te::Edit& e, const juce::String& s)
+{
+    const auto root = e.editFileRetriever().getParentDirectory();
+
+    if (s == ".")                   return root;
+    if (s.startsWith ("./"))        return root.getChildFile (s.substring (2));
+    return juce::File::isAbsolutePath (s) ? juce::File (s) : root.getChildFile ("Exportaciones");
+}
+}
+
+static Job fromTree (te::Edit& e, const juce::ValueTree& v)
+{
+    Job j;
+    j.id = v["id"].toString();
+    j.what = (What) juce::jlimit (0, 2, (int) v["what"]);
+    j.start = v["start"];
+    j.end = v["end"];
+    j.cycles = split (v["cycles"].toString());
+    j.mix = v["mix"];
+    j.tracks = split (v["tracks"].toString());
+    j.format.type = (Type) juce::jlimit (0, 3, (int) v["type"]);
+    j.format.bits = v.getProperty ("bits", 24);
+    j.format.rate = juce::jlimit (8000.0, 384000.0, (double) v.getProperty ("rate", 48000.0));
+    j.format.mono = v["mono"];
+    j.folder = loadFolder (e, v["folder"].toString());
+    j.pattern = v["pattern"].toString();
+    j.replace = v["replace"];
+    j.normalise = v["normalise"];
+    j.lufs = v.getProperty ("lufs", -16.0f);
+    j.truePeak = v.getProperty ("truePeak", -1.0f);
+    return j;
+}
+
+static juce::ValueTree toTree (te::Edit& e, const Job& j, const juce::Identifier& type)
+{
+    juce::ValueTree v (type);
+    v.setProperty ("id", juce::Uuid().toString(), nullptr);
+    v.setProperty ("what", (int) j.what, nullptr);
+    v.setProperty ("start", j.start, nullptr);
+    v.setProperty ("end", j.end, nullptr);
+    v.setProperty ("cycles", join (j.cycles), nullptr);
+    v.setProperty ("mix", j.mix, nullptr);
+    v.setProperty ("tracks", join (j.tracks), nullptr);
+    v.setProperty ("type", (int) j.format.type, nullptr);
+    v.setProperty ("bits", j.format.bits, nullptr);
+    v.setProperty ("rate", j.format.rate, nullptr);
+    v.setProperty ("mono", j.format.mono, nullptr);
+    v.setProperty ("folder", storeFolder (e, j.folder), nullptr);
+    v.setProperty ("pattern", j.pattern, nullptr);
+    v.setProperty ("replace", j.replace, nullptr);
+    v.setProperty ("normalise", j.normalise, nullptr);
+    v.setProperty ("lufs", j.lufs, nullptr);
+    v.setProperty ("truePeak", j.truePeak, nullptr);
+    return v;
+}
+
+std::vector<Job> queue (te::Edit& e)
+{
+    std::vector<Job> r;
+
+    for (auto v : e.state.getChildWithName (queueID))
+        if (v.hasType (jobID))
+            r.push_back (fromTree (e, v));
+
+    return r;
+}
+
+void addToQueue (te::Edit& e, const Job& j)
+{
+    e.state.getOrCreateChildWithName (queueID, nullptr).appendChild (toTree (e, j, jobID), nullptr);
+    e.markAsChanged();
+}
+
+std::optional<Job> last (te::Edit& e)
+{
+    if (auto v = e.state.getChildWithName (queueID).getChildWithName (lastID); v.isValid())
+        return fromTree (e, v);
+
+    return {};
+}
+
+void setLast (te::Edit& e, const Job& j)
+{
+    auto q = e.state.getOrCreateChildWithName (queueID, nullptr);
+    q.removeChild (q.getChildWithName (lastID), nullptr);
+    q.appendChild (toTree (e, j, lastID), nullptr);
+    e.markAsChanged();
+}
+
+void removeFromQueue (te::Edit& e, const juce::String& id)
+{
+    auto q = e.state.getChildWithName (queueID);
+
+    if (auto v = q.getChildWithProperty ("id", id); v.isValid())
+    {
+        q.removeChild (v, nullptr);
+        e.markAsChanged();
+    }
+}
+} // namespace txs::Exporter

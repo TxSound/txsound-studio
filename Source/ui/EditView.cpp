@@ -1,6 +1,8 @@
 #include "EditView.h"
 #include "engine/TrackHelpers.h"
 #include "engine/Markers.h"
+#include "Dialogs.h"
+#include "MarkerWindow.h"
 #include "engine/Routing.h"
 #include "engine/Normalize.h"
 #include "engine/ClipGain.h"
@@ -18,13 +20,13 @@ namespace txs
 //==============================================================================
 //  Regla
 //==============================================================================
-class EditView::Ruler : public juce::Component
+class EditView::Ruler : public juce::Component, public juce::TooltipClient
 {
 public:
     explicit Ruler (EditView& o) : owner (o) { HelpCatalog::tag (*this, "edit.ruler"); }
 
-    // Franjas de arriba abajo: marcadores, ciclo, rejilla
-    static constexpr int markerH = 17, loopH = 9, gridY = markerH + loopH + 1;
+    // Franjas de arriba abajo: marcadores, marcadores de ciclo, zona de ciclo, rejilla
+    static constexpr int markerH = 17, cycleH = 16, loopY = markerH + cycleH, loopH = 9, gridY = loopY + loopH + 1;
 
     void paint (juce::Graphics& g) override
     {
@@ -36,11 +38,16 @@ public:
 
         // Marcadores
         g.setColour (juce::Colour (0xff101215));
-        g.fillRect (0, 0, getWidth(), markerH);
+        g.fillRect (0, 0, getWidth(), loopY);
         g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+
+        for (auto m : Markers::getCycles (*e))
+            paintCycle (g, *e, *m);
 
         for (auto m : Markers::getAll (*e))
         {
+            if (Markers::isCycle (*m)) continue;
+
             const float x = owner.timeToX (Markers::timeOf (*m));
             if (x < -200.0f || x > (float) getWidth()) continue;
 
@@ -53,6 +60,9 @@ public:
             g.setColour (txui::text);
             const auto label = dragging ? m->getName() + "  " + SessionTc::format (*e, Markers::timeOf (*m)) : m->getName();
             g.drawText (label, (int) x + 10, 1, 220, markerH - 2, juce::Justification::centredLeft, true);
+
+            if (Markers::note (*m).isNotEmpty())
+                paintNote (g, x + 14.0f + juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), label), 4.0f);
         }
 
         // Zona de ciclo
@@ -64,7 +74,7 @@ public:
             const float x1 = owner.timeToX (loop.getStart().inSeconds());
             const float x2 = owner.timeToX (loop.getEnd().inSeconds());
             g.setColour ((tr.looping ? txui::accent : Recorder::isPunchOn (*e) ? txui::hot : txui::dim).withAlpha (0.35f));
-            g.fillRect (juce::Rectangle<float> (x1, (float) markerH, x2 - x1, (float) loopH));
+            g.fillRect (juce::Rectangle<float> (x1, (float) loopY, x2 - x1, (float) loopH));
         }
 
         // Rejilla: compases, timecode o minutos:segundos, segun el contador
@@ -86,7 +96,7 @@ public:
         }
 
         g.setColour (txui::border);
-        g.drawHorizontalLine (markerH, 0.0f, (float) getWidth());
+        g.drawHorizontalLine (loopY, 0.0f, (float) getWidth());
         g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
 
         // Cursor
@@ -97,12 +107,92 @@ public:
         g.fillPath (tri);
     }
 
+    void paintCycle (juce::Graphics& g, te::Edit& e, te::MarkerClip& m)
+    {
+        const float x1 = owner.timeToX (Markers::timeOf (m)), x2 = owner.timeToX (Markers::endOf (m));
+        if (x2 < 0.0f || x1 > (float) getWidth()) return;
+
+        const bool dragging = &m == dragMarker.get();
+        const auto r = juce::Rectangle<float> (x1, (float) markerH + 1.0f, juce::jmax (2.0f, x2 - x1), (float) cycleH - 2.0f);
+        g.setColour (txui::accent.withAlpha (dragging ? 0.5f : 0.22f));
+        g.fillRoundedRectangle (r, 3.0f);
+        g.setColour (txui::accent.withAlpha (0.8f));
+        g.drawRoundedRectangle (r, 3.0f, 1.0f);
+
+        // El nombre se queda a la vista aunque el inicio este fuera
+        auto text = r.withLeft (juce::jmax (0.0f, x1)).reduced (5.0f, 0.0f);
+        const auto label = dragging ? m.getName() + "  " + SessionTc::format (e, Markers::timeOf (m)) + " - " + SessionTc::format (e, Markers::endOf (m)) : m.getName();
+
+        if (Markers::note (m).isNotEmpty() && text.getWidth() > 24.0f)
+            paintNote (g, text.removeFromRight (10.0f).getX(), r.getY() + 2.0f);
+
+        g.setColour (txui::text);
+        if (text.getWidth() > 8.0f)
+            g.drawText (label, text, juce::Justification::centredLeft, true);
+    }
+
+    /** Una hojita: el marcador lleva anotacion (se lee al pasar el raton). */
+    static void paintNote (juce::Graphics& g, float x, float y)
+    {
+        g.setColour (txui::text.withAlpha (0.75f));
+        g.drawRect (x, y, 9.0f, 10.0f, 1.0f);
+        for (float line : { 3.0f, 5.0f, 7.0f })
+            g.fillRect (x + 2.0f, y + line - 0.5f, 5.0f, 1.0f);
+    }
+
+    enum class Part { none, start, body, end };
+
+    /** Marcador de ciclo bajo el raton y por donde se coge. El que empieza mas tarde se pinta encima y gana. */
+    te::MarkerClip* cycleAt (te::Edit& e, int x, Part& part)
+    {
+        te::MarkerClip* found = nullptr;
+        part = Part::none;
+
+        for (auto m : Markers::getCycles (e))
+        {
+            const float x1 = owner.timeToX (Markers::timeOf (*m)), x2 = owner.timeToX (Markers::endOf (*m)), fx = (float) x;
+            const float grip = juce::jlimit (1.0f, 5.0f, (x2 - x1) * 0.25f);
+
+            if (fx < x1 - 3.0f || fx > x2 + 3.0f) continue;
+            found = m;
+            part = fx < x1 + grip ? Part::start : fx > x2 - grip ? Part::end : Part::body;
+        }
+
+        return found;
+    }
+
+    /** El que hay en ese punto, simple o de ciclo. */
+    te::MarkerClip* anyMarkerAt (te::Edit& e, juce::Point<int> p)
+    {
+        Part part;
+        return p.y < markerH ? markerAt (e, p.x) : p.y < loopY ? cycleAt (e, p.x, part) : nullptr;
+    }
+
+    juce::String getTooltip() override
+    {
+        auto e = owner.ctx.edit();
+        auto m = e != nullptr && dragMarker == nullptr ? anyMarkerAt (*e, getMouseXYRelative()) : nullptr;
+        if (m == nullptr) return {};
+        const auto note = Markers::note (*m);
+        return note.isEmpty() ? m->getName() : m->getName() + "\n" + note;
+    }
+
+    void mouseMove (const juce::MouseEvent& m) override
+    {
+        Part part = Part::none;
+        if (auto e = owner.ctx.edit(); e != nullptr && m.y >= markerH && m.y < loopY)
+            cycleAt (*e, m.x, part);
+
+        setMouseCursor (part == Part::start || part == Part::end ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
+    }
+
     te::MarkerClip* markerAt (te::Edit& e, int x)
     {
         // El de mas a la derecha gana (se pinta encima); la bandera ocupa ~10 px a la derecha de su linea
         te::MarkerClip* found = nullptr;
         for (auto m : Markers::getAll (e))
         {
+            if (Markers::isCycle (*m)) continue;
             const float mx = owner.timeToX (Markers::timeOf (*m));
             if ((float) x >= mx - 3.0f && (float) x <= mx + 10.0f)
                 found = m;
@@ -120,6 +210,33 @@ public:
         gesture = Gesture::none;
         zoomFrom = owner.pixelsPerSecond;
         zoomAnchor = juce::jmax (0.0, owner.xToTime ((float) m.x));
+        dragPart = Part::none;
+
+        if (m.y >= markerH && m.y < loopY)
+        {
+            if (auto mk = cycleAt (*e, m.x, dragPart))
+            {
+                if (m.mods.isPopupMenu())
+                    return owner.showMarkerMenu (*mk);
+
+                dragMarker = mk;
+                markerOrig = Markers::timeOf (*mk);
+                endOrig = Markers::endOf (*mk);
+                e->getUndoManager().beginNewTransaction (T ("Mover marcador de ciclo"));
+                e->getTransport().setPosition (te::TimePosition::fromSeconds (dragPart == Part::end ? endOrig : markerOrig));
+                return;
+            }
+
+            if (m.mods.isPopupMenu())
+            {
+                juce::PopupMenu menu;
+                menu.addItem (T ("Nuevo marcador de ciclo (de la selección o la zona de ciclo)"), [this] { owner.addCycleMarker(); });
+                menu.showMenuAsync ({});
+                return;
+            }
+
+            gesture = Gesture::newCycle;
+        }
 
         if (m.y < markerH)
         {
@@ -165,6 +282,10 @@ public:
         {
             if (std::abs (m.getDistanceFromDragStartX()) < 3 && ! movedMarker) return;
             movedMarker = true;
+
+            if (dragPart != Part::none)
+                return dragCycle (*e, m);
+
             const double t = owner.snap (*e, juce::jmax (0.0, markerOrig + m.getDistanceFromDragStartX() / owner.pixelsPerSecond), m.mods);
             Markers::move (*dragMarker, t);
             e->getTransport().setPosition (te::TimePosition::fromSeconds (t));
@@ -174,6 +295,21 @@ public:
 
         // La primera direccion manda: en vertical, zoom (abajo acerca; a los lados desplaza); en horizontal, ciclo
         const int dx = m.getDistanceFromDragStartX(), dy = m.getDistanceFromDragStartY();
+
+        // En un hueco de la franja de marcadores de ciclo: se crea uno con lo que se arrastra
+        if (gesture == Gesture::newCycle)
+        {
+            const double to = owner.snap (*e, juce::jmax (0.0, owner.xToTime ((float) m.x)), m.mods);
+            if (std::abs (dx) < 5 || std::abs (to - dragStart) < 1.0e-6) return;
+
+            e->getUndoManager().beginNewTransaction (T ("Nuevo marcador de ciclo"));
+            dragMarker = Markers::addCycle (*e, juce::jmin (dragStart, to), juce::jmax (dragStart, to));
+            markerOrig = endOrig = dragStart;
+            dragPart = dx > 0 ? Part::end : Part::start;
+            movedMarker = true;
+            repaint();
+            return;
+        }
 
         if (gesture == Gesture::none && juce::jmax (std::abs (dx), std::abs (dy)) > 4)
         {
@@ -194,9 +330,33 @@ public:
         }
     }
 
+    void dragCycle (te::Edit& e, const juce::MouseEvent& m)
+    {
+        const double delta = m.getDistanceFromDragStartX() / owner.pixelsPerSecond;
+        double a = markerOrig, b = endOrig;
+
+        if (dragPart == Part::body)
+        {
+            a = owner.snap (e, juce::jmax (0.0, markerOrig + delta), m.mods);
+            b = a + (endOrig - markerOrig);
+        }
+        else
+        {
+            // Si un borde cruza al otro, se dan la vuelta
+            auto& edge = dragPart == Part::start ? a : b;
+            edge = owner.snap (e, juce::jmax (0.0, edge + delta), m.mods);
+            if (a > b) std::swap (a, b);
+            if (b - a < 1.0e-6) return;
+        }
+
+        Markers::setRange (*dragMarker, a, b);
+        repaint();
+    }
+
     void mouseUp (const juce::MouseEvent&) override
     {
         dragMarker = nullptr;
+        dragPart = Part::none;
         gesture = Gesture::none;
         setMouseCursor (juce::MouseCursor::NormalCursor);
         repaint();
@@ -205,17 +365,17 @@ public:
     void mouseDoubleClick (const juce::MouseEvent& m) override
     {
         if (auto e = owner.ctx.edit())
-            if (m.y < markerH)
-                if (auto mk = markerAt (*e, m.x))
-                    owner.renameMarker (*mk);
+            if (auto mk = anyMarkerAt (*e, m.getPosition()))
+                owner.editMarker (*mk);
     }
 
 private:
     EditView& owner;
-    double dragStart = 0.0, markerOrig = 0.0;
+    double dragStart = 0.0, markerOrig = 0.0, endOrig = 0.0;
+    Part dragPart = Part::none;
     Markers::Ptr dragMarker;
     bool movedMarker = false;
-    enum class Gesture { none, loop, zoom } gesture = Gesture::none;
+    enum class Gesture { none, loop, zoom, newCycle } gesture = Gesture::none;
     double zoomFrom = 40.0, zoomAnchor = 0.0;
 };
 
@@ -574,7 +734,11 @@ public:
         // Marcadores: linea fina en todas las pistas
         g.setColour (txui::warm.withAlpha (0.35f));
         for (auto mk : Markers::getAll (*e))
+        {
             g.drawVerticalLine ((int) owner.timeToX (Markers::timeOf (*mk)), 0.0f, (float) getHeight());
+            if (Markers::isCycle (*mk))
+                g.drawVerticalLine ((int) owner.timeToX (Markers::endOf (*mk)), 0.0f, (float) getHeight());
+        }
 
         // Clips
         for (int i = 0; i < tracks.size(); ++i)
@@ -2807,57 +2971,73 @@ void EditView::addMarkerAtCursor()
     lanes->repaint();
 }
 
-void EditView::renameMarker (te::MarkerClip& mk)
+void EditView::addCycleMarker()
 {
-    auto* w = new juce::AlertWindow (T ("Renombrar marcador"), {}, juce::MessageBoxIconType::NoIcon);
-    w->addTextEditor ("name", mk.getName(), T ("Nombre"));
-    w->addButton (T ("Aceptar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
-    w->addButton (T ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    w->setLookAndFeel (&ctx.lnf);
+    auto e = ctx.edit();
+    if (e == nullptr) return;
 
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, m = Markers::Ptr (&mk)] (int r)
+    auto b = selectionBounds();
+
+    if (b.end <= b.start + 1.0e-6)
     {
-        if (r != 1) return;
-        m->edit.getUndoManager().beginNewTransaction (T ("Renombrar marcador"));
-        Markers::rename (*m, w->getTextEditorContents ("name"));
-        ruler->repaint();
-    }), true);
+        const auto loop = e->getTransport().getLoopRange();
+        b = { loop.getStart().inSeconds(), loop.getEnd().inSeconds() };
+    }
+
+    if (b.end <= b.start + 1.0e-6)
+        return showNotice (T ("Selecciona antes un tramo o clips, o marca la zona de ciclo"));
+
+    // Con un solo clip seleccionado, el marcador toma su nombre
+    const auto clips = getSelectedClips();
+    e->getUndoManager().beginNewTransaction (T ("Nuevo marcador de ciclo"));
+
+    if (auto m = Markers::addCycle (*e, b.start, b.end, ! hasTimeSelection() && clips.size() == 1 ? clips.getFirst()->getName() : juce::String()))
+        showNotice (T ("Marcador de ciclo: ") + m->getName());
+
+    ruler->repaint();
+    lanes->repaint();
 }
 
-void EditView::spotMarker (te::MarkerClip& mk)
+void EditView::editMarker (te::MarkerClip& mk)
 {
-    auto* w = new juce::AlertWindow (T ("Mover marcador a un TC"), mk.getName(), juce::MessageBoxIconType::NoIcon);
-    w->addTextEditor ("tc", SessionTc::format (mk.edit, Markers::timeOf (mk)), "TC");
-    w->addButton (T ("Mover"), 1, juce::KeyPress (juce::KeyPress::returnKey));
-    w->addButton (T ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    w->setLookAndFeel (&ctx.lnf);
-
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, m = Markers::Ptr (&mk)] (int r)
+    txs::editMarker (ctx, mk, [safe = juce::Component::SafePointer<EditView> (this)]
     {
-        if (r != 1) return;
-        juce::String error;
-        if (auto t = SessionTc::parse (m->edit, w->getTextEditorContents ("tc"), error))
+        if (safe != nullptr)
         {
-            m->edit.getUndoManager().beginNewTransaction (T ("Mover marcador"));
-            Markers::move (*m, *t);
-            ruler->repaint();
-            lanes->repaint();
+            safe->ruler->repaint();
+            safe->lanes->repaint();
         }
-        else
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Mover marcador"), error);
-    }), true);
+    });
 }
 
 void EditView::showMarkerMenu (te::MarkerClip& mk)
 {
+    using P = Markers::Ptr;
+    const bool cycle = Markers::isCycle (mk);
     juce::PopupMenu menu;
-    menu.addSectionHeader (mk.getName() + "   " + SessionTc::format (mk.edit, Markers::timeOf (mk)));
-    menu.addItem (T ("Ir al marcador"), [m = Markers::Ptr (&mk)]
-                  { m->edit.getTransport().setPosition (m->getPosition().getStart()); });
-    menu.addItem (T ("Renombrar…"), [this, m = Markers::Ptr (&mk)] { renameMarker (*m); });
-    menu.addItem (T ("Mover a un TC…"), [this, m = Markers::Ptr (&mk)] { spotMarker (*m); });
+    menu.addSectionHeader (mk.getName() + "   " + SessionTc::format (mk.edit, Markers::timeOf (mk))
+                             + (cycle ? " - " + SessionTc::format (mk.edit, Markers::endOf (mk)) : juce::String()));
+    menu.addItem (T ("Editar… (nombre, TC y anotación)"), [this, m = P (&mk)] { editMarker (*m); });
+    menu.addItem (T ("Ir al marcador"), [m = P (&mk)] { m->edit.getTransport().setPosition (m->getPosition().getStart()); });
+
+    if (cycle)
+    {
+        menu.addItem (T ("Reproducirlo en ciclo"), [this, m = P (&mk)]
+        {
+            Markers::goTo (*m);
+            Recorder::setLoop (m->edit, true);
+            ruler->repaint();
+        });
+        menu.addItem (T ("Seleccionar ese tramo"), [this, m = P (&mk)]
+        {
+            setTimeSelection (Markers::timeOf (*m), Markers::endOf (*m));
+            lanes->repaint();
+        });
+        menu.addItem (T ("Exportar…"), [this, m = P (&mk)] { Dialogs::showExportCycle (ctx, *m); });
+    }
+
     menu.addSeparator();
-    menu.addItem (T ("Eliminar marcador"), [this, m = Markers::Ptr (&mk)]
+    menu.addItem (T ("Eliminar marcador"), [this, m = P (&mk)]
     {
         m->edit.getUndoManager().beginNewTransaction (T ("Eliminar marcador"));
         Markers::remove (*m);

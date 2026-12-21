@@ -88,8 +88,8 @@ public:
     // Marcadores
     void addMarkerAtCursor();
     void showMarkerMenu (te::MarkerClip&);
-    void renameMarker (te::MarkerClip&);
-    void spotMarker (te::MarkerClip&);
+    void editMarker (te::MarkerClip&);
+    void addCycleMarker();              // del tramo o los clips seleccionados; si no, de la zona de ciclo
 
     te::AudioTrack* getSelectedTrack() const;
     void selectTrack (te::AudioTrack*);
@@ -120,7 +120,7 @@ public:
     float timeToX (double seconds) const        { return (float) ((seconds - viewStart) * pixelsPerSecond); }
     double xToTime (float x) const              { return viewStart + x / pixelsPerSecond; }
 
-    static constexpr int headerWidth = 210, infoHeight = 28, toolbarHeight = 30, rulerHeight = 48, defaultTrackHeight = 86, minTrackHeight = 54, maxTrackHeight = 360, takeHeight = 38, autoHeight = 58, scrollSize = 14;
+    static constexpr int headerWidth = 210, infoHeight = 28, toolbarHeight = 30, rulerHeight = 64, defaultTrackHeight = 86, minTrackHeight = 54, maxTrackHeight = 360, takeHeight = 38, autoHeight = 58, scrollSize = 14;
 
     /** Altura de la pista (sin sus carriles); se guarda con la sesion. */
     static int trackH (const te::AudioTrack&);

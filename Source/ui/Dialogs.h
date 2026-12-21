@@ -50,14 +50,17 @@ namespace Dialogs
     enum class SettingsTab { audio = 0, plugins, shortcuts, controllers };
 
     void showSettings (AppContext&, SettingsTab, std::function<void()> onShortcutProfileChanged);
-    void showExport (AppContext&);
+
+    /** Exportar. Si hay algo seleccionado se puede elegir; con isRange (un tramo marcado) se propone. */
+    void showExport (AppContext&, double selectionStart, double selectionEnd, bool isRange);
+    void showExportCycle (AppContext&, te::MarkerClip&);
     void showAbout (AppContext&);
     void showShortcuts (AppContext&, const juce::String& profileId);
 
     /** Frecuencia (fps) e inicio de TC de la sesion abierta. */
     void showSessionTimecode (AppContext&);
 
-    /** Lista de marcadores de la sesion (ir, renombrar, mover a un TC, eliminar). */
+    /** Lista de marcadores de la sesion (ir, editar, anotar, exportar, eliminar). */
     void showMarkers (AppContext&);
 
     /** Crear varias pistas de cualquier tipo a la vez. */

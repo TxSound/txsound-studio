@@ -1,0 +1,572 @@
+#include "ExportDialog.h"
+#include "engine/Markers.h"
+#include "engine/Routing.h"
+#include "engine/Templates.h"
+
+namespace txs
+{
+//==============================================================================
+//  Lista con casillas
+//==============================================================================
+CheckList::CheckList()
+{
+    list.setModel (this);
+    list.setRowHeight (24);
+    list.setColour (juce::ListBox::backgroundColourId, juce::Colour (0xff15181c));
+    addAndMakeVisible (list);
+}
+
+void CheckList::setItems (std::vector<Item> i)
+{
+    items = std::move (i);
+    list.updateContent();
+    list.repaint();
+}
+
+void CheckList::setChecked (std::function<bool (const Item&)> f)
+{
+    for (auto& i : items) i.on = f (i);
+    list.repaint();
+    if (onChange) onChange();
+}
+
+juce::Array<te::EditItemID> CheckList::checked() const
+{
+    juce::Array<te::EditItemID> r;
+    for (auto& i : items) if (i.on) r.add (i.id);
+    return r;
+}
+
+void CheckList::paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool)
+{
+    if (! juce::isPositiveAndBelow (row, (int) items.size())) return;
+
+    const auto& i = items[(size_t) row];
+    auto box = juce::Rectangle<float> (8.0f, (float) h * 0.5f - 7.0f, 14.0f, 14.0f);
+    g.setColour (i.on ? txui::accent : txui::dim);
+    g.drawRoundedRectangle (box, 3.0f, 1.2f);
+
+    if (i.on)
+        g.fillRoundedRectangle (box.reduced (3.0f), 1.5f);
+
+    auto r = juce::Rectangle<int> (30, 0, w - 36, h);
+    g.setFont (juce::FontOptions (12.0f));
+    g.setColour (txui::dim);
+    g.drawText (i.detail, r.removeFromRight (juce::jmin (190, r.getWidth() / 2)), juce::Justification::centredRight, true);
+    g.setColour (isEnabled() ? txui::text : txui::dim);
+    g.setFont (juce::FontOptions (14.0f));
+    g.drawText (i.name, r, juce::Justification::centredLeft, true);
+}
+
+void CheckList::listBoxItemClicked (int row, const juce::MouseEvent&)
+{
+    if (! juce::isPositiveAndBelow (row, (int) items.size())) return;
+    items[(size_t) row].on = ! items[(size_t) row].on;
+    list.repaintRow (row);
+    if (onChange) onChange();
+}
+
+//==============================================================================
+//  Exportar
+//==============================================================================
+namespace
+{
+struct FormatChoice { const char* name; Exporter::Type type; int bits; };
+constexpr FormatChoice formats[] = { { "WAV 24 bits", Exporter::Type::wav, 24 },
+                                     { "WAV 16 bits (con dither)", Exporter::Type::wav, 16 },
+                                     { "WAV 32 bits (coma flotante)", Exporter::Type::wav, 32 },
+                                     { "AIFF 24 bits", Exporter::Type::aiff, 24 },
+                                     { "AIFF 16 bits (con dither)", Exporter::Type::aiff, 16 },
+                                     { "FLAC 24 bits", Exporter::Type::flac, 24 },
+                                     { "FLAC 16 bits (con dither)", Exporter::Type::flac, 16 },
+                                     { "OGG Vorbis 320 kbps", Exporter::Type::ogg, 32 } };
+constexpr int rates[] = { 44100, 48000, 88200, 96000 };
+constexpr int bySession = 1, byRange = 2, byLoop = 3, byCycles = 4;
+}
+
+ExportComponent::ExportComponent (AppContext& c, Selection s) : ctx (c), selection (s)
+{
+    auto e = ctx.edit();
+    jassert (e != nullptr);
+
+    for (auto [l, text] : { std::pair (&whatLabel, "Qué piezas"), { &channelLabel, "Qué sale de cada una" }, { &folderLabel, "Carpeta" },
+                            { &patternLabel, "Nombre" }, { &formatLabel, "Formato" }, { &rateLabel, "Frecuencia" }, { &presetLabel, "Norma" },
+                            { &targetLabel, "Objetivo (LUFS)" }, { &tpLabel, "Techo (dBTP)" }, { &queueLabel, "Cola" } })
+    {
+        l->setText (T (text), juce::dontSendNotification);
+        l->setColour (juce::Label::textColourId, txui::dim);
+        addAndMakeVisible (l);
+    }
+
+    // --- Piezas
+    what.addItem (T ("Toda la sesión"), bySession);
+    what.addItem (T ("El tramo o los clips seleccionados"), byRange);
+    what.addItem (T ("La zona de ciclo"), byLoop);
+    what.addItem (T ("Marcadores de ciclo"), byCycles);
+    const auto loop = e->getTransport().getLoopRange();
+    what.setItemEnabled (byRange, selection.end > selection.start);
+    what.setItemEnabled (byLoop, loop.getLength() > te::TimeDuration());
+    what.setItemEnabled (byCycles, ! Markers::getCycles (*e).isEmpty());
+    what.onChange = [this] { update(); };
+    HelpCatalog::tag (what, "export.pieces");
+    HelpCatalog::tag (cycles, "export.pieces");
+    addAndMakeVisible (what);
+    addAndMakeVisible (cycles);
+
+    std::vector<CheckList::Item> list;
+    for (auto m : Markers::getCycles (*e))
+        list.push_back ({ m->itemID, m->getName(), Fmt::minSec (Markers::endOf (*m) - Markers::timeOf (*m)), true });
+    cycles.setItems (std::move (list));
+    cycles.onChange = [this] { update(); };
+
+    // --- Mezcla y pistas
+    list = { { {}, T ("Mezcla (master)"), {}, true } };
+    for (auto t : te::getAudioTracks (*e))
+    {
+        const auto k = Routing::kind (*t);
+        const auto out = Routing::currentOutput (*t);
+        list.push_back ({ t->itemID, t->getName(), juce::String (k == Routing::Kind::fx ? "Efectos" : k == Routing::Kind::group ? "Grupo"
+                                                                   : k == Routing::Kind::instrument ? "Instrumento" : "Audio") + T (" → ") + out.label, false });
+    }
+    channels.setItems (std::move (list));
+    channels.onChange = [this] { update(); };
+    HelpCatalog::tag (channels, "export.channels");
+    addAndMakeVisible (channels);
+
+    mixOnly.onClick = [this] { channels.setChecked ([] (auto& i) { return ! i.id.isValid(); }); };
+    allStems.onClick = [this]
+    {
+        juce::Array<te::EditItemID> ids;
+        if (auto ed = ctx.edit()) for (auto t : Exporter::stems (*ed)) ids.add (t->itemID);
+        channels.setChecked ([ids] (auto& i) { return i.id.isValid() ? ids.contains (i.id) : i.on; });
+    };
+    allTracks.onClick = [this]
+    {
+        juce::Array<te::EditItemID> ids;
+        if (auto ed = ctx.edit())
+            for (auto t : te::getAudioTracks (*ed))
+                if (Routing::isSourceTrack (*t)) ids.add (t->itemID);
+        channels.setChecked ([ids] (auto& i) { return i.id.isValid() ? ids.contains (i.id) : i.on; });
+    };
+    HelpCatalog::tag (allStems, "export.stems");
+    HelpCatalog::tag (allTracks, "export.channels");
+
+    // --- Archivo
+    folder.setMinimumHorizontalScale (0.7f);
+    chooseButton.onClick = [this] { chooseFolder(); };
+    pattern.onTextChange = [this] { update(); };
+    HelpCatalog::tag (pattern, "export.names");
+    HelpCatalog::tag (tokens, "export.names");
+    tokens.onClick = [this]
+    {
+        juce::PopupMenu m;
+        for (auto [text, token] : { std::pair ("Nombre de la sesión", "{sesion}"), { "Nombre de la pieza (el marcador de ciclo)", "{pieza}" },
+                                    { "Mezcla o nombre de la pista", "{canal}" }, { "Número de orden", "{n}" } })
+            m.addItem (T (text) + "   " + token, [this, t = juce::String (token)] { pattern.insertTextAtCaret (t); });
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (tokens));
+    };
+
+    for (int i = 0; i < juce::numElementsInArray (formats); ++i)
+        format.addItem (T (formats[i].name), i + 1);
+    HelpCatalog::tag (format, "export.dither");
+    format.onChange = [this] { update(); };
+
+    for (auto r : rates)
+        rate.addItem (juce::String (r / 1000.0, r % 1000 == 0 ? 0 : 1).replaceCharacter ('.', ',') + " kHz", r);
+    rate.onChange = [this] { update(); };
+    mono.onClick = [this] { update(); };
+    replace.onClick = [this] { update(); };
+
+    // --- Sonoridad
+    normalise.onClick = [this] { update(); };
+    HelpCatalog::tag (normalise, "export.loudness");
+    preset.addItem (T ("Emisión TV, EBU R128 (-23 LUFS / -1 dBTP)"), 1);
+    preset.addItem (T ("Podcast / locución (-16 LUFS / -1 dBTP)"), 2);
+    preset.addItem (T ("Música en plataformas (-14 LUFS / -1 dBTP)"), 3);
+    preset.addItem ("Personalizada", 4);
+    preset.onChange = [this] { applyPreset(); };
+    HelpCatalog::tag (tp, "export.truepeak");
+
+    for (auto* ed : { &target, &tp })
+    {
+        ed->setInputRestrictions (6, "-0123456789.,");
+        ed->onTextChange = [this] { preset.setSelectedId (4, juce::dontSendNotification); };
+    }
+
+    // --- Cola
+    queueList.setModel (this);
+    queueList.setRowHeight (26);
+    queueList.setColour (juce::ListBox::backgroundColourId, juce::Colour (0xff15181c));
+    HelpCatalog::tag (queueList, "export.queue");
+    HelpCatalog::tag (addButton, "export.queue");
+    addButton.onClick = [this] { addToQueue(); };
+    removeButton.onClick = [this] { removeSelected(); };
+    exportButton.onClick = [this] { exportNow(); };
+    queueButton.onClick = [this] { exportQueue(); };
+    revealButton.onClick = [this] { if (reveal != juce::File()) reveal.revealToUser(); };
+    revealButton.setEnabled (false);
+
+    report.setMultiLine (true);
+    report.setReadOnly (true);
+    report.setFont (juce::FontOptions (13.5f));
+
+    for (auto* comp : std::initializer_list<juce::Component*> { &mixOnly, &allStems, &allTracks, &folder, &chooseButton, &pattern, &tokens, &format, &rate,
+                                                                &mono, &replace, &normalise, &preset, &target, &tp, &queueList, &addButton, &removeButton,
+                                                                &exportButton, &queueButton, &revealButton, &report, &names })
+        addAndMakeVisible (comp);
+
+    names.setColour (juce::Label::textColourId, txui::dim);
+    names.setFont (juce::FontOptions (12.5f));
+    names.setJustificationType (juce::Justification::topLeft);
+
+    show (Exporter::last (*e));
+    refreshQueue();
+    HelpCatalog::tag (*this, "export.mix");
+    setSize (980, 720);
+}
+
+/** Lo ultimo elegido en la sesion; la primera vez, la mezcla con la sonoridad de la plantilla. */
+void ExportComponent::show (const std::optional<Exporter::Job>& last)
+{
+    auto e = ctx.edit();
+    Exporter::Job j;
+
+    if (last)
+        j = *last;
+    else
+    {
+        j.folder = e->editFileRetriever().getParentDirectory().getChildFile ("Exportaciones");
+        j.normalise = true;
+        j.lufs = Templates::getLoudnessTarget (*e);
+        j.truePeak = Templates::getTruePeakCeiling (*e);
+    }
+
+    destination = j.folder;
+    pattern.setText (j.pattern, juce::dontSendNotification);
+
+    for (int i = 0; i < juce::numElementsInArray (formats); ++i)
+        if (formats[i].type == j.format.type && (formats[i].bits == j.format.bits || j.format.type == Exporter::Type::ogg))
+            format.setSelectedId (i + 1, juce::dontSendNotification);
+
+    rate.setSelectedId (juce::roundToInt (j.format.rate), juce::dontSendNotification);
+    mono.setToggleState (j.format.mono, juce::dontSendNotification);
+    replace.setToggleState (j.replace, juce::dontSendNotification);
+    normalise.setToggleState (j.normalise, juce::dontSendNotification);
+    target.setText (juce::String (j.lufs, 1), juce::dontSendNotification);
+    tp.setText (juce::String (j.truePeak, 1), juce::dontSendNotification);
+    preset.setSelectedId (std::abs (j.truePeak + 1.0f) > 0.05f ? 4 : std::abs (j.lufs + 23.0f) < 0.05f ? 1 : std::abs (j.lufs + 16.0f) < 0.05f ? 2
+                            : std::abs (j.lufs + 14.0f) < 0.05f ? 3 : 4, juce::dontSendNotification);
+    channels.setChecked ([&j] (auto& i) { return i.id.isValid() ? j.tracks.contains (i.id) : j.mix; });
+
+    // Si se viene de elegir un tramo o hay marcadores de ciclo, se propone eso
+    const bool cyclesBefore = last && last->what == Exporter::What::cycles && what.isItemEnabled (byCycles);
+
+    if (selection.cycle.isValid() && what.isItemEnabled (byCycles))
+    {
+        what.setSelectedId (byCycles, juce::dontSendNotification);
+        cycles.setChecked ([this] (auto& i) { return i.id == selection.cycle; });
+    }
+    else
+        what.setSelectedId (selection.isRange ? byRange : cyclesBefore ? byCycles : bySession, juce::dontSendNotification);
+
+    update();
+}
+
+Exporter::Job ExportComponent::job() const
+{
+    Exporter::Job j;
+    const int w = what.getSelectedId();
+    j.what = w == byCycles ? Exporter::What::cycles : w == bySession ? Exporter::What::session : Exporter::What::range;
+
+    if (w == byRange)
+    {
+        j.start = selection.start;
+        j.end = selection.end;
+    }
+    else if (auto e = ctx.edit(); w == byLoop && e != nullptr)
+    {
+        const auto loop = e->getTransport().getLoopRange();
+        j.start = loop.getStart().inSeconds();
+        j.end = loop.getEnd().inSeconds();
+    }
+
+    j.cycles = cycles.checked();
+    j.tracks = channels.checked();
+    j.mix = j.tracks.contains (te::EditItemID());
+    j.tracks.removeAllInstancesOf (te::EditItemID());
+
+    const auto& f = formats[juce::jmax (0, format.getSelectedId() - 1)];
+    j.format = { f.type, f.bits, (double) juce::jmax (44100, rate.getSelectedId()), mono.getToggleState() };
+    j.folder = destination;
+    j.pattern = pattern.getText();
+    j.replace = replace.getToggleState();
+    j.normalise = normalise.getToggleState();
+    j.lufs = juce::jlimit (-60.0f, 0.0f, target.getText().replaceCharacter (',', '.').getFloatValue());
+    j.truePeak = juce::jlimit (-20.0f, 0.0f, tp.getText().replaceCharacter (',', '.').getFloatValue());
+    return j;
+}
+
+void ExportComponent::update()
+{
+    auto e = ctx.edit();
+    if (e == nullptr) return;
+
+    const auto j = job();
+    cycles.setEnabled (what.getSelectedId() == byCycles);
+    cycles.setAlpha (cycles.isEnabled() ? 1.0f : 0.45f);
+    folder.setText (destination.getFullPathName(), juce::dontSendNotification);
+    normalise.setEnabled (j.mix);
+
+    for (auto* c : std::initializer_list<juce::Component*> { &preset, &target, &tp })
+        c->setEnabled (j.mix && j.normalise);
+
+    const auto files = Exporter::preview (*e, j);
+    juce::String s;
+
+    if (files.isEmpty())
+        s = T ("Elige al menos una pieza, y la mezcla o alguna pista.");
+    else
+    {
+        s = files.size() == 1 ? juce::String ("1 archivo:\n") : juce::String (files.size()) + " archivos:\n";
+        s << files.joinIntoString ("\n", 0, 4);
+        if (files.size() > 4) s << T ("\n… y ") << files.size() - 4 << T (" más");
+    }
+
+    names.setText (s, juce::dontSendNotification);
+    names.setTooltip (files.joinIntoString ("\n", 0, 40));
+    exportButton.setEnabled (! files.isEmpty());
+    addButton.setEnabled (! files.isEmpty());
+}
+
+void ExportComponent::applyPreset()
+{
+    switch (preset.getSelectedId())
+    {
+        case 1: target.setText ("-23.0", false); break;
+        case 2: target.setText ("-16.0", false); break;
+        case 3: target.setText ("-14.0", false); break;
+        default: return;
+    }
+
+    tp.setText ("-1.0", false);
+}
+
+void ExportComponent::chooseFolder()
+{
+    chooser = std::make_unique<juce::FileChooser> (T ("Carpeta de la exportación"), destination);
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                          [this] (const juce::FileChooser& fc)
+                          {
+                              if (fc.getResult() != juce::File())
+                              {
+                                  destination = fc.getResult();
+                                  update();
+                              }
+                          });
+}
+
+//==============================================================================
+void ExportComponent::remember (const Exporter::Job& j)
+{
+    if (auto e = ctx.edit())
+    {
+        Exporter::setLast (*e, j);
+
+        if (j.normalise)
+            Templates::setLoudnessTarget (*e, j.lufs, j.truePeak, preset.getText());
+    }
+}
+
+void ExportComponent::refreshQueue()
+{
+    queue.clear();
+    if (auto e = ctx.edit()) queue = Exporter::queue (*e);
+    queueList.updateContent();
+    queueList.repaint();
+    queueButton.setEnabled (! queue.empty());
+    removeButton.setEnabled (! queue.empty());
+}
+
+void ExportComponent::addToQueue()
+{
+    auto e = ctx.edit();
+    if (e == nullptr) return;
+
+    const auto j = job();
+    remember (j);
+    Exporter::addToQueue (*e, j);
+    refreshQueue();
+    queueList.selectRow ((int) queue.size() - 1);
+}
+
+void ExportComponent::removeSelected()
+{
+    const int row = queueList.getSelectedRow();
+    auto e = ctx.edit();
+
+    if (e != nullptr && juce::isPositiveAndBelow (row, (int) queue.size()))
+    {
+        Exporter::removeFromQueue (*e, queue[(size_t) row].id);
+        refreshQueue();
+    }
+}
+
+juce::String ExportComponent::reportOf (const Exporter::Job& j, const Exporter::Result& r)
+{
+    juce::String s;
+
+    if (r.error.isNotEmpty())   s << T ("✘ ") << r.error << "\n";
+    if (r.cancelled)            s << T ("Cancelado. No queda ningún archivo a medias.\n");
+
+    for (auto& f : r.files)
+    {
+        s << T ("✔ ") << f.file.getFileName() << "   " << Fmt::minSec (f.seconds);
+
+        if (f.channel.isEmpty())
+        {
+            s << "   " << juce::String (f.lufs, 1) << " LUFS   " << juce::String (f.truePeak, 1) << " dBTP";
+
+            if (j.normalise)
+            {
+                s << T ("   (ganancia ") << Fmt::db (f.gainDb) << " dB)";
+
+                if (f.limitedByPeak)
+                    s << T ("\n     No llega a ") << juce::String (j.lufs, 1) << T (" LUFS: lo impide el techo de pico real. Usa un limitador en el master.");
+                else if (std::abs (f.lufs - j.lufs) > 1.0f && ! f.silent)
+                    s << T ("\n     ✘ Fuera de la tolerancia (±1 LU)");
+            }
+        }
+
+        if (f.silent)       s << T ("   en silencio");
+        if (f.clipped)      s << T ("\n     ✘ Pasa de 0 dBFS y recorta: baja el nivel o usa WAV de 32 bits");
+        s << "\n";
+    }
+
+    for (auto& w : r.warnings)
+        s << w << "\n";
+
+    return s;
+}
+
+/** false: cancelado, no se sigue con los demas. */
+bool ExportComponent::runJob (const Exporter::Job& j)
+{
+    auto e = ctx.edit();
+    if (e == nullptr) return false;
+
+    const auto r = Exporter::run (*e, j);
+
+    if (! r.files.empty())
+        reveal = r.files.front().file;
+
+    if (j.id.isNotEmpty())
+        status[j.id] = r.ok ? T ("Hecho") : r.cancelled ? T ("Cancelado") : T ("Error");
+
+    report.moveCaretToEnd();
+    report.insertTextAtCaret (reportOf (j, r) + "\n");
+    revealButton.setEnabled (reveal != juce::File());
+    queueList.repaint();
+    return ! r.cancelled;
+}
+
+void ExportComponent::exportNow()
+{
+    const auto j = job();
+    remember (j);
+    report.clear();
+    runJob (j);
+    update();       // los nombres pueden haber cambiado: ya existen
+}
+
+void ExportComponent::exportQueue()
+{
+    report.clear();
+    status.clear();
+    const auto jobs = queue;
+
+    for (auto& j : jobs)
+        if (! runJob (j))
+            break;
+
+    update();
+}
+
+//==============================================================================
+void ExportComponent::paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool selected)
+{
+    auto e = ctx.edit();
+    if (e == nullptr || ! juce::isPositiveAndBelow (row, (int) queue.size())) return;
+
+    if (selected) g.fillAll (txui::accent.withAlpha (0.2f));
+
+    const auto& j = queue[(size_t) row];
+    const auto it = status.find (j.id);
+    const auto s = it != status.end() ? it->second : T ("Pendiente");
+    auto r = juce::Rectangle<int> (8, 0, w - 16, h);
+    g.setFont (juce::FontOptions (13.0f));
+    g.setColour (s == T ("Hecho") ? txui::ok : s == T ("Error") ? txui::hot : txui::dim);
+    g.drawText (s, r.removeFromRight (80), juce::Justification::centredRight);
+    g.setColour (txui::text);
+    g.drawText (juce::String (row + 1) + ".  " + Exporter::describe (*e, j), r, juce::Justification::centredLeft, true);
+}
+
+void ExportComponent::listBoxItemDoubleClicked (int row, const juce::MouseEvent&)
+{
+    if (juce::isPositiveAndBelow (row, (int) queue.size()))
+        queue[(size_t) row].folder.revealToUser();
+}
+
+void ExportComponent::resized()
+{
+    auto r = getLocalBounds().reduced (14);
+
+    auto bottom = r.removeFromBottom (34);
+    exportButton.setBounds (bottom.removeFromRight (150));
+    bottom.removeFromRight (8);
+    queueButton.setBounds (bottom.removeFromRight (150));
+    bottom.removeFromRight (8);
+    addButton.setBounds (bottom.removeFromRight (150));
+    revealButton.setBounds (bottom.removeFromLeft (170));
+    bottom.removeFromLeft (8);
+    removeButton.setBounds (bottom.removeFromLeft (150));
+    r.removeFromBottom (8);
+
+    report.setBounds (r.removeFromBottom (110));
+    r.removeFromBottom (8);
+    queueList.setBounds (r.removeFromBottom (92));
+    queueLabel.setBounds (r.removeFromBottom (22));
+    r.removeFromBottom (4);
+
+    auto left = r.removeFromLeft (r.getWidth() * 46 / 100);
+    r.removeFromLeft (18);
+
+    // Izquierda: piezas y canales
+    whatLabel.setBounds (left.removeFromTop (22));
+    what.setBounds (left.removeFromTop (28));
+    left.removeFromTop (6);
+    cycles.setBounds (left.removeFromTop (juce::jmax (72, left.getHeight() * 32 / 100)));
+    left.removeFromTop (6);
+    channelLabel.setBounds (left.removeFromTop (22));
+    auto quick = left.removeFromBottom (28);
+    left.removeFromBottom (6);
+    const int w = quick.getWidth() / 3;
+    mixOnly.setBounds (quick.removeFromLeft (w).withTrimmedRight (6));
+    allStems.setBounds (quick.removeFromLeft (w).withTrimmedRight (6));
+    allTracks.setBounds (quick);
+    channels.setBounds (left);
+
+    // Derecha: archivo y sonoridad
+    constexpr int labelW = 118;
+    auto row = [&r] { auto l = r.removeFromTop (28); r.removeFromTop (6); return l; };
+    auto l = row(); folderLabel.setBounds (l.removeFromLeft (labelW)); chooseButton.setBounds (l.removeFromRight (96)); folder.setBounds (l);
+    l = row(); patternLabel.setBounds (l.removeFromLeft (labelW)); tokens.setBounds (l.removeFromRight (96)); l.removeFromRight (6); pattern.setBounds (l);
+    l = row(); formatLabel.setBounds (l.removeFromLeft (labelW)); format.setBounds (l.removeFromLeft (230));
+    l = row(); rateLabel.setBounds (l.removeFromLeft (labelW)); rate.setBounds (l.removeFromLeft (110)); l.removeFromLeft (12); mono.setBounds (l);
+    l = row(); l.removeFromLeft (labelW); replace.setBounds (l);
+    normalise.setBounds (row());
+    l = row(); presetLabel.setBounds (l.removeFromLeft (labelW)); preset.setBounds (l);
+    l = row(); targetLabel.setBounds (l.removeFromLeft (labelW)); target.setBounds (l.removeFromLeft (70));
+    l.removeFromLeft (20); tpLabel.setBounds (l.removeFromLeft (100)); tp.setBounds (l.removeFromLeft (70));
+    names.setBounds (r);
+}
+} // namespace txs

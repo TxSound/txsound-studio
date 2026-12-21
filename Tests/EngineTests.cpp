@@ -20,6 +20,7 @@ using namespace txs;
 void crearDemo (const juce::File&);
 int pruebasEdicion (bool edicion, bool grabacion);       // EdicionTests.cpp (S2c)
 int pruebasAutomatizacion();                             // AutomatizacionTests.cpp (S2d)
+int pruebasExportar();                                   // ExportarTests.cpp (marcadores de ciclo, exportacion y cola)
 int pruebasMezcla();                                     // MezclaTests.cpp (llave, solos, polaridad)
 
 static int pruebasBase()
@@ -627,6 +628,9 @@ int main (int argc, char** argv)
 
     if (que.isEmpty() || que == "base")
         pruebasBase();
+
+    if (que.isEmpty() || que == "exportar")
+        pruebasExportar();
 
     if (que.isEmpty() || que == "mezcla")
         pruebasMezcla();

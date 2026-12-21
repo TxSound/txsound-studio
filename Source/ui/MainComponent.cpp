@@ -235,7 +235,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::helpShortcuts, Cmd::about,
                   Cmd::gotoTimecode, Cmd::spotClip, Cmd::sessionTimecode,
                   Cmd::displayTimecode, Cmd::displayBars, Cmd::displayMinSec,
-                  Cmd::addMarker, Cmd::prevMarker, Cmd::nextMarker, Cmd::showMarkers, Cmd::loopToSelection,
+                  Cmd::addMarker, Cmd::addCycleMarker, Cmd::prevMarker, Cmd::nextMarker, Cmd::showMarkers, Cmd::loopToSelection,
                   Cmd::addFxTrack, Cmd::addGroupTrack,
                   Cmd::scrollPage, Cmd::scrollContinuous, Cmd::scrollNone, Cmd::cycleScroll,
                   Cmd::addFolderTrack, Cmd::toggleGrid, Cmd::nudgeLeft, Cmd::nudgeRight, Cmd::cursorLeft, Cmd::cursorRight,
@@ -262,7 +262,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::saveSession:     set (T ("Guardar sesión"), "Archivo"); break;
         case Cmd::closeSession:    set (T ("Cerrar sesión"), "Archivo"); break;
         case Cmd::importAudio:     set (T ("Importar audio…"), "Archivo"); break;
-        case Cmd::exportMix:       set (T ("Exportar mezcla…"), "Archivo"); break;
+        case Cmd::exportMix:       set (T ("Exportar…"), "Archivo"); break;
         case Cmd::settings:        set (T ("Ajustes (audio, plugins, atajos)…"), "Archivo", false); break;
         case Cmd::undo:
             set (T ("Deshacer"), "Edición");
@@ -308,6 +308,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::about:           set (T ("Acerca de…"), "Ayuda", false); break;
         case Cmd::gotoTimecode:    set (T ("Ir a un TC…"), "Transporte"); break;
         case Cmd::addMarker:       set (T ("Nuevo marcador en el cursor"), "Transporte"); break;
+        case Cmd::addCycleMarker:  set (T ("Nuevo marcador de ciclo de la selección"), "Transporte"); break;
         case Cmd::prevMarker:      set (T ("Ir al marcador anterior"), "Transporte"); break;
         case Cmd::nextMarker:      set (T ("Ir al marcador siguiente"), "Transporte"); break;
         case Cmd::showMarkers:     set (T ("Marcadores…"), "Ventana"); break;
@@ -375,7 +376,12 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::saveSession:      studio.saveSession(); return true;
         case Cmd::closeSession:     studio.closeSession(); return true;
         case Cmd::importAudio:      editView.importAudio(); return true;
-        case Cmd::exportMix:        Dialogs::showExport (ctx); return true;
+        case Cmd::exportMix:
+        {
+            const auto b = editView.selectionBounds();
+            Dialogs::showExport (ctx, b.start, b.end, editView.hasTimeSelection());
+            return true;
+        }
         case Cmd::settings:         Dialogs::showSettings (ctx, Dialogs::SettingsTab::audio, [this] { applyShortcutProfile(); }); return true;
         case Cmd::helpShortcuts:    Dialogs::showShortcuts (ctx, Dialogs::getShortcutProfile (studio.getEngine())); return true;
         case Cmd::about:            Dialogs::showAbout (ctx); return true;
@@ -493,6 +499,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::zoomToFit:        editView.zoomToFit(); break;
         case Cmd::gotoTimecode:     showMixer (false); transport.editCounter(); break;
         case Cmd::addMarker:        editView.addMarkerAtCursor(); break;
+        case Cmd::addCycleMarker:   editView.addCycleMarker(); break;
         case Cmd::prevMarker:
             if (auto m = Markers::previous (*e, tc.getPosition().inSeconds())) tc.setPosition (m->getPosition().getStart());
             break;
@@ -602,7 +609,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             add (Cmd::cursorLeft); add (Cmd::cursorRight);
             m.addSeparator();
-            add (Cmd::addMarker); add (Cmd::prevMarker); add (Cmd::nextMarker);
+            add (Cmd::addMarker); add (Cmd::addCycleMarker); add (Cmd::prevMarker); add (Cmd::nextMarker);
             break;
         case 5:
             add (Cmd::toggleMixer); add (Cmd::mixerWindow);

@@ -26,6 +26,7 @@ namespace
             { Cmd::deleteSelection, KP (KP::deleteKey) },
             { Cmd::deleteSelection, KP (KP::backspaceKey) },
             { Cmd::addMarker,       KP (KP::insertKey) },
+            { Cmd::addCycleMarker,  KP (KP::insertKey, shift, 0) },
             { Cmd::cycleScroll,     KP ('f', ctrl | shift, 0) },
             { Cmd::mixerWindow,     KP ('m', ctrl | shift, 0) },
             { Cmd::cursorLeft,      KP (KP::leftKey) },

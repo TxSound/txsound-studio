@@ -4,13 +4,17 @@
 #include "engine/Automation.h"
 #include "engine/ClipGain.h"
 #include "engine/ClipOps.h"
+#include "engine/Exporter.h"
 #include "engine/Folders.h"
 #include "engine/Grid.h"
+#include "engine/Markers.h"
 #include "engine/Sidechain.h"
 #include "engine/Solo.h"
 #include "engine/Takes.h"
 #include "engine/TrackHelpers.h"
+#include "ui/ExportDialog.h"
 #include "ui/MainComponent.h"
+#include "ui/MarkerWindow.h"
 #include "ui/PluginWindow.h"
 
 using namespace txs;
@@ -71,6 +75,14 @@ template <typename T> T* buscar (juce::Component& c, std::function<bool (T&)> f 
 
 int main (int argc, char** argv)
 {
+    // Si algo se cierra de golpe, que se sepa donde
+    std::setvbuf (stdout, nullptr, _IONBF, 0);
+    juce::SystemStats::setApplicationCrashHandler ([] (void*)
+    {
+        std::printf ("FALLO  cierre inesperado en el hilo %s\n%s\n", juce::MessageManager::existsAndIsCurrentThread() ? "principal" : "secundario",
+                     juce::SystemStats::getStackBacktrace().toRawUTF8());
+        std::_Exit (3);
+    });
     juce::ScopedJuceInitialiser_GUI init;
     const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("txstudio-pruebas-interfaz-" + juce::Uuid().toString());
     crearDemo (dir);
@@ -105,7 +117,7 @@ int main (int argc, char** argv)
         ver (tool != nullptr && loc && inv && mus && dia, "la sesion se abre con su barra de edicion");
 
         // Coordenadas de la vista: x = 210 + segundos * 40; las filas, a partir de la regla
-        const float filas = (float) main.getLocalPoint (tool, juce::Point<int> (0, tool->getHeight() + 48)).y;
+        const float filas = (float) main.getLocalPoint (tool, juce::Point<int> (0, tool->getHeight() + EditView::rulerHeight)).y;
         auto x = [] (double s) { return 210.0f + (float) s * 40.0f; };
         auto fila = [&] (int n) { const float alto[] { 0, 86, 172, 372, 458 }; return filas + alto[n]; };
         foto ("1-edicion.png");
@@ -265,6 +277,79 @@ int main (int argc, char** argv)
             ver (std::abs (vista->timeToX (1.0) - vista->timeToX (0.0) - 40.0f) < 0.5f && std::abs (vista->timeToX (0.0)) < 1.5f, "y hacia arriba aleja");
             r.arrastrar (x (4), regla, x (8), regla);
             ver (std::abs (tr.getLoopRange().getStart().inSeconds() - 4.0) < 0.05 && std::abs (tr.getLoopRange().getEnd().inSeconds() - 8.0) < 0.05, "en horizontal sigue marcando el ciclo");
+
+            // Marcadores de ciclo: la franja bajo los marcadores
+            {
+                const float franja = filas - EditView::rulerHeight + 25;
+                r.arrastrar (x (12), franja, x (15), franja);
+                auto ciclos = Markers::getCycles (e);
+                ver (ciclos.size() == 1 && std::abs (Markers::timeOf (*ciclos[0]) - 12.0) < 0.05 && std::abs (Markers::endOf (*ciclos[0]) - 15.0) < 0.05, "arrastrar en la franja crea un marcador de ciclo");
+                if (ciclos.size() == 1)
+                {
+                    auto m = ciclos[0];
+                    r.arrastrar (x (15) - 1, franja, x (17) - 1, franja);
+                    ver (std::abs (Markers::timeOf (*m) - 12.0) < 0.05 && std::abs (Markers::endOf (*m) - 17.0) < 0.05, "por el borde se ajusta", juce::String (Markers::endOf (*m)));
+                    r.arrastrar (x (14), franja, x (13), franja);
+                    ver (std::abs (Markers::timeOf (*m) - 11.0) < 0.05 && std::abs (Markers::endOf (*m) - 16.0) < 0.05 && Markers::getCycles (e).size() == 1, "por el centro se mueve entero");
+                    Markers::rename (*m, juce::String::fromUTF8 ("Cuña larga"));
+                    Markers::setNote (*m, "Falta el logotipo");
+                }
+                studio.getSelectionManager().selectOnly (cl);
+                commands.invokeDirectly (Cmd::addCycleMarker, false);
+                ciclos = Markers::getCycles (e);
+                ver (ciclos.size() == 2 && ciclos[0]->getName() == cl->getName() && std::abs (Markers::endOf (*ciclos[0]) - cl->getPosition().getEnd().inSeconds()) < 1.0e-6, "de un clip: su tramo y su nombre");
+                Markers::setNote (*Markers::add (e, 7.0, "Entra la voz"), "Bajar la cama");
+                r.esperar (150);
+                foto ("20-marcadores.png");
+
+                auto guardar = [&] (juce::Component& c, const char* n)
+                {
+                    if (capturas == juce::File()) return;
+                    auto f = capturas.getChildFile (n);
+                    f.deleteFile();
+                    juce::FileOutputStream o (f);
+                    juce::PNGImageFormat().writeImageToStream (c.createComponentSnapshot (c.getLocalBounds()), o);
+                };
+
+                HelpCatalog ayuda;
+                AppContext ctx { studio, commands, ayuda, main.getLookAndFeel() };
+                {
+                    MarkerList lista (ctx);
+                    lista.setLookAndFeel (&ctx.lnf);
+                    r.esperar (500);
+                    guardar (lista, "21-lista.png");
+                    auto tabla = buscar<juce::TableListBox> (lista);
+                    ver (tabla != nullptr && tabla->getTableListBoxModel()->getNumRows() == 3, "la lista muestra los tres marcadores");
+                    lista.setLookAndFeel (nullptr);
+                }
+                if (ciclos.size() == 2)
+                {
+                    ExportComponent ex (ctx, { 0.0, 0.0, false, ciclos[1]->itemID });
+                    ex.setLookAndFeel (&ctx.lnf);
+                    auto j = ex.job();
+                    ver (j.what == Exporter::What::cycles && j.cycles.size() == 1 && j.cycles[0] == ciclos[1]->itemID && j.mix && j.tracks.isEmpty(), "exportar desde un marcador: esa pieza y la mezcla");
+                    buscar<juce::TextButton> (ex, [] (auto& b) { return b.getButtonText() == "Stems"; })->onClick();
+                    j = ex.job();
+                    ver (j.mix && j.tracks.size() == Exporter::stems (e).size() && j.tracks.contains (mus->itemID) && ! j.tracks.contains (loc->itemID), "boton Stems", juce::String (j.tracks.size()));
+                    ex.addToQueue();
+                    ver (Exporter::queue (e).size() == 1 && Exporter::queue (e)[0].tracks.size() == j.tracks.size(), "anadir a la cola");
+                    guardar (ex, "22-exportar.png");
+
+                    // Con la ventana de progreso de verdad (se ve un momento en la pantalla): solo si se pide
+                    if (argc > 2 && juce::String (argv[2]) == "exportar")
+                    {
+                        buscar<juce::TextButton> (ex, [] (auto& b) { return b.getButtonText() == "Exportar la cola"; })->onClick();
+                        guardar (ex, "23-exportado.png");
+                        ver (dir.getChildFile ("Exportaciones").getNumberOfChildFiles (juce::File::findFilesAndDirectories) == 1 + j.tracks.size(), "exportar la cola desde la ventana");
+                    }
+                    ex.setLookAndFeel (nullptr);
+                }
+                {
+                    ExportComponent ex (ctx, { 1.0, 4.0, true, {} });
+                    const auto j = ex.job();
+                    ver (j.what == Exporter::What::range && cerca (j.end, 4.0) && ! j.tracks.isEmpty(), "con un tramo marcado se propone, y recuerda lo ultimo");
+                }
+            }
 
             // Alturas
             r.arrastrar (100, fila (1) + 83, 100, fila (1) + 83 + 60);
@@ -480,7 +565,7 @@ int main (int argc, char** argv)
             tr.setPosition (te::TimePosition::fromSeconds (12.0));
             commands.invokeDirectly (Cmd::record, false);
             tarjeta.hasta (18.0);
-            ver (tr.isRecording() && Recorder::live (*nueva), "grabando con la ventana abierta", entrada);
+            ver (tr.isRecording() && Recorder::live (*nueva), "grabando con la ventana abierta", entrada + " graba " + juce::String ((int) tr.isRecording()) + " onda " + juce::String (Recorder::live (*nueva) ? 1 : 0) + " en " + juce::String (tr.getPosition().inSeconds(), 2));
             r.esperar (60);
             foto ("11-grabando.png");
             tr.stop (true, false);

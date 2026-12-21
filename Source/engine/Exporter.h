@@ -1,0 +1,105 @@
+#pragma once
+
+#include <tracktion_engine/tracktion_engine.h>
+#include <optional>
+#include <vector>
+
+namespace te = tracktion;
+
+/**
+    Exportacion por trabajos con cola, como «Exportar mezcla de audio» de Nuendo: varias piezas de golpe
+    (toda la sesion, un tramo o los marcadores de ciclo) y, de cada una, la mezcla, los stems o las pistas que
+    se quieran, con su nombre, su formato y su carpeta.
+
+    Cada pieza se renderiza una sola vez: mezcla y pistas salen del mismo pase, asi que duran exactamente lo mismo
+    y cuadran a la muestra. Las pistas se toman tras sus inserts, fader y panorama, antes del master.
+*/
+namespace txs::Exporter
+{
+enum class Type { wav, aiff, flac, ogg };
+
+struct Format
+{
+    Type type = Type::wav;
+    int bits = 24;                          // 16 (con dither), 24 o 32 (coma flotante, solo WAV)
+    double rate = 48000.0;
+    bool mono = false;                      // suma a mono (L+R)/2
+};
+
+juce::String extension (const Format&);
+
+enum class What { session, range, cycles };
+
+struct Job
+{
+    juce::String id;                        // propio de la cola
+
+    What what = What::session;
+    double start = 0.0, end = 0.0;          // What::range
+    juce::Array<te::EditItemID> cycles;     // What::cycles: siguen a su marcador si se mueve o cambia de nombre
+
+    bool mix = true;
+    juce::Array<te::EditItemID> tracks;
+
+    Format format;
+    juce::File folder;
+    juce::String pattern = "{sesion} - {pieza} - {canal}";
+    bool replace = false;                   // si ya existe: sustituirlo; si no, se numera «(2)»
+
+    // Sonoridad: solo la mezcla. Las pistas salen con su nivel, para que sumen lo mismo que en la sesion
+    bool normalise = false;
+    float lufs = -16.0f, truePeak = -1.0f;
+};
+
+struct Piece { juce::String name; double start = 0.0, end = 0.0; };
+
+/** Las piezas de un trabajo, tal como esta ahora la sesion (los marcadores borrados no salen). */
+std::vector<Piece> pieces (te::Edit&, const Job&);
+
+/** Nombre de archivo sin extension. Fichas: {sesion}, {pieza}, {canal} y {n}. Los huecos vacios no dejan guiones. */
+juce::String fileName (const juce::String& pattern, const juce::String& session, const juce::String& piece,
+                       const juce::String& channel, int number);
+
+/** Los archivos que saldrian, en orden (para verlos antes de exportar). */
+juce::StringArray preview (te::Edit&, const Job&);
+
+/** Las pistas que van directas al master o a una salida: sumadas, son la mezcla antes del master (los stems). */
+juce::Array<te::AudioTrack*> stems (te::Edit&);
+
+struct FileResult
+{
+    juce::File file;
+    juce::String channel;                   // vacio: la mezcla
+    float lufs = -100.0f, truePeak = -100.0f, gainDb = 0.0f;
+    double seconds = 0.0;
+    bool limitedByPeak = false, silent = false, clipped = false;
+};
+
+struct Result
+{
+    bool ok = false, cancelled = false;
+    juce::String error;                     // lo que ha impedido terminar
+    std::vector<FileResult> files;          // solo los que estan completos
+    juce::StringArray warnings;
+};
+
+/** Exporta un trabajo. Si se cancela o falla a medias, no queda ningun archivo incompleto. */
+Result run (te::Edit&, const Job&);
+
+//==============================================================================
+// La cola se guarda con la sesion
+std::vector<Job> queue (te::Edit&);
+void addToQueue (te::Edit&, const Job&);
+void removeFromQueue (te::Edit&, const juce::String& id);
+
+/** Lo ultimo que se eligio en esta sesion, para no volver a empezar de cero. */
+std::optional<Job> last (te::Edit&);
+void setLast (te::Edit&, const Job&);
+
+/** Una linea que lo explica: «3 ciclos · Mezcla y 4 pistas · WAV 24 bits, 48 kHz · carpeta». */
+juce::String describe (te::Edit&, const Job&);
+juce::String describe (const Format&);
+
+/** Mide sonoridad integrada (LUFS) y pico real (dBTP) de un archivo. */
+void measureFile (const juce::File&, float& lufs, float& truePeakDb, double& lengthSeconds);
+} // namespace txs::Exporter

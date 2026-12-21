@@ -30,7 +30,9 @@ namespace Cmd
         // 0.7
         invertPolarity, selectByTimecode,
         // 0.8
-        nextEdge, prevEdge, clipEndToCursor, addTracks, recoverLast, tracksTaller, tracksShorter
+        nextEdge, prevEdge, clipEndToCursor, addTracks, recoverLast, tracksTaller, tracksShorter,
+        // 0.9
+        addCycleMarker
     };
 }
 
