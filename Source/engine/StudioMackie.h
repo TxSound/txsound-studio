@@ -1,6 +1,6 @@
 #pragma once
 
-#include <tracktion_engine/tracktion_engine.h>
+#include "SurfaceAutomation.h"
 
 namespace te = tracktion;
 
@@ -22,6 +22,8 @@ namespace txs
     - Pantalla: nombres de pista arriba y panoramico abajo (<C>, L50, R25).
     - Asignacion: el boton Pan estandar (nota 2A, que Tracktion usa para plugins) deja los V-Pots en
       panoramico, y su luz se enciende para que la superficie sepa que los encoders son panoramicos.
+    - Automatizacion: toque de los faders (notas 68-70) y botones de modo estandar (4A lectura/apagada,
+      4B escritura, 4D toque, 4E enganche; 50 guardar, 51 deshacer). Tracktion usa esas notas para otras cosas.
 */
 class StudioMackie : public te::MackieMCU
 {
@@ -66,6 +68,15 @@ public:
     void movePanPot (int channelNum, float newPan) override;
     void faderBankChanged (int newStartChannelNumber, const juce::StringArray& trackNames) override;
     void setAssignmentMode (AssignmentMode) override;
+    void updateSoloAndMute (int channelNum, te::Track::MuteAndSoloLightState, bool isBright) override;
+
+    // La automatizacion la lleva txs::Automation: las luces y el grabador de Tracktion no se usan
+    void automationReadModeChanged (bool) override {}
+    void automationWriteModeChanged (bool) override {}
+    void undoStatusChanged (bool, bool) override {}
+
+    /** Luces de modo y de mute automatizado: solo envia lo que cambia. */
+    void refreshAutomationLights (bool all = false);
 
     /** Pasa la sesion abierta a las controladoras activas que aun no la tienen. Devuelve si cambio algo. */
     static bool syncEdit (te::Engine&);
@@ -77,6 +88,18 @@ private:
         void timerCallback() override { syncEdit (engine); }
         te::Engine& engine;
     };
+
+    struct Lights : juce::Timer
+    {
+        explicit Lights (StudioMackie& m) : owner (m) {}
+        void timerCallback() override { owner.refreshAutomationLights(); }
+        StudioMackie& owner;
+    };
+
+    SurfaceAutomation automation { *this };
+    Lights lights { *this };
+    int shownMode = -1;
+    juce::uint32 autoMuted = 0;     // un bit por canal
 
     EditSync editSync;
     void showPan (int channelNum);

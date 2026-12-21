@@ -239,7 +239,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::addFxTrack, Cmd::addGroupTrack,
                   Cmd::scrollPage, Cmd::scrollContinuous, Cmd::scrollNone, Cmd::cycleScroll,
                   Cmd::addFolderTrack, Cmd::toggleGrid, Cmd::nudgeLeft, Cmd::nudgeRight, Cmd::cursorLeft, Cmd::cursorRight,
-                  Cmd::clipToCursor, Cmd::clipToStart, Cmd::clipToEnd, Cmd::togglePunch, Cmd::toggleGainLine, Cmd::clearSolos });
+                  Cmd::clipToCursor, Cmd::clipToStart, Cmd::clipToEnd, Cmd::togglePunch, Cmd::toggleGainLine, Cmd::clearSolos,
+                  Cmd::toggleAutoLanes, Cmd::suspendAutomation, Cmd::automationFollowsClips });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -321,6 +322,15 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::cycleScroll:      set (T ("Cambiar el modo de desplazamiento"), "Ventana", false); break;
         case Cmd::addFolderTrack:   set (T ("Nueva carpeta de pistas (con su bus)"), "Pista"); break;
         case Cmd::clearSolos:       set (T ("Quitar todos los solos"), "Pista"); break;
+        case Cmd::toggleAutoLanes:  set (T ("Ver la automatización de la pista"), "Automatización");
+            if (auto t = editView.getSelectedTrack()) info.setTicked (! Automation::lanes (*t).isEmpty());
+            break;
+        case Cmd::suspendAutomation: set (T ("Suspender toda la automatización"), "Automatización");
+            if (auto e = studio.getEdit()) info.setTicked (Automation::isSuspended (*e));
+            break;
+        case Cmd::automationFollowsClips: set (T ("La automatización sigue a los clips al moverlos"), "Automatización");
+            if (auto e = studio.getEdit()) info.setTicked (Automation::followsClips (*e));
+            break;
         case Cmd::toggleGrid:       set (T ("Rejilla"), "Edición");
             if (auto e = studio.getEdit()) info.setTicked (Grid::isOn (*e));
             break;
@@ -426,6 +436,9 @@ bool MainComponent::perform (const InvocationInfo& info)
             if (auto t = Folders::add (*e)) editView.selectTrack (t);
             break;
         case Cmd::clearSolos:       Solo::clearAll (*e); break;
+        case Cmd::toggleAutoLanes:  if (auto t = editView.getSelectedTrack()) Automation::toggleLanes (*t); break;
+        case Cmd::suspendAutomation: Automation::setSuspended (*e, ! Automation::isSuspended (*e)); break;
+        case Cmd::automationFollowsClips: Automation::setFollowsClips (*e, ! Automation::followsClips (*e)); break;
         case Cmd::toggleGrid:       Grid::setOn (*e, ! Grid::isOn (*e)); break;
         case Cmd::nudgeLeft:        editView.nudgeClips (-1); break;
         case Cmd::nudgeRight:       editView.nudgeClips (1); break;
@@ -476,7 +489,7 @@ bool MainComponent::perform (const InvocationInfo& info)
 //==============================================================================
 juce::StringArray MainComponent::getMenuBarNames()
 {
-    return { "Archivo", T ("Edición"), "Pista", "Transporte", "Ventana", "Ayuda" };
+    return { "Archivo", T ("Edición"), "Pista", T ("Automatización"), "Transporte", "Ventana", "Ayuda" };
 }
 
 juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
@@ -515,6 +528,41 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::deleteTrack);
             break;
         case 3:
+        {
+            auto e = studio.getEdit();
+            auto modes = [this, e] (te::AudioTrack* one, bool all)
+            {
+                juce::PopupMenu sub;
+
+                for (auto mode : { Automation::Mode::off, Automation::Mode::read, Automation::Mode::touch, Automation::Mode::latch, Automation::Mode::write })
+                    sub.addItem (Automation::modeName (mode), true, ! all && e != nullptr && one != nullptr && Automation::mode (*e, one) == mode,
+                                 [this, e, all, mode, t = te::AudioTrack::Ptr (one)]
+                    {
+                        if (studio.getEdit() != e || e == nullptr)
+                            return;
+
+                        if (! all)
+                            return Automation::setMode (*e, t.get(), mode);
+
+                        Automation::setMode (*e, nullptr, mode);
+
+                        for (auto track : te::getAudioTracks (*e))
+                            Automation::setMode (*e, track, mode);
+                    });
+
+                return sub;
+            };
+
+            auto t = e != nullptr ? editView.getSelectedTrack() : nullptr;
+            m.addSubMenu (t != nullptr ? T ("Modo de «") + t->getName() + T ("»") : T ("Modo de la pista"), modes (t, false), t != nullptr);
+            m.addSubMenu (T ("Modo de todas las pistas y del master"), modes (nullptr, true), e != nullptr);
+            m.addSeparator();
+            add (Cmd::toggleAutoLanes);
+            m.addSeparator();
+            add (Cmd::automationFollowsClips); add (Cmd::suspendAutomation);
+            break;
+        }
+        case 4:
             add (Cmd::playStop); add (Cmd::record); add (Cmd::returnToStart); add (Cmd::gotoTimecode);
             m.addSeparator();
             add (Cmd::toggleLoop); add (Cmd::loopToSelection); add (Cmd::togglePunch); add (Cmd::toggleClick);
@@ -523,7 +571,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             add (Cmd::addMarker); add (Cmd::prevMarker); add (Cmd::nextMarker);
             break;
-        case 4:
+        case 5:
             add (Cmd::toggleMixer); add (Cmd::mixerWindow);
             m.addSeparator();
             add (Cmd::zoomIn); add (Cmd::zoomOut); add (Cmd::zoomToFit);
@@ -534,7 +582,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             add (Cmd::showMarkers);
             break;
-        case 5:
+        case 6:
             add (Cmd::helpShortcuts); add (Cmd::about);
             break;
         default: break;

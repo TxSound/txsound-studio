@@ -34,6 +34,7 @@ namespace
             { Cmd::nudgeRight,      KP (KP::rightKey, ctrl, 0) },
             { Cmd::clipToCursor,    KP ('l', ctrl, 0) },
             { Cmd::toggleGainLine,  KP ('g', ctrl | shift, 0) },
+            { Cmd::toggleAutoLanes, KP ('a', ctrl | shift, 0) },
         };
     }
 

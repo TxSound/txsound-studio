@@ -186,11 +186,13 @@ StudioMackie::StudioMackie (te::ExternalControllerManager& ecm)
     : te::MackieMCU (ecm), editSync (ecm.engine)
 {
     editSync.startTimer (500);
+    lights.startTimer (100);
 }
 
 StudioMackie::~StudioMackie()
 {
     editSync.stopTimer();
+    lights.stopTimer();
 }
 
 bool StudioMackie::syncEdit (te::Engine& engine)
@@ -221,6 +223,50 @@ void StudioMackie::initialiseDevice (bool connect)
 {
     te::MackieMCU::initialiseDevice (connect);
     lightUpButton (deviceIdx, 0x2a, assignmentMode == PanMode);
+
+    if (connect)
+        refreshAutomationLights (true);
+}
+
+void StudioMackie::updateSoloAndMute (int channelNum, te::Track::MuteAndSoloLightState state, bool isBright)
+{
+    if (automation.isAutoMuted (channelNum))
+        state = (te::Track::MuteAndSoloLightState) (state | te::Track::muteLit);
+
+    te::MackieMCU::updateSoloAndMute (channelNum, state, isBright);
+}
+
+void StudioMackie::refreshAutomationLights (bool all)
+{
+    using Mode = Automation::Mode;
+    const auto mode = automation.mode();
+    const int now = mode ? (int) *mode : (int) Mode::off;
+
+    if (all || now != shownMode)
+    {
+        shownMode = now;
+        lightUpButton (deviceIdx, 0x4a, now == (int) Mode::read);
+        lightUpButton (deviceIdx, 0x4b, now == (int) Mode::write);
+        lightUpButton (deviceIdx, 0x4c, false);
+        lightUpButton (deviceIdx, 0x4d, now == (int) Mode::touch);
+        lightUpButton (deviceIdx, 0x4e, now == (int) Mode::latch);
+        lightUpButton (deviceIdx, 0x4f, false);
+        lightUpButton (deviceIdx, 0x50, false);
+        lightUpButton (deviceIdx, 0x51, false);
+    }
+
+    for (int i = 0; i < juce::jmin (32, (extenders.size() + 1) * 8); ++i)
+    {
+        const auto bit = (juce::uint32) 1 << i;
+
+        if (const bool m = automation.isAutoMuted (i); all || m != ((autoMuted & bit) != 0))
+        {
+            autoMuted = m ? autoMuted | bit : autoMuted & ~bit;
+
+            if (auto t = automation.track (i))
+                updateSoloAndMute (i, t->getMuteAndSoloLightState(), true);
+        }
+    }
 }
 
 void StudioMackie::setAssignmentMode (AssignmentMode m)
@@ -275,6 +321,64 @@ void StudioMackie::acceptMidiMessageInt (int devIdx, const juce::MidiMessage& m)
         return;
     }
 
+    if (size >= 3 && d[0] == 0x90)
+    {
+        const int note = d[1];
+        const bool down = d[2] != 0;
+
+        // Toque de los faders: la automatizacion sabe cuando se cogen y cuando se sueltan
+        if (note >= 0x68 && note <= 0x70)
+        {
+            if (calibrating || flipped)
+                return;
+
+            if (note < 0x70)
+                userTouchedFader (note - 0x68 + 8 * devIdx, down);
+            else if (devIdx == deviceIdx)
+                userTouchedMasterLevelFader (down);
+
+            return;
+        }
+
+        if (note >= 0x10 && note <= 0x17)
+        {
+            if (down)
+                automation.pressMute (note - 0x10 + 8 * devIdx);
+
+            return;
+        }
+
+        if (note >= 0x4a && note <= 0x51)
+        {
+            if (down)
+            {
+                switch (note)
+                {
+                    case 0x4a:  automation.pressMode (Automation::Mode::read);  break;
+                    case 0x4b:  automation.pressMode (Automation::Mode::write); break;
+                    case 0x4d:  automation.pressMode (Automation::Mode::touch); break;
+                    case 0x4e:  automation.pressMode (Automation::Mode::latch); break;
+                    case 0x50:  userPressedSave(); break;
+                    case 0x51:  userPressedUndo(); break;
+                    default:    break;      // Trim y Group: Studio no los tiene
+                }
+
+                refreshAutomationLights();
+            }
+
+            return;
+        }
+
+        // Select (notas 18-1F): la pista (Tracktion elegiria su primer plugin)
+        if (note >= 0x18 && note <= 0x1f)
+        {
+            if (down)
+                userSelectedOneTrack (note - 0x18 + 8 * devIdx);
+
+            return;
+        }
+    }
+
     // Grabar (nota 5F): entra y sale del pinchazo sin parar la reproduccion
     if (size >= 3 && d[0] == 0x90 && d[1] == 0x5f && d[2] != 0 && Recorder::pressFor (getEdit()))
         return;
@@ -317,6 +421,7 @@ void StudioMackie::showPan (int channelNum)
 
 void StudioMackie::faderBankChanged (int start, const juce::StringArray& names)
 {
+    automation.bank = start;
     te::MackieMCU::faderBankChanged (start, names);
 
     if (assignmentMode == PanMode)

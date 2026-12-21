@@ -240,7 +240,16 @@ public:
             addAndMakeVisible (fold);
         }
 
-        for (juce::TextButton* b : { &arm, static_cast<juce::TextButton*> (&solo), &mute })
+        for (int i = 0; i < Automation::lanes (t).size(); ++i)
+            addAndMakeVisible (laneHeaders.add (new AutoLaneHeader (t, i)));
+
+        addAndMakeVisible (autoMode);
+        autoShow.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3a6ea5));
+        autoShow.setToggleState (! laneHeaders.isEmpty(), juce::dontSendNotification);
+        autoShow.onClick = [this] { Automation::toggleLanes (*track); };
+        HelpCatalog::tag (autoShow, "auto.show");
+
+        for (juce::TextButton* b : { &arm, static_cast<juce::TextButton*> (&solo), &mute, &autoShow })
         {
             b->setClickingTogglesState (false);
             b->setWantsKeyboardFocus (false);
@@ -259,9 +268,9 @@ public:
 
         arm.onClick  = [this] { TrackHelpers::setArmed (*track, ! TrackHelpers::isArmed (*track)); };
 
-        mute.onClick = [this] { track->setMute (! track->isMuted (false)); };
+        mute.onClick = [this] { Automation::pressMute (*track); timerCallback(); };
 
-        startTimerHz (8);
+        startTimerHz (10);
         timerCallback();
     }
 
@@ -287,11 +296,11 @@ public:
         }
 
         // Nombres de los carriles de tomas
-        if (getHeight() > trackHeight + 4)
+        if (takes > 0)
         {
             g.setFont (juce::FontOptions (11.0f));
             g.setColour (txui::dim);
-            for (int i = 0; trackHeight + i * takeHeight < getHeight() - 4; ++i)
+            for (int i = 0; i < takes; ++i)
                 g.drawText (T ("Toma ") + juce::String (i + 1), 0, trackHeight + i * takeHeight, getWidth() - 10, takeHeight,
                             juce::Justification::centredRight);
         }
@@ -311,8 +320,16 @@ public:
         auto buttons = r.removeFromTop (26);
 
         for (juce::TextButton* b : { &arm, static_cast<juce::TextButton*> (&solo), &mute })
-            b->setBounds (buttons.removeFromLeft (34).reduced (2, 1));
+            b->setBounds (buttons.removeFromLeft (31).reduced (2, 1));
+
+        autoShow.setBounds (buttons.removeFromRight (24).reduced (1));
+        autoMode.setBounds (buttons.reduced (1));
+
+        for (int i = 0; i < laneHeaders.size(); ++i)
+            laneHeaders[i]->setBounds (8, trackHeight + takes * takeHeight + i * autoHeight, getWidth() - 8, autoHeight);
     }
+
+    void setTakes (int n)       { if (takes != n) { takes = n; resized(); repaint(); } }
 
     void mouseDown (const juce::MouseEvent& m) override
     {
@@ -350,6 +367,7 @@ public:
         for (auto c : track->getClips()) takes = juce::jmax (takes, Takes::count (*c));
         menu.addSeparator();
         menu.addItem (T ("Mostrar las tomas en carriles"), takes > 0, areTakesShown (*track), [t] { showTakes (*t, ! areTakesShown (*t)); });
+        menu.addItem (T ("Mostrar la automatización en carriles"), true, ! Automation::lanes (*track).isEmpty(), [t] { Automation::toggleLanes (*t); });
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&name));
     }
 
@@ -393,6 +411,17 @@ private:
         arm.setToggleState (TrackHelpers::isArmed (*track), juce::dontSendNotification);
         solo.update();
         mute.setToggleState (track->isMuted (false), juce::dontSendNotification);
+        autoMode.update();
+
+        if (const bool m = ! track->isMuted (false) && Automation::isAutoMuted (*track); m != autoMuted)
+        {
+            autoMuted = m;      // callada por la automatizacion: la M a media luz
+            if (m)  mute.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff35537c));
+            else    mute.removeColour (juce::TextButton::buttonColourId);
+        }
+
+        for (auto h : laneHeaders)
+            h->update();
 
         if (! name.isBeingEdited() && name.getText() != track->getName())
             name.setText (track->getName(), juce::dontSendNotification);
@@ -409,8 +438,12 @@ private:
     te::AudioTrack::Ptr track;
     juce::Label name, format;
     static constexpr int indent = 9;
-    juce::TextButton arm { "R" }, mute { "M" }, fold;
+    juce::TextButton arm { "R" }, mute { "M" }, fold, autoShow { "A" };
     SoloButton solo { *track };
+    AutoModeButton autoMode { [this] { return track != nullptr ? &track->edit : nullptr; }, track.get() };
+    juce::OwnedArray<AutoLaneHeader> laneHeaders;
+    int takes = 0;
+    bool autoMuted = false;
     juce::Colour lastColour;
 };
 
@@ -516,10 +549,12 @@ public:
                 const auto colour = own.isTransparent() ? TrackColours::of (*tracks[i]) : own;
                 drawClip (g, *ac, i, sel.isSelected (c), colour);
 
-                if (h > trackHeight)
+                if (owner.takesHeight (i) > 0)
                     drawTakes (g, *ac, i, colour);
             }
         }
+
+        autoEditor.paint (g, getWidth(), getHeight());
 
         // Grabacion en curso
         auto& tc = e->getTransport();
@@ -886,7 +921,11 @@ public:
 
         auto clips = owner.tracks[h.trackIndex]->getClips();
 
-        if (const int below = p.y + owner.scrollY - owner.rowTop (h.trackIndex) - trackHeight; below >= 0)
+        if (const int below = p.y + owner.scrollY - owner.rowTop (h.trackIndex) - trackHeight; below >= owner.takesHeight (h.trackIndex) && below >= 0)
+        {
+            return h;       // carriles de automatizacion
+        }
+        else if (below >= 0)
         {
             const int lane = below / takeHeight;
 
@@ -934,6 +973,12 @@ public:
 
     void mouseMove (const juce::MouseEvent& m) override
     {
+        if (juce::MouseCursor c; autoEditor.mouseMove (m, c))
+        {
+            hover = {};
+            return setMouseCursor (c);
+        }
+
         auto h = hitTestClip (m.getPosition());
         updateHover (h.mode == Mode::gain ? h.clip : nullptr, (float) m.x, m.mods.isShiftDown());
 
@@ -958,6 +1003,9 @@ public:
 
     void mouseDoubleClick (const juce::MouseEvent& m) override
     {
+        if (autoEditor.mouseDoubleClick (m))
+            return repaint();
+
         auto h = hitTestClip (m.getPosition());
 
         if (h.mode != Mode::gain || h.clip == nullptr)
@@ -986,9 +1034,13 @@ public:
         if (e == nullptr)
             return;
 
-        auto h = hitTestClip (m.getPosition());
         mode = Mode::none;
         dragClip = nullptr;
+
+        if (autoEditor.mouseDown (m))
+            return repaint();
+
+        auto h = hitTestClip (m.getPosition());
 
         if (juce::isPositiveAndBelow (h.trackIndex, owner.tracks.size()))
             owner.selectTrack (owner.tracks[h.trackIndex]);
@@ -1075,12 +1127,16 @@ public:
         origFadeOut = h.clip->getFadeOut().inSeconds();
         block = ClipOps::movable (sel);
         blockOffset = origStart - ClipOps::startOf (block);
+        carried = Automation::ClipMove (block);
         e->getUndoManager().beginNewTransaction ("Editar clip");
         repaint();
     }
 
     void mouseDrag (const juce::MouseEvent& m) override
     {
+        if (autoEditor.mouseDrag (m))
+            return repaint();
+
         if (dragClip == nullptr || mode == Mode::none || mode == Mode::cursor)
             return;
 
@@ -1154,6 +1210,9 @@ public:
 
     void mouseUp (const juce::MouseEvent& m) override
     {
+        if (autoEditor.mouseUp (m))
+            return repaint();
+
         if (dragClip != nullptr && mode == Mode::move && ! m.mouseWasDraggedSinceMouseDown() && block.size() > 1)
             owner.ctx.selection().selectOnly (dragClip.get());
 
@@ -1175,6 +1234,10 @@ public:
             }
         }
 
+        if (dragClip != nullptr && mode == Mode::move)
+            carried.apply();
+
+        carried = {};
         dragClip = nullptr;
         block.clear();
         mode = Mode::none;
@@ -1294,6 +1357,8 @@ private:
     float origDb = 0.0f;
     ClipOps::Clips block;           // clips que se mueven juntos en este arrastre
     double blockOffset = 0.0;       // del principio del bloque al clip arrastrado
+    Automation::ClipMove carried;   // la automatizacion que se llevan
+    AutoLaneEditor autoEditor { owner };
 
     te::AudioClipBase::Ptr dragClip;
     Mode mode = Mode::none;
@@ -1316,7 +1381,11 @@ public:
         hover = marked = {};
         dragClip = nullptr;
         block.clear();
+        carried = {};
+        autoEditor.clear();
     }
+
+    bool deleteAutomationRange()    { return autoEditor.deleteRange(); }
 };
 
 //==============================================================================
@@ -1358,6 +1427,7 @@ void EditView::editChanged()
 {
     headers.clear();
     tracks.clear();
+    autoLanes.clear();
     trackSignature = {};
     selectedTrackID = {};
     lanes->clearThumbnails();
@@ -1397,7 +1467,10 @@ void EditView::resized()
     lanes->setBounds (r);
 
     for (int i = 0; i < headers.size(); ++i)
+    {
+        headers[i]->setTakes (rowTakes[i]);
         headers[i]->setBounds (0, rowTop (i) - scrollY, headerWidth - 1, rowHeight (i));
+    }
 
     updateScrollBars();
 }
@@ -1413,11 +1486,12 @@ void EditView::rebuildIfNeeded()
         newTracks = Folders::visibleTracks (*e);
 
         for (auto t : newTracks)
-            sig << t->itemID.toString() << (Folders::isFolder (*t) ? (Folders::isCollapsed (*t) ? "+" : "-") : "") << Folders::depth (*t) << ";";
+            sig << t->itemID.toString() << (Folders::isFolder (*t) ? (Folders::isCollapsed (*t) ? "+" : "-") : "") << Folders::depth (*t)
+                << Automation::lanes (*t).joinIntoString ("|") << ";";
     }
 
-    // Altura de cada fila: crece con los carriles de tomas
-    juce::Array<int> tops { 0 };
+    // Altura de cada fila: crece con los carriles de tomas y de automatizacion
+    juce::Array<int> tops { 0 }, takeCounts;
 
     for (auto t : newTracks)
     {
@@ -1427,15 +1501,22 @@ void EditView::rebuildIfNeeded()
             for (auto c : t->getClips())
                 takes = juce::jmax (takes, Takes::count (*c));
 
-        tops.add (tops.getLast() + trackHeight + takes * takeHeight);
+        takeCounts.add (takes);
+        tops.add (tops.getLast() + trackHeight + takes * takeHeight + Automation::lanes (*t).size() * autoHeight);
     }
 
     if (sig == trackSignature)
     {
-        if (tops != rowTops)
+        if (tops != rowTops || takeCounts != rowTakes)
         {
             rowTops = tops;
+            rowTakes = takeCounts;
+            updateAutoLanes();
             resized();
+        }
+        else if (++laneTick % 30 == 0)
+        {
+            updateAutoLanes();      // por si se ha quitado o puesto un plugin
         }
 
         return;
@@ -1447,6 +1528,7 @@ void EditView::rebuildIfNeeded()
             return;
 
     rowTops = tops;
+    rowTakes = takeCounts;
 
     trackSignature = sig;
     tracks = newTracks;
@@ -1458,7 +1540,37 @@ void EditView::rebuildIfNeeded()
     if (getSelectedTrack() == nullptr && ! tracks.isEmpty())
         selectedTrackID = tracks.getFirst()->itemID;
 
+    updateAutoLanes();
     resized();
+}
+
+void EditView::updateAutoLanes()
+{
+    if (lanes->isMouseButtonDown())     // no a media edicion
+        return;
+
+    autoLanes.clear();
+
+    for (int i = 0; i < tracks.size(); ++i)
+    {
+        const auto keys = Automation::lanes (*tracks[i]);
+
+        if (keys.isEmpty())
+            continue;
+
+        const auto items = Automation::items (tracks[i]->edit, tracks[i]);
+
+        for (int n = 0; n < keys.size(); ++n)
+        {
+            AutoLane l { {}, keys[n], tracks[i], rowTop (i) + trackHeight + takesHeight (i) + n * autoHeight };
+
+            for (auto& item : items)
+                if (Automation::key (*item.param) == l.key)
+                    l.item = item;
+
+            autoLanes.push_back (std::move (l));
+        }
+    }
 }
 
 void EditView::updateScrollBars()
@@ -1499,6 +1611,9 @@ void EditView::timerCallback()
 
 
         // Pista seleccionada desde una controladora (boton SELECT): se refleja en pantalla
+        if (auto a = Automation::of (*e))
+            a->screenTrack = selectedTrackID;
+
         if (auto t = ctx.selection().getFirstItemOfType<te::AudioTrack>(); t != nullptr && t->itemID != selectedTrackID)
             selectTrack (t);
 
@@ -1648,7 +1763,7 @@ void EditView::deleteSelection()
 {
     auto e = ctx.edit();
 
-    if (e == nullptr)
+    if (e == nullptr || lanes->deleteAutomationRange())
         return;
 
     auto clips = getSelectedClips();
@@ -2050,7 +2165,9 @@ void EditView::moveClipsTo (double time)
         return showNotice (T ("Selecciona antes uno o varios clips"));
 
     e->getUndoManager().beginNewTransaction (T ("Mover clips"));
+    Automation::ClipMove carried (clips);
     ClipOps::moveTo (clips, time);
+    carried.apply();
 
     // Que se vea donde han ido
     const double start = ClipOps::startOf (clips), visible = lanes->getWidth() / pixelsPerSecond;
@@ -2076,7 +2193,9 @@ void EditView::nudgeClips (int steps)
         return showNotice (T ("Selecciona antes uno o varios clips"));
 
     e->getUndoManager().beginNewTransaction (T ("Desplazar clips"));
+    Automation::ClipMove carried (clips);
     ClipOps::nudge (clips, Grid::nudgeUnit (*e), steps);
+    carried.apply();
     lanes->repaint();
 }
 
@@ -2155,9 +2274,14 @@ void EditView::spotSelection()
             }
 
         ed->getUndoManager().beginNewTransaction (T ("Colocar en TC"));
+        ClipOps::Clips moving;
+        for (auto& c : keep) moving.add (c.get());
+        Automation::ClipMove carried (moving);      // tambien su automatizacion
 
         for (auto& c : keep)
             c->setStart (c->getPosition().getStart() + te::TimeDuration::fromSeconds (delta), false, true);
+
+        carried.apply();
 
         lanes->repaint();
     }), true);
@@ -2170,6 +2294,7 @@ void EditView::spotSelectionToOrigin()
 
     juce::StringArray problems;
     bool began = false;
+    Automation::ClipMove carried (ClipOps::movable (ctx.selection()));
 
     for (auto c : getSelectedClips())
     {
@@ -2202,6 +2327,7 @@ void EditView::spotSelectionToOrigin()
         c->setStart (te::TimePosition::fromSeconds (t), false, true);
     }
 
+    carried.apply();
     lanes->repaint();
 
     if (! problems.isEmpty())

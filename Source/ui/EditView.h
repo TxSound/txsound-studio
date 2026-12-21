@@ -2,6 +2,7 @@
 
 #include "AppContext.h"
 #include "EditToolbar.h"
+#include "AutoLanes.h"
 
 namespace txs
 {
@@ -93,13 +94,25 @@ public:
     float timeToX (double seconds) const        { return (float) ((seconds - viewStart) * pixelsPerSecond); }
     double xToTime (float x) const              { return viewStart + x / pixelsPerSecond; }
 
-    static constexpr int headerWidth = 210, toolbarHeight = 30, rulerHeight = 48, trackHeight = 86, takeHeight = 38, scrollSize = 14;
+    static constexpr int headerWidth = 210, toolbarHeight = 30, rulerHeight = 48, trackHeight = 86, takeHeight = 38, autoHeight = 58, scrollSize = 14;
 
     // Filas de pista: la altura crece con los carriles de tomas (coordenadas del contenido, sin desplazamiento)
     int rowTop (int i) const                    { return juce::isPositiveAndBelow (i, rowTops.size()) ? rowTops[i] : 0; }
     int rowHeight (int i) const                 { return rowTop (i + 1) - rowTop (i); }
     int rowAt (int contentY) const;             // -1 si no hay pista
     int contentHeight() const                   { return rowTops.isEmpty() ? 0 : rowTops.getLast(); }
+
+    // Carriles de automatizacion a la vista (debajo de los de tomas de su pista)
+    struct AutoLane
+    {
+        Automation::Item item;              // param nullptr: ya no existe (un plugin quitado)
+        juce::String key;
+        te::AudioTrack::Ptr track;
+        int top = 0;                        // coordenadas del contenido, sin desplazamiento
+    };
+
+    const std::vector<AutoLane>& getAutoLanes() const       { return autoLanes; }
+    int getScrollY() const                                  { return scrollY; }
 
     static bool areTakesShown (const te::AudioTrack&);
     static void showTakes (te::AudioTrack&, bool);
@@ -119,6 +132,8 @@ private:
     void timerCallback() override;
     void scrollBarMoved (juce::ScrollBar*, double) override;
     void rebuildIfNeeded();
+    void updateAutoLanes();
+    int takesHeight (int row) const             { return juce::isPositiveAndBelow (row, rowTakes.size()) ? rowTakes[row] * takeHeight : 0; }
     void updateScrollBars();
     void showNotice (const juce::String&);
 
@@ -137,13 +152,15 @@ private:
     juce::ScrollBar hScroll { false }, vScroll { true };
 
     juce::Array<te::AudioTrack*> tracks;        // las visibles (las carpetas plegadas ocultan las suyas)
+    juce::Array<int> rowTakes;                  // carriles de tomas de cada pista
+    std::vector<AutoLane> autoLanes;
     juce::Array<int> rowTops;                   // una mas que pistas: la ultima es el alto total
     Drop drop;
     juce::String trackSignature;
     te::EditItemID selectedTrackID;
 
     double viewStart = 0.0, pixelsPerSecond = 40.0;
-    int scrollY = 0, crossfadeTick = 0;
+    int scrollY = 0, crossfadeTick = 0, laneTick = 0;
     ScrollMode scrollMode = ScrollMode::page;
     double lastCursor = -1.0, lastCursorStamp = 0.0;
 

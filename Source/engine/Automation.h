@@ -84,6 +84,9 @@ public:
     const Pass* writingPass (const te::AutomatableParameter&) const;       // nullptr si no se esta escribiendo
     bool isWriting() const;
 
+    /** La pista elegida en pantalla: a ella van los botones de modo de una controladora. */
+    te::EditItemID screenTrack;
+
     /** Cierra y guarda lo que se este escribiendo (al parar, al cerrar la sesion). */
     void finishAll();
 
@@ -113,6 +116,11 @@ public:
     static bool isDiscrete (const te::AutomatableParameter&);
     static bool hasAny (te::Edit&, te::AudioTrack*);
     static void clear (te::Edit&, te::AudioTrack*);                 // borra las curvas; los controles se quedan donde estan
+
+    // --- Carriles visibles de cada pista (sus claves, de arriba abajo)
+    static juce::StringArray lanes (const te::AudioTrack&);
+    static void setLanes (te::AudioTrack&, const juce::StringArray&);
+    static void toggleLanes (te::AudioTrack&);      // ocultarlos y volver a verlos; de entrada, lo automatizado o el volumen
 
     // --- Mute
     static AutoMutePlugin* findMute (te::AudioTrack&);

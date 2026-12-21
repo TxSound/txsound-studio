@@ -105,13 +105,15 @@ namespace
                     return s + (pp->getLabel().isNotEmpty() ? " " + pp->getLabel() : juce::String());
                 };
                 row->slider.onValueChange = [r = row.get()] { r->param->setParameter ((float) r->slider.getValue(), juce::sendNotification); };
+                row->slider.onDragStart = [p = param] { p->parameterChangeGestureBegin(); };
+                row->slider.onDragEnd = [p = param] { p->parameterChangeGestureEnd(); };
                 addAndMakeVisible (row->label);
                 addAndMakeVisible (row->slider);
                 rows.push_back (std::move (row));
             }
 
             setSize (460, juce::jmax (60, 12 + (int) rows.size() * 30));
-            startTimerHz (10);
+            startTimerHz (20);
         }
 
         bool allowWindowResizing() override                          { return true; }

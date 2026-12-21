@@ -90,6 +90,7 @@ juce_add_binary_data(TxStudioData
 # Edicion y grabacion (S2c): sin interfaz, tambien en las pruebas del motor
 set(TXSTUDIO_S2C_SOURCES
     Source/engine/Automation.cpp
+    Source/engine/SurfaceAutomation.cpp
     Source/engine/Solo.cpp
     Source/engine/Grid.cpp
     Source/engine/ClipOps.cpp
@@ -117,6 +118,7 @@ set(TXSTUDIO_APP_SOURCES
     ${TXSTUDIO_S2C_SOURCES}
     Source/ui/MainComponent.cpp
     Source/ui/EditToolbar.cpp
+    Source/ui/AutoLanes.cpp
     Source/ui/TransportBar.cpp
     Source/ui/EditView.cpp
     Source/ui/MixerView.cpp

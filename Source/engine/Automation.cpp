@@ -5,6 +5,7 @@
 namespace txs
 {
 
+static const juce::Identifier txAutoLanes ("txAutoLanes"), txAutoLanesHidden ("txAutoLanesHidden");
 static const juce::Identifier txAutoMode ("txAutoMode"), txMute ("txMute"), txAutoStaysPut ("txAutoStaysPut");
 static juce::String u8 (const char* s)      { return juce::String::fromUTF8 (s); }
 static te::TimePosition at (double s)       { return te::TimePosition::fromSeconds (juce::jmax (0.0, s)); }
@@ -193,6 +194,49 @@ std::vector<Automation::Item> Automation::items (te::Edit& e, te::AudioTrack* t)
 juce::String Automation::key (const te::AutomatableParameter& p)
 {
     return p.getOwnerID().toString() + ":" + p.paramID;
+}
+
+static juce::StringArray storedLanes (const te::AudioTrack& t)
+{
+    auto l = juce::StringArray::fromTokens (t.state[txAutoLanes].toString(), "|", {});
+    l.removeEmptyStrings();
+    return l;
+}
+
+juce::StringArray Automation::lanes (const te::AudioTrack& t)
+{
+    return (bool) t.state.getProperty (txAutoLanesHidden, false) ? juce::StringArray() : storedLanes (t);
+}
+
+void Automation::setLanes (te::AudioTrack& t, const juce::StringArray& l)
+{
+    t.state.setProperty (txAutoLanes, l.joinIntoString ("|"), nullptr);
+    t.state.setProperty (txAutoLanesHidden, false, nullptr);
+}
+
+void Automation::toggleLanes (te::AudioTrack& t)
+{
+    if (! lanes (t).isEmpty())
+    {
+        t.state.setProperty (txAutoLanesHidden, true, nullptr);
+        return;
+    }
+
+    auto l = storedLanes (t);
+
+    if (l.isEmpty())
+    {
+        const auto all = items (t.edit, &t);
+
+        for (auto& i : all)
+            if (i.param->hasAutomationPoints() && l.size() < 4)
+                l.add (key (*i.param));
+
+        if (l.isEmpty() && ! all.empty())
+            l.add (key (*all.front().param));
+    }
+
+    setLanes (t, l);
 }
 
 bool Automation::isDiscrete (const te::AutomatableParameter& p)

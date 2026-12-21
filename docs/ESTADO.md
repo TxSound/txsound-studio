@@ -201,3 +201,16 @@ Pendiente de probar en Windows: ASIO real, grabación, latencia, carga de los VS
 
 1. `herramientas\compilar-studio.ps1` compila en este PC y deja el instalador en `W:\CLAUDE\TxSound\Instaladores\studio`.
 2. Chema lo prueba en real y da el visto bueno antes de pasar a la fase siguiente.
+
+## S2d en curso (rama s2d-automatizacion, sin instalador todavía)
+
+Hecho y con pruebas: motor, carriles en la pista, botones de modo, menú Automatización, mezclador, clips que llevan
+su automatización, y Mackie Control y HUI (toque, modos y mute, con superficies emuladas).
+
+Falta:
+- El botón «+» del carril se ve como «…» (es estrecho para el estilo del botón).
+- Compilar la aplicación completa (TxStudio) y TxStudioTests en esta rama, y reconfigurar desde cero para comprobar
+  el parche de Tracktion (`txsPreviousExplicitValue` se añadió a mano en la copia ya parcheada, igual que en el script).
+- Versión 0.6.0, instalador, ARRANQUE-STUDIO.txt y push de la rama.
+- Llevar a s2c-edicion dos arreglos: exportar sin el motor en vivo (LoudnessExport) y deshacer un fader (parche de Tracktion).
+- Notas Mackie 4A-4E, 50 y 51: no se han podido contrastar con documentación. Los modos HUI (zona 18) sí.

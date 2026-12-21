@@ -1,8 +1,11 @@
 // Pruebas de S2d: curvas, modos de escritura (con la tarjeta simulada, reproduciendo de verdad), mute automatizado,
 // envios, ciclo, deshacer, clips que se llevan su automatizacion y lo que suena al exportar.
 #include "Tarjeta.h"
+#include "MackieEmulator.h"
 #include "engine/Automation.h"
 #include "engine/ClipGain.h"
+#include "engine/Controllers.h"
+#include "engine/HuiSurface.h"
 #include "engine/Routing.h"
 #include "engine/Solo.h"
 #include "engine/TrackHelpers.h"
@@ -340,6 +343,103 @@ int pruebasAutomatizacion()
         mv.parameterChangeGestureEnd();
         parar();
         ver (casi (en (mv, 2.5), pos (-10.0), 1e-3) && A::hasAny (e, nullptr), "master: tambien se automatiza", puntos (mv));
+
+        // --- Desde una controladora: Mackie Control emulada, reproduciendo
+        {
+            Controllers::openOnlyChosenPorts();     // ningun puerto MIDI real
+            Controllers::initialise (engine);
+            te::SelectionManager sm (engine);
+            auto& ecm = engine.getExternalControllerManager();
+            ecm.setCurrentEdit (&e, &sm);
+            for (auto c : ecm.getControllers()) { c->currentEditChanged (&e); c->currentSelectionManagerChanged (&sm); }
+            auto ctl = Controllers::find (engine, Controllers::mcuName());
+            auto mcu = ctl != nullptr ? ctl->getControlSurfaceIfType<StudioMackie>() : nullptr;
+            ver (mcu != nullptr, "MCU: superficie disponible");
+
+            if (mcu != nullptr)
+            {
+                MackieEmulator emu (*mcu, StudioMackie::factoryCurve(), 1.0f);
+                auto tocar = [&] (int fader, bool on) { mcu->acceptMidiMessage (0, juce::MidiMessage::noteOn (1, 0x68 + fader, (juce::uint8) (on ? 0x7f : 0))); };
+                A::clear (e, t);
+                A::setMode (e, t, M::read);
+                poner (vol, pos (0.0));
+
+                emu.press (0x18);
+                ver (sm.isSelected (t), "MCU: Select elige la pista");
+                emu.press (0x4d);
+                ver (A::mode (e, t) == M::touch && emu.light (0x4d) && ! emu.light (0x4a), "MCU: el boton Touch pone la pista en toque y se enciende");
+
+                arrancar (1.0);
+                tarjeta.hasta (2.0);
+                tocar (0, true);
+                emu.moveFaderToMark (0, -20.0f);
+                tarjeta.hasta (3.0);
+                ver (autom->writingPass (vol) != nullptr && ! e.getAutomationRecordManager().isWritingAutomation(), "MCU: con el fader tocado se escribe (y no con el grabador de Tracktion)");
+                tocar (0, false);
+                tarjeta.hasta (4.0);
+                ver (autom->writingPass (vol) == nullptr, "MCU: al soltarlo deja de escribir");
+                parar();
+                ver (casi (en (vol, 2.7), pos (-20.0), 2e-3) && casi (en (vol, 3.7), pos (0.0), 1e-3), "MCU: la curva tiene lo que hizo el fader", puntos (vol));
+
+                emu.press (0x4a);
+                ver (A::mode (e, t) == M::read && emu.light (0x4a), "MCU: Read vuelve a lectura");
+                arrancar (2.1);
+                tarjeta.hasta (2.4);
+                ctl->updateDeviceState();
+                ver (casi (emu.faderDb (0), -20.0, 0.3), "MCU: el fader con motor sigue la curva", juce::String (emu.faderDb (0)) + " en pantalla " + juce::String (t->getVolumePlugin()->getVolumeDb()) + " parametro " + juce::String (vol.getCurrentValue()) + " en " + juce::String (tr.getPosition().inSeconds()));
+                parar();
+
+                // Mute
+                emu.press (0x4e);
+                ver (A::mode (e, t) == M::latch && emu.light (0x4e), "MCU: Latch");
+                arrancar (1.0);
+                tarjeta.hasta (2.0);
+                emu.press (0x10);
+                tarjeta.hasta (2.6);
+                mcu->refreshAutomationLights();
+                ver (! t->isMuted (false) && A::isAutoMuted (*t) && emu.light (0x10), "MCU: Mute, reproduciendo, se escribe y se enciende");
+                parar();
+                auto mu = A::findMute (*t);
+                ver (mu != nullptr && en (*mu->param, 2.4) > 0.5f && en (*mu->param, 1.5) < 0.5f, "MCU: el mute queda en la curva");
+                emu.press (0x4e);
+                ver (A::mode (e, t) == M::read, "MCU: pulsar el modo encendido vuelve a lectura");
+
+                // HUI
+                if (auto hc = Controllers::find (engine, HuiSurface::name))
+                    if (auto hui = hc->getControlSurfaceIfType<HuiSurface>())
+                    {
+                        std::vector<juce::MidiMessage> enviados;
+                        hui->onSend = [&] (const juce::MidiMessage& m) { enviados.push_back (m); };
+                        auto cc = [&] (int a, int b) { hui->acceptMidiMessage (0, juce::MidiMessage (0xb0, a, b)); };
+                        auto boton = [&] (int z, int p, bool on) { cc (0x0f, z); cc (0x2f, (on ? 0x40 : 0) | p); };
+                        boton (HuiSurface::zoneAutoMode, HuiSurface::autoTouch, true);
+                        boton (HuiSurface::zoneAutoMode, HuiSurface::autoTouch, false);
+                        bool luz = false;
+                        for (size_t i = 1; i < enviados.size(); ++i)
+                            luz = luz || (enviados[i - 1].getRawData()[1] == 0x0c && enviados[i - 1].getRawData()[2] == 0x18
+                                           && enviados[i].getRawData()[1] == 0x2c && enviados[i].getRawData()[2] == 0x45);
+                        ver (A::mode (e, t) == M::touch && luz, "HUI: boton Touch y su luz");
+                        arrancar (5.0);
+                        tarjeta.hasta (6.0);
+                        boton (0, HuiSurface::portFader, true);
+                        cc (0x00, 0x20); cc (0x20, 0x00);
+                        tarjeta.hasta (7.0);
+                        ver (autom->writingPass (vol) != nullptr, "HUI: con el fader tocado se escribe");
+                        boton (0, HuiSurface::portFader, false);
+                        tarjeta.hasta (7.6);
+                        parar();
+                        ver (casi (en (vol, 6.7), 0x1000 / 16383.0, 2e-3) && casi (en (vol, 7.5), pos (0.0), 1e-3), "HUI: la curva tiene lo que hizo el fader", puntos (vol));
+                        hui->onSend = nullptr;
+                    }
+
+                A::clear (e, t);
+                A::setMode (e, t, M::read);
+                A::replaceRegion (vol, 1.0, 2.0, { { 1.0, pos (-12.0) }, { 2.0, pos (-12.0) } }, 0.0, pos (0.0));
+            }
+
+            for (auto c : ecm.getControllers()) { c->currentSelectionManagerChanged (nullptr); c->currentEditChanged (nullptr); }
+            ecm.setCurrentEdit (nullptr, nullptr);
+        }
 
         // --- Se guarda con la sesion
         ver (te::EditFileOperations (e).save (true, true, false), "sesion con automatizacion guardada");

@@ -24,7 +24,9 @@ namespace Cmd
         mixerWindow,
         // S2c
         addFolderTrack, toggleGrid, nudgeLeft, nudgeRight, cursorLeft, cursorRight,
-        clipToCursor, clipToStart, clipToEnd, togglePunch, toggleGainLine, clearSolos
+        clipToCursor, clipToStart, clipToEnd, togglePunch, toggleGainLine, clearSolos,
+        // S2d
+        toggleAutoLanes, suspendAutomation, automationFollowsClips
     };
 }
 

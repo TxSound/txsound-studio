@@ -1,6 +1,6 @@
 #pragma once
 
-#include <tracktion_engine/tracktion_engine.h>
+#include "SurfaceAutomation.h"
 
 namespace te = tracktion;
 
@@ -43,11 +43,15 @@ public:
     void trackSelectionChanged (int channel, bool isSelected) override;
     void trackRecordEnabled (int channel, bool isEnabled) override;
 
+    /** Luces de modo y de mute automatizado: solo envia lo que cambia. */
+    void refreshAutomationLights (bool all = false);
+
     /** Solo para pruebas: recibe todo lo que se enviaria a la controladora. */
     std::function<void (const juce::MidiMessage&)> onSend;
 
     // Zonas y puertos de HUI usados (tabla del protocolo)
-    enum Zone { zoneChannelNav = 0x0a, zoneTransport = 0x0e, zoneTransport2 = 0x0f };
+    enum Zone { zoneChannelNav = 0x0a, zoneTransport = 0x0e, zoneTransport2 = 0x0f, zoneAutoMode = 0x18 };
+    enum AutoPort { autoTrim = 0, autoLatch = 1, autoRead = 2, autoOff = 3, autoWrite = 4, autoTouch = 5 };
     enum StripPort { portFader = 0, portSelect = 1, portMute = 2, portSolo = 3, portVSel = 5, portRec = 7 };
 
 private:
@@ -56,6 +60,9 @@ private:
     void led (int zone, int port, bool on);
     void button (int zone, int port, bool down);
 
+    SurfaceAutomation automation { *this };
+    juce::uint32 lastPing = 0;
+    int shownMode = -1, autoMuted = 0;
     int currentZone = -1;
     int faderHi[8] {};
     bool online = false;

@@ -4,6 +4,7 @@
 #include "engine/MeterTapPlugin.h"
 #include "engine/Routing.h"
 #include "engine/Folders.h"
+#include "AutoLanes.h"
 #include "SoloButton.h"
 #include "TrackColours.h"
 
@@ -98,6 +99,15 @@ namespace
 
         juce::String getTextFromValue (double v) override  { return v <= -59.9 ? T ("-∞") : Fmt::db ((float) v); }
     };
+
+    /** Avisa a la automatizacion de que se toca un parametro y de que se suelta. */
+    template <typename GetParam>
+    void addTouch (juce::Slider& s, GetParam get)
+    {
+        auto held = std::make_shared<te::AutomatableParameter::Ptr>();      // si se cambia de sesion a medias, se suelta el mismo
+        s.onDragStart = [held, get] { if ((*held = get()) != nullptr) (*held)->parameterChangeGestureBegin(); };
+        s.onDragEnd = [held] { if (auto p = std::exchange (*held, nullptr)) p->parameterChangeGestureEnd(); };
+    }
 
     float faderToDb (double v)     { return v <= -59.9 ? -100.0f : (float) v; }
     double dbToFader (float db)    { return db <= -59.9f ? -60.0 : (double) db; }
@@ -211,7 +221,14 @@ namespace
             level.textFromValueFunction = [] (double v) { return v <= -59.9 ? T ("-∞") : juce::String (v, 1); };
             level.setColour (juce::Slider::trackColourId, juce::Colour (0xff9b6fd6).withAlpha (0.55f));
             level.onValueChange = [this] { if (send != nullptr) send->setGainDb (faderToDb (level.getValue())); };
+            addTouch (level, [this] { return send != nullptr ? send->gain : nullptr; });
             HelpCatalog::tag (level, "mix.send");
+        }
+
+        void updateLevel()      // deprisa: sigue a la automatizacion
+        {
+            if (send != nullptr && ! level.isMouseButtonDown())
+                level.setValue (dbToFader (send->getGainDb()), juce::dontSendNotification);
         }
 
         void update()
@@ -237,9 +254,7 @@ namespace
             dest.setButtonText (text);
             dest.setColour (juce::TextButton::textColourOffId, send->isMute() ? txui::dim.withAlpha (0.5f) : txui::text);
             level.setVisible (true);
-
-            if (! level.isMouseButtonDown())
-                level.setValue (dbToFader (send->getGainDb()), juce::dontSendNotification);
+            updateLevel();
         }
 
         void resized() override
@@ -630,7 +645,8 @@ public:
         HelpCatalog::tag (mute, "track.mute");
         arm.onClick  = [this] { TrackHelpers::setArmed (*track, ! TrackHelpers::isArmed (*track)); };
 
-        mute.onClick = [this] { track->setMute (! track->isMuted (false)); };
+        mute.onClick = [this] { Automation::pressMute (*track); };
+        addAndMakeVisible (autoMode);
         arm.setVisible (kind == Routing::Kind::audio || kind == Routing::Kind::instrument);   // FX y grupos no graban
 
         addAndMakeVisible (name);
@@ -643,6 +659,8 @@ public:
             volume = vp;
             fader.onValueChange = [this] { if (volume) volume->setVolumeDb (faderToDb (fader.getValue())); };
             pan.onValueChange   = [this] { if (volume) volume->setPan ((float) pan.getValue()); };
+            addTouch (fader, [this] { return volume != nullptr ? volume->volParam : nullptr; });
+            addTouch (pan, [this] { return volume != nullptr ? volume->panParam : nullptr; });
         }
 
         if (auto lm = track->getLevelMeterPlugin())
@@ -653,7 +671,7 @@ public:
         }
 
         meter.numChannels = [this] { return TrackHelpers::isStereo (*track) ? 2 : 1; };
-        startTimerHz (8);
+        startTimerHz (24);
         timerCallback();
     }
 
@@ -707,6 +725,7 @@ public:
         arm.setBounds (buttons.removeFromLeft (bw).reduced (1));
         solo.setBounds (buttons.removeFromLeft (bw).reduced (1));
         mute.setBounds (buttons.reduced (1));
+        autoMode.setBounds (r.removeFromBottom (20).reduced (1));
         r.removeFromBottom (4);
 
         input.setBounds (r.getX(), r.getY(), r.getWidth(), 22);
@@ -792,17 +811,7 @@ private:
 
     void timerCallback() override
     {
-        name.setText ((Folders::isFolder (*track) ? (Folders::isCollapsed (*track) ? T ("▸ ") : T ("▾ ")) : juce::String())
-                       + track->getName(), juce::dontSendNotification);
-
-        if (auto c = TrackColours::of (*track); c != lastColour)
-        {
-            lastColour = c;
-            name.setColour (juce::Label::backgroundColourId, c);
-            name.setColour (juce::Label::textColourId, TrackColours::textOn (c));
-            repaint();
-        }
-
+        // Faders y panoramicos siguen a la automatizacion; lo demas, a un tercio del ritmo
         if (volume != nullptr)
         {
             if (! fader.isMouseButtonDown())
@@ -815,6 +824,32 @@ private:
             const auto pv = pan.getValue();
             panLabel.setText (std::abs (pv) < 0.005 ? "C" : (pv < 0 ? "L" : "R") + juce::String (juce::roundToInt (std::abs (pv) * 100)),
                               juce::dontSendNotification);
+        }
+
+        for (auto s : sends)
+            s->updateLevel();
+
+        if (fastTick++ % 3 != 0)
+            return;
+
+        name.setText ((Folders::isFolder (*track) ? (Folders::isCollapsed (*track) ? T ("▸ ") : T ("▾ ")) : juce::String())
+                       + track->getName(), juce::dontSendNotification);
+
+        if (auto c = TrackColours::of (*track); c != lastColour)
+        {
+            lastColour = c;
+            name.setColour (juce::Label::backgroundColourId, c);
+            name.setColour (juce::Label::textColourId, TrackColours::textOn (c));
+            repaint();
+        }
+
+        autoMode.update();
+
+        if (const bool m = ! track->isMuted (false) && Automation::isAutoMuted (*track); m != autoMuted)
+        {
+            autoMuted = m;      // callada por la automatizacion: la M a media luz
+            if (m)  mute.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff35537c));
+            else    mute.removeColour (juce::TextButton::buttonColourId);
         }
 
         if (isInstrument)
@@ -877,7 +912,9 @@ private:
     te::Plugin::Ptr levelPlugin;
     te::LevelMeasurer::Client levelClient;
     juce::Array<te::WaveInputDevice*> inputs;
-    int inputTick = 0;
+    int inputTick = 0, fastTick = 0;
+    bool autoMuted = false;
+    AutoModeButton autoMode { [this] { return track != nullptr ? &track->edit : nullptr; }, track.get() };
 
     juce::ComboBox input;
     juce::OwnedArray<InsertSlot> slots;
@@ -923,6 +960,12 @@ public:
                 if (auto mv = e->getMasterVolumePlugin())
                     mv->setVolumeDb (faderToDb (fader.getValue()));
         };
+        addTouch (fader, [this]
+        {
+            auto e = ctx.edit();
+            return e != nullptr && e->getMasterVolumePlugin() != nullptr ? e->getMasterVolumePlugin()->volParam : nullptr;
+        });
+        addAndMakeVisible (autoMode);
 
         HelpCatalog::tag (meter, "mix.meter");
         addAndMakeVisible (meter);
@@ -978,7 +1021,7 @@ public:
         normLabel.setFont (juce::FontOptions (10.0f));
         normLabel.setColour (juce::Label::textColourId, txui::dim);
 
-        startTimerHz (10);
+        startTimerHz (20);
     }
 
     void mouseDown (const juce::MouseEvent& e) override
@@ -1013,6 +1056,8 @@ public:
     {
         auto r = getLocalBounds().reduced (8, 8);
         title.setBounds (r.removeFromBottom (22));
+        r.removeFromBottom (4);
+        autoMode.setBounds (r.removeFromBottom (20).reduced (2, 0));
         r.removeFromBottom (4);
         outBox.setBounds (r.removeFromBottom (22));
         r.removeFromBottom (4);
@@ -1051,6 +1096,11 @@ private:
                 fader.setValue (dbToFader (mv->getVolumeDb()), juce::dontSendNotification);
 
         dbLabel.setText (fader.getTextFromValue (fader.getValue()) + " dB", juce::dontSendNotification);
+
+        if (fastTick++ % 2 != 0)
+            return;
+
+        autoMode.update();
 
         if (! outBox.isPopupActive())
         {
@@ -1111,6 +1161,8 @@ private:
     juce::Label title, dbLabel, lufsM, lufsS, lufsI, corrLabel, normLabel;
     juce::ComboBox outBox;
     juce::String outSignature;
+    AutoModeButton autoMode { [this] { return ctx.edit(); }, nullptr };
+    int fastTick = 0;
     juce::Rectangle<int> lufsArea, corrBar;
     float correlation = 1.0f;
 };

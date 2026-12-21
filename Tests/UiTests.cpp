@@ -1,6 +1,7 @@
 // Pruebas de la interfaz de S2c: la ventana completa, fuera de la pantalla, con el raton simulado dentro del programa.
 // «TxStudioUiTests [carpeta]»: ademas guarda capturas en esa carpeta.
 #include "Comun.h"
+#include "engine/Automation.h"
 #include "engine/ClipGain.h"
 #include "engine/ClipOps.h"
 #include "engine/Folders.h"
@@ -193,6 +194,64 @@ int main (int argc, char** argv)
         foto ("5-plegada.png");
         r.clic (24, fila (0) + 18);
         ver (! Folders::isCollapsed (*dia), "y la despliega");
+
+        // --- Automatizacion (S2d)
+        {
+            using A = Automation;
+            auto& vol = *loc->getVolumePlugin()->volParam;
+            auto& c = vol.getCurve();
+            auto num = [&] { return c.getNumPoints(); };
+            auto cuando = [&] (int i) { return c.getPointTime (i).inSeconds(); };
+            auto en = [&] (te::AutomatableParameter& p, double t) { return p.getCurve().getValueAt (te::TimePosition::fromSeconds (t)); };
+            for (auto k : { mus, inv, dia }) A::setLanes (*k, {});
+            r.clic (x (20), fila (1) + 40);     // fuera del clip: elige la pista
+            commands.invokeDirectly (Cmd::toggleAutoLanes, false);
+            r.esperar (200);
+            ver (A::lanes (*loc).size() == 1 && A::lanes (*loc)[0] == A::key (vol) && A::lanes (*mus).isEmpty(), "ver la automatizacion: carril de volumen en la pista elegida");
+            const float carril = fila (1) + 86, abajo = carril + 58 - 6, arriba = carril + 6;
+
+            r.clic (x (12), carril + 20);
+            ver (num() == 1 && std::abs (cuando (0) - 12.0) < 0.03, "clic en el carril: punto nuevo", juce::String (num()));
+            r.clic (x (16), carril + 20);
+            r.arrastrar (x (16), carril + 20, x (18), abajo);
+            ver (num() == 2 && std::abs (cuando (1) - 18.0) < 0.05 && c.getPointValue (1) < 0.01f, "arrastrar un punto", juce::String (cuando (1)));
+            const float v0 = c.getPointValue (0);
+            r.arrastrar (x (5), carril + 20, x (5), arriba + 2);
+            ver (num() == 2 && c.getPointValue (0) > v0 + 0.1f, "arrastrar la linea la mueve entera", juce::String (c.getPointValue (0)));
+            e.getUndoManager().undo();
+            ver (num() == 2 && std::abs (c.getPointValue (0) - v0) < 1.0e-4f, "deshacer: un solo paso");
+
+            r.arrastrar (x (13), carril + 40, x (14), carril + 40, juce::ModifierKeys::altModifier);
+            const float dentro = en (vol, 13.5), fuera = en (vol, 12.5);
+            r.arrastrar (x (13.5), carril + 40, x (13.5), carril + 30);
+            ver (en (vol, 13.5) > dentro + 0.1f && std::abs (en (vol, 12.5) - fuera) < 1.0e-3f, "Alt + arrastrar marca un tramo y moverlo no toca lo de fuera");
+            foto ("7-automatizacion.png");
+            commands.invokeDirectly (Cmd::deleteSelection, false);
+            ver (loc->getClips().size() > 0 && std::abs (en (vol, 12.5) - fuera) < 1.0e-3f, "Supr quita el tramo y no los clips");
+            const int n = num();
+            r.clic (x (12), carril + 20, 0, 2);
+            ver (num() == n - 1, "doble clic quita el punto");
+
+            // El mute: se pinta
+            auto mu = A::ensureMute (*loc);
+            A::setLanes (*loc, { A::key (*mu->param) });
+            r.esperar (200);
+            r.arrastrar (x (4), carril + 30, x (6), carril + 30);
+            ver (en (*mu->param, 5.0) > 0.5f && en (*mu->param, 3.5) < 0.5f && en (*mu->param, 6.5) < 0.5f, "mute: arrastrar calla el tramo");
+            r.arrastrar (x (6), carril + 30, x (8), carril + 30);
+            ver (en (*mu->param, 7.0) > 0.5f && en (*mu->param, 8.5) < 0.5f, "mute: arrastrar el borde lo alarga");
+            foto ("8-automute.png");
+
+            // Un clip se la lleva
+            r.arrastrar (x (3), fila (1) + 10, x (5), fila (1) + 10);
+            ver (std::abs (inicio (cl) - 3.0) < 1.0e-6 && en (*mu->param, 9.0) > 0.5f && en (*mu->param, 4.5) < 0.5f, "arrastrar un clip lleva su automatizacion");
+            e.getUndoManager().undo();
+            r.esperar (60);
+            ver (std::abs (inicio (cl) - 1.0) < 1.0e-6 && en (*mu->param, 5.0) > 0.5f, "un solo deshacer: vuelven el clip y su automatizacion");
+            commands.invokeDirectly (Cmd::toggleAutoLanes, false);
+            r.esperar (200);
+            ver (A::lanes (*loc).isEmpty() && A::hasAny (e, loc), "ocultar los carriles no borra las curvas");
+        }
 
         commands.invokeDirectly (Cmd::toggleMixer, false);
         r.esperar (600);

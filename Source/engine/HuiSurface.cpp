@@ -40,8 +40,10 @@ void HuiSurface::initialiseDevice (bool connect)
         for (int p : { (int) portSelect, (int) portMute, (int) portSolo, (int) portRec })
             led (z, p, false);
 
+    lastPing = 0;
+    refreshAutomationLights (true);
     timerCallback();
-    startTimer (1000);   // ping: sin el, una HUI se desconecta a los ~2 s y los faders no se mueven
+    startTimer (100);   // luces de automatizacion y, cada segundo, el ping: sin el, una HUI se desconecta a los ~2 s
 }
 
 void HuiSurface::shutDownDevice()
@@ -58,7 +60,42 @@ void HuiSurface::shutDownDevice()
 
 void HuiSurface::timerCallback()
 {
-    send (juce::MidiMessage (0x90, 0x00, 0x00));
+    const auto now = juce::Time::getMillisecondCounter();
+
+    if (lastPing == 0 || now - lastPing >= 950)
+    {
+        lastPing = juce::jmax ((juce::uint32) 1, now);
+        send (juce::MidiMessage (0x90, 0x00, 0x00));
+    }
+
+    refreshAutomationLights();
+}
+
+void HuiSurface::refreshAutomationLights (bool all)
+{
+    using Mode = Automation::Mode;
+    const auto mode = automation.mode();
+    const int now = mode ? (int) *mode : -1;
+
+    if (all || now != shownMode)
+    {
+        shownMode = now;
+        led (zoneAutoMode, autoTrim,  false);
+        led (zoneAutoMode, autoLatch, now == (int) Mode::latch);
+        led (zoneAutoMode, autoRead,  now == (int) Mode::read);
+        led (zoneAutoMode, autoOff,   now == (int) Mode::off);
+        led (zoneAutoMode, autoWrite, now == (int) Mode::write);
+        led (zoneAutoMode, autoTouch, now == (int) Mode::touch);
+    }
+
+    for (int i = 0; i < 8; ++i)
+        if (const bool m = automation.isAutoMuted (i); all || m != ((autoMuted & (1 << i)) != 0))
+        {
+            autoMuted = m ? autoMuted | (1 << i) : autoMuted & ~(1 << i);
+
+            if (auto t = automation.track (i))
+                updateSoloAndMute (i, t->getMuteAndSoloLightState(), true);
+        }
 }
 
 void HuiSurface::send (const juce::MidiMessage& m)
@@ -121,7 +158,7 @@ void HuiSurface::button (int zone, int port, bool down)
         {
             case portFader:  userTouchedFader (zone, down); break;
             case portSelect: if (down) userSelectedOneTrack (zone); break;
-            case portMute:   if (down) userPressedMute (zone, false); break;
+            case portMute:   if (down) automation.pressMute (zone); break;
             case portSolo:   if (down) userPressedSolo (zone); break;
             case portVSel:   if (down) userMovedPanPot (zone, 0.0f); break;   // pulsar el V-Pot: centro
             case portRec:    if (down) userPressedRecEnable (zone, false); break;
@@ -154,6 +191,25 @@ void HuiSurface::button (int zone, int port, bool down)
             case 5: if (down && ! Recorder::pressFor (getEdit())) userPressedRecord(); break;
             default: break;
         }
+        return;
+    }
+
+    if (zone == zoneAutoMode && down)
+    {
+        switch (port)
+        {
+            case autoRead:  automation.pressMode (Automation::Mode::read);  break;
+            case autoTouch: automation.pressMode (Automation::Mode::touch); break;
+            case autoLatch: automation.pressMode (Automation::Mode::latch); break;
+            case autoWrite: automation.pressMode (Automation::Mode::write); break;
+            case autoOff:
+                if (automation.mode() != Automation::Mode::off)
+                    automation.pressMode (Automation::Mode::off);
+                break;
+            default: break;     // Trim: Studio no lo tiene
+        }
+
+        refreshAutomationLights();
         return;
     }
 
@@ -198,7 +254,7 @@ void HuiSurface::updateSoloAndMute (int channelNum, te::Track::MuteAndSoloLightS
         return;
 
     led (channelNum, portSolo, (state & te::Track::soloLit) != 0);
-    led (channelNum, portMute, (state & te::Track::muteLit) != 0);
+    led (channelNum, portMute, (state & te::Track::muteLit) != 0 || automation.isAutoMuted (channelNum));
 }
 
 void HuiSurface::trackSelectionChanged (int channel, bool isSelected)
@@ -229,8 +285,10 @@ void HuiSurface::loopOnOffChanged (bool isLoopOn)
     led (zoneTransport2, 3, isLoopOn);
 }
 
-void HuiSurface::faderBankChanged (int, const juce::StringArray& trackNames)
+void HuiSurface::faderBankChanged (int start, const juce::StringArray& trackNames)
 {
+    automation.bank = start;
+
     // Pantallas de 4 caracteres: <hdr> 10 canal c1 c2 c3 c4 f7
     for (int ch = 0; ch < 8; ++ch)
     {
