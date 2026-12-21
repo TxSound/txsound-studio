@@ -35,6 +35,8 @@ namespace
             { Cmd::clipToCursor,    KP ('l', ctrl, 0) },
             { Cmd::toggleGainLine,  KP ('g', ctrl | shift, 0) },
             { Cmd::toggleAutoLanes, KP ('a', ctrl | shift, 0) },
+            { Cmd::selectByTimecode, KP (KP::numberPadDivide) },
+            { Cmd::invertPolarity,  KP ('i', shift | alt, 0) },
         };
     }
 

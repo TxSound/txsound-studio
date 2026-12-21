@@ -389,6 +389,17 @@ void pruebasGrabacion (te::Engine& engine, const juce::File& dir)
     tarjeta.pico = 0.0f;
     tarjeta.hasta (3.8);
     ver (tarjeta.pico < 0.01f, "sustituir: mientras se graba no se oye lo que habia");
+    // Onda en vivo: el cambio de nivel de 3,0 s tiene que verse en 3,0 s
+    auto enVivo = [&] (double u)
+    {
+        auto l = Recorder::live (*t);
+        if (! l) return -1.0f;
+        const double cursor = l->at + l->wave->punchInTime.inSeconds(), s = l->at - (cursor - u);
+        float a = 0.0f, b = 0.0f;
+        l->wave->thumb->getApproximateMinMax (s, s + 0.05, 0, a, b);
+        return b;
+    };
+    ver (casi (enVivo (2.85), 0.5, 0.02) && casi (enVivo (3.1), 0.3, 0.02), "onda en vivo: en su sitio mientras se graba", juce::String (enVivo (2.85)) + " / " + juce::String (enVivo (3.1)));
     tarjeta.hasta (4.0);
     tr.stop (false, false);
     auto g = grabados();
@@ -464,7 +475,9 @@ void pruebasGrabacion (te::Engine& engine, const juce::File& dir)
     ver (Recorder::setLoop (e, true).isEmpty() && ! Recorder::isPunchOn (e), "el ciclo quita el pinchazo in/out");
     rec.press();
     tarjeta.hasta (8.7);
+    ver (casi (enVivo (5.8), 0.3, 0.02) && casi (enVivo (6.2), 0.4, 0.02), "onda en vivo: en ciclo, cada vuelta la suya", juce::String (enVivo (5.8)) + " / " + juce::String (enVivo (6.2)));
     tr.stop (false, false);
+    ver (! Recorder::live (*t), "onda en vivo: al parar, ninguna");
     g = grabados();
     volcar();
     ver (g.size() == 1 && Takes::count (*g[0]) == 4, "ciclo: cuatro tomas apiladas en un clip, sin repetidas");

@@ -26,7 +26,9 @@ namespace Cmd
         addFolderTrack, toggleGrid, nudgeLeft, nudgeRight, cursorLeft, cursorRight,
         clipToCursor, clipToStart, clipToEnd, togglePunch, toggleGainLine, clearSolos,
         // S2d
-        toggleAutoLanes, suspendAutomation, automationFollowsClips
+        toggleAutoLanes, suspendAutomation, automationFollowsClips,
+        // 0.7
+        invertPolarity, selectByTimecode
     };
 }
 

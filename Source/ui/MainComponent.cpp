@@ -240,7 +240,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::scrollPage, Cmd::scrollContinuous, Cmd::scrollNone, Cmd::cycleScroll,
                   Cmd::addFolderTrack, Cmd::toggleGrid, Cmd::nudgeLeft, Cmd::nudgeRight, Cmd::cursorLeft, Cmd::cursorRight,
                   Cmd::clipToCursor, Cmd::clipToStart, Cmd::clipToEnd, Cmd::togglePunch, Cmd::toggleGainLine, Cmd::clearSolos,
-                  Cmd::toggleAutoLanes, Cmd::suspendAutomation, Cmd::automationFollowsClips });
+                  Cmd::toggleAutoLanes, Cmd::suspendAutomation, Cmd::automationFollowsClips,
+                  Cmd::invertPolarity, Cmd::selectByTimecode });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -270,7 +271,9 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             if (auto e = studio.getEdit()) info.setActive (e->getUndoManager().canRedo());
             break;
         case Cmd::split:           set (T ("Dividir en el cursor"), "Edición"); break;
-        case Cmd::deleteSelection: set (T ("Eliminar clip"), "Edición"); break;
+        case Cmd::deleteSelection: set (T ("Eliminar clip o tramo"), "Edición"); break;
+        case Cmd::invertPolarity:  set (T ("Invertir la polaridad"), "Edición"); break;
+        case Cmd::selectByTimecode: set (T ("Escribir la selección (TC de inicio y final)"), "Edición"); break;
         case Cmd::normalize:       set (T ("Normalizar clip…"), "Edición"); break;
         case Cmd::fadeIn:          set (T ("Fundido de entrada hasta el cursor"), "Edición"); break;
         case Cmd::fadeOut:         set (T ("Fundido de salida desde el cursor"), "Edición"); break;
@@ -451,6 +454,8 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::deleteTrack:      editView.deleteSelectedTrack(); break;
         case Cmd::split:            editView.splitAtCursor(); break;
         case Cmd::deleteSelection:  editView.deleteSelection(); break;
+        case Cmd::invertPolarity:   editView.invertPolarity(); break;
+        case Cmd::selectByTimecode: editView.editSelectionTc(); break;
         case Cmd::normalize:        editView.normaliseSelection(); break;
         case Cmd::fadeIn:           editView.fadeToCursor (true); break;
         case Cmd::fadeOut:          editView.fadeToCursor (false); break;
@@ -517,7 +522,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             add (Cmd::split); add (Cmd::fadeIn); add (Cmd::fadeOut); add (Cmd::normalize);
             m.addSeparator();
-            add (Cmd::deleteSelection);
+            add (Cmd::deleteSelection); add (Cmd::invertPolarity);
+            m.addSeparator();
+            add (Cmd::selectByTimecode);
             break;
         case 2:
             add (Cmd::addMonoTrack); add (Cmd::addStereoTrack); add (Cmd::addInstrumentTrack);

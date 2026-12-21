@@ -30,6 +30,9 @@ public:
     std::vector<Range> getRanges() const;
     void setRanges (std::vector<Range>);
 
+    bool isInverted() const                             { return inverted; }
+    void setInverted (bool);
+
     juce::String getName() const override               { return "TxSound Ganancia de clip"; }
     juce::String getPluginType() override               { return xmlTypeName; }
     juce::String getSelectableDescription() override    { return getName(); }
@@ -57,9 +60,11 @@ private:
     juce::ValueTree clipState;
     std::atomic<double> origin { 0.0 };         // instante de la linea de tiempo en que empieza el archivo
     std::atomic<double> speed { 1.0 };
+    std::atomic<bool> inverted { false };       // polaridad del clip
     juce::SpinLock lock;
     std::vector<Point> points;                  // protegido por lock
-    float lastGain = -1.0f;
+    float lastGain = 0.0f;
+    bool hasLastGain = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ClipGainPlugin)
 };
@@ -81,10 +86,14 @@ namespace ClipGain
     void setRange (te::Clip&, double start, double end, float db);
     void clear (te::Clip&);
 
+    /** Polaridad del clip (invertida o no). Suena igual al reproducir y al exportar. */
+    bool isInverted (const te::Clip&);
+    void setInverted (te::Clip&, bool);
+
     /** Al dividir o copiar un clip, Tracktion copia su plugin con el mismo identificador: a los repetidos se les
         da uno nuevo. Hay que llamarla despues de dividir, duplicar o pegar, y al abrir una sesion. */
     void makeUnique (te::Edit&);
-    juce::ValueTree create (const std::vector<Range>&);
+    juce::ValueTree create (const std::vector<Range>&, bool inverted = false);
 
     float at (const std::vector<Range>&, double sourceTime);        // sin rampas
 

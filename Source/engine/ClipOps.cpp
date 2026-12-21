@@ -1,4 +1,5 @@
 #include "ClipOps.h"
+#include "ClipGain.h"
 
 namespace txs::ClipOps
 {
@@ -70,6 +71,52 @@ void nudgeCursor (te::Edit& e, Grid::Unit u, int n)
 {
     auto& tr = e.getTransport();
     tr.setPosition (te::TimePosition::fromSeconds (juce::jmax (0.0, Grid::step (e, tr.getPosition().inSeconds(), u, n))));
+}
+
+Clips within (const juce::Array<te::AudioTrack*>& tracks, double a, double b)
+{
+    Clips r;
+
+    for (auto t : tracks)
+        for (auto c : t->getClips())
+            if (c->getPosition().getStart().inSeconds() < b - 1.0e-6 && c->getPosition().getEnd().inSeconds() > a + 1.0e-6)
+                r.add (c);
+
+    return r;
+}
+
+Clips isolate (te::Edit& e, const juce::Array<te::AudioTrack*>& tracks, double a, double b)
+{
+    Clips r;
+    bool split = false;
+
+    for (auto c : within (tracks, a, b))
+    {
+        auto track = dynamic_cast<te::ClipTrack*> (c->getTrack());
+
+        if (track == nullptr)
+            continue;
+
+        if (c->getPosition().getStart().inSeconds() < a - 1.0e-6)
+        {
+            c = track->splitClip (*c, te::TimePosition::fromSeconds (a));      // la parte derecha
+            split = true;
+        }
+
+        if (c != nullptr && c->getPosition().getEnd().inSeconds() > b + 1.0e-6)
+        {
+            track->splitClip (*c, te::TimePosition::fromSeconds (b));
+            split = true;
+        }
+
+        if (c != nullptr)
+            r.add (c);
+    }
+
+    if (split)
+        ClipGain::makeUnique (e);
+
+    return r;
 }
 
 juce::Colour colour (const te::Clip& c)

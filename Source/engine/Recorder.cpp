@@ -146,6 +146,29 @@ bool Recorder::pressFor (te::Edit* e)
     return false;
 }
 
+std::optional<Recorder::Live> Recorder::live (te::AudioTrack& track)
+{
+    auto pc = track.edit.getTransport().getCurrentPlaybackContext();
+
+    if (pc == nullptr)
+        return {};
+
+    for (auto in : track.edit.getAllInputDevices())
+    {
+        if (dynamic_cast<te::WaveInputDevice*> (&in->owner) == nullptr || ! in->isRecordingActive (track.itemID))
+            continue;
+
+        if (const auto file = in->getRecordingFile (track.itemID); file != juce::File())
+        {
+            // En ciclo el archivo es continuo: la posicion sin vueltas dice por donde va
+            auto wave = track.edit.engine.getRecordingThumbnailManager().getThumbnailFor (file);
+            return Live { wave, pc->getUnloopedPosition().inSeconds() - wave->punchInTime.inSeconds() };
+        }
+    }
+
+    return {};
+}
+
 double Recorder::drawnFrom() const
 {
     auto& tr = edit.getTransport();

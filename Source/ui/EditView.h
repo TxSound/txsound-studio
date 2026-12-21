@@ -3,6 +3,7 @@
 #include "AppContext.h"
 #include "EditToolbar.h"
 #include "AutoLanes.h"
+#include "InfoBar.h"
 
 namespace txs
 {
@@ -11,7 +12,8 @@ namespace txs
     Ventana de edicion: regla, cabeceras de pista y linea de tiempo con los clips.
 
     Raton (herramienta "inteligente", como la Smart Tool de Pro Tools):
-      - clic en zona vacia: coloca el cursor y selecciona la pista
+      - clic en zona vacia: coloca el cursor y selecciona la pista;  arrastrando, selecciona un tramo de tiempo en las
+        pistas por las que pasa (sobre un clip, con Alt)
       - arrastrar un clip: moverlo (tambien a otra pista del mismo formato)
       - bordes izquierdo/derecho del clip: recortar
       - esquinas superiores del clip: fundido de entrada/salida
@@ -90,11 +92,31 @@ public:
     juce::Array<te::AudioClipBase*> getSelectedClips() const;
 
     //==============================================================================
+    // Tramo de tiempo seleccionado (arrastrando en vacio o escribiendo su TC). Con un tramo, borrar, mover, dividir,
+    // la polaridad y la ganancia actuan sobre lo que hay dentro
+    struct Bounds { double start = 0.0, end = 0.0; };
+
+    bool hasTimeSelection() const               { return range.end > range.start + 1.0e-6; }
+
+    /** En las pistas de lo que ya este seleccionado; si no hay nada, en la pista elegida. */
+    void setTimeSelection (double start, double end);
+    void clearTimeSelection()                   { range = {}; rangeTracks.clear(); }
+
+    /** Limites del tramo; si no hay, los de los clips seleccionados; si tampoco, el cursor. */
+    Bounds selectionBounds() const;
+    juce::Array<te::AudioClipBase*> clipsInSelection() const;
+    juce::Array<te::AudioTrack*> tracksInRange() const;
+
+    void editSelectionTc()                      { info.editStart(); }
+    void invertPolarity();
+    void setSelectionGain (float db);
+
+    //==============================================================================
     // Coordenadas (compartidas por la regla y la linea de tiempo)
     float timeToX (double seconds) const        { return (float) ((seconds - viewStart) * pixelsPerSecond); }
     double xToTime (float x) const              { return viewStart + x / pixelsPerSecond; }
 
-    static constexpr int headerWidth = 210, toolbarHeight = 30, rulerHeight = 48, trackHeight = 86, takeHeight = 38, autoHeight = 58, scrollSize = 14;
+    static constexpr int headerWidth = 210, infoHeight = 28, toolbarHeight = 30, rulerHeight = 48, trackHeight = 86, takeHeight = 38, autoHeight = 58, scrollSize = 14;
 
     // Filas de pista: la altura crece con los carriles de tomas (coordenadas del contenido, sin desplazamiento)
     int rowTop (int i) const                    { return juce::isPositiveAndBelow (i, rowTops.size()) ? rowTops[i] : 0; }
@@ -145,6 +167,10 @@ private:
     AppContext& ctx;
     GainTool gainTool;
     EditToolbar toolbar { ctx, gainTool };
+    Bounds range;
+    juce::Array<te::EditItemID> rangeTracks;
+    ClipOps::Clips clipsToEdit();               // los del tramo (separandolos) o los seleccionados
+    InfoBar info { ctx, *this };
     std::unique_ptr<Ruler> ruler;
     std::unique_ptr<Lanes> lanes;
     juce::Component headerHolder;

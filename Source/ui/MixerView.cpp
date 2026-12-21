@@ -5,6 +5,7 @@
 #include "engine/Routing.h"
 #include "engine/Folders.h"
 #include "AutoLanes.h"
+#include "KeyMenu.h"
 #include "SoloButton.h"
 #include "TrackColours.h"
 
@@ -135,7 +136,9 @@ namespace
             }
             else
             {
-                setButtonText (letter + "  " + p->getName());
+                auto key = Sidechain::source (*p);
+                setButtonText (letter + "  " + p->getName() + (key != nullptr ? T (" ◂") : juce::String()));
+                setTooltip (key != nullptr ? T ("Llave: ") + key->getName() : juce::String());
                 setColour (juce::TextButton::textColourOffId, p->isEnabled() ? txui::text : txui::dim.withAlpha (0.5f));
             }
         }
@@ -158,6 +161,12 @@ namespace
                 m.addSectionHeader (p->getName());
                 m.addItem (T ("Abrir ventana"), [p] { p->showWindowExplicitly(); });
                 m.addItem (p->isEnabled() ? T ("Bypass (desactivar)") : T ("Activar"), [p] { p->setEnabled (! p->isEnabled()); });
+                if (Sidechain::canReceive (*p))
+                {
+                    auto key = Sidechain::source (*p);
+                    m.addSubMenu (T ("Llave (sidechain): ") + (key != nullptr ? key->getName() : juce::String ("ninguna")), keyMenu (*p));
+                }
+
                 m.addItem (T ("Cambiar plugin…"), [this, p]
                 {
                     auto l = list;

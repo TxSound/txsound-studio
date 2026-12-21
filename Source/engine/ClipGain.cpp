@@ -4,7 +4,7 @@ namespace txs
 {
 
 const char* ClipGainPlugin::xmlTypeName = "txclipgain";
-static const juce::Identifier txRanges ("txRanges");
+static const juce::Identifier txRanges ("txRanges"), txInverted ("txInverted");
 
 //==============================================================================
 namespace ClipGain
@@ -131,22 +131,30 @@ std::vector<Range> ranges (const te::Clip& c)
 
 bool hasAny (const te::Clip& c)     { return ! ranges (c).empty(); }
 
-void setRange (te::Clip& c, double start, double end, float db)
+static ClipGainPlugin* ensure (te::Clip& c)
+{
+    if (find (c) == nullptr)
+        if (auto list = c.getPluginList())
+            list->insertPlugin (c.edit.getPluginCache().createNewPlugin (ClipGainPlugin::create()), 0, nullptr);
+
+    return find (c);
+}
+
+bool isInverted (const te::Clip& c)
 {
     auto p = find (c);
+    return p != nullptr && p->isInverted();
+}
 
-    if (p == nullptr)
-    {
-        auto list = c.getPluginList();
+void setInverted (te::Clip& c, bool on)
+{
+    if (auto p = on ? ensure (c) : find (c))
+        p->setInverted (on);
+}
 
-        if (list == nullptr || std::abs (db) < 0.05f)
-            return;
-
-        list->insertPlugin (c.edit.getPluginCache().createNewPlugin (ClipGainPlugin::create()), 0, nullptr);
-        p = find (c);
-    }
-
-    if (p != nullptr)
+void setRange (te::Clip& c, double start, double end, float db)
+{
+    if (auto p = std::abs (db) < 0.05f ? find (c) : ensure (c))
         p->setRanges (withRange (p->getRanges(), { juce::jmax (0.0, start), end, db }));
 }
 
@@ -170,7 +178,7 @@ void makeUnique (te::Edit& e)
                 continue;
 
             te::Plugin::Ptr old (p);
-            auto fresh = create (p->getRanges());
+            auto fresh = create (p->getRanges(), p->isInverted());
             c->getPluginList()->insertPlugin (e.getPluginCache().createNewPlugin (fresh), 0, nullptr);
             old->removeFromParent();
 
@@ -234,21 +242,29 @@ void ClipGainPlugin::setRanges (std::vector<Range> v)
     state.setProperty (txRanges, toString (v), getUndoManager());
 }
 
-juce::ValueTree ClipGain::create (const std::vector<Range>& v)
+void ClipGainPlugin::setInverted (bool on)
+{
+    if (on) state.setProperty (txInverted, true, getUndoManager());
+    else    state.removeProperty (txInverted, getUndoManager());
+}
+
+juce::ValueTree ClipGain::create (const std::vector<Range>& v, bool inverted)
 {
     auto t = ClipGainPlugin::create();
     t.setProperty (txRanges, toString (v), nullptr);
+    if (inverted) t.setProperty (txInverted, true, nullptr);
     return t;
 }
 
 void ClipGainPlugin::restorePluginStateFromValueTree (const juce::ValueTree& v)
 {
     state.setProperty (txRanges, v[txRanges], getUndoManager());
+    setInverted ((bool) v[txInverted]);
 }
 
 void ClipGainPlugin::changed (juce::ValueTree& v, const juce::Identifier& id)
 {
-    if (v == state && id == txRanges)
+    if (v == state && (id == txRanges || id == txInverted))
         refresh();
     else if (v == clipState && (id == te::IDs::start || id == te::IDs::offset || id == te::IDs::speed))
         refreshOrigin();
@@ -258,6 +274,7 @@ void ClipGainPlugin::changed (juce::ValueTree& v, const juce::Identifier& id)
 void ClipGainPlugin::refresh()
 {
     auto p = ClipGain::toPoints (getRanges());
+    inverted = (bool) state[txInverted];
 
     {
         const juce::SpinLock::ScopedLockType sl (lock);
@@ -292,7 +309,7 @@ void ClipGainPlugin::refreshOrigin()
 void ClipGainPlugin::initialise (const te::PluginInitialisationInfo&)
 {
     refreshOrigin();
-    lastGain = -1.0f;
+    hasLastGain = false;
 }
 
 void ClipGainPlugin::applyToBuffer (const te::PluginRenderContext& rc)
@@ -310,23 +327,27 @@ void ClipGainPlugin::applyToBuffer (const te::PluginRenderContext& rc)
     // Nunca espera mucho: la interfaz solo tiene el cerrojo durante un swap
     const juce::SpinLock::ScopedLockType sl (lock);
 
-    if (points.empty())
+    const float sign = inverted ? -1.0f : 1.0f;
+
+    if (points.empty() && sign > 0.0f && (! hasLastGain || lastGain == 1.0f))
     {
         lastGain = 1.0f;
+        hasLastGain = true;
         return;
     }
 
     for (int i = 0; i < n; i += step)
     {
         const int len = juce::jmin (step, n - i);
-        const float g0 = lastGain >= 0.0f ? lastGain
-                                          : juce::Decibels::decibelsToGain (ClipGain::interpolate (points, t0 + i * perSample), -100.0f);
-        const float g1 = juce::Decibels::decibelsToGain (ClipGain::interpolate (points, t0 + (i + len) * perSample), -100.0f);
+        const float g0 = hasLastGain ? lastGain
+                                     : sign * juce::Decibels::decibelsToGain (ClipGain::interpolate (points, t0 + i * perSample), -100.0f);
+        const float g1 = sign * juce::Decibels::decibelsToGain (ClipGain::interpolate (points, t0 + (i + len) * perSample), -100.0f);
 
         for (int c = 0; c < b.getNumChannels(); ++c)
             b.applyGainRamp (c, rc.bufferStartSample + i, len, g0, g1);
 
         lastGain = g1;
+        hasLastGain = true;
     }
 }
 

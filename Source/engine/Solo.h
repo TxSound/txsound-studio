@@ -7,10 +7,11 @@ namespace te = tracktion;
 /**
     Solo como en Nuendo (S2c):
 
-    - Aditivo: cada S suma su pista al solo. Exclusivo (con modificador): solo esa.
+    - Como en Pro Tools: clic, solo esa pista; con Mayus se suman. Desde una controladora, cada S suma la suya.
     - Encadenado por el enrutamiento: suenan la pista en solo, todo lo que hay detras (grupos y FX a los que
       llega, por salida o por envio) y lo que entra en ella por su salida (las pistas de un grupo en solo).
       Las pistas que solo llegan por un envio a una FX en solo se procesan sin sonar: se oye la reverb sola.
+      Igual las que hacen de llave (sidechain) de un plugin de una pista que suena.
     - Solo safe (FX, grupos o cualquier pista): sigue sonando aunque haya otras en solo.
     - El mute manda siempre.
 

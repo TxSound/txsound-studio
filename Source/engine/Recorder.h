@@ -47,6 +47,15 @@ public:
     /** Grabando: desde que instante de la linea de tiempo se dibuja lo que se esta grabando en esta vuelta. */
     double drawnFrom() const;
 
+    /** Onda de lo que se esta grabando en una pista. «at»: segundo de esa onda que corresponde al cursor. */
+    struct Live
+    {
+        te::RecordingThumbnailManager::Thumbnail::Ptr wave;
+        double at = 0.0;
+    };
+
+    static std::optional<Live> live (te::AudioTrack&);
+
     /** Para StudioEngineBehaviour: silenciar la pista mientras se graba (solo en Sustituir). */
     static bool shouldMuteWhileRecording();
 

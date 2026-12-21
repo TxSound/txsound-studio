@@ -7,8 +7,9 @@ namespace txs
 {
 
 /**
-    Boton S de una pista, igual en Edicion y en Mezcla (S2c):
-      - clic: suma o quita la pista del solo;  Ctrl + clic: solo exclusivo;  Alt + clic: solo safe
+    Boton S de una pista, igual en Edicion y en Mezcla. Como en Pro Tools:
+      - clic: solo esa pista (otra vez: ninguna);  Mayus + clic: la suma o la quita
+      - Ctrl + clic (o Alt + clic): solo safe
       - clic derecho: las mismas opciones en un menu
     Encendido: en solo. Encendido tenue: suena porque la usa una pista en solo. Borde azul: solo safe.
 */
@@ -25,8 +26,8 @@ public:
     using juce::TextButton::clicked;
     void clicked (const juce::ModifierKeys& mods) override
     {
-        if (mods.isAltDown())   Solo::setSafe (*track, ! Solo::isSafe (*track));
-        else                    Solo::toggle (*track, mods.isCommandDown());
+        if (mods.isAltDown() || mods.isCommandDown())   Solo::setSafe (*track, ! Solo::isSafe (*track));
+        else                                            Solo::toggle (*track, ! mods.isShiftDown());
 
         update();
     }
@@ -52,8 +53,9 @@ public:
 
         juce::PopupMenu menu;
         te::AudioTrack::Ptr t (track);
-        menu.addItem (T ("Solo exclusivo (Ctrl + clic)"), [t] { Solo::toggle (*t, true); });
-        menu.addItem (T ("Solo safe: sigue sonando con otras en solo (Alt + clic)"), true, Solo::isSafe (*t),
+        menu.addItem (T ("Solo esta pista (clic)"), [t] { Solo::toggle (*t, true); });
+        menu.addItem (T ("Sumarla o quitarla del solo (Mayús + clic)"), [t] { Solo::toggle (*t, false); });
+        menu.addItem (T ("Solo safe: sigue sonando con otras en solo (Ctrl + clic)"), true, Solo::isSafe (*t),
                       [t] { Solo::setSafe (*t, ! Solo::isSafe (*t)); });
         menu.addSeparator();
         menu.addItem (T ("Quitar todos los solos"), Solo::count (t->edit) > 0, false, [t] { Solo::clearAll (t->edit); });

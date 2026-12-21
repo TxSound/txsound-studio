@@ -1,14 +1,17 @@
 // Pruebas de la interfaz de S2c: la ventana completa, fuera de la pantalla, con el raton simulado dentro del programa.
 // «TxStudioUiTests [carpeta]»: ademas guarda capturas en esa carpeta.
-#include "Comun.h"
+#include "Tarjeta.h"
 #include "engine/Automation.h"
 #include "engine/ClipGain.h"
 #include "engine/ClipOps.h"
 #include "engine/Folders.h"
 #include "engine/Grid.h"
+#include "engine/Sidechain.h"
 #include "engine/Solo.h"
 #include "engine/Takes.h"
+#include "engine/TrackHelpers.h"
 #include "ui/MainComponent.h"
+#include "ui/PluginWindow.h"
 
 using namespace txs;
 
@@ -166,13 +169,15 @@ int main (int argc, char** argv)
         // Solo
         auto solo = [&] (int n, int mods) { const float sx = n == 1 ? 72.0f : n == 2 ? 72.0f : 63.0f; r.clic (sx, fila (n) + 59, mods); };
         solo (1, 0);
-        solo (3, 0);
-        ver (loc->isSolo (false) && mus->isSolo (false), "los solos se suman");
-        solo (2, juce::ModifierKeys::ctrlModifier);
-        ver (! loc->isSolo (false) && ! mus->isSolo (false) && inv->isSolo (false), "Ctrl + clic: solo exclusivo");
+        solo (3, juce::ModifierKeys::shiftModifier);
+        ver (loc->isSolo (false) && mus->isSolo (false), "Mayus + clic: los solos se suman");
+        solo (2, 0);
+        ver (! loc->isSolo (false) && ! mus->isSolo (false) && inv->isSolo (false), "clic: solo esa pista");
         foto ("3-tomas-solo.png");
         solo (3, juce::ModifierKeys::altModifier);
         ver (Solo::isSafe (*mus) && ! mus->isSolo (false), "Alt + clic: solo safe");
+        solo (3, juce::ModifierKeys::ctrlModifier);
+        ver (! Solo::isSafe (*mus), "Ctrl + clic: quita el solo safe");
         commands.invokeDirectly (Cmd::clearSolos, false);
         ver (Solo::count (e) == 0, "quitar todos los solos");
 
@@ -194,6 +199,40 @@ int main (int argc, char** argv)
         foto ("5-plegada.png");
         r.clic (24, fila (0) + 18);
         ver (! Folders::isCollapsed (*dia), "y la despliega");
+
+        // --- Tramos (0.7)
+        {
+            auto info = buscar<InfoBar> (main);
+            auto etiqueta = [&] (int n) { std::vector<juce::Label*> l; for (auto h : info->getChildren()) if (auto x = dynamic_cast<juce::Label*> (h); x != nullptr && x->isEditable()) l.push_back (x); return l[(size_t) n]; };
+            const int clipsAntes = loc->getClips().size();
+            r.clic (x (3), fila (1) + 10);
+            r.esperar (900);
+            ver (etiqueta (0)->getText() == "00:00:01:00" && etiqueta (1)->getText() == "00:00:10:00", "barra de informacion: TC del clip", etiqueta (0)->getText() + " " + etiqueta (1)->getText());
+            etiqueta (0)->setText ("00:00:03:00", juce::sendNotificationSync);
+            etiqueta (1)->setText ("00:00:05:00", juce::sendNotificationSync);
+            r.esperar (900);
+            ver (etiqueta (0)->getText() == "00:00:03:00" && etiqueta (1)->getText() == "00:00:05:00" && loc->getClips().size() == clipsAntes, "escribir inicio y final selecciona un tramo, sin dividir nada");
+            foto ("9-tramo.png");
+            commands.invokeDirectly (Cmd::invertPolarity, false);
+            r.esperar (100);
+            ver (loc->getClips().size() == clipsAntes + 2 && ClipGain::isInverted (*loc->getClips()[1]) && ! ClipGain::isInverted (*loc->getClips()[0]), "polaridad: solo el tramo");
+            foto ("10-polaridad.png");      // pinta por primera vez los clips nuevos: pide su onda
+            r.esperar (100);
+            foto ("10-polaridad.png");
+            e.getUndoManager().undo();
+            r.esperar (100);
+            ver (loc->getClips().size() == clipsAntes && ! ClipGain::isInverted (*loc->getClips()[0]), "un solo deshacer");
+            r.arrastrar (x (12), fila (1) + 40, x (14), fila (2) + 40);
+            ver (etiqueta (0)->getText().startsWith ("00:00:12") && etiqueta (1)->getText().startsWith ("00:00:14"), "arrastrar en vacio selecciona un tramo");
+            r.arrastrar (x (4), fila (1) + 40, x (6), fila (1) + 40, juce::ModifierKeys::altModifier);
+            commands.invokeDirectly (Cmd::deleteSelection, false);
+            r.esperar (100);
+            ver (loc->getClips().size() == clipsAntes + 1 && std::abs (loc->getClips()[0]->getPosition().getEnd().inSeconds() - 4.0) < 0.001, "Alt + arrastrar sobre un clip y Supr: borra ese trozo");
+            e.getUndoManager().undo();
+            r.esperar (100);
+            r.clic (x (20), fila (1) + 40);
+            cl = loc->getClips().getFirst();
+        }
 
         // --- Automatizacion (S2d)
         {
@@ -256,6 +295,71 @@ int main (int argc, char** argv)
         commands.invokeDirectly (Cmd::toggleMixer, false);
         r.esperar (600);
         foto ("6-mezcla.png");
+
+        // --- Ventana de un plugin con llave (Ducker, si esta instalado)
+        {
+            auto vst = juce::File ("C:\\Program Files\\Common Files\\VST3\\TxSound Ducker.vst3");
+            juce::VST3PluginFormat f;
+            juce::OwnedArray<juce::PluginDescription> d;
+            if (vst.exists()) f.findAllTypesForFile (d, vst.getFullPathName());
+            if (! d.isEmpty())
+            {
+                e.engine.getPluginManager().knownPluginList.addType (*d[0]);
+                auto p = e.getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *d[0]);
+                TrackHelpers::insertPluginAt (mus->pluginList, p, 0, false);
+                r.esperar (500);
+                Sidechain::setSource (*p, loc);
+                PluginWindow w (*p);
+                r.esperar (300);
+                auto ed = w.getEditor();
+                auto marco = w.getContentComponent();
+                ver (ed != nullptr && marco != nullptr && ed->getParentComponent() == marco && ed->getY() == 28 && marco->getHeight() == ed->getHeight() + 28, "ventana del Ducker: barra de la llave encima del editor");
+                auto b = marco != nullptr ? buscar<juce::TextButton> (*marco) : nullptr;
+                ver (b != nullptr && b->getButtonText().endsWith ("Locutor"), "y dice cual es", b != nullptr ? b->getButtonText() : juce::String());
+                const int ancho = ed->getWidth(), alto = ed->getHeight();
+                std::printf ("       (editor %d x %d, se puede cambiar: %d)\n", ancho, alto, ed->allowWindowResizing());
+                if (ed->allowWindowResizing())
+                {
+                    w.setBoundsConstrained (w.getBounds().withSize (w.getWidth() + 120, w.getHeight() + 90));
+                    r.esperar (200);
+                    ver (ed->getWidth() > ancho && marco->getHeight() == ed->getHeight() + 28 && marco->getWidth() == ed->getWidth(), "cambiar el tamano de la ventana", juce::String (ed->getWidth()) + " x " + juce::String (ed->getHeight()));
+                }
+            }
+            if (auto p = mus->pluginList.getPluginsOfType<te::ExternalPlugin>().getFirst()) p->removeFromParent();
+            r.esperar (100);
+        }
+
+        // --- Grabar con la tarjeta simulada: la onda se ve mientras entra
+        {
+            commands.invokeDirectly (Cmd::toggleMixer, false);
+            auto& tr = e.getTransport();
+            auto nueva = TrackHelpers::addAudioTrack (e, false, "Prueba");
+            Tarjeta tarjeta (e.engine);
+            tr.ensureContextAllocated (true);
+            r.esperar (300);
+            juce::String entrada;
+            for (auto in : e.getAllInputDevices())
+                if (auto w = dynamic_cast<te::WaveInputDevice*> (&in->owner); w != nullptr && entrada.isEmpty())
+                {
+                    entrada = w->getName();
+                    w->setMonitorMode (te::InputDevice::MonitorMode::off);
+                    TrackHelpers::assignInput (*nueva, w);
+                }
+            TrackHelpers::setArmed (*nueva, true);
+            r.esperar (300);
+            tarjeta.poner ([] (double u) { return 0.8f * (float) std::abs (std::sin (u * 4.0)); });
+            tarjeta.conectar (tr.getCurrentPlaybackContext());
+            tr.setPosition (te::TimePosition::fromSeconds (12.0));
+            commands.invokeDirectly (Cmd::record, false);
+            tarjeta.hasta (18.0);
+            ver (tr.isRecording() && Recorder::live (*nueva), "grabando con la ventana abierta", entrada);
+            r.esperar (60);
+            foto ("11-grabando.png");
+            tr.stop (true, false);
+            tarjeta.stopThread (2000);
+            r.esperar (100);
+        }
+
         studio.saveSession();
         studio.closeSession();
         r.esperar (100);

@@ -28,7 +28,10 @@ private:
     void closeButtonPressed() override                  { userTriedToCloseWindow(); }
     float getDesktopScaleFactor() const override        { return 1.0f; }
 
+    struct KeyFrame;                            // barra con la llave (sidechain) encima del editor
+
     std::unique_ptr<te::Plugin::EditorComponent> editor;
+    std::unique_ptr<KeyFrame> frame;
     te::Plugin& plugin;
     bool updateStoredBounds = false;
 };

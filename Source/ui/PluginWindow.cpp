@@ -1,4 +1,5 @@
 #include "PluginWindow.h"
+#include "KeyMenu.h"
 
 namespace txs
 {
@@ -8,6 +9,75 @@ namespace txs
 #else
  constexpr bool addToDesktopNow = true;
 #endif
+
+/** El editor con una barra encima para elegir la llave. Sigue el tamano del editor, que manda. */
+struct PluginWindow::KeyFrame : public juce::Component,
+                                private juce::Timer
+{
+    static constexpr int barHeight = 28;
+
+    KeyFrame (te::Plugin& p, te::Plugin::EditorComponent& e) : plugin (p), editor (e)
+    {
+        key.setWantsKeyboardFocus (false);
+        key.onClick = [this] { keyMenu (plugin).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&key)); };
+        HelpCatalog::tag (key, "mix.key");
+        addAndMakeVisible (key);
+        addAndMakeVisible (editor);
+        timerCallback();
+        childBoundsChanged (&editor);
+        startTimerHz (5);
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (juce::Colour (0xff1b1e23));
+    }
+
+    void childBoundsChanged (juce::Component* c) override
+    {
+        if (c == &editor && ! busy)
+            setSize (editor.getWidth(), editor.getHeight() + barHeight);
+    }
+
+    void resized() override
+    {
+        const juce::ScopedValueSetter<bool> s (busy, true);
+        auto r = getLocalBounds();
+        key.setBounds (r.removeFromTop (barHeight).reduced (4, 3).removeFromLeft (260));
+        editor.setBounds (r);
+    }
+
+    void timerCallback() override
+    {
+        auto s = Sidechain::source (plugin);
+        key.setButtonText (T ("Llave (sidechain): ") + (s != nullptr ? s->getName() : juce::String ("ninguna")));
+    }
+
+    /** Los limites del editor, contando la barra. */
+    struct Limits : juce::ComponentBoundsConstrainer
+    {
+        explicit Limits (te::Plugin::EditorComponent& e) : editor (e) {}
+
+        void checkBounds (juce::Rectangle<int>& b, const juce::Rectangle<int>& old, const juce::Rectangle<int>& area,
+                          bool top, bool left, bool bottom, bool right) override
+        {
+            if (auto inner = editor.getBoundsConstrainer())
+            {
+                b.removeFromTop (barHeight);
+                inner->checkBounds (b, old.withTrimmedTop (barHeight), area, top, left, bottom, right);
+                b.setTop (b.getY() - barHeight);
+            }
+        }
+
+        te::Plugin::EditorComponent& editor;
+    };
+
+    te::Plugin& plugin;
+    te::Plugin::EditorComponent& editor;
+    Limits limits { editor };
+    juce::TextButton key;
+    bool busy = false;
+};
 
 PluginWindow::PluginWindow (te::Plugin& p)
     : DocumentWindow (p.getName(), juce::Colours::black, DocumentWindow::closeButton, addToDesktopNow),
@@ -48,18 +118,32 @@ void PluginWindow::show()
 void PluginWindow::setEditor (std::unique_ptr<te::Plugin::EditorComponent> newEditor)
 {
     setConstrainer (nullptr);
+    clearContentComponent();
+    frame.reset();
     editor.reset();
 
     if (newEditor != nullptr)
     {
         editor = std::move (newEditor);
-        setContentNonOwned (editor.get(), true);
+
+        if (Sidechain::canReceive (plugin))
+        {
+            frame = std::make_unique<KeyFrame> (plugin, *editor);
+            setContentNonOwned (frame.get(), true);
+        }
+        else
+        {
+            setContentNonOwned (editor.get(), true);
+        }
     }
 
     setResizable (editor == nullptr || editor->allowWindowResizing(), false);
 
     if (editor != nullptr && editor->allowWindowResizing())
-        setConstrainer (editor->getBoundsConstrainer());
+    {
+        auto own = editor->getBoundsConstrainer();
+        setConstrainer (own != nullptr && frame != nullptr ? &frame->limits : own);
+    }
 }
 
 std::unique_ptr<juce::Component> PluginWindow::create (te::Plugin& plugin)

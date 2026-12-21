@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 21 dic 2026 · Versión en curso: **0.6.0** (rama `s2d-automatizacion`, sobre `s2c-edicion`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización**: pendiente de prueba real. En curso, las mejoras pedidas tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`: imprescindible, edición, marcadores y exportación, atajos). Después, S3 vídeo.
+Última actualización: 21 dic 2026 · Versión en curso: **0.7.0** (rama `s2e-imprescindible`, sobre `s2d-automatizacion`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y el bloque **imprescindible** (0.7.0): pendientes de prueba real. En curso, el resto de mejoras pedidas tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`: edición, marcadores y exportación, atajos). Después, S3 vídeo.
 
 ## Producto
 
@@ -68,6 +68,15 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.7.0 — Imprescindible (rama `s2e-imprescindible`, 21 dic 2026)
+
+- **Llave (sidechain)**: cualquier pista puede ser la llave de un plugin con segunda entrada, o de un instrumento que escucha audio (Trigger MIDI). Se elige en la barra de arriba de la ventana del plugin o con clic derecho en el insert. Se toma después del fader; con la pista en mute sigue llegando. No se permiten bucles. Con solo, la llave se procesa sin sonar. Solo en pistas: en el master, todavía no.
+- **Solo como en Pro Tools**: clic deja solo esa pista, Mayús + clic suma o quita, Ctrl (o Alt) + clic solo safe. Desde una controladora, cada S sigue sumando.
+- **Onda en vivo** mientras se graba, también en ciclo (cada vuelta, la suya).
+- **Selección por tiempo**: arrastrando en vacío (o con Alt sobre un clip), en una o varias pistas, o escribiendo el TC de inicio y final en la nueva fila de información. Borrar, mover, desplazar, dividir, ciclo a la selección, ganancia y polaridad actúan sobre el tramo; los clips se separan por los bordes solo al hacerlo.
+- **Fila de información**: inicio, final, duración, nivel (pico y LUFS, con la ganancia del clip, antes de la pista), ganancia editable y polaridad (Ø). La polaridad es del clip: no modifica el archivo y suena igual al exportar.
+- **Pruebas**: motor 344 comprobaciones (nuevo grupo `mezcla`, que usa los plugins TxSound instalados si los hay) e interfaz 48. Sin probar con tarjeta real.
 
 ### 0.6.0 — S2d Automatización (rama `s2d-automatizacion`, 21 dic 2026)
 

@@ -24,6 +24,12 @@ double sessionEnd (te::Edit&, const Clips& except);
 bool nudge (const Clips&, Grid::Unit, int n);
 void nudgeCursor (te::Edit&, Grid::Unit, int n);
 
+/** Deja sueltos los trozos de clip que hay entre a y b en esas pistas (divide por los bordes) y los devuelve. */
+Clips isolate (te::Edit&, const juce::Array<te::AudioTrack*>&, double a, double b);
+
+/** Lo mismo sin dividir: los clips que tocan ese tramo. */
+Clips within (const juce::Array<te::AudioTrack*>&, double a, double b);
+
 // Color propio del clip; transparente = el de la pista
 juce::Colour colour (const te::Clip&);
 void setColour (te::Clip&, juce::Colour);

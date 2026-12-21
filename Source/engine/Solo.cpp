@@ -1,5 +1,6 @@
 #include "Solo.h"
 #include "Routing.h"
+#include "Sidechain.h"
 #include <set>
 
 namespace txs::Solo
@@ -13,7 +14,7 @@ namespace
 
     struct Graph
     {
-        struct Node { te::AudioTrack* track = nullptr; te::AudioTrack* out = nullptr; juce::Array<te::AudioTrack*> sends; };
+        struct Node { te::AudioTrack* track = nullptr; te::AudioTrack* out = nullptr; juce::Array<te::AudioTrack*> sends, keys; };     // keys: pistas a cuyos plugins hace de llave
         std::vector<Node> nodes;
 
         explicit Graph (te::Edit& edit)
@@ -34,6 +35,10 @@ namespace
                 for (auto s : Routing::getSends (*t))
                     if (auto i = buses.find (s->busNumber.get()); i != buses.end() && ! s->isMute())
                         n.sends.add (i->second);
+
+                for (auto p : Sidechain::listeners (*t))
+                    if (auto owner = dynamic_cast<te::AudioTrack*> (p->getOwnerTrack()))
+                        n.keys.addIfNotAlreadyThere (owner);
 
                 nodes.push_back (std::move (n));
             }
@@ -74,10 +79,24 @@ namespace
 
             for (auto& n : nodes)
             {
-                if (n.out == t)                 upstream (n.track, false, r, seen);
-                if (n.sends.contains (const_cast<te::AudioTrack*> (dynamic_cast<const te::AudioTrack*> (t))))
-                                                upstream (n.track, true, r, seen);
+                if (n.out == t)                 upstream (n.track, false, r, seen);     // su salida va solo a t
+                if (feeds (n, t))               upstream (n.track, true, r, seen);
             }
+        }
+
+        static bool feeds (const Node& n, const te::Track* t)
+        {
+            auto same = [t] (te::AudioTrack* o) { return o == t; };
+            return std::any_of (n.sends.begin(), n.sends.end(), same) || std::any_of (n.keys.begin(), n.keys.end(), same);
+        }
+
+        /** Las llaves de todo lo que suena se procesan, aunque no suenen. */
+        void addKeys (Sets& r, std::set<std::pair<const te::Track*, bool>>& seen) const
+        {
+            for (auto t : std::set<const te::Track*> (r.audible))
+                for (auto& n : nodes)
+                    if (std::any_of (n.keys.begin(), n.keys.end(), [t] (te::AudioTrack* o) { return o == t; }))
+                        upstream (n.track, true, r, seen);
         }
     };
 
@@ -107,6 +126,7 @@ namespace
             }
         }
 
+        g.addKeys (r, seen);
         return r;
     }
 }
@@ -208,12 +228,13 @@ Watcher::~Watcher()
 static bool matters (const juce::ValueTree& v)
 {
     return v.hasType (te::IDs::TRACK) || v.hasType (te::IDs::OUTPUTDEVICES) || v.hasType (te::IDs::DEVICE)
-        || (v.hasType (te::IDs::PLUGIN) && v[te::IDs::type].toString().startsWith ("aux"));
+        || (v.hasType (te::IDs::PLUGIN) && (v[te::IDs::type].toString().startsWith ("aux") || v.hasProperty (te::IDs::sidechainSourceID)));
 }
 
 void Watcher::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& id)
 {
     if (v.hasType (te::IDs::TRACK) ? id == txSoloSafe
+                                   : id == te::IDs::sidechainSourceID ? true
                                    : v.hasType (te::IDs::PLUGIN) ? matters (v) && (id == te::IDs::busNum || id == te::IDs::volume)
                                                                  : matters (v))
         triggerAsyncUpdate();

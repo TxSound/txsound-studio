@@ -20,6 +20,7 @@ using namespace txs;
 void crearDemo (const juce::File&);
 int pruebasEdicion (bool edicion, bool grabacion);       // EdicionTests.cpp (S2c)
 int pruebasAutomatizacion();                             // AutomatizacionTests.cpp (S2d)
+int pruebasMezcla();                                     // MezclaTests.cpp (llave, solos, polaridad)
 
 static int pruebasBase()
 {
@@ -611,7 +612,7 @@ static int pruebasBase()
     return fallos;
 }
 
-// Sin argumentos se ejecutan todas; "base", "edicion", "grabacion" o "automatizacion", solo esas (se pueden lanzar a la vez)
+// Sin argumentos se ejecutan todas; "base", "edicion", "grabacion", "automatizacion" o "mezcla", solo esas (se pueden lanzar a la vez)
 int main (int argc, char** argv)
 {
     std::setvbuf (stdout, nullptr, _IONBF, 0);
@@ -627,7 +628,10 @@ int main (int argc, char** argv)
     if (que.isEmpty() || que == "base")
         pruebasBase();
 
-    if (que != "base" && que != "automatizacion")
+    if (que.isEmpty() || que == "mezcla")
+        pruebasMezcla();
+
+    if (que.isEmpty() || que == "edicion" || que == "grabacion")
         pruebasEdicion (que != "grabacion", que != "edicion");
 
     if (que.isEmpty() || que == "automatizacion")

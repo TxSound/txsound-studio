@@ -1,4 +1,5 @@
 #include "Routing.h"
+#include "Sidechain.h"
 #include "TrackHelpers.h"
 
 namespace txs::Routing
@@ -137,7 +138,7 @@ juce::Array<te::AuxSendPlugin*> getSends (te::AudioTrack& t)
     return r;
 }
 //==============================================================================
-// Bucles: la senal va de una pista a otra por su salida (a un grupo) o por un envio (a una FX)
+// Bucles: la senal va de una pista a otra por su salida (a un grupo), por un envio (a una FX) o como llave de un plugin
 
 static juce::Array<te::AudioTrack*> feedsDirectly (te::AudioTrack& t)
 {
@@ -149,6 +150,10 @@ static juce::Array<te::AudioTrack*> feedsDirectly (te::AudioTrack& t)
     for (auto s : getSends (t))
         if (auto fx = findFxTrack (t.edit, s->busNumber.get()))
             r.addIfNotAlreadyThere (fx);
+
+    for (auto p : Sidechain::listeners (t))
+        if (auto owner = dynamic_cast<te::AudioTrack*> (p->getOwnerTrack()))
+            r.addIfNotAlreadyThere (owner);
 
     return r;
 }
@@ -398,6 +403,9 @@ void prepareForDeletion (te::AudioTrack& t)
 {
     auto& edit = t.edit;
     const int bus = fxBus (t);
+
+    for (auto p : Sidechain::listeners (t))
+        Sidechain::setSource (*p, nullptr);
 
     for (auto other : te::getAudioTracks (edit))
     {
