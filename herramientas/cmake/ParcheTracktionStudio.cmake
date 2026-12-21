@@ -15,8 +15,28 @@ function(_txs_cambiar FILE_PATH OLD NEW)
     file(WRITE "${FILE_PATH}" "${t}")
 endfunction()
 
+# txsMidiPortWanted: Studio abre solo los puertos MIDI de la controladora elegida. Tracktion los abre todos,
+# y en Windows eso deja sin ellos a Pro Tools, Nuendo...
+function(txs_parche_tracktion_puertos TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_puertos_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    set(d "${TE_DIR}/playback/devices")
+    set(c "\n    if (txsMidiPortWanted && ! txsMidiPortWanted (engine, getName()))\n        enabled = false;\n")
+    _txs_cambiar("${d}/tracktion_MidiInputDevice.h" "class MidiInputDevice "
+                 "/** TxSound: si un puerto MIDI hace falta; los demas no se abren. */\ninline std::function<bool (Engine&, const juce::String& portName)> txsMidiPortWanted;\n\nclass MidiInputDevice ")
+    set(a "    controllerParser = std::make_unique<MidiControllerParser> (e);\n    loadProps();\n")
+    _txs_cambiar("${d}/tracktion_PhysicalMidiInputDevice.cpp" "${a}" "${a}${c}")
+    set(a "    loadProps();\n    shouldSendAllControllersOffMessages = getControllerOffMessagesSent (engine);\n")
+    _txs_cambiar("${d}/tracktion_MidiOutputDevice.cpp" "${a}" "${a}${c}")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
 function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     set(te "${TRACKTION_MODULES_DIR}/tracktion_engine")
+    txs_parche_tracktion_puertos("${te}")
     set(marca "${te}/txs_parche_studio_1.txt")
     if(EXISTS "${marca}")
         return()

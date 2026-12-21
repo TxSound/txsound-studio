@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppContext.h"
+#include "EditToolbar.h"
 
 namespace txs
 {
@@ -14,6 +15,9 @@ namespace txs
       - bordes izquierdo/derecho del clip: recortar
       - esquinas superiores del clip: fundido de entrada/salida
       - clic derecho: menu del clip
+      - con la linea de ganancia: la barra del nombre mueve el clip y el cuerpo sube o baja la silaba o la palabra
+        senalada (Mayus: el otro nivel; Alt + arrastrar: marcar un tramo a mano; doble clic: volver a 0 dB)
+      - arrastrar una cabecera: reordenar pistas o meterlas en una carpeta
     Rueda: desplazamiento vertical; Mayus+rueda: horizontal; Ctrl+rueda: zoom.
 */
 class EditView : public juce::Component,
@@ -57,6 +61,15 @@ public:
     void importFiles (const juce::StringArray&, te::AudioTrack* target, double time);
     void deleteSelectedTrack();
 
+    /** Mover los clips seleccionados, en bloque (S2c). */
+    enum class Place { cursor, start, end };
+    void moveClipsTo (Place);
+    void moveClipsTo (double time);
+    void nudgeClips (int steps);
+
+    bool isGainLineOn() const                   { return gainTool.on; }
+    void toggleGainLine();
+
     /** Colocar los clips seleccionados en un TC (inicio o final), como el modo Spot de Pro Tools. */
     void spotSelection();
     /** Colocar cada clip seleccionado en su TC de origen (WAV con marca de tiempo BWF). */
@@ -80,14 +93,23 @@ public:
     float timeToX (double seconds) const        { return (float) ((seconds - viewStart) * pixelsPerSecond); }
     double xToTime (float x) const              { return viewStart + x / pixelsPerSecond; }
 
-    static constexpr int headerWidth = 210, rulerHeight = 48, trackHeight = 86, scrollSize = 14;
+    static constexpr int headerWidth = 210, toolbarHeight = 30, rulerHeight = 48, trackHeight = 86, takeHeight = 38, scrollSize = 14;
+
+    // Filas de pista: la altura crece con los carriles de tomas (coordenadas del contenido, sin desplazamiento)
+    int rowTop (int i) const                    { return juce::isPositiveAndBelow (i, rowTops.size()) ? rowTops[i] : 0; }
+    int rowHeight (int i) const                 { return rowTop (i + 1) - rowTop (i); }
+    int rowAt (int contentY) const;             // -1 si no hay pista
+    int contentHeight() const                   { return rowTops.isEmpty() ? 0 : rowTops.getLast(); }
+
+    static bool areTakesShown (const te::AudioTrack&);
+    static void showTakes (te::AudioTrack&, bool);
 
     /** Lineas de la rejilla entre dos instantes, segun el formato de la sesion (compases, TC o min:seg). */
     struct GridLine { double time; bool major; juce::String label; };
     std::vector<GridLine> gridLines (te::Edit&, double tStart, double tEnd, float minMajorPx) const;
 
-    /** En modo TC, un instante ajustado al cuadro mas cercano (los clips caen en cuadros enteros). */
-    double snapToFrame (te::Edit&, double t) const;
+    /** Ajuste a la rejilla de la sesion (si esta activa y no se pulsa Ctrl). */
+    double snap (te::Edit&, double t, const juce::ModifierKeys& = {}) const;
 
 private:
     class Ruler;
@@ -98,15 +120,25 @@ private:
     void scrollBarMoved (juce::ScrollBar*, double) override;
     void rebuildIfNeeded();
     void updateScrollBars();
+    void showNotice (const juce::String&);
+
+    // Arrastrar una cabecera de pista
+    struct Drop { int row = -1; bool into = false, below = false; };
+    Drop dropAt (int contentY, te::AudioTrack& dragged) const;
+    void dropTrack (te::AudioTrack&, Drop);
 
     AppContext& ctx;
+    GainTool gainTool;
+    EditToolbar toolbar { ctx, gainTool };
     std::unique_ptr<Ruler> ruler;
     std::unique_ptr<Lanes> lanes;
     juce::Component headerHolder;
     juce::OwnedArray<TrackHeader> headers;
     juce::ScrollBar hScroll { false }, vScroll { true };
 
-    juce::Array<te::AudioTrack*> tracks;
+    juce::Array<te::AudioTrack*> tracks;        // las visibles (las carpetas plegadas ocultan las suyas)
+    juce::Array<int> rowTops;                   // una mas que pistas: la ultima es el alto total
+    Drop drop;
     juce::String trackSignature;
     te::EditItemID selectedTrackID;
 
@@ -114,7 +146,7 @@ private:
     int scrollY = 0, crossfadeTick = 0;
     ScrollMode scrollMode = ScrollMode::page;
     double lastCursor = -1.0, lastCursorStamp = 0.0;
-    bool wasRecording = false;
+
     juce::String notice;            // aviso breve (modo de desplazamiento)
     juce::uint32 noticeUntil = 0;
 

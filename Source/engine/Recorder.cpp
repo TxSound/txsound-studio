@@ -15,15 +15,19 @@ static std::atomic<bool> muteWhileRecording { true };
 static constexpr double minPunch = 0.5, minLoop = 2.0;     // limites de Tracktion
 
 //==============================================================================
+static juce::Array<Recorder*>& active()         { static juce::Array<Recorder*> a; return a; }
+
 Recorder::Recorder (te::Edit& e) : edit (e)
 {
     muteWhileRecording = mode (edit) == Mode::replace;
     edit.getTransport().addListener (this);
+    active().add (this);
 }
 
 Recorder::~Recorder()
 {
     edit.getTransport().removeListener (this);
+    active().removeFirstMatchingValue (this);
 }
 
 Recorder::Mode Recorder::mode (const te::Edit& e)
@@ -126,6 +130,39 @@ juce::String Recorder::press()
     return {};
 }
 
+bool Recorder::pressFor (te::Edit* e)
+{
+    for (auto r : active())
+    {
+        if (&r->edit != e)
+            continue;
+
+        if (auto m = r->press(); m.isNotEmpty())
+            e->engine.getUIBehaviour().showWarningMessage (m);
+
+        return true;
+    }
+
+    return false;
+}
+
+double Recorder::drawnFrom() const
+{
+    auto& tr = edit.getTransport();
+    const double in = tr.getLoopRange().getStart().inSeconds();
+
+    if (isPunchOn (edit))
+        return juce::jmax (in, entry);
+
+    if (tr.looping)
+        if (auto pc = tr.getCurrentPlaybackContext())
+            if (pc->getUnloopedPosition().inSeconds() - pc->getPosition().inSeconds()
+                 > entry - (in + std::fmod (juce::jmax (0.0, entry - in), juce::jmax (0.001, zoneLength (edit)))) + 0.01)
+                return in;      // ya ha dado la vuelta desde que se entro
+
+    return tr.looping ? in + std::fmod (juce::jmax (0.0, entry - in), juce::jmax (0.001, zoneLength (edit))) : entry;
+}
+
 void Recorder::timerCallback()
 {
     auto& tr = edit.getTransport();
@@ -210,6 +247,11 @@ void Recorder::stackTakes (te::WaveAudioClip& clip)
         phase = 0.0;
 
     files.removeRange (0, silent);
+
+    // Si no se puede leer lo grabado (disco, permisos...), el clip de Tracktion se queda como esta: nunca se pierde una toma
+    if (te::AudioFile (edit.engine, files.getFirst()).getLength() < phase + 0.02)
+        return;
+
     clip.removeFromParent();
 
     auto place = [&] (const juce::Array<juce::File>& takes, double from, double to)

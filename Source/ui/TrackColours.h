@@ -19,4 +19,7 @@ namespace txs::TrackColours
 
     /** Menu de colores (paleta + «Otro color…»). El cambio se puede deshacer. */
     void addToMenu (juce::PopupMenu&, te::Track&, juce::Component* calloutTarget);
+
+    /** Color propio de los clips (paleta + «Como la pista»). El cambio se puede deshacer. */
+    void addToMenu (juce::PopupMenu&, const juce::Array<te::Clip*>&);
 }

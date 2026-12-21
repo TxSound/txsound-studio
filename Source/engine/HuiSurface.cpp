@@ -1,4 +1,5 @@
 #include "HuiSurface.h"
+#include "Recorder.h"
 
 namespace txs
 {
@@ -150,7 +151,7 @@ void HuiSurface::button (int zone, int port, bool down)
             case 2: userChangedFastForwardButton (down); break;
             case 3: if (down) userPressedStop(); break;
             case 4: if (down) userPressedPlay(); break;
-            case 5: if (down) userPressedRecord(); break;
+            case 5: if (down && ! Recorder::pressFor (getEdit())) userPressedRecord(); break;
             default: break;
         }
         return;

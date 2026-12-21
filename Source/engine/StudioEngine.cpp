@@ -5,7 +5,11 @@
 #include "Routing.h"
 #include "SessionTimecode.h"
 #include "Controllers.h"
+#include "ClipGain.h"
 #include "ui/PluginWindow.h"
+#include "ui/Text.h"
+
+using tx::T;
 
 namespace txs
 {
@@ -75,11 +79,24 @@ namespace
 
         void showWarningAlert (const juce::String& title, const juce::String& message) override
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, title, message);
+            // El mismo aviso no se apila (Tracktion lo repite por cada pista o puerto)
+            if (showing->contains (message))
+                return;
+
+            showing->add (message);
+            juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::WarningIcon)
+                                              .withTitle (title).withMessage (message).withButton ("OK"),
+                                          [shown = showing, message] (int) { shown->removeString (message); });
         }
 
         void showWarningMessage (const juce::String& message) override
         {
+            if (message == "Couldn't open the MIDI port" || message == "Couldn't open device")
+                return showWarningAlert (T ("Controladora no disponible"),
+                                         T ("Otro programa (por ejemplo, Nuendo o Pro Tools) está usando el puerto MIDI de la controladora, "
+                                            "o no está conectada. Studio funciona igual, sin ella.\n\n"
+                                            "Para usarla aquí, cierra el otro programa y vuelve a abrir Studio."));
+
             showWarningAlert (TXSTUDIO_PRODUCT_NAME, message);
         }
 
@@ -90,6 +107,7 @@ namespace
 
     private:
         StudioEngine& studio;
+        std::shared_ptr<juce::StringArray> showing = std::make_shared<juce::StringArray>();
     };
 
     //==========================================================================
@@ -103,6 +121,9 @@ namespace
         bool areAudioClipsRemappedWhenTempoChanges() override            { return false; }
         bool areAutoTempoClipsRemappedWhenTempoChanges() override        { return false; }
         bool areClipSlotsEnabled() override                              { return false; }
+
+        // En Sustituir, lo que habia en la pista no se oye mientras se graba encima
+        bool muteTrackContentsWhilstRecording() override                 { return Recorder::shouldMuteWhileRecording(); }
 
         // Controladoras: ninguna de Tracktion; Mackie Control (StudioMackie) y HUI los anade Controllers::initialise
         ControlSurfaces getDesiredControlSurfaces() override
@@ -119,11 +140,14 @@ namespace
 //==============================================================================
 StudioEngine::StudioEngine()
 {
+    Controllers::openOnlyChosenPorts();
     engine = std::make_unique<te::Engine> ("TxSound Studio",
                                            std::make_unique<StudioUIBehaviour> (*this),
                                            std::make_unique<StudioEngineBehaviour>());
 
     engine->getPluginManager().createBuiltInType<MeterTapPlugin>();
+    engine->getPluginManager().createBuiltInType<ClipGainPlugin>();
+    Solo::install();
     selectionManager = std::make_unique<te::SelectionManager> (*engine);
 
     TrackHelpers::applyDefaultInputLayout (*engine);
@@ -226,10 +250,15 @@ void StudioEngine::attachEdit (std::unique_ptr<te::Edit> newEdit)
             wi->setFilenameMask (juce::String ("%projectdir%") + juce::File::getSeparatorString() + "Audio"
                                   + juce::File::getSeparatorString() + "%track%_%take%");
 
+    ClipGain::makeUnique (*edit);
     MeterTapPlugin::ensureOnMaster (*edit);
     edit->getTransport().ensureContextAllocated();
     TrackHelpers::restoreInputs (*edit);
     Routing::restoreOutputs (*edit);
+    soloWatcher = std::make_unique<Solo::Watcher> (*edit);
+    Solo::refresh (*edit);
+    recorder = std::make_unique<Recorder> (*edit);
+    recorder->onRecorded = [this] { triggerAsyncUpdate(); };
     engine->getExternalControllerManager().setCurrentEdit (edit.get(), selectionManager.get());
 
     sendChangeMessage();
@@ -247,7 +276,10 @@ void StudioEngine::closeSession()
         return;
 
     edit->getTransport().stop (false, true);
+    cancelPendingUpdate();
     saveSession();
+    recorder.reset();
+    soloWatcher.reset();
     selectionManager->deselectAll();
     engine->getExternalControllerManager().setCurrentEdit (nullptr, nullptr);
     absoluteClips.reset();

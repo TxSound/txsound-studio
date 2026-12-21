@@ -59,7 +59,7 @@ void set (te::WaveAudioClip& c, const juce::Array<juce::File>& files, double nee
     for (int i = 0; i < files.size(); ++i)
     {
         juce::ValueTree t (txTake);
-        te::SourceFileReference (c.edit, t, te::IDs::source).setToDirectFileReference (files[i], true);
+        te::SourceFileReference (c.edit, t, te::IDs::source).setToDirectFileReference (files[i], c.edit.editFileRetriever().existsAsFile());
         const double len = te::AudioFile (c.edit.engine, files[i]).getLength();
         t.setProperty (te::IDs::name, T ("Toma ") + juce::String (i + 1), nullptr);
         t.setProperty (lengthId, len, nullptr);

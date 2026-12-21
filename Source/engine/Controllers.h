@@ -37,6 +37,10 @@ void initialise (te::Engine&);
 void apply (te::Engine&, const Settings&);
 
 /** Puertos MIDI del equipo. */
+/** Antes de crear el motor: solo se abren los puertos MIDI de la controladora elegida; el resto queda libre
+    para otros programas (en Windows un puerto lo puede tener solo uno). */
+void openOnlyChosenPorts();
+
 juce::StringArray midiInputs (te::Engine&);
 juce::StringArray midiOutputs (te::Engine&);
 

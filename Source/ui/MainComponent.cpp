@@ -2,6 +2,8 @@
 #include "engine/TrackHelpers.h"
 #include "engine/Markers.h"
 #include "engine/Routing.h"
+#include "engine/Folders.h"
+#include "engine/ClipOps.h"
 
 namespace txs
 {
@@ -235,7 +237,9 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::displayTimecode, Cmd::displayBars, Cmd::displayMinSec,
                   Cmd::addMarker, Cmd::prevMarker, Cmd::nextMarker, Cmd::showMarkers, Cmd::loopToSelection,
                   Cmd::addFxTrack, Cmd::addGroupTrack,
-                  Cmd::scrollPage, Cmd::scrollContinuous, Cmd::scrollNone, Cmd::cycleScroll });
+                  Cmd::scrollPage, Cmd::scrollContinuous, Cmd::scrollNone, Cmd::cycleScroll,
+                  Cmd::addFolderTrack, Cmd::toggleGrid, Cmd::nudgeLeft, Cmd::nudgeRight, Cmd::cursorLeft, Cmd::cursorRight,
+                  Cmd::clipToCursor, Cmd::clipToStart, Cmd::clipToEnd, Cmd::togglePunch, Cmd::toggleGainLine, Cmd::clearSolos });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -315,6 +319,22 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::scrollNone:       set (T ("Desplazamiento: ninguno"), "Ventana", false);
             info.setTicked (editView.getScrollMode() == EditView::ScrollMode::none); break;
         case Cmd::cycleScroll:      set (T ("Cambiar el modo de desplazamiento"), "Ventana", false); break;
+        case Cmd::addFolderTrack:   set (T ("Nueva carpeta de pistas (con su bus)"), "Pista"); break;
+        case Cmd::clearSolos:       set (T ("Quitar todos los solos"), "Pista"); break;
+        case Cmd::toggleGrid:       set (T ("Rejilla"), "Edición");
+            if (auto e = studio.getEdit()) info.setTicked (Grid::isOn (*e));
+            break;
+        case Cmd::nudgeLeft:        set (T ("Desplazar clips a la izquierda"), "Edición"); break;
+        case Cmd::nudgeRight:       set (T ("Desplazar clips a la derecha"), "Edición"); break;
+        case Cmd::cursorLeft:       set (T ("Desplazar el cursor a la izquierda"), "Transporte"); break;
+        case Cmd::cursorRight:      set (T ("Desplazar el cursor a la derecha"), "Transporte"); break;
+        case Cmd::clipToCursor:     set (T ("Mover clips al cursor"), "Edición"); break;
+        case Cmd::clipToStart:      set (T ("Mover clips al inicio de la sesión"), "Edición"); break;
+        case Cmd::clipToEnd:        set (T ("Mover clips al final (tras el último clip)"), "Edición"); break;
+        case Cmd::toggleGainLine:   set (T ("Línea de ganancia de clip"), "Edición"); info.setTicked (editView.isGainLineOn()); break;
+        case Cmd::togglePunch:      set (T ("Pinchazo in/out"), "Transporte");
+            if (auto e = studio.getEdit()) info.setTicked (Recorder::isPunchOn (*e));
+            break;
         default: break;
     }
 }
@@ -360,32 +380,22 @@ bool MainComponent::perform (const InvocationInfo& info)
             break;
 
         case Cmd::record:
-            if (tc.isRecording())
-            {
-                tc.stop (false, false);
-                studio.saveSession();
-            }
-            else if (! TrackHelpers::anyTrackArmed (*e))
-            {
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Grabar"),
-                    T ("No hay ninguna pista armada. Pulsa el botón R de la pista que quieres grabar."));
-            }
-            else
-            {
-                tc.record (false);
-            }
+            // Entra (tambien al vuelo) o sale sin parar la reproduccion; al salir se guarda la sesion
+            if (auto r = studio.getRecorder())
+                if (auto msg = r->press(); msg.isNotEmpty())
+                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Grabar"), msg);
+            break;
+
+        case Cmd::togglePunch:
+            if (auto msg = Recorder::setPunch (*e, ! Recorder::isPunchOn (*e)); msg.isNotEmpty())
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Pinchazo in/out"), msg);
             break;
 
         case Cmd::returnToStart:    tc.setPosition (te::TimePosition()); break;
 
         case Cmd::toggleLoop:
-            if (tc.getLoopRange().getLength() <= te::TimeDuration())
-            {
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Ciclo"),
-                    T ("Arrastra sobre la regla para marcar la zona que se repetirá."));
-                break;
-            }
-            tc.looping = ! tc.looping;
+            if (auto msg = Recorder::setLoop (*e, ! tc.looping); msg.isNotEmpty())
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Ciclo"), msg);
             break;
 
         case Cmd::toggleClick:      e->clickTrackEnabled = ! e->clickTrackEnabled; break;
@@ -411,6 +421,20 @@ bool MainComponent::perform (const InvocationInfo& info)
                     editView.selectTrack (t);
             }
             break;
+        case Cmd::addFolderTrack:
+            e->getUndoManager().beginNewTransaction ("Nueva carpeta");
+            if (auto t = Folders::add (*e)) editView.selectTrack (t);
+            break;
+        case Cmd::clearSolos:       Solo::clearAll (*e); break;
+        case Cmd::toggleGrid:       Grid::setOn (*e, ! Grid::isOn (*e)); break;
+        case Cmd::nudgeLeft:        editView.nudgeClips (-1); break;
+        case Cmd::nudgeRight:       editView.nudgeClips (1); break;
+        case Cmd::cursorLeft:       ClipOps::nudgeCursor (*e, Grid::nudgeUnit (*e), -1); break;
+        case Cmd::cursorRight:      ClipOps::nudgeCursor (*e, Grid::nudgeUnit (*e), 1); break;
+        case Cmd::clipToCursor:     editView.moveClipsTo (EditView::Place::cursor); break;
+        case Cmd::clipToStart:      editView.moveClipsTo (EditView::Place::start); break;
+        case Cmd::clipToEnd:        editView.moveClipsTo (EditView::Place::end); break;
+        case Cmd::toggleGainLine:   editView.toggleGainLine(); break;
         case Cmd::deleteTrack:      editView.deleteSelectedTrack(); break;
         case Cmd::split:            editView.splitAtCursor(); break;
         case Cmd::deleteSelection:  editView.deleteSelection(); break;
@@ -474,7 +498,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 1:
             add (Cmd::undo); add (Cmd::redo);
             m.addSeparator();
-            add (Cmd::spotClip);
+            add (Cmd::spotClip); add (Cmd::clipToCursor); add (Cmd::clipToStart); add (Cmd::clipToEnd);
+            m.addSeparator();
+            add (Cmd::toggleGrid); add (Cmd::nudgeLeft); add (Cmd::nudgeRight); add (Cmd::toggleGainLine);
             m.addSeparator();
             add (Cmd::split); add (Cmd::fadeIn); add (Cmd::fadeOut); add (Cmd::normalize);
             m.addSeparator();
@@ -482,14 +508,18 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         case 2:
             add (Cmd::addMonoTrack); add (Cmd::addStereoTrack); add (Cmd::addInstrumentTrack);
-            add (Cmd::addFxTrack); add (Cmd::addGroupTrack);
+            add (Cmd::addFxTrack); add (Cmd::addGroupTrack); add (Cmd::addFolderTrack);
+            m.addSeparator();
+            add (Cmd::clearSolos);
             m.addSeparator();
             add (Cmd::deleteTrack);
             break;
         case 3:
             add (Cmd::playStop); add (Cmd::record); add (Cmd::returnToStart); add (Cmd::gotoTimecode);
             m.addSeparator();
-            add (Cmd::toggleLoop); add (Cmd::loopToSelection); add (Cmd::toggleClick);
+            add (Cmd::toggleLoop); add (Cmd::loopToSelection); add (Cmd::togglePunch); add (Cmd::toggleClick);
+            m.addSeparator();
+            add (Cmd::cursorLeft); add (Cmd::cursorRight);
             m.addSeparator();
             add (Cmd::addMarker); add (Cmd::prevMarker); add (Cmd::nextMarker);
             break;

@@ -1,4 +1,5 @@
 #include "StudioMackie.h"
+#include "Recorder.h"
 
 namespace txs
 {
@@ -273,6 +274,10 @@ void StudioMackie::acceptMidiMessageInt (int devIdx, const juce::MidiMessage& m)
 
         return;
     }
+
+    // Grabar (nota 5F): entra y sale del pinchazo sin parar la reproduccion
+    if (size >= 3 && d[0] == 0x90 && d[1] == 0x5f && d[2] != 0 && Recorder::pressFor (getEdit()))
+        return;
 
     te::MackieMCU::acceptMidiMessageInt (devIdx, m);
 

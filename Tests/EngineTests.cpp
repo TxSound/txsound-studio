@@ -17,6 +17,7 @@
 namespace te = tracktion;
 using namespace txs;
 
+void crearDemo (const juce::File&);
 int pruebasEdicion (bool edicion, bool grabacion);       // EdicionTests.cpp (S2c)
 
 static int pruebasBase()
@@ -299,7 +300,18 @@ static int pruebasBase()
         auto pistas = te::getAudioTracks (e);
         pistas[0]->setName ("Locucion");
 
+        Controllers::openOnlyChosenPorts();
         Controllers::initialise (engine);
+        ver (te::txsMidiPortWanted && ! te::txsMidiPortWanted (engine, "Un puerto de otro programa"), "los puertos MIDI que no son de la controladora no se abren");
+        {
+            const auto antes = Controllers::load (engine);
+            Controllers::Settings s;
+            s.protocol = Controllers::Protocol::mcu;
+            s.input = "Superficie";
+            Controllers::save (engine, s);
+            ver (te::txsMidiPortWanted (engine, "Superficie") && ! te::txsMidiPortWanted (engine, "Otra"), "el puerto elegido para la controladora si se abre");
+            Controllers::save (engine, antes);
+        }
         auto& ecm = engine.getExternalControllerManager();
         ecm.setCurrentEdit (&e, &sm);
         ver (ecm.getNumChannelTracks() == 16, "la controladora ve las 16 pistas");
@@ -604,6 +616,12 @@ int main (int argc, char** argv)
     std::setvbuf (stdout, nullptr, _IONBF, 0);
     juce::ScopedJuceInitialiser_GUI juce;
     const juce::String que (argc > 1 ? argv[1] : "");
+
+    if (que == "demo" && argc > 2)
+    {
+        crearDemo (juce::File (juce::String::fromUTF8 (argv[2])));
+        return 0;
+    }
 
     if (que.isEmpty() || que == "base")
         pruebasBase();

@@ -21,7 +21,10 @@ namespace Cmd
         addMarker, prevMarker, nextMarker, showMarkers, loopToSelection,
         addFxTrack, addGroupTrack,
         scrollPage, scrollContinuous, scrollNone, cycleScroll,
-        mixerWindow
+        mixerWindow,
+        // S2c
+        addFolderTrack, toggleGrid, nudgeLeft, nudgeRight, cursorLeft, cursorRight,
+        clipToCursor, clipToStart, clipToEnd, togglePunch, toggleGainLine, clearSolos
     };
 }
 

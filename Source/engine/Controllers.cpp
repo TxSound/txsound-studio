@@ -84,18 +84,29 @@ juce::StringArray midiOutputs (te::Engine& engine)
     return r;
 }
 
-static void enableMidiPorts (te::Engine& engine, const juce::StringArray& ins, const juce::StringArray& outs)
+static bool isChosen (const Settings& s, const juce::String& port)
+{
+    return s.protocol != Protocol::none && port.isNotEmpty()
+            && (port == s.input || port == s.output
+                 || (s.protocol == Protocol::mcu && (port == s.extInput || port == s.extOutput)));
+}
+
+void openOnlyChosenPorts()
+{
+    te::txsMidiPortWanted = [] (te::Engine& e, const juce::String& port) { return isChosen (load (e), port); };
+}
+
+static void enableMidiPorts (te::Engine& engine, const Settings& s)
 {
     auto& dm = engine.getDeviceManager();
 
     for (auto& d : dm.getMidiInDevices())
-        if (ins.contains (d->getName()) && ! d->isEnabled())
-            d->setEnabled (true);
+        if (dynamic_cast<te::PhysicalMidiInputDevice*> (d.get()) != nullptr)
+            d->setEnabled (isChosen (s, d->getName()));
 
     for (int i = 0; i < dm.getNumMidiOutDevices(); ++i)
         if (auto d = dm.getMidiOutDevice (i))
-            if (outs.contains (d->getName()) && ! d->isEnabled())
-                d->setEnabled (true);
+            d->setEnabled (isChosen (s, d->getName()));
 }
 
 static void assign (te::ExternalController* c, const juce::String& in, const juce::String& out)
@@ -139,7 +150,8 @@ void apply (te::Engine& engine, const Settings& s)
     const bool mcu = s.protocol == Protocol::mcu, hui = s.protocol == Protocol::hui;
     const bool ext = mcu && s.extInput.isNotEmpty();
 
-    enableMidiPorts (engine, { s.input, s.extInput }, { s.output, s.extOutput });
+    save (engine, s);       // antes de abrir puertos: openOnlyChosenPorts lo consulta
+    enableMidiPorts (engine, s);
 
     // Primero se liberan los puertos (un puerto solo puede tenerlo una controladora)
     if (! mcu)  { assign (find (engine, xtName()), {}, {}); assign (find (engine, mcuName()), {}, {}); }
@@ -171,8 +183,6 @@ void apply (te::Engine& engine, const Settings& s)
     ecm.setCurrentEdit (ui.getCurrentlyFocusedEdit(), ui.getCurrentlyFocusedSelectionManager());
 
     sendMackieQuery (engine, s);
-
-    save (engine, s);
 }
 
 } // namespace txs::Controllers

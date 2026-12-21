@@ -2,6 +2,8 @@
 
 #include <tracktion_engine/tracktion_engine.h>
 #include "SessionTimecode.h"
+#include "Recorder.h"
+#include "Solo.h"
 
 namespace te = tracktion;
 
@@ -19,7 +21,8 @@ namespace txs
 
     Avisa con sendChangeMessage() cada vez que se abre, crea o cierra una sesion.
 */
-class StudioEngine : public juce::ChangeBroadcaster
+class StudioEngine : public juce::ChangeBroadcaster,
+                     private juce::AsyncUpdater
 {
 public:
     StudioEngine();
@@ -28,6 +31,7 @@ public:
     te::Engine& getEngine()                         { return *engine; }
     te::Edit* getEdit() const                       { return edit.get(); }
     te::SelectionManager& getSelectionManager()     { return *selectionManager; }
+    Recorder* getRecorder() const                   { return recorder.get(); }      // nullptr sin sesion
 
     static constexpr const char* sessionExtension = ".txstudio";
 
@@ -60,11 +64,14 @@ public:
 private:
     void attachEdit (std::unique_ptr<te::Edit>);
     void addToRecent (const juce::File&);
+    void handleAsyncUpdate() override               { saveSession(); }              // tras una grabacion
 
     std::unique_ptr<te::Engine> engine;
     std::unique_ptr<te::SelectionManager> selectionManager;
     std::unique_ptr<te::Edit> edit;
     std::unique_ptr<SessionTc::AbsoluteClips> absoluteClips;   // despues de edit: se destruye antes
+    std::unique_ptr<Solo::Watcher> soloWatcher;
+    std::unique_ptr<Recorder> recorder;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioEngine)
 };

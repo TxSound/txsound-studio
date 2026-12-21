@@ -28,6 +28,12 @@ namespace
             { Cmd::addMarker,       KP (KP::insertKey) },
             { Cmd::cycleScroll,     KP ('f', ctrl | shift, 0) },
             { Cmd::mixerWindow,     KP ('m', ctrl | shift, 0) },
+            { Cmd::cursorLeft,      KP (KP::leftKey) },
+            { Cmd::cursorRight,     KP (KP::rightKey) },
+            { Cmd::nudgeLeft,       KP (KP::leftKey, ctrl, 0) },
+            { Cmd::nudgeRight,      KP (KP::rightKey, ctrl, 0) },
+            { Cmd::clipToCursor,    KP ('l', ctrl, 0) },
+            { Cmd::toggleGainLine,  KP ('g', ctrl | shift, 0) },
         };
     }
 
@@ -58,6 +64,10 @@ namespace
             { Cmd::zoomOut,         KP ('-', ctrl, 0) },
             { Cmd::zoomOut,         KP (KP::numberPadSubtract, ctrl, 0) },
             { Cmd::zoomToFit,       KP ('a', ctrl | alt, 0) },
+            { Cmd::nudgeLeft,       KP (KP::numberPadSubtract) },
+            { Cmd::nudgeRight,      KP (KP::numberPadAdd) },
+            { Cmd::toggleGrid,      KP (KP::F4Key) },            // modo Grid
+            { Cmd::togglePunch,     KP ('p', ctrl | shift, 0) }, // QuickPunch
         });
         return b;
     }
@@ -90,6 +100,8 @@ namespace
             { Cmd::prevMarker,      KP ('b', shift, 0) },
             { Cmd::nextMarker,      KP ('n', shift, 0) },
             { Cmd::cycleScroll,     KP ('f', 0, 0) },            // autodesplazamiento de Cubase/Nuendo
+            { Cmd::toggleGrid,      KP ('j', 0, 0) },
+            { Cmd::togglePunch,     KP ('i', 0, 0) },
         });
         return b;
     }

@@ -41,6 +41,12 @@ public:
     /** El boton Grabar: empieza, entra al vuelo o sale. Devuelve un mensaje para el usuario si no se puede. */
     juce::String press();
 
+    /** Lo mismo para las controladoras: usa el grabador de esa sesion y ensena el mensaje. false si no tiene. */
+    static bool pressFor (te::Edit*);
+
+    /** Grabando: desde que instante de la linea de tiempo se dibuja lo que se esta grabando en esta vuelta. */
+    double drawnFrom() const;
+
     /** Para StudioEngineBehaviour: silenciar la pista mientras se graba (solo en Sustituir). */
     static bool shouldMuteWhileRecording();
 

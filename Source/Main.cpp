@@ -72,7 +72,7 @@ public:
         window = std::make_unique<MainWindow> (*studio, *commands);
 
         // Abrir una sesion pasada por linea de comandos (doble clic en un .txstudio)
-        auto arg = commandLine.unquoted().trim();
+        auto arg = commandLine.trim().unquoted().trim();
 
         if (arg.endsWithIgnoreCase (StudioEngine::sessionExtension) && juce::File (arg).existsAsFile())
             studio->openSession (juce::File (arg));

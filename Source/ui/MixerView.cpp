@@ -3,6 +3,8 @@
 #include "engine/TrackHelpers.h"
 #include "engine/MeterTapPlugin.h"
 #include "engine/Routing.h"
+#include "engine/Folders.h"
+#include "SoloButton.h"
 #include "TrackColours.h"
 
 namespace txs
@@ -614,20 +616,20 @@ public:
         HelpCatalog::tag (meter, "mix.meter");
         addAndMakeVisible (meter);
 
-        for (auto* b : { &arm, &solo, &mute })
+        for (juce::TextButton* b : { &arm, static_cast<juce::TextButton*> (&solo), &mute })
         {
             b->setWantsKeyboardFocus (false);
             addAndMakeVisible (b);
         }
 
         arm.setColour (juce::TextButton::buttonOnColourId, txui::hot);
-        solo.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffe8c547));
+
         mute.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff4f8be0));
         HelpCatalog::tag (arm, "track.arm");
-        HelpCatalog::tag (solo, "track.solo");
+
         HelpCatalog::tag (mute, "track.mute");
         arm.onClick  = [this] { TrackHelpers::setArmed (*track, ! TrackHelpers::isArmed (*track)); };
-        solo.onClick = [this] { track->setSolo (! track->isSolo (false)); };
+
         mute.onClick = [this] { track->setMute (! track->isMuted (false)); };
         arm.setVisible (kind == Routing::Kind::audio || kind == Routing::Kind::instrument);   // FX y grupos no graban
 
@@ -680,7 +682,18 @@ public:
 
         juce::PopupMenu menu;
         TrackColours::addToMenu (menu, *track, &name);
+
+        if (Folders::isFolder (*track))
+            menu.addItem (Folders::isCollapsed (*track) ? T ("Desplegar carpeta (doble clic)") : T ("Plegar carpeta (doble clic)"),
+                          [t = track] { Folders::setCollapsed (*t, ! Folders::isCollapsed (*t)); });
+
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&name));
+    }
+
+    void mouseDoubleClick (const juce::MouseEvent& m) override
+    {
+        if (! m.mods.isPopupMenu() && Folders::isFolder (*track))
+            Folders::setCollapsed (*track, ! Folders::isCollapsed (*track));
     }
 
     void resized() override
@@ -779,7 +792,8 @@ private:
 
     void timerCallback() override
     {
-        name.setText (track->getName(), juce::dontSendNotification);
+        name.setText ((Folders::isFolder (*track) ? (Folders::isCollapsed (*track) ? T ("▸ ") : T ("▾ ")) : juce::String())
+                       + track->getName(), juce::dontSendNotification);
 
         if (auto c = TrackColours::of (*track); c != lastColour)
         {
@@ -820,7 +834,7 @@ private:
         }
 
         arm.setToggleState (TrackHelpers::isArmed (*track), juce::dontSendNotification);
-        solo.setToggleState (track->isSolo (false), juce::dontSendNotification);
+        solo.update();
         mute.setToggleState (track->isMuted (false), juce::dontSendNotification);
 
         if (++inputTick % 16 == 0 && ! input.isPopupActive())
@@ -878,7 +892,8 @@ private:
     juce::Label panLabel, dbLabel, name;
     DbFader fader;
     LevelMeter meter;
-    juce::TextButton arm { "R" }, solo { "S" }, mute { "M" };
+    juce::TextButton arm { "R" }, mute { "M" };
+    SoloButton solo { *track };
     juce::Colour lastColour;
 };
 
@@ -1156,7 +1171,7 @@ void MixerView::rebuildIfNeeded()
     juce::String sig;
 
     if (e != nullptr)
-        for (auto t : te::getAudioTracks (*e))
+        for (auto t : Folders::visibleTracks (*e))      // las carpetas plegadas ocultan su contenido
             sig << t->itemID.toString() << ";";
 
     if (sig == signature)
@@ -1169,7 +1184,7 @@ void MixerView::rebuildIfNeeded()
 
     if (e != nullptr)
     {
-        for (auto t : te::getAudioTracks (*e))
+        for (auto t : Folders::visibleTracks (*e))
             stripHolder.addAndMakeVisible (strips.add (new ChannelStrip (ctx, *t, scan)));
 
         if (master == nullptr)

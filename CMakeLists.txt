@@ -116,6 +116,7 @@ target_sources(TxStudio PRIVATE
     Source/engine/Controllers.cpp
     ${TXSTUDIO_S2C_SOURCES}
     Source/ui/MainComponent.cpp
+    Source/ui/EditToolbar.cpp
     Source/ui/TransportBar.cpp
     Source/ui/EditView.cpp
     Source/ui/MixerView.cpp

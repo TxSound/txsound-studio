@@ -1,4 +1,5 @@
 #include "TrackColours.h"
+#include "engine/ClipOps.h"
 #include "engine/TrackHelpers.h"
 
 namespace txs::TrackColours
@@ -121,6 +122,37 @@ void addToMenu (juce::PopupMenu& menu, te::Track& track, juce::Component* target
     });
 
     menu.addSubMenu (T ("Color de pista"), colours);
+}
+
+void addToMenu (juce::PopupMenu& menu, const juce::Array<te::Clip*>& clips)
+{
+    if (clips.isEmpty())
+        return;
+
+    juce::Array<te::Clip::Ptr> keep;
+    for (auto c : clips) keep.add (c);
+
+    auto apply = [keep] (juce::Colour c)
+    {
+        keep.getFirst()->edit.getUndoManager().beginNewTransaction (T ("Color de clip"));
+        for (auto& k : keep) ClipOps::setColour (*k, c);
+    };
+
+    const auto current = ClipOps::colour (*clips.getFirst());
+    juce::PopupMenu colours;
+    colours.addItem (T ("Como la pista"), true, current.isTransparent(), [apply] { apply ({}); });
+    colours.addSeparator();
+
+    for (auto& s : palette())
+    {
+        juce::PopupMenu::Item item (T (s.name));
+        item.image = swatchImage (s.colour);
+        item.isTicked = current == s.colour;
+        item.action = [apply, c = s.colour] { apply (c); };
+        colours.addItem (std::move (item));
+    }
+
+    menu.addSubMenu (T ("Color de clip"), colours);
 }
 
 } // namespace txs::TrackColours

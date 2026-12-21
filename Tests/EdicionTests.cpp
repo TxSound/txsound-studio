@@ -658,7 +658,7 @@ int pruebasEdicion (bool edicion, bool grabacion)
     te::Engine engine (edicion ? "TxSound Studio Pruebas Edicion" : "TxSound Studio Pruebas Grabacion", std::make_unique<UiPruebas>(), std::make_unique<Motor>());
     engine.getPluginManager().createBuiltInType<ClipGainPlugin>();
     Solo::install();
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas-edicion", {});
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile (edicion ? "txstudio-pruebas-edicion" : "txstudio-pruebas-grabacion", {});
     dir.createDirectory();
 
     if (edicion)
@@ -676,4 +676,50 @@ int pruebasEdicion (bool edicion, bool grabacion)
     te::txsTrackAudibility = nullptr;
     dir.deleteRecursively();
     return fallos;
+}
+
+/** «TxStudioEngineTests demo <carpeta>»: una sesion con un poco de todo lo de S2c, para mirar la interfaz. */
+void crearDemo (const juce::File& dir)
+{
+    te::Engine engine ("TxSound Studio Pruebas Edicion", std::make_unique<UiPruebas>(), std::make_unique<MotorPruebas>());
+    engine.getPluginManager().createBuiltInType<ClipGainPlugin>();
+    dir.getChildFile ("Audio").createDirectory();
+    auto edit = te::createEmptyEdit (engine, dir.getChildFile ("Demo S2c.txstudio"));
+    auto& e = *edit;
+    for (auto t : te::getAudioTracks (e)) e.deleteTrack (t);
+    SessionTc::setup (e, tc::defaultRate(), 0);
+
+    auto voz = [&] (const char* nombre, int semilla)
+    {
+        juce::Random azar (semilla);
+        std::vector<std::array<double, 3>> silabas;
+        for (double t = 0.2; t < 9.0;)
+        {
+            for (int n = 1 + azar.nextInt (4); --n >= 0;) { const double d = 0.16 + 0.12 * azar.nextDouble(); silabas.push_back ({ t, t + d, 0.25 + 0.5 * azar.nextDouble() }); t += d; }
+            t += 0.15 + 0.3 * azar.nextDouble();
+        }
+        return escribir (dir.getChildFile ("Audio").getChildFile (juce::String (nombre) + ".wav"), 10.0, [silabas] (double t)
+        {
+            double v = 0.0;
+            for (auto& s : silabas) if (t > s[0] && t < s[1]) v += s[2] * std::sin (juce::MathConstants<double>::pi * (t - s[0]) / (s[1] - s[0]));
+            return (float) (v * std::sin (t * 1300.0) * (0.8 + 0.2 * std::sin (t * 47.0)));
+        });
+    };
+
+    auto dialogos = Folders::add (e, juce::String::fromUTF8 ("Diálogos"));
+    auto loc = TrackHelpers::addAudioTrack (e, false, "Locutor"), inv = TrackHelpers::addAudioTrack (e, false, "Invitada");
+    auto mus = TrackHelpers::addAudioTrack (e, true, juce::String::fromUTF8 ("Música"));
+    auto fx = Routing::addFxTrack (e, "Reverb");
+    Folders::moveInto (*loc, dialogos);
+    Folders::moveInto (*inv, dialogos);
+    Routing::addSend (*loc, *fx);
+    auto c = loc->insertWaveClip ("Locutor_1", voz ("Locutor_1", 1), { { seg (1.0), seg (10.0) }, {} }, false);
+    ClipGain::setRange (*c, 1.5, 2.2, 6.0f);
+    ClipGain::setRange (*c, 3.0, 3.8, -9.0f);
+    auto d = inv->insertWaveClip ("Invitada_1", voz ("Invitada_1", 2), { { seg (2.0), seg (9.0) }, {} }, false);
+    Takes::set (*dynamic_cast<te::WaveAudioClip*> (d.get()), { voz ("Invitada_1", 2), voz ("Invitada_2", 3), voz ("Invitada_3", 4) }, 7.0);
+    inv->state.setProperty ("txShowTakes", true, nullptr);
+    auto m = mus->insertWaveClip ("Cama", voz ("Cama", 5), { { seg (0.0), seg (10.0) }, {} }, false);
+    ClipOps::setColour (*m, juce::Colours::mediumseagreen);
+    te::EditFileOperations (e).save (true, true, false);
 }
