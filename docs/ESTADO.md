@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 21 dic 2026 · Versión en curso: **0.11.0** (rama `s2i-escucha`, sobre `s2h-atajos`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 21 dic 2026 · Versión en curso: **0.12.0** (rama `s2j-color-marcadores`, sobre `s2i-escucha`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -68,6 +68,11 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.12.0 — Colores en los marcadores (rama `s2j-color-marcadores`, 21 dic 2026)
+
+- Color propio para cada marcador, simple o de ciclo: clic derecho en la regla > Color, o clic en su color en la ventana de Marcadores (con varias filas elegidas, en todas). Paleta de las pistas, «Otro color…» y «El de siempre». Se deshace y se guarda en la sesión.
+- La ventana de Marcadores admite elegir varias filas; Eliminar las quita todas en un solo paso de deshacer.
 
 ### 0.11.0 — Ruta de escucha (rama `s2i-escucha`, 21 dic 2026)
 

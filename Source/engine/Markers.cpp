@@ -5,7 +5,7 @@ using tx::T;
 
 namespace txs::Markers
 {
-static const juce::Identifier cycleID ("txCycle"), noteID ("txNote");
+static const juce::Identifier cycleID ("txCycle"), noteID ("txNote"), colourID ("txColour");
 static constexpr double minCycle = 0.001;
 
 juce::Array<te::MarkerClip*> getAll (te::Edit& e)
@@ -66,6 +66,17 @@ te::MarkerClip* addCycle (te::Edit& e, double start, double end, const juce::Str
     }
 
     return m;
+}
+
+juce::Colour colour (const te::MarkerClip& m)
+{
+    return juce::Colour::fromString (m.state.getProperty (colourID, "0").toString());
+}
+
+void setColour (te::MarkerClip& m, juce::Colour c)
+{
+    if (c.isTransparent())  m.state.removeProperty (colourID, &m.edit.getUndoManager());
+    else                    m.state.setProperty (colourID, c.withAlpha (1.0f).toString(), &m.edit.getUndoManager());
 }
 
 juce::Array<te::MarkerClip*> getCycles (te::Edit& e)

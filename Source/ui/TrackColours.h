@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppContext.h"
+#include "engine/Markers.h"
 
 namespace txs::TrackColours
 {
@@ -19,6 +20,12 @@ namespace txs::TrackColours
 
     /** Menu de colores (paleta + «Otro color…»). El cambio se puede deshacer. */
     void addToMenu (juce::PopupMenu&, te::Track&, juce::Component* calloutTarget);
+
+    /** Color con el que se dibuja un marcador: el suyo o, si no tiene, naranja (simple) o cian (de ciclo). */
+    juce::Colour of (const te::MarkerClip&);
+
+    /** Color de uno o varios marcadores (paleta, «El de siempre» y «Otro color…»). El cambio se puede deshacer. */
+    juce::PopupMenu markerMenu (const juce::Array<te::MarkerClip*>&, std::function<void()> onChange, juce::Component* calloutTarget);
 
     /** Color propio de los clips (paleta + «Como la pista»). El cambio se puede deshacer. */
     void addToMenu (juce::PopupMenu&, const juce::Array<te::Clip*>&);

@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.11.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.12.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -140,13 +140,15 @@ set(TXSTUDIO_APP_SOURCES
 
 target_sources(TxStudio PRIVATE Source/Main.cpp ${TXSTUDIO_APP_SOURCES})
 
+# La version, solo en los archivos que la muestran: asi cambiarla no obliga a compilar otra vez JUCE y Tracktion
+set_source_files_properties(Source/Main.cpp Source/ui/Dialogs.cpp PROPERTIES
+    COMPILE_DEFINITIONS "TXSTUDIO_VERSION=\"${PROJECT_VERSION}\"")
+
 target_include_directories(TxStudio PRIVATE Source)
 
 target_compile_definitions(TxStudio PRIVATE
-    TXSTUDIO_VERSION="${PROJECT_VERSION}"
     TXSTUDIO_PRODUCT_NAME="${TXSTUDIO_PRODUCT_NAME}"
     JUCE_APPLICATION_NAME_STRING="${TXSTUDIO_PRODUCT_NAME}"
-    JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}"
     JUCE_PLUGINHOST_VST3=1
     JUCE_PLUGINHOST_AU=0
     JUCE_PLUGINHOST_LADSPA=0

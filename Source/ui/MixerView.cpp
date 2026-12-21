@@ -16,7 +16,7 @@ namespace txs
 
 namespace
 {
-    constexpr int defaultStripWidth = 100, minStripWidth = 84, maxStripWidth = 240, masterWidth = 168, monitorWidth = 132;
+    constexpr int defaultStripWidth = 100, minStripWidth = 84, maxStripWidth = 240, masterWidth = 168, monitorWidth = 148;
     const juce::Identifier txStripWidth ("txMixerWidth");
 
     //==========================================================================

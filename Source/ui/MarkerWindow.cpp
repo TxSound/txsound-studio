@@ -1,5 +1,6 @@
 #include "MarkerWindow.h"
 #include "Dialogs.h"
+#include "TrackColours.h"
 
 
 namespace txs
@@ -100,16 +101,18 @@ MarkerList::MarkerList (AppContext& c) : ctx (c)
     auto& h = table.getHeader();
     const auto flags = juce::TableHeaderComponent::visible | juce::TableHeaderComponent::resizable;
     h.addColumn (T ("Nº"), number, 40, 30, 60, flags);
+    h.addColumn ("Color", colour, 52, 44, 80, flags);
     h.addColumn ("Inicio", start, 126, 116, 180, flags);
     h.addColumn ("Final", end, 126, 116, 180, flags);
     h.addColumn ("Nombre", name, 170, 80, 500, flags);
-    h.addColumn (T ("Anotación"), note, 270, 80, 1200, flags);
+    h.addColumn (T ("Anotación"), note, 218, 80, 1200, flags);
     h.setColour (juce::TableHeaderComponent::backgroundColourId, juce::Colour (0xff252930));
     h.setColour (juce::TableHeaderComponent::textColourId, txui::dim);
     h.setColour (juce::TableHeaderComponent::outlineColourId, txui::border);
     h.setColour (juce::TableHeaderComponent::highlightColourId, juce::Colour (0xff30353e));
     h.setStretchToFitActive (true);
     table.setModel (this);
+    table.setMultipleSelectionEnabled (true);
     table.setRowHeight (26);
     table.setColour (juce::ListBox::backgroundColourId, juce::Colour (0xff15181c));
     HelpCatalog::tag (table, "markers.list");
@@ -125,11 +128,13 @@ MarkerList::MarkerList (AppContext& c) : ctx (c)
     exportButton.onClick = [this] { if (auto m = selected()) Dialogs::showExportCycle (ctx, *m); };
     deleteButton.onClick = [this]
     {
-        if (auto m = selected())
-        {
-            m->edit.getUndoManager().beginNewTransaction (T ("Eliminar marcador"));
-            Markers::remove (*m);
-        }
+        juce::Array<Markers::Ptr> doomed;
+        for (auto m : allSelected()) doomed.add (m);
+        if (doomed.isEmpty()) return;
+
+        doomed.getFirst()->edit.getUndoManager().beginNewTransaction (T ("Eliminar marcador"));
+        for (auto& m : doomed) Markers::remove (*m);
+        table.deselectAllRows();
     };
 
     updateButtons();
@@ -156,8 +161,9 @@ void MarkerList::resized()
 void MarkerList::updateButtons()
 {
     auto m = selected();
-    for (auto* b : { &gotoButton, &editButton, &deleteButton })
+    for (auto* b : { &gotoButton, &editButton })
         b->setEnabled (m != nullptr);
+    deleteButton.setEnabled (table.getNumSelectedRows() > 0);
     exportButton.setEnabled (m != nullptr && Markers::isCycle (*m));
 }
 
@@ -174,6 +180,13 @@ void MarkerList::paintCell (juce::Graphics& g, int row, int column, int w, int h
 
     const bool cycle = Markers::isCycle (*m), tc = column == start || column == end;
     juce::String s;
+
+    if (column == colour)
+    {
+        g.setColour (TrackColours::of (*m));
+        g.fillRoundedRectangle (juce::Rectangle<float> (0, 0, (float) w, (float) h).reduced (8.0f, 6.0f), 3.0f);
+        return;
+    }
 
     if (column == number)               s = juce::String (row + 1);
     else if (column == start)           s = SessionTc::format (m->edit, Markers::timeOf (*m));
@@ -192,8 +205,36 @@ juce::String MarkerList::getCellTooltip (int row, int column)
     return m != nullptr && (column == name || column == note) ? Markers::note (*m) : juce::String();
 }
 
-void MarkerList::cellDoubleClicked (int row, int, const juce::MouseEvent&)
+juce::Array<te::MarkerClip*> MarkerList::allSelected() const
 {
+    juce::Array<te::MarkerClip*> r;
+    const auto rows = table.getSelectedRows();
+    for (int i = 0; i < rows.size(); ++i)
+        if (auto m = at (rows[i])) r.add (m);
+    return r;
+}
+
+/** Clic en el color, o clic derecho en la fila: paleta. Con varias filas elegidas, para todas. */
+void MarkerList::cellClicked (int, int column, const juce::MouseEvent& e)
+{
+    if (column != colour && ! e.mods.isPopupMenu())
+        return;
+
+    if (e.mods.isShiftDown() || e.mods.isCommandDown() || allSelected().isEmpty())
+        return;
+
+    auto colours = TrackColours::markerMenu (allSelected(), [safe = juce::Component::SafePointer<MarkerList> (this)]
+                                             { if (safe != nullptr) safe->table.repaint(); }, &table);
+    juce::PopupMenu m;
+    if (column == colour)   m = colours;
+    else                    m.addSubMenu ("Color", colours);
+    m.showMenuAsync ({});
+}
+
+void MarkerList::cellDoubleClicked (int row, int column, const juce::MouseEvent&)
+{
+    if (column == colour) return;
+
     if (auto m = at (row))
         Markers::goTo (*m);
 }
@@ -209,22 +250,24 @@ void MarkerList::timerCallback()
             if (f == 1 || Markers::isCycle (*m) == (f == 3))
             {
                 now.add (m);
-                sig << m->itemID.toString() << m->getName() << Markers::timeOf (*m) << "-" << Markers::endOf (*m) << Markers::note (*m) << ";";
+                sig << m->itemID.toString() << m->getName() << Markers::timeOf (*m) << "-" << Markers::endOf (*m) << Markers::note (*m) << Markers::colour (*m).toString() << ";";
             }
 
     if (sig == signature)
         return;
 
-    const auto keep = Markers::Ptr (selected());
+    juce::Array<Markers::Ptr> keep;
+    for (auto m : allSelected()) keep.add (m);
     signature = sig;
     markers.clear();
     for (auto m : now) markers.add (m);
     table.updateContent();
 
-    if (const int row = keep != nullptr ? now.indexOf (keep.get()) : -1; row >= 0)
-        table.selectRow (row, true);
-    else
-        table.deselectAllRows();
+    juce::SparseSet<int> rows;
+    for (auto& k : keep)
+        if (const int row = now.indexOf (k.get()); row >= 0)
+            rows.addRange ({ row, row + 1 });
+    table.setSelectedRows (rows, juce::dontSendNotification);
 
     updateButtons();
     table.repaint();

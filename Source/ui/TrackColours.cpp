@@ -70,12 +70,11 @@ namespace
                    private juce::ChangeListener
     {
     public:
-        explicit Picker (te::Track& t) : track (&t)
+        Picker (juce::Colour current, std::function<void (juce::Colour)> f) : apply (std::move (f))
         {
-            selector.setCurrentColour (of (t), juce::dontSendNotification);
+            selector.setCurrentColour (current, juce::dontSendNotification);
             selector.addChangeListener (this);
             addAndMakeVisible (selector);
-            t.edit.getUndoManager().beginNewTransaction (T ("Color de pista"));
             setSize (300, 280);
         }
 
@@ -84,11 +83,10 @@ namespace
     private:
         void changeListenerCallback (juce::ChangeBroadcaster*) override
         {
-            if (track != nullptr)
-                track->setColour (selector.getCurrentColour().withAlpha (1.0f));
+            apply (selector.getCurrentColour().withAlpha (1.0f));
         }
 
-        te::Track::Ptr track;
+        std::function<void (juce::Colour)> apply;
         juce::ColourSelector selector { juce::ColourSelector::showColourAtTop
                                       | juce::ColourSelector::showSliders
                                       | juce::ColourSelector::showColourspace };
@@ -117,11 +115,61 @@ void addToMenu (juce::PopupMenu& menu, te::Track& track, juce::Component* target
         if (t == nullptr || safeTarget == nullptr)
             return;
 
-        juce::CallOutBox::launchAsynchronously (std::make_unique<Picker> (*t),
+        t->edit.getUndoManager().beginNewTransaction (T ("Color de pista"));
+        juce::CallOutBox::launchAsynchronously (std::make_unique<Picker> (of (*t), [t] (juce::Colour c) { t->setColour (c); }),
                                                 safeTarget->getScreenBounds(), nullptr);
     });
 
     menu.addSubMenu (T ("Color de pista"), colours);
+}
+
+juce::Colour of (const te::MarkerClip& m)
+{
+    const auto c = Markers::colour (m);
+    return ! c.isTransparent() ? c : Markers::isCycle (m) ? txui::accent : txui::warm;
+}
+
+juce::PopupMenu markerMenu (const juce::Array<te::MarkerClip*>& markers, std::function<void()> onChange, juce::Component* target)
+{
+    juce::PopupMenu menu;
+
+    if (markers.isEmpty())
+        return menu;
+
+    juce::Array<Markers::Ptr> keep;
+    for (auto m : markers) keep.add (m);
+
+    auto change = [keep, onChange] (juce::Colour c)
+    {
+        for (auto& m : keep) Markers::setColour (*m, c);
+        if (onChange) onChange();
+    };
+    auto begin = [keep] { keep.getFirst()->edit.getUndoManager().beginNewTransaction (T ("Color de marcador")); };
+
+    const auto current = Markers::colour (*markers.getFirst());
+    menu.addItem (T ("El de siempre"), true, current.isTransparent(), [begin, change] { begin(); change ({}); });
+    menu.addSeparator();
+
+    for (auto& s : palette())
+    {
+        juce::PopupMenu::Item item (T (s.name));
+        item.image = swatchImage (s.colour);
+        item.isTicked = current == s.colour;
+        item.action = [begin, change, c = s.colour] { begin(); change (c); };
+        menu.addItem (std::move (item));
+    }
+
+    menu.addSeparator();
+    juce::Component::SafePointer<juce::Component> safeTarget (target);
+    menu.addItem (T ("Otro color…"), [begin, change, safeTarget, now = of (*markers.getFirst())]
+    {
+        if (safeTarget == nullptr)
+            return;
+
+        begin();
+        juce::CallOutBox::launchAsynchronously (std::make_unique<Picker> (now, change), safeTarget->getScreenBounds(), nullptr);
+    });
+    return menu;
 }
 
 void addToMenu (juce::PopupMenu& menu, const juce::Array<te::Clip*>& clips)

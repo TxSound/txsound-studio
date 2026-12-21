@@ -19,18 +19,20 @@ public:
     void paint (juce::Graphics& g) override     { g.fillAll (juce::Colour (0xff1b1e23)); }
 
 private:
-    enum Column { number = 1, start, end, name, note };
+    enum Column { number = 1, start, end, name, note, colour };
 
     int getNumRows() override                   { return markers.size(); }
     void paintRowBackground (juce::Graphics&, int row, int w, int h, bool selected) override;
     void paintCell (juce::Graphics&, int row, int column, int w, int h, bool selected) override;
     void cellDoubleClicked (int row, int column, const juce::MouseEvent&) override;
+    void cellClicked (int row, int column, const juce::MouseEvent&) override;
     juce::String getCellTooltip (int row, int column) override;
     void selectedRowsChanged (int) override     { updateButtons(); }
     void timerCallback() override;
 
     te::MarkerClip* at (int row) const          { return juce::isPositiveAndBelow (row, markers.size()) ? markers[row].get() : nullptr; }
-    te::MarkerClip* selected() const            { return at (table.getSelectedRow()); }
+    te::MarkerClip* selected() const            { return table.getNumSelectedRows() == 1 ? at (table.getSelectedRow()) : nullptr; }
+    juce::Array<te::MarkerClip*> allSelected() const;
     void updateButtons();
 
     AppContext& ctx;

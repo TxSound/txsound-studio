@@ -315,6 +315,8 @@ int main (int argc, char** argv)
                 ciclos = Markers::getCycles (e);
                 ver (ciclos.size() == 2 && ciclos[0]->getName() == cl->getName() && std::abs (Markers::endOf (*ciclos[0]) - cl->getPosition().getEnd().inSeconds()) < 1.0e-6, "de un clip: su tramo y su nombre");
                 Markers::setNote (*Markers::add (e, 7.0, "Entra la voz"), "Bajar la cama");
+                Markers::setColour (*Markers::getAll (e)[1], juce::Colour (0xffd86fc0));
+                if (ciclos.size() == 2) Markers::setColour (*ciclos[1], juce::Colour (0xff4caf6a));
                 r.esperar (150);
                 foto ("20-marcadores.png");
 
@@ -336,6 +338,17 @@ int main (int argc, char** argv)
                     guardar (lista, "21-lista.png");
                     auto tabla = buscar<juce::TableListBox> (lista);
                     ver (tabla != nullptr && tabla->getTableListBoxModel()->getNumRows() == 3, "la lista muestra los tres marcadores");
+                    if (tabla != nullptr)
+                    {
+                        juce::SparseSet<int> todas;
+                        todas.addRange ({ 0, 3 });
+                        tabla->setSelectedRows (todas);
+                        r.esperar (50);
+                        Markers::setColour (*Markers::getAll (e)[0], juce::Colour (0xff9b6fd6));
+                        r.esperar (400);
+                        ver (tabla->getNumSelectedRows() == 3, "cambiar un color no pierde lo seleccionado", juce::String (tabla->getNumSelectedRows()));
+                        Markers::setColour (*Markers::getAll (e)[0], {});
+                    }
                     lista.setLookAndFeel (nullptr);
                 }
                 if (ciclos.size() == 2)

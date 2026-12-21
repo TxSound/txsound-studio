@@ -127,6 +127,15 @@ int pruebasExportar()
         ver (cerca (Markers::timeOf (*c1), 1.0) && cerca (Markers::endOf (*c1), 3.0), "y se deshace de una vez");
         e.tempoSequence.getTempos()[0]->setBpm (71.0);
         ver (cerca (Markers::timeOf (*c2), 5.0) && cerca (Markers::endOf (*c2), 7.5), "de ciclo: no se mueve al cambiar el tempo", juce::String (Markers::endOf (*c2), 6));
+        ver (Markers::colour (*c1).isTransparent(), "marcadores: sin color propio de entrada");
+        e.getUndoManager().beginNewTransaction();
+        Markers::setColour (*c1, juce::Colour (0xff4caf6a));
+        ver (Markers::colour (*c1) == juce::Colour (0xff4caf6a) && Markers::colour (*c2).isTransparent(), "color propio de un marcador");
+        e.getUndoManager().undo();
+        ver (Markers::colour (*c1).isTransparent(), "y se deshace");
+        Markers::setColour (*c2, juce::Colour (0xffd86fc0));
+        Markers::setColour (*c2, {});
+        ver (Markers::colour (*c2).isTransparent(), "volver al de siempre");
         Markers::goTo (*c2);
         ver (cerca (e.getTransport().getPosition().inSeconds(), 5.0) && cerca (e.getTransport().getLoopRange().getEnd().inSeconds(), 7.5), "ir a uno de ciclo pone ahi la zona de ciclo");
 

@@ -29,6 +29,10 @@ bool isCycle (const te::MarkerClip&);
 double endOf (te::MarkerClip&);                             // el de un marcador simple es su inicio
 void setRange (te::MarkerClip&, double start, double end);  // solo los de ciclo
 
+/** Color propio; transparente si lleva el de siempre. */
+juce::Colour colour (const te::MarkerClip&);
+void setColour (te::MarkerClip&, juce::Colour);             // transparente: vuelve al de siempre
+
 juce::String note (const te::MarkerClip&);
 void setNote (te::MarkerClip&, const juce::String&);
 

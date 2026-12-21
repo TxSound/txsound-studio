@@ -54,7 +54,7 @@ public:
             const bool dragging = m == dragMarker.get();
             juce::Path flag;
             flag.addTriangle (x, 0.0f, x + 8.0f, 0.0f, x, 10.0f);
-            g.setColour (dragging ? txui::accent : txui::warm);
+            g.setColour (dragging ? TrackColours::of (*m).brighter (0.5f) : TrackColours::of (*m));
             g.fillPath (flag);
             g.drawVerticalLine ((int) x, 0.0f, (float) markerH);
             g.setColour (txui::text);
@@ -114,9 +114,10 @@ public:
 
         const bool dragging = &m == dragMarker.get();
         const auto r = juce::Rectangle<float> (x1, (float) markerH + 1.0f, juce::jmax (2.0f, x2 - x1), (float) cycleH - 2.0f);
-        g.setColour (txui::accent.withAlpha (dragging ? 0.5f : 0.22f));
+        const auto colour = TrackColours::of (m);
+        g.setColour (colour.withAlpha (dragging ? 0.6f : 0.32f));
         g.fillRoundedRectangle (r, 3.0f);
-        g.setColour (txui::accent.withAlpha (0.8f));
+        g.setColour (colour.withAlpha (0.85f));
         g.drawRoundedRectangle (r, 3.0f, 1.0f);
 
         // El nombre se queda a la vista aunque el inicio este fuera
@@ -732,9 +733,9 @@ public:
         drawBarLines (g, *e);
 
         // Marcadores: linea fina en todas las pistas
-        g.setColour (txui::warm.withAlpha (0.35f));
         for (auto mk : Markers::getAll (*e))
         {
+            g.setColour (TrackColours::of (*mk).withAlpha (0.4f));
             g.drawVerticalLine ((int) owner.timeToX (Markers::timeOf (*mk)), 0.0f, (float) getHeight());
             if (Markers::isCycle (*mk))
                 g.drawVerticalLine ((int) owner.timeToX (Markers::endOf (*mk)), 0.0f, (float) getHeight());
@@ -3019,6 +3020,7 @@ void EditView::showMarkerMenu (te::MarkerClip& mk)
                              + (cycle ? " - " + SessionTc::format (mk.edit, Markers::endOf (mk)) : juce::String()));
     menu.addItem (T ("Editar… (nombre, TC y anotación)"), [this, m = P (&mk)] { editMarker (*m); });
     menu.addItem (T ("Ir al marcador"), [m = P (&mk)] { m->edit.getTransport().setPosition (m->getPosition().getStart()); });
+    menu.addSubMenu ("Color", TrackColours::markerMenu ({ &mk }, [this] { ruler->repaint(); lanes->repaint(); }, ruler.get()));
 
     if (cycle)
     {
