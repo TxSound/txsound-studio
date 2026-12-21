@@ -6,9 +6,9 @@
 namespace te = tracktion;
 
 inline int fallos = 0;
-inline void ver (bool ok, const char* que)
+inline void ver (bool ok, const char* que, const juce::String& valor = {})
 {
-    std::printf ("%s  %s\n", ok ? "bien " : "FALLO", que);
+    std::printf ("%s  %s%s\n", ok ? "bien " : "FALLO", que, valor.isEmpty() ? "" : (" [" + valor + "]").toRawUTF8());
     if (! ok) ++fallos;
 }
 

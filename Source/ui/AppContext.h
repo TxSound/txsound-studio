@@ -35,7 +35,7 @@ namespace Fmt
     inline juce::String minSec (double seconds)
     {
         const auto ms = juce::roundToInt (std::abs (seconds) * 1000.0);
-        return juce::String::formatted ("%s%d:%02d.%03d", seconds < 0 ? "-" : "", ms / 60000, (ms / 1000) % 60, ms % 1000);
+        return (seconds < 0 ? "-" : "") + juce::String::formatted ("%d:%02d.%03d", ms / 60000, (ms / 1000) % 60, ms % 1000);
     }
 
     inline juce::String barsBeats (te::Edit& edit, te::TimePosition t)

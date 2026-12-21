@@ -1,13 +1,13 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 18 dic 2026 · Versión en curso: **0.4.3** · S1, S2 y S2b probadas (0.3.0). Pulido 0.3.1 (rama `s2c-pulido`) y **S8 Controladoras DAW** (rama `s8-controladoras`, sobre la anterior): pendientes de prueba real. Después, S3 vídeo.
+Última actualización: 21 dic 2026 · Versión en curso: **0.5.0** (rama `s2c-edicion`, sobre `s8-controladoras`) · S1, S2 y S2b probadas (0.3.0). **S8 Controladoras** cerrada en 0.4.4 sin más pruebas con la Avid S3. **S2c Edición y grabación**: pendiente de prueba real. Después, S2d automatización y S3 vídeo.
 
 ## Producto
 
 | | |
 | --- | --- |
 | Nombre | **TxSound Studio** (marca TxSound) |
-| Precio | **Gratis siempre**, GPLv3. No hay edición de pago ni licencia |
+| Precio | **Gratis siempre**, GPLv3. Un único producto: sin ediciones (ni «Edu» ni «Pro») y sin licencia. En el Hub, solo «Gratis». EDU y Pro son cosa de los plugins |
 | Plataforma | Windows primero (ASIO + WASAPI). Código preparado para macOS (sin dependencias de Windows fuera de JUCE) |
 | Objetivo | Piezas audiovisuales cortas (autopromos de TV, spots, piezas de redes) de principio a fin: importar AAF y vídeo con timecode → grabar (también con TxSound Connect insertado) → editar tomas → procesar con la suite TxSound → exportar a Pro Tools/Nuendo. No es para cine ni series. Prioridad absoluta: fiabilidad |
 
@@ -31,6 +31,9 @@
 | 18 dic 2026 | Plan por fases: S1 puesta al día · S2 timecode (sesión en TC, 00:00:00:00 por defecto e inicio configurable; colocar cada clip o pieza en el TC que se escriba; el vídeo y el AAF importados respetan su TC de origen; marcadores; ciclo ajustado a la selección de clips) · S2b mezcla para post (envíos a pistas de efectos, buses y grupos para stems, master y buses a cualquier salida de la interfaz) · S3 vídeo (FFmpeg dinámico, LGPL; sin el VideoComponent de JUCE) · S4 importar AAF (LibAAF, solo lectura) · S5 TxSound Connect como VST3 insertado (sin mezclar su código) · S6 exportación WAV BWF con TC (mezcla y stems; AAF de salida más adelante) · S7 asistente y pulido. Ninguna fase avanza sin prueba real de Chema |
 | 18 dic 2026 | Ventanas para trabajar con varios monitores: Edición, Mezcla y Vídeo independientes, cada una en cualquier monitor y recordando posición y tamaño. El vídeo de S3, en su ventana y a pantalla completa en el monitor elegido, compatible con la gestión de vídeo de TxSound Connect (que envía la imagen a Dirección y Locución) |
 | 18 dic 2026 | S8 Controladoras DAW adelantada antes de S3: Mackie Control (el de Tracktion) y HUI (propio), sin EUCON. Pensado para la Avid S3 de Chema vía EuControl en modo Mackie Control/HUI |
+| 21 dic 2026 | La Avid S3 no se usa más para probar Studio: configurar EuControl para Studio (MIDI Setup 1-4 y Studio en Applications) dejó a Pro Tools y Nuendo sin reconocerla. Las controladoras se prueban con un emulador. La interfaz no nombra ningún modelo; EuControl solo sale en la ayuda, con el aviso de que puede interferir con EUCON |
+| 21 dic 2026 | Studio abre solo los puertos MIDI de la controladora elegida (Tracktion los abría todos, y en Windows un puerto lo tiene un único programa) |
+| 21 dic 2026 | Plan: S2c edición y grabación · **S2d automatización** (volumen, panorama, mute, envíos y parámetros de plugins; modos lectura, toque, enganche y escritura; también desde la controladora) antes de S3 · el **talkback** entra en S5, con Connect |
 
 ## Pendiente de decidir
 
@@ -65,6 +68,25 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.5.0 — S2c Edición y grabación (rama `s2c-edicion`, 21 dic 2026)
+
+- **Línea de ganancia del clip** (Ctrl+Mayús+G): al señalar se marca la palabra o la sílaba y se arrastra arriba o abajo. Mayús: el otro nivel; Alt + arrastrar: tramo a mano; Ctrl: ajuste fino; doble clic: 0 dB. Con ella activa el clip se mueve desde la barra del nombre. De -60 a +18 dB, rampas de 10 ms. Va en el archivo (mover, recortar o dividir no la descoloca) y suena igual al exportar. Las sílabas se detectan por el nivel de la voz, sin reconocimiento de habla: son **aproximadas**.
+- **Grabación**: Sustituir o Mezclar; pinchazo in/out con pre-roll sobre la zona de la regla; pinchazo al vuelo (Grabar entra y sale sin parar); en ciclo, cada vuelta es una toma del mismo clip. Las tomas se ven en carriles y se eligen con un clic. En ciclo siempre se apilan tomas. Límites del motor: pinchazo de 0,5 s y ciclo de 2 s como mínimo.
+- **Mover** clips al cursor, inicio, final o marcador (clic derecho > Mover); varios seleccionados se mueven en bloque. **Rejilla** por frames, segundos, compases o tiempos (pulsar Ctrl ya arrastrando la ignora; Ctrl + clic sigue siendo selección múltiple). **Desplazar** paso a paso: Ctrl + flechas los clips, flechas el cursor.
+- **Carpetas de enrutamiento**: un grupo que además agrupa y pliega sus pistas; lo que se mete dentro sale por él. **Reordenar** arrastrando la cabecera; en la franja central de una carpeta, entra en ella.
+- **Solo**: se suman; Ctrl + clic exclusivo, Alt + clic solo safe; encadenado por el enrutamiento (suenan los grupos y FX por los que pasa la pista, y las pistas que alimentan un grupo en solo).
+- **Color de clip** independiente del de la pista.
+- **Puertos MIDI**: solo se abren los de la controladora elegida. Si otro programa los tiene, sale un único aviso (antes, uno por puerto).
+- Corregido: abrir una sesión pasada por línea de comandos (doble clic en `.txstudio`) y un carácter extraño que podía salir en el contador de minutos.
+- **Pruebas**: motor 247 comprobaciones (`base`, `edicion`, `grabacion`; la grabación, con una tarjeta de sonido simulada) y `TxStudioUiTests`, 25 con la ventana completa y el ratón simulado. Sin probar con tarjeta real ni voz real.
+
+### 0.4.4 — Cierre de las controladoras (rama `s8-controladoras`, 21 dic 2026)
+
+- Con la S3 se comprobó que faders, solo, mute y pan funcionan y que el 0 dB calibra; la escala intermedia iba mal y en modo Mackie no llega a +12.
+- **Asistente de calibración**: se saltan las marcas a las que el fader no llega y el tope es el máximo real de la controladora.
+- **Curva por defecto** para Mackie Control estándar. Es una estimación razonable: no está comprobada con una Mackie física.
+- Pruebas con un emulador de Mackie Control y HUI (sin hardware).
 
 ### 0.4.3 — Escala de fader calibrada por puntos (rama `s8-controladoras`, 20 dic 2026)
 

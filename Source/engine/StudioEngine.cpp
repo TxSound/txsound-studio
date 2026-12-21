@@ -138,10 +138,10 @@ namespace
 }
 
 //==============================================================================
-StudioEngine::StudioEngine()
+StudioEngine::StudioEngine (const juce::String& settingsName)
 {
     Controllers::openOnlyChosenPorts();
-    engine = std::make_unique<te::Engine> ("TxSound Studio",
+    engine = std::make_unique<te::Engine> (settingsName,
                                            std::make_unique<StudioUIBehaviour> (*this),
                                            std::make_unique<StudioEngineBehaviour>());
 

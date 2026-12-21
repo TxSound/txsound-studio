@@ -25,7 +25,7 @@ class StudioEngine : public juce::ChangeBroadcaster,
                      private juce::AsyncUpdater
 {
 public:
-    StudioEngine();
+    explicit StudioEngine (const juce::String& settingsName = "TxSound Studio");      // las pruebas usan otros ajustes
     ~StudioEngine() override;
 
     te::Engine& getEngine()                         { return *engine; }

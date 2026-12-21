@@ -98,8 +98,7 @@ set(TXSTUDIO_S2C_SOURCES
     Source/engine/Recorder.cpp
     Source/engine/Takes.cpp)
 
-target_sources(TxStudio PRIVATE
-    Source/Main.cpp
+set(TXSTUDIO_APP_SOURCES
     Source/engine/StudioEngine.cpp
     Source/engine/MeterTapPlugin.cpp
     Source/engine/TrackHelpers.cpp
@@ -128,6 +127,8 @@ target_sources(TxStudio PRIVATE
     Source/ui/HelpBar.cpp
     Source/edu/HelpCatalog.cpp
     Source/edu/Shortcuts.cpp)
+
+target_sources(TxStudio PRIVATE Source/Main.cpp ${TXSTUDIO_APP_SOURCES})
 
 target_include_directories(TxStudio PRIVATE Source)
 
@@ -212,4 +213,17 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     add_test(NAME TxStudioEngineTests COMMAND TxStudioEngineTests base)
     add_test(NAME TxStudioEditTests COMMAND TxStudioEngineTests edicion)
     add_test(NAME TxStudioRecordTests COMMAND TxStudioEngineTests grabacion)
+
+    # Interfaz completa con raton simulado dentro del programa (ventana fuera de la pantalla)
+    juce_add_console_app(TxStudioUiTests PRODUCT_NAME "TxStudioUiTests")
+    target_sources(TxStudioUiTests PRIVATE Tests/UiTests.cpp Tests/EdicionTests.cpp ${TXSTUDIO_APP_SOURCES})
+    target_include_directories(TxStudioUiTests PRIVATE Source common/Source)
+    target_compile_definitions(TxStudioUiTests PRIVATE ${_txdefs} JUCE_ASIO=0)
+    target_link_libraries(TxStudioUiTests PRIVATE
+        TxStudioData txsound_common
+        tracktion::tracktion_core tracktion::tracktion_engine tracktion::tracktion_graph
+        juce::juce_audio_devices juce::juce_audio_processors juce::juce_audio_utils juce::juce_cryptography juce::juce_dsp
+        juce::juce_recommended_config_flags)
+    add_test(NAME TxStudioUiTests COMMAND TxStudioUiTests)
+    set_tests_properties(TxStudioUiTests PROPERTIES RUN_SERIAL TRUE)
 endif()

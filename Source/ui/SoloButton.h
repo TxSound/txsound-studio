@@ -20,15 +20,15 @@ public:
         setWantsKeyboardFocus (false);
         setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffe8c547));
         HelpCatalog::tag (*this, "track.solo");
-        onClick = [this]
-        {
-            const auto mods = juce::ModifierKeys::getCurrentModifiersRealtime();
+    }
 
-            if (mods.isAltDown())   Solo::setSafe (*track, ! Solo::isSafe (*track));
-            else                    Solo::toggle (*track, mods.isCommandDown());
+    using juce::TextButton::clicked;
+    void clicked (const juce::ModifierKeys& mods) override
+    {
+        if (mods.isAltDown())   Solo::setSafe (*track, ! Solo::isSafe (*track));
+        else                    Solo::toggle (*track, mods.isCommandDown());
 
-            update();
-        };
+        update();
     }
 
     void update()
