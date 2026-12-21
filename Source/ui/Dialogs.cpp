@@ -5,6 +5,7 @@
 #include "engine/TrackHelpers.h"
 #include "ExportDialog.h"
 #include "MarkerWindow.h"
+#include "ShortcutEditor.h"
 #include "ui/Logo.h"
 
 #include "engine/Controllers.h"
@@ -829,61 +830,6 @@ namespace
         juce::ToggleButton logToggle;
     };
 
-    class ShortcutsTab : public juce::Component
-    {
-    public:
-        ShortcutsTab (AppContext& c, std::function<void()> changed) : ctx (c), onChanged (std::move (changed))
-        {
-            label.setText (T ("Perfil de atajos de teclado"), juce::dontSendNotification);
-            addAndMakeVisible (label);
-
-            auto ids = Shortcuts::getProfileIds();
-
-            for (int i = 0; i < ids.size(); ++i)
-                profile.addItem (T ("Estilo ") + Shortcuts::getProfileName (ids[i]), i + 1);
-
-            profile.setSelectedItemIndex (juce::jmax (0, ids.indexOf (Dialogs::getShortcutProfile (ctx.studio.getEngine()))),
-                                          juce::dontSendNotification);
-            profile.onChange = [this, ids]
-            {
-                Dialogs::setShortcutProfile (ctx.studio.getEngine(), ids[profile.getSelectedItemIndex()]);
-
-                if (onChanged)
-                    onChanged();
-
-                refresh();
-            };
-            addAndMakeVisible (profile);
-
-            table.setMultiLine (true);
-            table.setReadOnly (true);
-            table.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 13.0f, juce::Font::plain));
-            addAndMakeVisible (table);
-            refresh();
-        }
-
-        void refresh()
-        {
-            table.setText (Shortcuts::describeProfile (ctx.commands, Dialogs::getShortcutProfile (ctx.studio.getEngine())));
-        }
-
-        void resized() override
-        {
-            auto r = getLocalBounds().reduced (10);
-            auto top = r.removeFromTop (30);
-            label.setBounds (top.removeFromLeft (220));
-            profile.setBounds (top.removeFromLeft (260));
-            r.removeFromTop (10);
-            table.setBounds (r);
-        }
-
-        AppContext& ctx;
-        std::function<void()> onChanged;
-        juce::Label label;
-        juce::ComboBox profile;
-        juce::TextEditor table;
-    };
-
     class SettingsComponent : public juce::Component
     {
     public:
@@ -898,7 +844,7 @@ namespace
                                                                        prefs.getChildFile ("PluginsQueFallan.txt"),
                                                                        &c.studio.getEngine().getPropertyStorage().getPropertiesFile(),
                                                                        true), true);
-            tabs.addTab ("Atajos", bg, new ShortcutsTab (c, std::move (shortcutsChanged)), true);
+            tabs.addTab ("Atajos", bg, new ShortcutEditor (c, std::move (shortcutsChanged)), true);
             tabs.addTab ("Controladoras", bg, new ControllersTab (c), true);
             tabs.setCurrentTabIndex ((int) tab);
             addAndMakeVisible (tabs);
@@ -1064,7 +1010,8 @@ namespace Dialogs
 {
     juce::String getShortcutProfile (te::Engine& e)
     {
-        return e.getPropertyStorage().getPropertiesFile().getValue (profileKey, "protools");
+        const auto id = e.getPropertyStorage().getPropertiesFile().getValue (profileKey, "protools");
+        return Shortcuts::getProfileIds().contains (id) ? id : juce::String ("protools");      // un propio puede haberse borrado
     }
 
     void setShortcutProfile (te::Engine& e, const juce::String& id)

@@ -1,4 +1,5 @@
 #include "Shortcuts.h"
+#include "ui/Text.h"
 
 namespace txs::Shortcuts
 {
@@ -321,20 +322,109 @@ namespace
 
         return profiles[0];
     }
+
+    /** Perfil propio: la lista completa de teclas. lastKnown: la ultima orden que existia al guardarlo; las que se
+        anadan a Studio despues toman la tecla del perfil original, si esta libre. */
+    struct Own { juce::String id, name, base; std::vector<Binding> keys; };
+    std::vector<Own>& owned()                       { static std::vector<Own> v; return v; }
+
+    Own* findOwn (const juce::String& id)
+    {
+        for (auto& o : owned())
+            if (o.id == id)
+                return &o;
+
+        return nullptr;
+    }
+
+    std::vector<Binding> bindingsOf (const juce::String& id)
+    {
+        if (auto o = findOwn (id))
+            return o->keys;
+
+        return find (id).bindings();
+    }
+
+    const juce::Identifier profileTag ("PROFILE"), keyTag ("KEY");
+
+    std::unique_ptr<juce::XmlElement> toXml (const Own& o)
+    {
+        auto x = std::make_unique<juce::XmlElement> (profileTag);
+        x->setAttribute ("id", o.id);
+        x->setAttribute ("name", o.name);
+        x->setAttribute ("base", o.base);
+        x->setAttribute ("lastKnown", (int) Cmd::lastCommand);
+
+        for (auto& b : o.keys)
+        {
+            auto k = x->createNewChildElement (keyTag);
+            k->setAttribute ("command", b.cmd);
+            k->setAttribute ("key", b.key.getTextDescription());
+        }
+
+        return x;
+    }
+
+    std::optional<Own> fromXml (const juce::XmlElement& x)
+    {
+        Own o { x.getStringAttribute ("id"), x.getStringAttribute ("name").trim(), x.getStringAttribute ("base"), {} };
+
+        if (! x.hasTagName (profileTag) || o.name.isEmpty())
+            return {};
+
+        for (auto k : x.getChildWithTagNameIterator (keyTag))
+        {
+            const Binding b { k->getIntAttribute ("command"), KP::createFromDescription (k->getStringAttribute ("key")) };
+
+            if (b.key.isValid() && b.cmd >= Cmd::newSession && b.cmd <= Cmd::lastCommand)
+                o.keys.push_back (b);
+        }
+
+        for (auto& b : find (o.base).bindings())
+            if (b.cmd > x.getIntAttribute ("lastKnown", (int) Cmd::lastCommand)
+                 && std::none_of (o.keys.begin(), o.keys.end(), [&b] (auto& k) { return k.key == b.key; }))
+                o.keys.push_back (b);
+
+        return o;
+    }
+
+    juce::String newId()                            { return "own-" + juce::Uuid().toString().substring (0, 12); }
+
+    juce::String freeName (juce::String name)
+    {
+        name = name.trim().isEmpty() ? juce::String ("Mi perfil") : name.trim().substring (0, 60);
+        juce::StringArray used;
+        for (auto& p : profiles) used.add (p.name);
+        for (auto& o : owned()) used.add (o.name);
+
+        if (! used.contains (name, true))
+            return name;
+
+        for (int i = 2;; ++i)
+            if (const auto s = name + " " + juce::String (i); ! used.contains (s, true))
+                return s;
+    }
 }
 
 juce::StringArray getProfileIds()
 {
     juce::StringArray r;
     for (auto& p : profiles) r.add (p.id);
+    for (auto& o : owned()) r.add (o.id);
     return r;
 }
 
-juce::String getProfileName (const juce::String& id)        { return find (id).name; }
+juce::String getProfileName (const juce::String& id)
+{
+    if (auto o = findOwn (id))
+        return o->name;
+
+    return find (id).name;
+}
 
 bool hasKey (const juce::String& id, juce::CommandID cmd)
 {
-    const auto list = find (id).bindings();
+    const auto list = bindingsOf (id);
     return std::any_of (list.begin(), list.end(), [cmd] (auto& b) { return b.cmd == cmd; });
 }
 
@@ -343,14 +433,14 @@ void applyProfile (juce::ApplicationCommandManager& cm, const juce::String& id)
     auto* km = cm.getKeyMappings();
     km->clearAllKeyPresses();
 
-    for (auto& b : find (id).bindings())
+    for (auto& b : bindingsOf (id))
         km->addKeyPress (b.cmd, b.key);
 }
 
 juce::StringArray findClashes (const juce::String& id)
 {
     juce::StringArray r;
-    const auto list = find (id).bindings();
+    const auto list = bindingsOf (id);
 
     for (size_t i = 0; i < list.size(); ++i)
         for (size_t j = i + 1; j < list.size(); ++j)
@@ -363,11 +453,11 @@ juce::StringArray findClashes (const juce::String& id)
 juce::String describeProfile (juce::ApplicationCommandManager& cm, const juce::String& id)
 {
     juce::String s;
-    s << "Atajos estilo " << getProfileName (id) << "\n\n";
+    s << (isOwn (id) ? "Atajos: " : "Atajos estilo ") << getProfileName (id) << "\n\n";
 
     juce::Array<juce::CommandID> done;
 
-    for (auto& b : find (id).bindings())
+    for (auto& b : bindingsOf (id))
     {
         if (done.contains (b.cmd))
             continue;
@@ -376,12 +466,141 @@ juce::String describeProfile (juce::ApplicationCommandManager& cm, const juce::S
         juce::StringArray keys;
 
         for (auto& k : cm.getKeyMappings()->getKeyPressesAssignedToCommand (b.cmd))
-            keys.add (k.getTextDescriptionWithIcons());
+            keys.add (keyText (k));
 
         s << cm.getNameOfCommand (b.cmd).paddedRight (' ', 34) << keys.joinIntoString ("  /  ") << "\n";
     }
 
     return s;
+}
+
+//==============================================================================
+bool isOwn (const juce::String& id)                 { return findOwn (id) != nullptr; }
+
+juce::String createOwn (const juce::String& name, const juce::String& baseId)
+{
+    auto source = findOwn (baseId);
+    Own o { newId(), freeName (name), source != nullptr ? source->base : juce::String (find (baseId).id), bindingsOf (baseId) };
+    owned().push_back (o);
+    return o.id;
+}
+
+void renameOwn (const juce::String& id, const juce::String& name)
+{
+    if (auto o = findOwn (id); o != nullptr && name.trim().isNotEmpty() && name.trim() != o->name)
+    {
+        o->name = {};
+        o->name = freeName (name);
+    }
+}
+
+void removeOwn (const juce::String& id)
+{
+    auto& v = owned();
+    v.erase (std::remove_if (v.begin(), v.end(), [&id] (auto& o) { return o.id == id; }), v.end());
+}
+
+juce::String keyText (const KP& k)
+{
+    static const std::pair<const char*, const char*> names[] {
+        { "numpad separator", "Num separador" }, { "numpad", "Num" }, { "spacebar", "Espacio" }, { "return", "Intro" }, { "escape", "Esc" }, { "backspace", "Retroceso" },
+        { "delete", "Supr" }, { "insert", "Insert" }, { "cursor left", "Flecha izquierda" }, { "cursor right", "Flecha derecha" }, { "cursor up", "Flecha arriba" },
+        { "cursor down", "Flecha abajo" }, { "page up", "Re Pág" }, { "page down", "Av Pág" }, { "home", "Inicio" }, { "end", "Fin" }, { "tab", "Tab" },
+        { "shift", "Mayús" }, { "ctrl", "Ctrl" }, { "alt", "Alt" } };
+
+    auto s = k.getTextDescription();
+    for (auto& [from, to] : names)
+        s = s.replace (from, tx::T (to));
+    return s;
+}
+
+juce::Array<KP> keysOf (const juce::String& id, juce::CommandID cmd)
+{
+    juce::Array<KP> r;
+    for (auto& b : bindingsOf (id))
+        if (b.cmd == cmd)
+            r.add (b.key);
+    return r;
+}
+
+juce::CommandID commandFor (const juce::String& id, const KP& key)
+{
+    for (auto& b : bindingsOf (id))
+        if (b.key == key)
+            return b.cmd;
+    return 0;
+}
+
+void addKey (const juce::String& id, juce::CommandID cmd, const KP& key)
+{
+    if (auto o = findOwn (id); o != nullptr && key.isValid())
+    {
+        auto& k = o->keys;
+        k.erase (std::remove_if (k.begin(), k.end(), [&key] (auto& b) { return b.key == key; }), k.end());
+        k.push_back ({ cmd, KP::createFromDescription (key.getTextDescription()) });
+    }
+}
+
+void removeKeys (const juce::String& id, juce::CommandID cmd)
+{
+    if (auto o = findOwn (id))
+        o->keys.erase (std::remove_if (o->keys.begin(), o->keys.end(), [cmd] (auto& b) { return b.cmd == cmd; }), o->keys.end());
+}
+
+void restoreKeys (const juce::String& id, juce::CommandID cmd)
+{
+    if (auto o = findOwn (id))
+    {
+        const auto base = o->base;
+        removeKeys (id, cmd);
+        for (auto& b : find (base).bindings())
+            if (b.cmd == cmd)
+                addKey (id, cmd, b.key);
+    }
+}
+
+static const char* ownKey = "txOwnShortcuts";
+
+void loadOwn (juce::PropertiesFile& settings)
+{
+    owned().clear();
+
+    if (auto xml = settings.getXmlValue (ownKey))
+        for (auto x : xml->getChildIterator())
+            if (auto o = fromXml (*x); o && o->id.isNotEmpty())
+                owned().push_back (*o);
+}
+
+void saveOwn (juce::PropertiesFile& settings)
+{
+    juce::XmlElement xml ("PROFILES");
+    for (auto& o : owned())
+        xml.addChildElement (toXml (o).release());
+
+    if (owned().empty())    settings.removeValue (ownKey);
+    else                    settings.setValue (ownKey, &xml);
+
+    settings.saveIfNeeded();
+}
+
+bool exportOwn (const juce::String& id, const juce::File& f)
+{
+    auto o = findOwn (id);
+    return o != nullptr && toXml (*o)->writeTo (f);
+}
+
+juce::String importOwn (const juce::File& f)
+{
+    auto xml = juce::parseXML (f);
+    auto o = xml != nullptr ? fromXml (*xml) : std::nullopt;
+
+    if (! o)
+        return {};
+
+    o->id = newId();
+    o->name = freeName (o->name);
+    owned().push_back (*o);
+    return o->id;
 }
 
 } // namespace txs::Shortcuts

@@ -34,13 +34,16 @@ namespace Cmd
         // 0.9
         addCycleMarker,
         // 0.11 (los tres seguidos y en este orden: MonitorButtons)
-        monitorDim, monitorMono, monitorMute
+        monitorDim, monitorMono, monitorMute,
+
+        lastCommand = monitorMute       // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 
 /**
     Perfiles de atajos: el alumno trabaja con las teclas del DAW profesional que va a usar.
     "protools", "cubase" (Cubase / Nuendo), "reaper", "flstudio", "logic" (Comando = Ctrl, Opcion = Alt) y "studioone".
+    Ademas, los propios: copias que se cambian tecla a tecla y se guardan en los ajustes del equipo.
 */
 namespace Shortcuts
 {
@@ -58,6 +61,29 @@ namespace Shortcuts
 
     /** Tabla legible de los atajos del perfil (para la ayuda). */
     juce::String describeProfile (juce::ApplicationCommandManager&, const juce::String& id);
+
+    //==========================================================================
+    // Perfiles propios. Los de fabrica no se cambian: se copian.
+    bool isOwn (const juce::String& id);
+    juce::String createOwn (const juce::String& name, const juce::String& baseId);      // devuelve su id
+    void renameOwn (const juce::String& id, const juce::String& name);
+    void removeOwn (const juce::String& id);
+
+    /** Nombre de la tecla para mostrarlo: «Ctrl + Mayús + Intro». */
+    juce::String keyText (const juce::KeyPress&);
+
+    juce::Array<juce::KeyPress> keysOf (const juce::String& id, juce::CommandID);
+    juce::CommandID commandFor (const juce::String& id, const juce::KeyPress&);         // 0: libre
+    void addKey (const juce::String& id, juce::CommandID, const juce::KeyPress&);       // se la quita a quien la tenga
+    void removeKeys (const juce::String& id, juce::CommandID);
+    void restoreKeys (const juce::String& id, juce::CommandID);                         // las del perfil del que se copio
+
+    void loadOwn (juce::PropertiesFile&);
+    void saveOwn (juce::PropertiesFile&);
+
+    /** Para llevarlo a otro equipo. importOwn devuelve el id, o vacio si el archivo no es un perfil. */
+    bool exportOwn (const juce::String& id, const juce::File&);
+    juce::String importOwn (const juce::File&);
 }
 
 } // namespace txs

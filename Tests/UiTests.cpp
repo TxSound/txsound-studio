@@ -16,6 +16,8 @@
 #include "ui/MainComponent.h"
 #include "ui/MarkerWindow.h"
 #include "ui/PluginWindow.h"
+#include "ui/ShortcutEditor.h"
+#include "ui/Dialogs.h"
 
 using namespace txs;
 
@@ -331,6 +333,93 @@ int main (int argc, char** argv)
 
                 HelpCatalog ayuda;
                 AppContext ctx { studio, commands, ayuda, main.getLookAndFeel() };
+                {
+                    using KP = juce::KeyPress;
+                    auto& ajustes = studio.getEngine().getPropertyStorage().getPropertiesFile();
+                    const auto antes = Dialogs::getShortcutProfile (studio.getEngine());
+                    const int deFabrica = Shortcuts::getProfileIds().size();
+
+                    // Todas las teclas de fabrica sobreviven a guardarlas y volver a leerlas
+                    juce::StringArray rotas;
+                    for (auto& base : Shortcuts::getProfileIds())
+                    {
+                        const auto id = Shortcuts::createOwn ("Copia", base);
+                        Shortcuts::saveOwn (ajustes);
+                        Shortcuts::loadOwn (ajustes);
+                        for (juce::CommandID c = Cmd::newSession; c <= Cmd::lastCommand; ++c)
+                        {
+                            const auto a = Shortcuts::keysOf (base, c), b = Shortcuts::keysOf (id, c);
+                            bool igual = a.size() == b.size();
+                            for (int i = 0; igual && i < a.size(); ++i) igual = a[i] == b[i];
+                            if (! igual) rotas.add (base + ":" + commands.getNameOfCommand (c));
+                        }
+                        Shortcuts::removeOwn (id);
+                    }
+                    ver (rotas.isEmpty(), "perfil propio: se guarda y se lee igual", rotas.joinIntoString (", "));
+
+                    Dialogs::setShortcutProfile (studio.getEngine(), "protools");
+                    int avisos = 0;
+                    ShortcutEditor ed (ctx, [&] { ++avisos; });
+                    ed.setLookAndFeel (&ctx.lnf);
+                    ed.setSize (820, 600);
+                    const auto original = Shortcuts::keysOf ("protools", Cmd::split);
+                    ed.assign (Cmd::split, KP ('b', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 0));
+                    const auto id = ed.profileId();
+                    ver (Shortcuts::isOwn (id) && Dialogs::getShortcutProfile (studio.getEngine()) == id && avisos == 1, "cambiar un atajo de fabrica crea un perfil propio");
+                    ver (Shortcuts::keysOf ("protools", Cmd::split) == original && Shortcuts::keysOf (id, Cmd::split).size() == original.size() + 1, "el de fabrica no cambia");
+                    ver (Shortcuts::keysOf (id, Cmd::exportMix).isEmpty() && Shortcuts::findClashes (id).isEmpty(), "la tecla se le quita a quien la tenia");
+                    ver (commands.getKeyMappings()->findCommandForKeyPress (KP ('b', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 0)) == Cmd::split, "y vale al momento");
+                    ver (Shortcuts::keyText (KP (KP::returnKey, juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0)) == juce::String::fromUTF8 ("Ctrl + Mayús + Intro")
+                          && Shortcuts::keyText (KP (KP::numberPadAdd)) == "Num +", "nombre de las teclas", Shortcuts::keyText (KP (KP::numberPadAdd)));
+                    ed.assign (Cmd::showMarkers, KP (KP::F9Key));
+                    Shortcuts::restoreKeys (id, Cmd::exportMix);
+                    ver (Shortcuts::keysOf (id, Cmd::exportMix) == Shortcuts::keysOf ("protools", Cmd::exportMix), "volver a las del original");
+                    Shortcuts::renameOwn (id, "Clase");
+                    Shortcuts::saveOwn (ajustes);
+                    Shortcuts::loadOwn (ajustes);
+                    ver (Shortcuts::getProfileName (id) == "Clase" && Shortcuts::keysOf (id, Cmd::showMarkers).contains (KP (KP::F9Key)), "se recuerda al volver a abrir");
+                    const auto archivo = juce::File::createTempFile (".txatajos");
+                    ver (Shortcuts::exportOwn (id, archivo), "guardarlo en un archivo");
+                    const auto traido = Shortcuts::importOwn (archivo);
+                    ver (traido.isNotEmpty() && traido != id && Shortcuts::getProfileName (traido) == "Clase 2" && Shortcuts::keysOf (traido, Cmd::showMarkers).size() == Shortcuts::keysOf (id, Cmd::showMarkers).size(), "y traerlo");
+                    archivo.replaceWithText ("nada");
+                    ver (Shortcuts::importOwn (archivo).isEmpty(), "un archivo cualquiera no entra");
+                    archivo.deleteFile();
+                    {
+                        // Como lo hace el usuario: elegir la fila, «Asignar tecla…», pulsar una ocupada y confirmar
+                        auto tabla = buscar<juce::TableListBox> (ed);
+                        auto texto = buscar<juce::TextEditor> (ed);
+                        texto->setText ("Marcadores");
+                        r.esperar (50);
+                        tabla->selectRow (0);
+                        const int filas = tabla->getTableListBoxModel()->getNumRows();
+                        auto pulsar = [&] (KP k)
+                        {
+                            auto encima = ed.getChildComponent (ed.getNumChildComponents() - 1);
+                            encima->keyPressed (k);
+                        };
+                        buscar<juce::TextButton> (ed, [] (auto& b) { return b.getButtonText().startsWith ("Asignar"); })->onClick();
+                        const auto deQuien = Shortcuts::commandFor (id, KP (KP::F9Key));
+                        const auto otra = Shortcuts::keysOf (id, Cmd::playStop)[0];
+                        pulsar (otra);
+                        r.esperar (50);
+                        guardar (ed, "26-atajo-ocupado.png");
+                        ver (Shortcuts::commandFor (id, otra) == Cmd::playStop, "una tecla ocupada no cambia hasta confirmar");
+                        pulsar (KP (KP::returnKey));
+                        r.esperar (100);
+                        ver (filas == 1 && deQuien == Cmd::showMarkers && Shortcuts::commandFor (id, otra) == Cmd::showMarkers, "y al confirmar pasa a la nueva", juce::String (filas));
+                        texto->setText ({});
+                        r.esperar (50);
+                    }
+                    guardar (ed, "25-atajos.png");
+                    ed.setLookAndFeel (nullptr);
+                    Shortcuts::removeOwn (id);
+                    Shortcuts::removeOwn (traido);
+                    Shortcuts::saveOwn (ajustes);
+                    ver (Dialogs::getShortcutProfile (studio.getEngine()) == "protools" && Shortcuts::getProfileIds().size() == deFabrica, "borrado el propio, vuelve a uno de fabrica");
+                    Dialogs::setShortcutProfile (studio.getEngine(), antes);
+                    Shortcuts::applyProfile (commands, antes);
+                }
                 {
                     MarkerList lista (ctx);
                     lista.setLookAndFeel (&ctx.lnf);

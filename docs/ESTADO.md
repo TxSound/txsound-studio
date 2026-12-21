@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 21 dic 2026 · Versión en curso: **0.12.0** (rama `s2j-color-marcadores`, sobre `s2i-escucha`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 21 dic 2026 · Versión en curso: **0.13.0** (rama `s2k-editor-atajos`, sobre `s2j-color-marcadores`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -68,6 +68,12 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.13.0 — Editor de atajos propios (rama `s2k-editor-atajos`, 21 dic 2026)
+
+- Ajustes > Atajos: tabla con todas las funciones (buscador por función o por tecla). Doble clic o «Asignar tecla…» y pulsar la combinación. Si ya es de otra función, lo dice y pregunta antes de cambiarla.
+- Los perfiles de fábrica no se modifican: el primer cambio crea una copia propia («Mi perfil»). También «Nuevo perfil…» copia el que esté elegido. Se pueden renombrar, eliminar y llevar a otro equipo (archivo `.txatajos`).
+- Se guardan en los ajustes del equipo. Las órdenes que se añadan en versiones futuras tomarán en los perfiles propios la tecla del perfil original, si está libre.
 
 ### 0.12.0 — Colores en los marcadores (rama `s2j-color-marcadores`, 21 dic 2026)
 

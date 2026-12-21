@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.12.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.13.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -134,6 +134,7 @@ set(TXSTUDIO_APP_SOURCES
     Source/ui/Dialogs.cpp
     Source/ui/ExportDialog.cpp
     Source/ui/MarkerWindow.cpp
+    Source/ui/ShortcutEditor.cpp
     Source/ui/HelpBar.cpp
     Source/edu/HelpCatalog.cpp
     Source/edu/Shortcuts.cpp)
