@@ -23,10 +23,26 @@ public:
         HelpCatalog::tag (*this, "track.solo");
     }
 
+    std::function<juce::Array<te::AudioTrack*>()> peers;      // las pistas a las que afecta (varias elegidas)
+
     using juce::TextButton::clicked;
     void clicked (const juce::ModifierKeys& mods) override
     {
-        if (mods.isAltDown() || mods.isCommandDown())   Solo::setSafe (*track, ! Solo::isSafe (*track));
+        if (const auto all = peers && ! mods.isAltDown() ? peers() : juce::Array<te::AudioTrack*>(); all.size() > 1)
+        {
+            // Varias pistas elegidas: todas como esta
+            const bool safeOn = ! Solo::isSafe (*track), soloOn = Solo::light (*track) != Solo::Light::solo;
+
+            if (! mods.isCommandDown() && ! mods.isShiftDown())
+                Solo::clearAll (track->edit);
+
+            for (auto t : all)
+            {
+                if (mods.isCommandDown())                                          Solo::setSafe (*t, safeOn);
+                else if ((Solo::light (*t) == Solo::Light::solo) != soloOn)        Solo::toggle (*t, false);
+            }
+        }
+        else if (mods.isAltDown() || mods.isCommandDown())   Solo::setSafe (*track, ! Solo::isSafe (*track));
         else                                            Solo::toggle (*track, ! mods.isShiftDown());
 
         update();

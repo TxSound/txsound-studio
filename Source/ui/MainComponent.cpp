@@ -565,7 +565,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::addMonoTrack:    set (T ("Nueva pista mono"), "Pista"); break;
         case Cmd::addStereoTrack:  set (T ("Nueva pista estéreo"), "Pista"); break;
         case Cmd::addInstrumentTrack: set (T ("Nueva pista de instrumento"), "Pista"); break;
-        case Cmd::deleteTrack:     set (T ("Eliminar pista seleccionada"), "Pista"); break;
+        case Cmd::deleteTrack:     set (T ("Eliminar las pistas seleccionadas"), "Pista"); break;
         case Cmd::toggleMixer:     set (T ("Alternar edición / mezcla"), "Ventana"); info.setTicked (mixerShown); break;
         case Cmd::mixerWindow:     set (T ("Mezcla en ventana aparte"), "Ventana"); info.setTicked (mixerDetached); break;
         case Cmd::videoWindow:     set (T ("Ventana de vídeo"), "Ventana"); info.setTicked (videoWindow != nullptr); break;

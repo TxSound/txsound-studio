@@ -46,12 +46,6 @@ juce::Colour textOn (juce::Colour c)
 
 namespace
 {
-    void setColour (te::Track& t, juce::Colour c)
-    {
-        t.edit.getUndoManager().beginNewTransaction (T ("Color de pista"));
-        t.setColour (c);
-    }
-
     std::unique_ptr<juce::Drawable> swatchImage (juce::Colour c)
     {
         juce::Image img (juce::Image::ARGB, 18, 18, true);
@@ -93,10 +87,13 @@ namespace
     };
 }
 
-void addToMenu (juce::PopupMenu& menu, te::Track& track, juce::Component* target)
+void addToMenu (juce::PopupMenu& menu, te::Track& track, juce::Component* target, const juce::Array<te::AudioTrack*>& all)
 {
     juce::PopupMenu colours;
     te::Track::Ptr t (&track);
+    juce::Array<te::Track::Ptr> set;
+    for (auto a : all) set.add (a);
+    if (set.isEmpty()) set.add (t);
     const auto current = track.getColour().withAlpha (1.0f);
 
     for (auto& s : palette())
@@ -104,19 +101,23 @@ void addToMenu (juce::PopupMenu& menu, te::Track& track, juce::Component* target
         juce::PopupMenu::Item item (T (s.name));
         item.image = swatchImage (s.colour);
         item.isTicked = current == s.colour;
-        item.action = [t, c = s.colour] { if (t != nullptr) setColour (*t, c); };
+        item.action = [set, c = s.colour]
+        {
+            set.getFirst()->edit.getUndoManager().beginNewTransaction (T ("Color de pista"));
+            for (auto& x : set) x->setColour (c);
+        };
         colours.addItem (std::move (item));
     }
 
     colours.addSeparator();
     juce::Component::SafePointer<juce::Component> safeTarget (target);
-    colours.addItem (T ("Otro color…"), [t, safeTarget]
+    colours.addItem (T ("Otro color…"), [t, set, safeTarget]
     {
         if (t == nullptr || safeTarget == nullptr)
             return;
 
         t->edit.getUndoManager().beginNewTransaction (T ("Color de pista"));
-        juce::CallOutBox::launchAsynchronously (std::make_unique<Picker> (of (*t), [t] (juce::Colour c) { t->setColour (c); }),
+        juce::CallOutBox::launchAsynchronously (std::make_unique<Picker> (of (*t), [set] (juce::Colour c) { for (auto& x : set) x->setColour (c); }),
                                                 safeTarget->getScreenBounds(), nullptr);
     });
 

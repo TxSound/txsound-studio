@@ -291,6 +291,75 @@ int main (int argc, char** argv)
         r.clic (24, fila (0) + 18);
         ver (! Folders::isCollapsed (*dia), "y la despliega");
 
+        // --- Varias pistas a la vez (0.24)
+        {
+            auto vista = buscar<EditView> (main);
+            auto cab = [&] (int n, int mods = 0) { r.clic (150, fila (n) + 15, mods); };
+            auto elegidas = [&] { juce::StringArray s; for (auto t : vista->getSelectedTracks()) s.add (t->getName()); return s.joinIntoString (", "); };
+            auto nombres = [&] { juce::StringArray s; for (auto t : te::getAudioTracks (e)) s.add (t->getName()); return s.joinIntoString (", "); };
+            cab (1);
+            cab (3, juce::ModifierKeys::ctrlModifier);
+            ver (vista->getSelectedTracks().size() == 2 && vista->isTrackSelected (*loc) && vista->isTrackSelected (*mus) && vista->getSelectedTrack() == mus, "Ctrl + clic en una cabecera la suma", elegidas());
+            foto ("44-varias-pistas.png");
+            r.clic (103, fila (1) + 59);
+            ver (loc->isMuted (false) && mus->isMuted (false) && ! inv->isMuted (false), "M en una de las elegidas: todas");
+            r.clic (103, fila (1) + 59, juce::ModifierKeys::altModifier);
+            ver (! loc->isMuted (false) && mus->isMuted (false), "Alt + clic en M: solo esa");
+            r.clic (103, fila (1) + 59);
+            r.clic (103, fila (1) + 59);
+            ver (! loc->isMuted (false) && ! mus->isMuted (false), "y otra vez: ninguna callada");
+            r.clic (72, fila (1) + 59);
+            ver (loc->isSolo (false) && mus->isSolo (false) && ! inv->isSolo (false), "S en una de las elegidas: solo las elegidas");
+            r.clic (72, fila (1) + 59);
+            ver (Solo::count (e) == 0, "y otra vez: ningun solo");
+
+            const int alto = EditView::trackH (*loc);
+            r.arrastrar (150, fila (1) + (float) alto - 3, 150, fila (1) + (float) alto + 37);
+            ver (EditView::trackH (*loc) == alto + 40 && EditView::trackH (*mus) == alto + 40 && EditView::trackH (*inv) == alto, "arrastrar el borde: la altura de las elegidas",
+                 juce::String (EditView::trackH (*loc)) + " " + juce::String (EditView::trackH (*mus)) + " " + juce::String (EditView::trackH (*inv)));
+            ver (vista->getSelectedTracks().size() == 2, "y siguen elegidas", elegidas());
+            for (auto t : { loc, mus }) EditView::setTrackH (*t, alto);
+            vista->rebuildIfNeeded();
+            r.esperar (100);
+
+            const auto orden = nombres();
+            r.arrastrar (150, fila (3) + 15, 150, fila (0) + 5);
+            r.esperar (250);
+            auto ts = te::getAudioTracks (e);
+            ver (ts[0] == loc && ts[1] == mus && Folders::parentOf (*loc) == nullptr && vista->getSelectedTracks().size() == 2, "arrastrar una: van todas, juntas y en su orden", nombres());
+            e.getUndoManager().undo();
+            r.esperar (250);
+            ver (nombres() == orden && Folders::parentOf (*loc) == dia, "un solo deshacer las devuelve", nombres());
+
+            cab (1);
+            ver (vista->getSelectedTracks().size() == 1 && vista->getSelectedTrack() == loc, "clic sin arrastrar: solo esa", elegidas());
+            cab (3, juce::ModifierKeys::shiftModifier);
+            ver (vista->getSelectedTracks().size() == 3 && vista->getSelectedTrack() == loc, "Mayus + clic: todas hasta esa", elegidas());
+            cab (2, juce::ModifierKeys::shiftModifier);
+            ver (vista->getSelectedTracks().size() == 2, "y otra vez, desde la misma", elegidas());
+            cab (2, juce::ModifierKeys::ctrlModifier);
+            ver (vista->getSelectedTracks().size() == 1 && vista->isTrackSelected (*loc), "Ctrl + clic en una elegida la quita", elegidas());
+
+            const int antes = te::getAudioTracks (e).size();
+            for (auto n : { "Sobra 1", "Sobra 2" }) TrackHelpers::addAudioTrack (e, false, n);
+            vista->rebuildIfNeeded();
+            ts = te::getAudioTracks (e);
+            vista->selectTrack (ts[antes]);
+            vista->toggleTrackSelection (*ts[antes + 1]);
+            commands.invokeDirectly (Cmd::deleteTrack, false);
+            r.esperar (200);
+            ver (te::getAudioTracks (e).size() == antes, "eliminar: todas las elegidas", nombres());
+            e.getUndoManager().undo();
+            r.esperar (200);
+            ver (te::getAudioTracks (e).size() == antes + 2, "un solo deshacer las recupera", nombres());
+            ts = te::getAudioTracks (e);
+            for (int i = ts.size(); --i >= antes;) e.deleteTrack (ts[i]);
+            e.getUndoManager().clearUndoHistory();
+            vista->rebuildIfNeeded();
+            vista->selectTrack (loc);
+            r.esperar (200);
+        }
+
         // --- Edicion (0.8)
         for (auto& id : Shortcuts::getProfileIds())
         {

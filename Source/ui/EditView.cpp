@@ -450,9 +450,24 @@ public:
 
         HelpCatalog::tag (mute, "track.mute");
 
-        arm.onClick  = [this] { TrackHelpers::setArmed (*track, ! TrackHelpers::isArmed (*track)); };
+        // Con varias pistas elegidas, los botones van a todas; con Alt, solo a esta
+        arm.onClick  = [this]
+        {
+            const bool on = ! TrackHelpers::isArmed (*track);
+            for (auto t : peers())
+                if (Routing::kind (*t) == Routing::Kind::audio)
+                    TrackHelpers::setArmed (*t, on);
+        };
+        solo.peers = [this] { return peers(); };
 
-        mute.onClick = [this] { Automation::pressMute (*track); timerCallback(); };
+        mute.onClick = [this]
+        {
+            const bool was = track->isMuted (false);
+            for (auto t : peers())
+                if (t->isMuted (false) == was)
+                    Automation::pressMute (*t);
+            timerCallback();
+        };
 
         startTimerHz (10);
         timerCallback();
@@ -460,7 +475,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        const bool selected = owner.selectedTrackID == track->itemID;
+        const bool selected = owner.isTrackSelected (*track);
         const auto colour = TrackColours::of (*track);
         g.setColour (selected ? juce::Colour (0xff2c323b) : juce::Colour (0xff20242a));
         g.fillRect (getLocalBounds());
@@ -470,6 +485,12 @@ public:
         g.fillRect (getLocalBounds());
         g.setColour (colour);
         g.fillRect (0, 0, 8, getHeight() - 1);
+
+        if (selected && owner.selectedTracks.size() > 1)        // varias: que se vea bien cuales
+        {
+            g.setColour (txui::accent);
+            g.drawRect (getLocalBounds().withTrimmedBottom (1), owner.selectedTrackID == track->itemID ? 2 : 1);
+        }
 
         // Dentro de carpetas: una franja del color de cada una
         int x = 8 + (Folders::depth (*track) - 1) * indent;
@@ -527,15 +548,36 @@ public:
 
     void mouseDown (const juce::MouseEvent& m) override
     {
-        owner.selectTrack (track.get());
         resizeFrom = ! m.mods.isPopupMenu() && onEdge (m.y) ? trackH (*track) : 0;
+        narrowOnUp = moved = false;
+
+        if (resizeFrom == 0 && ! m.mods.isPopupMenu() && (m.mods.isCommandDown() || m.mods.isShiftDown()))
+        {
+            if (m.mods.isShiftDown()) owner.selectTracksTo (*track);
+            else                      owner.toggleTrackSelection (*track);
+            return;
+        }
+
+        // Una de las elegidas: se conservan todas, para arrastrarlas o para el menu. Un clic sin arrastrar deja solo esta
+        if (owner.selectedTracks.size() > 1 && owner.isTrackSelected (*track))
+            narrowOnUp = ! m.mods.isPopupMenu() && resizeFrom == 0;
+        else
+            owner.selectTrack (track.get());
 
         if (! m.mods.isPopupMenu())
             return;
 
+        const auto all = owner.tracksFor (*track);
+        juce::Array<te::AudioTrack::Ptr> set;
+        for (auto s : all) set.add (s);
+        const bool several = set.size() > 1;
+
         juce::PopupMenu menu;
-        TrackColours::addToMenu (menu, *track, this);
-        menu.addItem (T ("Renombrar…"), [safe = juce::Component::SafePointer<TrackHeader> (this)]
+        if (several)
+            menu.addSectionHeader (juce::String (set.size()) + T (" pistas elegidas"));
+
+        TrackColours::addToMenu (menu, *track, this, all);
+        menu.addItem (T ("Renombrar…"), ! several, false, [safe = juce::Component::SafePointer<TrackHeader> (this)]
         {
             if (safe != nullptr)
                 safe->name.showEditor();
@@ -550,26 +592,56 @@ public:
 
         juce::PopupMenu folders;
         for (auto f : te::getAudioTracks (track->edit))
-            if (Folders::isFolder (*f) && f != track.get() && ! Folders::isInside (*f, *track))
+            if (Folders::isFolder (*f) && std::none_of (all.begin(), all.end(), [f] (auto s) { return f == s || Folders::isInside (*f, *s); }))
                 folders.addItem (f->getName(), true, Folders::parentOf (*track) == f,
-                                 [t, begin, dest = te::AudioTrack::Ptr (f)] { begin ("Mover a carpeta"); Folders::moveInto (*t, dest.get()); });
+                                 [set, begin, dest = te::AudioTrack::Ptr (f)] { begin ("Mover a carpeta"); for (auto& s : topLevel (set)) Folders::moveInto (*s, dest.get()); });
 
-        menu.addSubMenu (T ("Mover a la carpeta"), folders, folders.getNumItems() > 0);
-        menu.addItem (T ("Sacar de la carpeta"), Folders::parentOf (*track) != nullptr, false,
-                      [t, begin] { begin ("Sacar de la carpeta"); Folders::moveInto (*t, nullptr); });
+        if (folders.getNumItems() > 0) folders.addSeparator();
+        folders.addItem (T ("Una carpeta nueva"), [set, begin, o = juce::Component::SafePointer<EditView> (&owner)]
+        {
+            begin ("Meter en una carpeta nueva");
+            const auto top = topLevel (set);
+            auto first = top.getFirst();
+
+            if (auto f = Folders::add (first->edit))
+            {
+                auto tracks = te::getAudioTracks (first->edit);
+                const int i = tracks.indexOf (first.get());
+                Folders::move (*f, i > 0 ? tracks[i - 1] : nullptr, Folders::parentOf (*first));
+                for (auto& s : top) Folders::moveInto (*s, f);
+                if (o != nullptr) { o->rebuildIfNeeded(); o->selectTrack (f); }
+            }
+        });
+
+        menu.addSubMenu (T ("Mover a la carpeta"), folders);
+        menu.addItem (T ("Sacar de la carpeta"), std::any_of (all.begin(), all.end(), [] (auto s) { return Folders::parentOf (*s) != nullptr; }), false, [set, begin]
+        {
+            begin ("Sacar de la carpeta");
+            const auto top = topLevel (set);
+            for (int i = top.size(); --i >= 0;)         // cada una queda justo detras de la carpeta: del final al principio, para no cambiar su orden
+                if (Folders::parentOf (*top[i]) != nullptr)
+                    Folders::moveInto (*top[i], nullptr);
+        });
 
         int takes = 0;
         for (auto c : track->getClips()) takes = juce::jmax (takes, Takes::count (*c));
         menu.addSeparator();
-        menu.addItem (T ("Mostrar las tomas en carriles"), takes > 0, areTakesShown (*track), [t] { showTakes (*t, ! areTakesShown (*t)); });
+        menu.addItem (T ("Mostrar las tomas en carriles"), takes > 0, areTakesShown (*track), [t, set] { const bool on = ! areTakesShown (*t); for (auto& s : set) showTakes (*s, on); });
 
         juce::PopupMenu heights;
         for (auto [text, h] : { std::pair (T ("Pequeña"), 54), { T ("Normal"), 86 }, { T ("Grande"), 140 }, { T ("Muy grande"), 240 } })
-            heights.addItem (text, true, trackH (*track) == h, [t, h = h, o = juce::Component::SafePointer<EditView> (&owner)] { setTrackH (*t, h); if (o != nullptr) o->rebuildIfNeeded(); });
+            heights.addItem (text, true, trackH (*track) == h, [set, h = h, o = juce::Component::SafePointer<EditView> (&owner)] { for (auto& s : set) setTrackH (*s, h); if (o != nullptr) o->rebuildIfNeeded(); });
         heights.addSeparator();
         heights.addItem (T ("Todas como esta"), [h = trackH (*track), o = juce::Component::SafePointer<EditView> (&owner)] { if (o != nullptr) o->setAllTrackHeights (h); });
         menu.addSubMenu (T ("Altura (o arrastra el borde de abajo)"), heights);
-        menu.addItem (T ("Mostrar la automatización en carriles"), true, ! Automation::lanes (*track).isEmpty(), [t] { Automation::toggleLanes (*t); });
+        menu.addItem (T ("Mostrar la automatización en carriles"), true, ! Automation::lanes (*track).isEmpty(), [t, set]
+        {
+            const bool shown = ! Automation::lanes (*t).isEmpty();
+            for (auto& s : set) if (shown == ! Automation::lanes (*s).isEmpty()) Automation::toggleLanes (*s);
+        });
+        menu.addSeparator();
+        menu.addItem (T ("Seleccionar todas las pistas"), [o = juce::Component::SafePointer<EditView> (&owner)] { if (o != nullptr) o->selectAllTracks(); });
+        menu.addItem (several ? T ("Eliminar las ") + juce::String (set.size()) + T (" pistas") : T ("Eliminar la pista"), [o = juce::Component::SafePointer<EditView> (&owner)] { if (o != nullptr) o->deleteSelectedTrack(); });
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&name));
     }
 
@@ -581,13 +653,18 @@ public:
             const int h = resizeFrom + m.getDistanceFromDragStartY();
 
             if (m.mods.isAltDown() || m.mods.isCommandDown()) owner.setAllTrackHeights (h);     // todas a la vez
-            else                                              { setTrackH (*track, h); owner.rebuildIfNeeded(); }
+            else
+            {
+                for (auto t : owner.tracksFor (*track)) setTrackH (*t, h);      // todas las elegidas, a la misma
+                owner.rebuildIfNeeded();
+            }
             return;
         }
 
         if (m.mods.isPopupMenu() || (owner.drop.row < 0 && std::abs (m.getDistanceFromDragStartY()) < 6))
             return;
 
+        moved = true;
         setMouseCursor (juce::MouseCursor::DraggingHandCursor);
         owner.drop = owner.dropAt (getY() + m.y + owner.scrollY, *track);
         owner.repaint();
@@ -596,6 +673,9 @@ public:
     void mouseUp (const juce::MouseEvent&) override
     {
         setMouseCursor (juce::MouseCursor::NormalCursor);
+
+        if (std::exchange (narrowOnUp, false) && ! moved)
+            owner.selectTrack (track.get());
 
         if (const auto d = std::exchange (owner.drop, {}); d.row >= 0)
         {
@@ -613,7 +693,24 @@ public:
 
     te::AudioTrack* getTrack() const { return track.get(); }
 
+    /** Quita las que ya van dentro de una carpeta que tambien esta. */
+    static juce::Array<te::AudioTrack::Ptr> topLevel (const juce::Array<te::AudioTrack::Ptr>& set)
+    {
+        juce::Array<te::AudioTrack::Ptr> r;
+
+        for (auto& t : set)
+            if (std::none_of (set.begin(), set.end(), [&] (auto& f) { return f != t && Folders::isInside (*t, *f); }))
+                r.add (t);
+
+        return r;
+    }
+
 private:
+    juce::Array<te::AudioTrack*> peers() const
+    {
+        return juce::ModifierKeys::currentModifiers.isAltDown() ? juce::Array<te::AudioTrack*> { track.get() } : owner.tracksFor (*track);
+    }
+
     void timerCallback() override
     {
         if (track == nullptr)
@@ -654,7 +751,7 @@ private:
     AutoModeButton autoMode { [this] { return track != nullptr ? &track->edit : nullptr; }, track.get() };
     juce::OwnedArray<AutoLaneHeader> laneHeaders;
     int takes = 0, resizeFrom = 0;
-    bool autoMuted = false;
+    bool autoMuted = false, narrowOnUp = false, moved = false;
     juce::Colour lastColour;
 };
 
@@ -725,7 +822,7 @@ public:
             if (y > getHeight() || y + h < 0)
                 continue;
 
-            const bool selected = tracks[i]->itemID == owner.selectedTrackID;
+            const bool selected = owner.isTrackSelected (*tracks[i]);
             g.setColour (selected ? juce::Colour (0xff1a1e24) : juce::Colour (0xff15181c));
             g.fillRect (0, y, getWidth(), h - 1);
             g.setColour (TrackColours::of (*tracks[i]).withAlpha (selected ? 0.07f : 0.04f));
@@ -1904,6 +2001,7 @@ void EditView::editChanged()
     autoLanes.clear();
     trackSignature = {};
     selectedTrackID = {};
+    selectedTracks.clear();
     clearTimeSelection();
     lanes->clearThumbnails();
     viewStart = 0.0;
@@ -1986,6 +2084,13 @@ void EditView::stepTrackHeights (bool taller)
     else
     {
         for (int s : steps) if (s < now) next = s;
+    }
+
+    // Con varias elegidas, solo esas
+    if (const auto chosen = getSelectedTracks(); chosen.size() > 1)
+    {
+        for (auto c : chosen) setTrackH (*c, next);
+        return rebuildIfNeeded();
     }
 
     setAllTrackHeights (next);
@@ -2080,8 +2185,13 @@ void EditView::rebuildIfNeeded()
     for (auto t : tracks)
         headerHolder.addAndMakeVisible (headers.add (new TrackHeader (*this, *t)));
 
+    // Una pista que ya no se ve (borrada o en una carpeta plegada) deja de estar elegida
+    selectedTracks.removeIf ([this] (te::EditItemID id) { return std::none_of (tracks.begin(), tracks.end(), [id] (auto t) { return t->itemID == id; }); });
+
     if (getSelectedTrack() == nullptr && ! tracks.isEmpty())
-        selectedTrackID = tracks.getFirst()->itemID;
+        selectedTrackID = selectedTracks.isEmpty() ? tracks.getFirst()->itemID : selectedTracks.getFirst();
+
+    selectedTracks.addIfNotAlreadyThere (selectedTrackID);
 
     updateAutoLanes();
     resized();
@@ -2250,6 +2360,10 @@ te::AudioTrack* EditView::getSelectedTrack() const
 void EditView::selectTrack (te::AudioTrack* t)
 {
     selectedTrackID = t != nullptr ? t->itemID : te::EditItemID();
+    selectedTracks.clear();
+
+    if (t != nullptr)
+        selectedTracks.add (selectedTrackID);
 
     // Si una controladora habia seleccionado otra pista, la seleccion de pantalla manda
     for (auto other : ctx.selection().getItemsOfType<te::AudioTrack>())
@@ -2259,6 +2373,67 @@ void EditView::selectTrack (te::AudioTrack* t)
     for (auto h : headers)
         h->repaint();
 
+    lanes->repaint();
+}
+
+juce::Array<te::AudioTrack*> EditView::getSelectedTracks() const
+{
+    juce::Array<te::AudioTrack*> r;
+
+    for (auto t : tracks)
+        if (isTrackSelected (*t))
+            r.add (t);
+
+    return r;
+}
+
+juce::Array<te::AudioTrack*> EditView::tracksFor (te::AudioTrack& t) const
+{
+    return isTrackSelected (t) ? getSelectedTracks() : juce::Array<te::AudioTrack*> { &t };
+}
+
+void EditView::toggleTrackSelection (te::AudioTrack& t)
+{
+    auto now = selectedTracks;
+
+    if (! now.contains (t.itemID))
+    {
+        selectTrack (&t);
+        for (auto& id : now) selectedTracks.addIfNotAlreadyThere (id);
+    }
+    else if (now.size() > 1)            // siempre queda una
+    {
+        now.removeFirstMatchingValue (t.itemID);
+        const auto main = selectedTrackID == t.itemID ? now.getLast() : selectedTrackID;
+        for (auto x : tracks) if (x->itemID == main) selectTrack (x);
+        selectedTracks = now;
+    }
+
+    for (auto h : headers) h->repaint();
+    lanes->repaint();
+}
+
+void EditView::selectTracksTo (te::AudioTrack& t)
+{
+    const int a = tracks.indexOf (getSelectedTrack()), b = tracks.indexOf (&t);
+
+    if (a < 0 || b < 0)
+        return selectTrack (&t);
+
+    selectTrack (tracks[a]);            // la principal no cambia: otro Mayus + clic amplia o reduce desde ella
+    for (int i = juce::jmin (a, b); i <= juce::jmax (a, b); ++i)
+        selectedTracks.addIfNotAlreadyThere (tracks[i]->itemID);
+}
+
+void EditView::selectAllTracks()
+{
+    if (getSelectedTrack() == nullptr)
+        return;
+
+    for (auto t : tracks)
+        selectedTracks.addIfNotAlreadyThere (t->itemID);
+
+    for (auto h : headers) h->repaint();
     lanes->repaint();
 }
 
@@ -2287,7 +2462,7 @@ void EditView::setTimeSelection (double a, double b)
                 rangeTracks.addIfNotAlreadyThere (t->itemID);
 
         if (rangeTracks.isEmpty())
-            if (auto t = getSelectedTrack())
+            for (auto t : getSelectedTracks())
                 rangeTracks.add (t->itemID);
     }
 
@@ -2457,17 +2632,24 @@ void EditView::deleteSelection()
 void EditView::deleteSelectedTrack()
 {
     auto e = ctx.edit();
-    auto t = getSelectedTrack();
+    juce::Array<te::AudioTrack::Ptr> all;
+    for (auto t : getSelectedTracks()) all.add (t);
 
-    if (e == nullptr || t == nullptr)
+    if (e == nullptr || all.isEmpty())
         return;
 
-    e->getUndoManager().beginNewTransaction ("Eliminar pista");
+    e->getUndoManager().beginNewTransaction (all.size() > 1 ? "Eliminar pistas" : "Eliminar pista");
     ctx.selection().deselectAll();
-    Folders::prepareForDeletion (*t);   // lo que hay dentro de la carpeta sube un nivel
-    Routing::prepareForDeletion (*t);   // envios a esta FX y salidas a este grupo
-    e->deleteTrack (t);
+
+    for (auto& t : all)
+    {
+        Folders::prepareForDeletion (*t);   // lo que hay dentro de la carpeta sube un nivel
+        Routing::prepareForDeletion (*t);   // envios a esta FX y salidas a este grupo
+        e->deleteTrack (t.get());
+    }
+
     selectedTrackID = {};
+    selectedTracks.clear();
 }
 
 
@@ -2838,25 +3020,67 @@ void EditView::dropTrack (te::AudioTrack& dragged, Drop d)
         return;
 
     te::AudioTrack::Ptr target (tracks[d.row]);
-    dragged.edit.getUndoManager().beginNewTransaction (T ("Mover pista"));
+    juce::Array<te::AudioTrack::Ptr> set;
+    for (auto t : tracksFor (dragged)) set.add (t);
+    set = TrackHeader::topLevel (set);
+
+    for (auto& t : set)
+        if (Folders::isInside (*target, *t))
+            return;         // dentro de una carpeta que tambien se lleva: no hay nada que mover
+
+    dragged.edit.getUndoManager().beginNewTransaction (set.size() > 1 ? T ("Mover pistas") : T ("Mover pista"));
     bool ok = true;
 
-    if (d.into)
-        ok = Folders::moveInto (dragged, target.get());
-    else if (target.get() == &dragged)
-        return;
-    else if (! d.below)
-        ok = Folders::move (dragged, d.row > 0 ? tracks[d.row - 1] : nullptr, Folders::parentOf (*target));
-    else if (Folders::isFolder (*target) && ! Folders::isCollapsed (*target) && ! Folders::contents (*target).isEmpty())
-        ok = Folders::move (dragged, target.get(), target.get());       // justo debajo de una carpeta abierta: su primera pista
+    if (set.size() == 1)
+    {
+        ok = dropOne (dragged, d);
+    }
+    else if (d.into && ! set.contains (target))
+    {
+        for (auto& t : set) ok = Folders::moveInto (*t, target.get()) && ok;
+    }
     else
-        ok = Folders::move (dragged, target.get(), d.row == tracks.size() - 1 && Folders::parentOf (dragged) == nullptr
-                                                       ? nullptr : Folders::parentOf (*target));
+    {
+        // El sitio se busca con una pista que no se mueva; la primera va ahi y las demas, detras, en su orden
+        auto fixed = [&] (int i) { return std::none_of (set.begin(), set.end(), [&] (auto& t) { return t.get() == tracks[i] || Folders::isInside (*tracks[i], *t); }); };
+        const bool openFolder = d.below && ! set.contains (target) && Folders::isFolder (*target) && ! Folders::isCollapsed (*target) && ! Folders::contents (*target).isEmpty();
+        const bool outside = d.below && d.row == tracks.size() - 1 && Folders::parentOf (dragged) == nullptr;
+        auto parent = openFolder ? target.get() : outside ? nullptr : Folders::parentOf (*target);
+        int row = d.below ? d.row : d.row - 1;
+        while (row >= 0 && ! fixed (row)) --row;
+        te::AudioTrack* after = row >= 0 ? tracks[row] : nullptr;
+
+        for (auto& t : set)
+        {
+            ok = Folders::move (*t, after, parent) && ok;
+            after = t.get();
+        }
+    }
 
     if (! ok)
         showNotice (T ("No se puede: haría un bucle de carpetas"));
 
     rebuildIfNeeded();
+}
+
+bool EditView::dropOne (te::AudioTrack& dragged, Drop d)
+{
+    te::AudioTrack::Ptr target (tracks[d.row]);
+
+    if (d.into)
+        return Folders::moveInto (dragged, target.get());
+
+    if (target.get() == &dragged)
+        return true;
+
+    if (! d.below)
+        return Folders::move (dragged, d.row > 0 ? tracks[d.row - 1] : nullptr, Folders::parentOf (*target));
+
+    if (Folders::isFolder (*target) && ! Folders::isCollapsed (*target) && ! Folders::contents (*target).isEmpty())
+        return Folders::move (dragged, target.get(), target.get());         // justo debajo de una carpeta abierta: su primera pista
+
+    return Folders::move (dragged, target.get(), d.row == tracks.size() - 1 && Folders::parentOf (dragged) == nullptr
+                                                     ? nullptr : Folders::parentOf (*target));
 }
 
 //==============================================================================

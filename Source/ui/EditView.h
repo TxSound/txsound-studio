@@ -22,6 +22,8 @@ namespace txs
       - con la linea de ganancia: la barra del nombre mueve el clip y el cuerpo sube o baja la silaba o la palabra
         senalada (Mayus: el otro nivel; Alt + arrastrar: marcar un tramo a mano; doble clic: volver a 0 dB)
       - arrastrar una cabecera: reordenar pistas o meterlas en una carpeta
+      - Ctrl + clic en una cabecera: anadirla o quitarla de la seleccion;  Mayus + clic: todas hasta esa. Con varias
+        elegidas, moverlas, su altura, su color, R, S, M y borrar van a todas (Alt + clic en un boton: solo esa)
     Rueda: desplazamiento vertical; Mayus+rueda: horizontal; Ctrl+rueda: zoom.
 */
 class EditView : public juce::Component,
@@ -96,6 +98,16 @@ public:
 
     te::AudioTrack* getSelectedTrack() const;
     void selectTrack (te::AudioTrack*);
+
+    /** Las elegidas, en el orden de pantalla. La principal (getSelectedTrack) es la ultima en la que se hizo clic. */
+    juce::Array<te::AudioTrack*> getSelectedTracks() const;
+    bool isTrackSelected (const te::AudioTrack& t) const    { return selectedTracks.contains (t.itemID); }
+    void toggleTrackSelection (te::AudioTrack&);
+    void selectTracksTo (te::AudioTrack&);          // desde la principal hasta esa
+    void selectAllTracks();
+
+    /** A que pistas afecta lo que se hace en una: a todas las elegidas si es una de ellas; si no, solo a esa. */
+    juce::Array<te::AudioTrack*> tracksFor (te::AudioTrack&) const;
     juce::Array<te::AudioClipBase*> getSelectedClips() const;
 
     //==============================================================================
@@ -176,6 +188,7 @@ private:
     struct Drop { int row = -1; bool into = false, below = false; };
     Drop dropAt (int contentY, te::AudioTrack& dragged) const;
     void dropTrack (te::AudioTrack&, Drop);
+    bool dropOne (te::AudioTrack&, Drop);
 
     AppContext& ctx;
     GainTool gainTool;
@@ -196,7 +209,8 @@ private:
     juce::Array<int> rowTops;                   // una mas que pistas: la ultima es el alto total
     Drop drop;
     juce::String trackSignature;
-    te::EditItemID selectedTrackID;
+    te::EditItemID selectedTrackID;             // la principal
+    juce::Array<te::EditItemID> selectedTracks; // todas, tambien la principal
 
     double viewStart = 0.0, pixelsPerSecond = 40.0;
     int scrollY = 0, crossfadeTick = 0, laneTick = 0;

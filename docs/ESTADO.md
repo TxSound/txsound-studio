@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 22 dic 2026 · Versión en curso: **0.23.0** (rama `s4a-salidas-master-cr`, que une `s3a-video` y `s3b-tarjetas-agregadas`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 22 dic 2026 · Versión en curso: **0.24.0** (rama `s4b-varias-pistas`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -70,6 +70,14 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.24.0 — Varias pistas a la vez (rama `s4b-varias-pistas`, 22 dic 2026)
+
+- **Ctrl + clic** añade o quita una pista de la selección; **Mayús + clic**, todas hasta esa.
+- Con varias elegidas, cualquier cambio vale para todas: moverlas, altura, color, R, S, M, carpetas, tomas, automatización y borrar. **Alt + clic** en un botón: solo esa.
+- Clic derecho > **Una carpeta nueva** mete dentro las elegidas.
+- Todo con un solo deshacer.
+- **Qué probar:** elegir tres pistas salteadas, moverlas juntas y cambiar su altura arrastrando el borde de una; armar o silenciar todas con un clic; Alt + clic en M de una sola.
 
 ### 0.23.0 — Salidas separadas de Master y Control Room (rama `s4a-salidas-master-cr`, 22 dic 2026)
 

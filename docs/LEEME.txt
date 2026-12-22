@@ -56,6 +56,8 @@ Editar
 - Ganancia de clip: por palabras o sílabas, arrastrando arriba o abajo.
 - Barra de información: inicio, final, duración, nivel, ganancia y polaridad de lo seleccionado.
 - Normalizar clip: por pico, RMS o LUFS integrados.
+- Ctrl o Mayús + clic en la cabecera: elegir varias pistas. Lo que hagas en una (mover, altura,
+  color, R/S/M, borrar) vale para todas. Alt + clic en un botón: solo esa.
 
 Timecode y marcadores
 ---------------------

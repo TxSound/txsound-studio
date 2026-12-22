@@ -18,8 +18,8 @@ namespace txs::TrackColours
     /** Texto legible sobre un fondo de ese color. */
     juce::Colour textOn (juce::Colour);
 
-    /** Menu de colores (paleta + «Otro color…»). El cambio se puede deshacer. */
-    void addToMenu (juce::PopupMenu&, te::Track&, juce::Component* calloutTarget);
+    /** Menu de colores (paleta + «Otro color…»), para esa pista o para todas las de «all». El cambio se puede deshacer. */
+    void addToMenu (juce::PopupMenu&, te::Track&, juce::Component* calloutTarget, const juce::Array<te::AudioTrack*>& all = {});
 
     /** Color con el que se dibuja un marcador: el suyo o, si no tiene, naranja (simple) o cian (de ciclo). */
     juce::Colour of (const te::MarkerClip&);
