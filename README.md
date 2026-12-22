@@ -6,7 +6,7 @@ Estado, decisiones y pendientes: [`docs/ESTADO.md`](docs/ESTADO.md).
 
 ## Compilar (Windows)
 
-En local, con CMake, Visual Studio 2022, el SDK de ASIO e Inno Setup 6 (no se usa GitHub Actions):
+En local, con CMake, Visual Studio 2022, el SDK de ASIO, FFmpeg LGPL e Inno Setup 6 (no se usa GitHub Actions):
 
 ```
 powershell -ExecutionPolicy Bypass -File herramientas\compilar-studio.ps1
@@ -15,7 +15,7 @@ powershell -ExecutionPolicy Bypass -File herramientas\compilar-studio.ps1
 Compila `TxSound Studio.exe` y crea `TxSound-Studio-Setup-<versión>.exe`. A mano:
 
 ```
-cmake -B build -A x64 -DASIO_SDK_DIR=<ruta al SDK de ASIO>
+cmake -B build -A x64 -DASIO_SDK_DIR=<ruta al SDK de ASIO> -DTXSTUDIO_FFMPEG_DIR=<ruta a FFmpeg LGPL compartido>
 cmake --build build --config Release --target TxStudio
 ```
 
@@ -36,4 +36,4 @@ Linux (comprobación de compilación): `cmake -G Ninja -B build -DCMAKE_BUILD_TY
 
 ## Licencia
 
-GPLv3 (ver `LICENSE`). Usa Tracktion Engine (GPLv3/comercial), JUCE (AGPLv3/comercial) y el SDK de ASIO de Steinberg (GPLv3/propietaria).
+GPLv3 (ver `LICENSE`). Usa Tracktion Engine (GPLv3/comercial), JUCE (AGPLv3/comercial), el SDK de ASIO de Steinberg (GPLv3/propietaria) y FFmpeg (LGPLv3, DLL sin modificar).

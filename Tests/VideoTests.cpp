@@ -2,6 +2,7 @@
 #include "Tarjeta.h"
 #include "engine/SessionTimecode.h"
 #include "engine/Video.h"
+#include "engine/VideoFile.h"
 
 using namespace txs;
 
@@ -113,8 +114,12 @@ int pruebasVideo()
         e.getUndoManager().beginNewTransaction();
         Video::set (e, video, *origen);
         ver (Video::file (e) == video && ! juce::File::isAbsolutePath (e.state["txVideoFile"].toString()), "dentro de la sesion se guarda con ruta relativa");
+        const auto inicioAntes = SessionTc::startText (e);
         SessionTc::change (e, tc::defaultRate(), 25 * (3600 * 10 - 2), true);
         ver (cerca (Video::start (e), 7.0), "al cambiar el inicio de la sesion, el video conserva su TC");
+        e.getUndoManager().undo();
+        ver (cerca (Video::start (e), 5.0) && SessionTc::startText (e) == inicioAntes, "deshacerlo devuelve el video y el inicio de la sesion", SessionTc::startText (e));
+        e.getUndoManager().redo();
         te::EditFileOperations (e).save (true, true, false);
         auto otra = te::loadEditFromFile (engine, sesion);
         ver (otra != nullptr && Video::file (*otra) == video && cerca (Video::start (*otra), 7.0), "se guarda con la sesion");
@@ -126,6 +131,72 @@ int pruebasVideo()
         e.getTransport().setPosition (seg (3.2));
         ver (cerca (Video::audibleTime (e), 3.2), "en parada, la imagen es la del cursor");
     }
+
+   #if TXS_FFMPEG
+    // --- Archivos reales, con FFmpeg. Cada cuadro lleva su numero en diez franjas; TC 10:00:05:00; tono desde el segundo 2
+    {
+        auto franjas = [] (const juce::Image& m)
+        {
+            if (m.isNull()) return -1;
+            int n = 0;
+            for (int b = 0; b < 10; ++b) if (m.getPixelAt ((int) ((b + 0.5) * m.getWidth() / 10.0), m.getHeight() / 2).getBrightness() > 0.5f) n |= 1 << b;
+            return n;
+        };
+        auto todos = [&] (const juce::File& f)
+        {
+            juce::String error;
+            auto s = VideoFile::open (f, error);
+            if (s == nullptr) return error + " (no abre)";
+            for (int k : { 0, 1, 2, 3, 40, 41, 99, 98, 50, 7, 0, 49, 51 }) if (franjas (s->frame (k)) != k) return "cuadro " + juce::String (k) + " = " + juce::String (franjas (s->frame (k)));
+            return juce::String();
+        };
+
+        // Carpeta con acentos: FFmpeg recibe la ruta en UTF-8
+        const auto carpeta = dir.getChildFile (juce::String::fromUTF8 ("Sesi\xc3\xb3n \xc3\xb1"));
+        carpeta.createDirectory();
+        const auto original = carpeta.getChildFile (juce::String::fromUTF8 ("v\xc3\xad" "deo.mov"));
+        juce::File (juce::String::fromUTF8 (TXS_TEST_DATA)).getChildFile ("numerado.mov").copyFileTo (original);
+
+        ver (VideoFile::libraryInfo().contains ("LGPL"), "FFmpeg es la version LGPL", VideoFile::libraryInfo());
+        ver (VideoFile::isVideo (original) && ! VideoFile::isVideo (dir.getChildFile ("a.wav")), "distingue video de audio");
+        juce::String error;
+        auto s = VideoFile::open (original, error);
+        ver (s != nullptr, "abre el video", error);
+
+        if (s != nullptr)
+        {
+            const auto i = s->info();
+            ver (i.width == 320 && i.height == 180 && i.frames == 100 && i.fpsNum == 25 && i.fpsDen == 1 && ! i.intra && i.audioChannels == 2, "medidas, duracion, velocidad y audio");
+            ver (i.startTc == "10:00:05:00", "TC de origen del archivo", i.startTc);
+            ver (todos (original).isEmpty(), "cada cuadro es el suyo, seguido y a saltos", todos (original));
+        }
+
+        juce::Array<juce::File> audio;
+        const auto r1 = VideoFile::extractAudio (original, carpeta.getChildFile ("Audio"), audio, {});
+        double tono = -1.0;
+        if (audio.size() == 1)
+        {
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::AudioFormatReader> l (wav.createReaderFor (audio[0].createInputStream().release(), true));
+            juce::AudioBuffer<float> b (2, l != nullptr ? (int) l->lengthInSamples : 0);
+            if (l != nullptr) l->read (&b, 0, b.getNumSamples(), 0, true, true);
+            for (int k = 0; k < b.getNumSamples() && tono < 0; ++k) if (std::abs (b.getSample (1, k)) > 0.05f) tono = k / 48000.0;
+        }
+        ver (r1.wasOk() && std::abs (tono - 2.0) < 0.003, "el audio, en un WAV y en sincronia", r1.getErrorMessage() + " " + juce::String (tono, 4));
+
+        const auto copia = carpeta.getChildFile ("copia.mov");
+        const auto r2 = VideoFile::convertToIntra (original, copia, {});
+        auto c = VideoFile::open (copia, error);
+        ver (r2.wasOk() && c != nullptr && c->info().intra && c->info().frames == 100 && c->info().startTc == "10:00:05:00", "convertido: cuadros completos, los mismos y con su TC", r2.getErrorMessage());
+        ver (todos (copia).isEmpty(), "convertido: cada cuadro es el suyo", todos (copia));
+        c.reset();
+        const auto r3 = VideoFile::convertToIntra (original, carpeta.getChildFile ("no.mov"), [] (double p) { return p < 0.3; });
+        ver (r3.failed() && carpeta.findChildFiles (juce::File::findFiles, false, "no*").isEmpty(), "cancelar no deja un video a medias");
+        const auto roto = carpeta.getChildFile ("roto.mp4");
+        roto.replaceWithText ("esto no es un video");
+        ver (VideoFile::open (roto, error) == nullptr && error.isNotEmpty(), "un archivo que no es video: lo dice");
+    }
+   #endif
 
     dir.deleteRecursively();
     return fallos;

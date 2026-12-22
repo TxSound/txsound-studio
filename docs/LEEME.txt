@@ -94,6 +94,15 @@ Ventanas, tamaño y ayuda
 - Archivo > Ajustes > Atajos: perfiles de Pro Tools, Cubase / Nuendo, Reaper, FL Studio, Logic
   Pro y Studio One, o el tuyo propio. Ayuda > Atajos de teclado: la lista completa.
 
+Vídeo
+-----
+- Archivo > Importar vídeo, o arrástralo a la Edición. Puedes convertirlo a un formato cómodo
+  (moverse por él es inmediato y el original no se toca) y llevar su audio a pistas nuevas.
+- Si el archivo trae timecode, se coloca en él.
+- Ventana > Ventana de vídeo: llévala a cualquier monitor. Doble clic, pantalla completa; Esc,
+  salir. Clic derecho: elegir monitor, ver el timecode sobre la imagen, colocar o quitar el vídeo.
+- Usa bibliotecas de FFmpeg con licencia LGPLv3 (LICENCIA-FFMPEG.txt).
+
 Controladoras DAW (Mackie Control y HUI)
 ----------------------------------------
 - Archivo > Ajustes > Controladoras: elige el protocolo y los puertos MIDI de entrada y salida.

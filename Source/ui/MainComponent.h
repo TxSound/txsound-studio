@@ -58,6 +58,8 @@ private:
     void setMixerDetached (bool);   // Mezcla en su propia ventana (otro monitor)
     void updateMixerWindow();
     void showVideo (bool);          // se recuerda si estaba abierta
+    void syncVideo();               // abre o cierra el archivo segun la sesion (tambien al deshacer)
+    void importVideo (const juce::File& = {});
     void updateVideo();             // la ventana, segun la sesion abierta
     void addVideoItems (juce::PopupMenu&);
     void addTrack (bool stereo);
@@ -84,6 +86,8 @@ private:
     bool mixerDetached = false;
     std::unique_ptr<FloatingWindow> mixerWindow;   // despues de mixerView: se destruye antes
     Video::Player videoPlayer;
+    juce::File videoFile;                           // el que tiene abierto videoPlayer
+    juce::String videoMessage;                      // por que no se ve
     std::unique_ptr<VideoWindow> videoWindow;      // despues de videoPlayer
 };
 

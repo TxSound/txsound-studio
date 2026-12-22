@@ -1,4 +1,5 @@
 #include "EditView.h"
+#include "engine/VideoFile.h"
 #include "engine/TrackHelpers.h"
 #include "engine/Markers.h"
 #include "Dialogs.h"
@@ -2552,7 +2553,7 @@ bool EditView::isInterestedInFileDrag (const juce::StringArray& files)
         return false;
 
     for (auto& f : files)
-        if (isAudioFile (f))
+        if (isAudioFile (f) || VideoFile::isVideo (f))
             return true;
 
     return false;
@@ -2560,6 +2561,16 @@ bool EditView::isInterestedInFileDrag (const juce::StringArray& files)
 
 void EditView::filesDropped (const juce::StringArray& files, int x, int y)
 {
+    // Una sesion lleva un video: si vienen varios, el primero
+    for (auto& f : files)
+        if (VideoFile::isVideo (f))
+        {
+            if (onVideoDropped)
+                onVideoDropped (f);
+
+            break;
+        }
+
     auto p = lanes->getLocalPoint (this, juce::Point<int> (x, y));
     const int idx = lanes->trackIndexAt (p.y);
     importFiles (files, juce::isPositiveAndBelow (idx, tracks.size()) ? tracks[idx] : nullptr,

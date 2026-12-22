@@ -28,8 +28,19 @@ std::int64_t VideoView::currentIndex() const
     return e != nullptr ? Video::frameAt (Video::audibleTime (*e) - Video::start (*e), player.info()) : -1;
 }
 
+void VideoView::setMessage (const juce::String& m)
+{
+    message = m;
+    shown = {};             // otro archivo: la imagen del anterior ya no vale
+    wasInside = false;
+    repaint();
+}
+
 void VideoView::update()
 {
+    if (onRefresh)
+        onRefresh();
+
     auto e = ctx.edit();
 
     if (e == nullptr)
@@ -76,7 +87,7 @@ void VideoView::paint (juce::Graphics& g)
     {
         g.setColour (txui::dim);
         g.setFont (juce::FontOptions (15.0f));
-        g.drawFittedText (T ("Sin vídeo. Archivo > Importar vídeo…"), getLocalBounds().reduced (20), juce::Justification::centred, 3);
+        g.drawFittedText (message.isNotEmpty() ? message : T ("Sin vídeo. Archivo > Importar vídeo…"), getLocalBounds().reduced (20), juce::Justification::centred, 5);
     }
 
     if (showTc && timecode.isNotEmpty())

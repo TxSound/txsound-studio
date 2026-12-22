@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 22 dic 2026 · Versión en curso: **0.20.0** (rama `s2u-clips-mono-estereo`, sobre `s2t-version-exe`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 22 dic 2026 · Versión en curso: **0.21.0** (rama `s3a-video`, sobre `s2u-clips-mono-estereo`; las tarjetas agregadas, 0.22.0, van aparte en `s3b-tarjetas-agregadas`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -70,6 +70,20 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.21.0 — S3 Vídeo (rama `s3a-video`, 22 dic 2026)
+
+- **Importar vídeo**: Archivo > Importar vídeo…, o arrastrándolo a la Edición. Se elige si convertirlo, si llevar su audio a pistas y dónde colocarlo (en su TC de origen, al principio, al principio haciendo que la sesión empiece en su TC, o en el cursor). Un vídeo por sesión. Todo, en un solo deshacer.
+- **Convertir a un formato cómodo**: DNxHR SQ en MOV, como mucho 1920 x 1080, con todos los cuadros completos, a velocidad constante y con el TC de origen. Va a la carpeta «Vídeo» de la sesión; el original no se toca. Sin convertir, se usa el archivo donde está.
+- **Audio del vídeo**: a WAV de 24 bits en la carpeta Audio, desde el primer cuadro de la imagen. Dos pistas mono seguidas (MXF de televisión) forman un par estéreo; con más de dos canales, se mezcla a estéreo.
+- **Ventana de vídeo** (Ventana > Ventana de vídeo): en cualquier monitor y a pantalla completa en el que se elija (clic derecho, o doble clic en el que está); recuerda sitio, tamaño y pantalla completa. TC sobre la imagen, opcional.
+- **Sincronía**: la imagen sale de la posición del motor de audio y descuenta el retraso de la tarjeta: se ve el cuadro que se está oyendo.
+- Si la velocidad del vídeo no es la de la sesión, se avisa al importar.
+- **Para Connect**: `VideoView::onFrame` entrega cada cuadro limpio (sin el TC sobreimpreso) con su timecode.
+- **FFmpeg 8.1, LGPLv3, enlazado de forma dinámica**: compilación compartida de BtbN (la que enlaza ffmpeg.org), con versión y SHA-256 fijadas en `compilar-studio.ps1`. CMake rechaza una que no sea LGPL. El instalador lleva solo 5 DLL y `LICENCIA-FFMPEG.txt`. Solo `VideoFile.cpp` conoce FFmpeg; `Video.cpp` (sincronía y caché) no.
+- **Pruebas**: motor 593 e interfaz 159, todas bien. Con vídeos que llevan el número de cuadro dibujado, en orden y a saltos (H.264, MPEG-4, MPEG-2 en MXF, VP9 y DNxHR). Cada ejecución de las pruebas usa ya su carpeta temporal: a la vez, unas borraban los archivos de otras.
+- Corregido: al deshacer un cambio de inicio de sesión «manteniendo el timecode», los clips volvían a su sitio pero el inicio no, y cambiaban de TC.
+- Se ha corregido un cierre ocasional de las pruebas de interfaz: usaban un clip ya destruido (al deshacer un cambio de pista, Tracktion lo destruye y crea otro). No afectaba a Studio.
 
 ### 0.20.0 — Clips mono y estéreo en cualquier pista (rama `s2u-clips-mono-estereo`, 22 dic 2026)
 

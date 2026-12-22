@@ -32,6 +32,13 @@ static int pruebasBase()
 {
     auto uiPropia = std::make_unique<UiPruebas>();
     auto& ui = *uiPropia;
+    // Cada ejecucion, con su carpeta temporal: a la vez, unas borraban los archivos de otras
+   #if JUCE_WINDOWS
+    const auto temporal = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("txstudio-pruebas-" + juce::Uuid().toString());
+    temporal.createDirectory();
+    _wputenv_s (L"TMP", temporal.getFullPathName().toWideCharPointer());
+    const juce::ScopeGuard borrarTemporal { [&] { temporal.deleteRecursively(); } };
+   #endif
     te::Engine engine ("TxSound Studio Pruebas", std::move (uiPropia), std::make_unique<MotorPruebas>());
 
     auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas", {});

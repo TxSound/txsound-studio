@@ -31,12 +31,14 @@ public:
     std::function<void (juce::PopupMenu&)> onMenu;
 
     void update();                              // lo llama el refresco del monitor
+    std::function<void()> onRefresh;            // antes de cada refresco: comprobar si la sesion ha cambiado de video
+    void setMessage (const juce::String&);      // en lugar de la imagen: no se encuentra, no se puede abrir...
 
 private:
     AppContext& ctx;
     Video::Player& player;
     Video::Player::Frame shown;
-    juce::String timecode;
+    juce::String timecode, message;
     bool showTc = false, wasInside = false;
     juce::VBlankAttachment vblank { this, [this] { update(); } };
 };

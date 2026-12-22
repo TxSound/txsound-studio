@@ -57,6 +57,13 @@ Type: files; Name: "{app}\TxSound Studio Edu.exe"
 Source: "..\build\TxStudio_artefacts\Release\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "sesion.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENCIA-GPLv3.txt"; Flags: ignoreversion
+; FFmpeg (video): sus DLL sin modificar y su aviso de licencia (LGPLv3)
+Source: "..\build\TxStudio_artefacts\Release\avcodec-62.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\build\TxStudio_artefacts\Release\avformat-62.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\build\TxStudio_artefacts\Release\avutil-60.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\build\TxStudio_artefacts\Release\swresample-6.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\build\TxStudio_artefacts\Release\swscale-9.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "LICENCIA-FFMPEG.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\docs\LEEME.txt"; DestDir: "{app}"; Flags: ignoreversion isreadme
 #ifdef AsioSdkDir
 Source: "{#AsioSdkDir}\LICENSE.txt"; DestDir: "{app}"; DestName: "LICENCIA-ASIO-SDK.txt"; Flags: ignoreversion

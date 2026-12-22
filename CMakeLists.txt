@@ -65,6 +65,8 @@ else()
     message(STATUS "TxSound Studio: sin ASIO (WASAPI/DirectSound en Windows)")
 endif()
 
+include(herramientas/cmake/FFmpeg.cmake)
+
 # Piezas comunes TxSound (submodulo txsound-common): aspecto, LUFS, licencias
 add_subdirectory(common)
 
@@ -102,6 +104,7 @@ juce_add_binary_data(TxStudioData
 set(TXSTUDIO_S2C_SOURCES
     Source/engine/Autosave.cpp
     Source/engine/Video.cpp
+    Source/engine/VideoFile.cpp
     Source/engine/Exporter.cpp
     Source/engine/Automation.cpp
     Source/engine/SurfaceAutomation.cpp
@@ -143,6 +146,7 @@ set(TXSTUDIO_APP_SOURCES
     Source/ui/MixerView.cpp
     Source/ui/FloatingWindow.cpp
     Source/ui/VideoWindow.cpp
+    Source/ui/VideoImport.cpp
     Source/ui/TrackColours.cpp
     Source/ui/LevelMeter.cpp
     Source/ui/MeterStyle.cpp
@@ -202,6 +206,8 @@ target_link_libraries(TxStudio PRIVATE
     juce::juce_recommended_config_flags
     juce::juce_recommended_lto_flags)
 
+txs_ffmpeg(TxStudio)
+
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(TxStudio PRIVATE "-latomic")
 endif()
@@ -241,6 +247,8 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
         tracktion::tracktion_core tracktion::tracktion_engine tracktion::tracktion_graph
         juce::juce_audio_devices juce::juce_audio_processors juce::juce_audio_utils juce::juce_dsp
         juce::juce_recommended_config_flags)
+    target_compile_definitions(TxStudioEngineTests PRIVATE TXS_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/Tests/datos")
+    txs_ffmpeg(TxStudioEngineTests)
     add_test(NAME TxStudioEngineTests COMMAND TxStudioEngineTests base)
     add_test(NAME TxStudioEditTests COMMAND TxStudioEngineTests edicion)
     add_test(NAME TxStudioRecordTests COMMAND TxStudioEngineTests grabacion)
@@ -268,6 +276,8 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
         tracktion::tracktion_core tracktion::tracktion_engine tracktion::tracktion_graph
         juce::juce_audio_devices juce::juce_audio_processors juce::juce_audio_utils juce::juce_cryptography juce::juce_dsp
         juce::juce_recommended_config_flags)
+    target_compile_definitions(TxStudioUiTests PRIVATE TXS_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/Tests/datos")
+    txs_ffmpeg(TxStudioUiTests)
     add_test(NAME TxStudioUiTests COMMAND TxStudioUiTests)
     set_tests_properties(TxStudioUiTests PROPERTIES RUN_SERIAL TRUE)
 endif()

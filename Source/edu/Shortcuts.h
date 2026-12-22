@@ -37,9 +37,9 @@ namespace Cmd
         monitorDim, monitorMono, monitorMute,
 
         // 0.21
-        videoWindow, videoTimecode,
+        videoWindow, videoTimecode, importVideo,
 
-        lastCommand = videoTimecode       // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        lastCommand = importVideo       // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

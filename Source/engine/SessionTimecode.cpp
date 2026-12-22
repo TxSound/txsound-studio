@@ -26,11 +26,13 @@ std::int64_t startFrame (const te::Edit& e)
 double startSeconds (const te::Edit& e)        { return tc::frameToSeconds (startFrame (e), rate (e)); }
 juce::String startText (const te::Edit& e)     { return tc::toString (startFrame (e), rate (e)); }
 
-void setup (te::Edit& e, const tc::Rate& r, std::int64_t start)
+static void store (te::Edit& e, const tc::Rate& r, std::int64_t start, juce::UndoManager* um)
 {
-    e.state.setProperty (rateId, juce::String (r.id), nullptr);
-    e.state.setProperty (startId, juce::String (tc::toString (start, r)), nullptr);
+    e.state.setProperty (rateId, juce::String (r.id), um);
+    e.state.setProperty (startId, juce::String (tc::toString (start, r)), um);
 }
+
+void setup (te::Edit& e, const tc::Rate& r, std::int64_t start)     { store (e, r, start, nullptr); }
 
 std::int64_t frameAt (const te::Edit& e, double t)
 {
@@ -111,7 +113,7 @@ juce::Result change (te::Edit& e, const tc::Rate& newRate, std::int64_t newStart
             tr.setLoopRange (loop + delta);
     }
 
-    setup (e, newRate, newStart);
+    store (e, newRate, newStart, &e.getUndoManager());      // deshacer devuelve clips e inicio a la vez
     return juce::Result::ok();
 }
 

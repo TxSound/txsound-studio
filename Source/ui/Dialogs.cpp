@@ -1,4 +1,5 @@
 #include "Dialogs.h"
+#include "engine/VideoFile.h"
 #include "engine/NewTracks.h"
 #include "BinaryData.h"
 #include "engine/Templates.h"
@@ -1147,6 +1148,7 @@ namespace Dialogs
             }
 
             const bool keep = w->getComboBoxComponent ("keep")->getSelectedItemIndex() == 0;
+            ed->getUndoManager().beginNewTransaction (T ("Timecode de la sesión"));
             const auto r = SessionTc::change (*ed, rate, *start, keep);
 
             if (r.failed())
@@ -1164,6 +1166,9 @@ namespace Dialogs
           << T ("Software libre bajo GPLv3: su código fuente está disponible.\n")
           << T ("Los plugins TxSound se distribuyen por separado.\n\n")
           << "VST es una marca de Steinberg Media Technologies GmbH.";
+
+        if (const auto ff = VideoFile::libraryInfo(); ff.isNotEmpty())
+            s << T ("\n\nVídeo: este programa usa bibliotecas del proyecto FFmpeg con licencia LGPLv3 (LICENCIA-FFMPEG.txt).\n") << ff;
         juce::ignoreUnused (ctx);
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Acerca de"), s);
     }

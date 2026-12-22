@@ -16,6 +16,7 @@
 #include "engine/TrackHelpers.h"
 #include "ui/ExportDialog.h"
 #include "ui/MainComponent.h"
+#include "Pila.h"
 #include "ui/LevelMeter.h"
 #include "ui/MarkerWindow.h"
 #include "ui/MeterStyle.h"
@@ -26,6 +27,8 @@
 #include "ui/HelpBar.h"
 #include "ui/InfoBar.h"
 #include "ui/VideoWindow.h"
+#include "ui/VideoImport.h"
+#include "engine/VideoFile.h"
 #include "ui/Dialogs.h"
 
 using namespace txs;
@@ -43,8 +46,7 @@ struct Raton
 
     void evento (float x, float y, juce::ModifierKeys m)
     {
-        juce::ModifierKeys::currentModifiers = juce::ModifierKeys::currentModifiers.withoutFlags (juce::ModifierKeys::allKeyboardModifiers)
-                                                   .withFlags (m.getRawFlags() & juce::ModifierKeys::allKeyboardModifiers);     // JUCE toma las teclas de aqui
+        juce::ModifierKeys::currentModifiers = m;      // JUCE toma las teclas de aqui, y Tracktion, si hay un boton pulsado (mientras, no parte el deshacer)
         ahora = juce::jmax (juce::Time::getCurrentTime(), ahora + juce::RelativeTime::milliseconds (10));
         c.getPeer()->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, { x, y }, m,
                                        juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, ahora.toMilliseconds());
@@ -88,10 +90,12 @@ int main (int argc, char** argv)
 {
     // Si algo se cierra de golpe, que se sepa donde
     std::setvbuf (stdout, nullptr, _IONBF, 0);
-    juce::SystemStats::setApplicationCrashHandler ([] (void*)
+    juce::SystemStats::setApplicationCrashHandler ([] (void* ep)
     {
         std::printf ("FALLO  cierre inesperado en el hilo %s\n%s\n", juce::MessageManager::existsAndIsCurrentThread() ? "principal" : "secundario",
                      juce::SystemStats::getStackBacktrace().toRawUTF8());
+        imprimirPila (ep);
+        std::fflush (stdout);
         std::_Exit (3);
     });
     juce::ScopedJuceInitialiser_GUI init;
@@ -134,9 +138,9 @@ int main (int argc, char** argv)
 
         auto& e = *studio.getEdit();
         auto pista = [&] (const char* n) { for (auto t : te::getAudioTracks (e)) if (t->getName() == juce::String::fromUTF8 (n)) return t; return (te::AudioTrack*) nullptr; };
-        auto inicio = [&] (te::Clip* c) { return c->getPosition().getStart().inSeconds(); };
+        auto inicio = [&] (const te::Clip::Ptr& c) { return c->getPosition().getStart().inSeconds(); };
         auto loc = pista ("Locutor"), inv = pista ("Invitada"), mus = pista ("Música"), dia = pista ("Diálogos");
-        auto cl = loc->getClips().getFirst(), ci = inv->getClips().getFirst(), cm = mus->getClips().getFirst();
+        te::Clip::Ptr cl = loc->getClips().getFirst(), ci = inv->getClips().getFirst(), cm = mus->getClips().getFirst();
         auto tool = buscar<EditToolbar> (main);
         ver (tool != nullptr && loc && inv && mus && dia, "la sesion se abre con su barra de edicion");
 
@@ -207,8 +211,8 @@ int main (int argc, char** argv)
         e.getUndoManager().undo();
 
         // Varios a la vez
-        studio.getSelectionManager().selectOnly (cl);
-        studio.getSelectionManager().addToSelection (ci);
+        studio.getSelectionManager().selectOnly (cl.get());
+        studio.getSelectionManager().addToSelection (ci.get());
         r.arrastrar (x (3), fila (1) + 10, x (5), fila (1) + 10);
         ver (std::abs (inicio (cl) - 3.0) < 1.0e-6 && std::abs (inicio (ci) - 4.0) < 1.0e-6, "arrastrar uno de los seleccionados los mueve todos");
         commands.invokeDirectly (Cmd::nudgeLeft, false);
@@ -328,7 +332,8 @@ int main (int argc, char** argv)
             r.esperar (100);
 
             // A otra pista: a medio camino se ve donde cae
-            auto a1 = loc->getClips().getFirst(), a2 = inv->getClips().getFirst();
+            // Con Ptr: al deshacer un cambio de pista, Tracktion destruye el clip si nadie lo sujeta y crea otro
+            te::Clip::Ptr a1 = loc->getClips().getFirst(), a2 = inv->getClips().getFirst();
             auto soltarEn = [&] (float x1, float y1, float x2, float y2, const char* nombre)
             {
                 r.ahora += juce::RelativeTime::seconds (1.0);
@@ -351,17 +356,17 @@ int main (int argc, char** argv)
             ver (a1->getTrack() == loc && mus->getClips().size() == 1, "deshacer lo devuelve a la suya");
 
             // En bloque: la musica no tiene pista debajo, asi que no cambia ninguno
-            auto cama = mus->getClips().getFirst();
-            studio.getSelectionManager().selectOnly (a1);
-            studio.getSelectionManager().addToSelection (cama);
+            te::Clip::Ptr cama = mus->getClips().getFirst();
+            studio.getSelectionManager().selectOnly (a1.get());
+            studio.getSelectionManager().addToSelection (cama.get());
             soltarEn (x (3), fila (1) + 10, x (3), fila (2) + 30, "13b-no-caben.png");
             ver (a1->getTrack() == loc && cama->getTrack() == mus, "en bloque: o caben todos o no se mueve ninguno");
             e.getUndoManager().undo();
             r.esperar (100);
 
             // Dos mono solapados, juntos, a la estereo: un clip con L y R
-            studio.getSelectionManager().selectOnly (a1);
-            studio.getSelectionManager().addToSelection (a2);
+            studio.getSelectionManager().selectOnly (a1.get());
+            studio.getSelectionManager().addToSelection (a2.get());
             soltarEn (x (3), fila (1) + 10, x (3), fila (3) + 30, "13c-dos-a-L-y-R.png");
             foto ("13d-unidos.png");
             te::AudioClipBase* unido = nullptr;
@@ -446,7 +451,7 @@ int main (int argc, char** argv)
                     Markers::rename (*m, juce::String::fromUTF8 ("Cuña larga"));
                     Markers::setNote (*m, "Falta el logotipo");
                 }
-                studio.getSelectionManager().selectOnly (cl);
+                studio.getSelectionManager().selectOnly (cl.get());
                 commands.invokeDirectly (Cmd::addCycleMarker, false);
                 ciclos = Markers::getCycles (e);
                 ver (ciclos.size() == 2 && ciclos[0]->getName() == cl->getName() && std::abs (Markers::endOf (*ciclos[0]) - cl->getPosition().getEnd().inSeconds()) < 1.0e-6, "de un clip: su tramo y su nombre");
@@ -990,6 +995,7 @@ int main (int argc, char** argv)
                 return true;
             };
 
+            cl = ci = cm = nullptr;         // un clip no puede sobrevivir a su sesion
             studio.closeSession();
             ver (! props.containsKey ("txOpenSession"), "al cerrar bien, no");
 
@@ -1055,8 +1061,8 @@ int main (int argc, char** argv)
 
             auto ver1 = [&] (double t)
             {
-                e.getTransport().setPosition (te::TimePosition::fromSeconds (t));
-                for (int i = 0; i < 20; ++i) { r.esperar (10); v.update(); }
+                // A cada vuelta: sin tarjeta que lo mueva, Tracktion repone el cursor de antes a los 200 ms
+                for (int i = 0; i < 20; ++i) { e.getTransport().setPosition (te::TimePosition::fromSeconds (t)); r.esperar (10); v.update(); }
                 return v.createComponentSnapshot (v.getLocalBounds()).getPixelAt (200, 200).getRed();
             };
 
@@ -1074,6 +1080,71 @@ int main (int argc, char** argv)
             ver (ids.contains (HelpCatalog::findTag (&v)), "video: tiene su ayuda");
             Video::remove (e);
         }
+
+       #if TXS_FFMPEG
+        // --- Importar video: opciones, colocacion y un solo paso de deshacer
+        {
+            auto cercaUi = [] (double a, double b) { return std::abs (a - b) < 1.0e-6; };
+            auto guardarCaptura = [&] (juce::Component& c, const juce::String& n)
+            {
+                if (capturas == juce::File()) return;
+                auto f = capturas.getChildFile (n + ".png");
+                f.deleteFile();
+                juce::FileOutputStream o (f);
+                juce::PNGImageFormat().writeImageToStream (c.createComponentSnapshot (c.getLocalBounds()), o);
+            };
+            HelpCatalog ayuda;
+            AppContext cv { studio, commands, ayuda, main.getLookAndFeel() };
+            auto& e = *studio.getEdit();
+            const auto original = dir.getChildFile ("spot numerado.mov");
+            juce::File (juce::String::fromUTF8 (TXS_TEST_DATA)).getChildFile ("numerado.mov").copyFileTo (original);
+            juce::String error;
+            const auto s = VideoFile::open (original, error);
+            ver (s != nullptr, "importar video: abre", error);
+            if (s == nullptr) return 1;
+
+            VideoImportPanel panel (cv, original, s->info());
+            panel.setLookAndFeel (&main.getLookAndFeel());
+            const auto o = panel.getOptions();
+            ver (o.convert && o.audio, "importar video: propone convertirlo y llevar su audio");
+            const auto origen = Video::originStart (e, s->info());
+            ver (origen && *origen > 3600.0 && o.start == 0.0 && ! o.sessionAtOrigin, "importar video: con el TC a diez horas y clips en la sesion, propone el principio");
+            ver (ids.contains (HelpCatalog::findTag (&panel)), "importar video: tiene su ayuda");
+            guardarCaptura (panel, "importar-video");
+            panel.setLookAndFeel (nullptr);
+
+            const int antes = te::getAudioTracks (e).size();
+            VideoImport::Prepared p;
+            const auto r1 = VideoImport::prepare (original, dir.getChildFile ("Sesion video"), true, true, p, [] (double, const juce::String&) { return true; });
+            ver (r1.wasOk() && p.audio.size() == 1 && p.video != original && original.existsAsFile(), "importar video: copia convertida y audio, sin tocar el original", r1.getErrorMessage());
+            VideoImport::apply (e, p, 3.0);
+            r.esperar (50);
+            auto pistas = te::getAudioTracks (e);
+            auto* clip = pistas.size() == antes + 1 && ! pistas.getLast()->getClips().isEmpty() ? pistas.getLast()->getClips().getFirst() : nullptr;
+            ver (Video::file (e) == p.video && cercaUi (Video::start (e), 3.0), "importar video: en la sesion y en su sitio");
+            ver (clip != nullptr && cercaUi (clip->getPosition().getStart().inSeconds(), 3.0), "importar video: el audio, en una pista nueva y a la vez que la imagen");
+            e.getUndoManager().undo();
+            r.esperar (50);
+            ver (Video::file (e) == juce::File() && te::getAudioTracks (e).size() == antes, "importar video: un solo deshacer quita imagen y audio");
+
+            VideoImport::apply (e, p, -1.0);
+            r.esperar (50);
+            pistas = te::getAudioTracks (e);
+            clip = pistas.size() == antes + 1 && ! pistas.getLast()->getClips().isEmpty() ? pistas.getLast()->getClips().getFirst() : nullptr;
+            ver (clip != nullptr && cercaUi (clip->getPosition().getStart().inSeconds(), 0.0) && cercaUi (clip->getPosition().getOffset().inSeconds(), 1.0),
+                 "importar video: si empieza antes que la sesion, el audio sigue en sincronia");
+            e.getUndoManager().undo();
+            r.esperar (50);
+
+            // Sesion vacia: el video al principio, y la sesion empieza en su TC
+            const auto antesTc = SessionTc::startText (e);
+            VideoImport::apply (e, { original, {} }, 0.0, s->info().startTc);
+            ver (SessionTc::startText (e) == "10:00:05:00" && Video::start (e) == 0.0 && cercaUi (*Video::originStart (e, s->info()), 0.0), "importar video: la sesion puede empezar en el TC del video", SessionTc::startText (e));
+            e.getUndoManager().undo();
+            ver (SessionTc::startText (e) == antesTc && Video::file (e) == juce::File(), "importar video: deshacer devuelve tambien el inicio de la sesion", SessionTc::startText (e));
+        }
+       #endif
+
 
         studio.closeSession();
         r.esperar (100);

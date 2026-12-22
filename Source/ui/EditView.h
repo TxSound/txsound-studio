@@ -62,6 +62,7 @@ public:
     void zoom (double factor);
     void zoomToFit();
     void importAudio();
+    std::function<void (const juce::File&)> onVideoDropped;
     /** dropped: soltados sobre una pista; van a esa, convertidos si es de otro formato. */
     void importFiles (const juce::StringArray&, te::AudioTrack* target, double time, bool dropped = false);
     void deleteSelectedTrack();

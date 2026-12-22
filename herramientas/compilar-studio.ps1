@@ -3,10 +3,12 @@
 #   powershell -ExecutionPolicy Bypass -File herramientas\compilar-studio.ps1
 # Parametros opcionales:
 #   -AsioSdk <carpeta>        SDK de ASIO (por defecto W:\CLAUDE\TxSound\asiosdk; si falta, se descarga la copia fijada)
+#   -FFmpeg <carpeta>         FFmpeg LGPL compartido (por defecto W:\CLAUDE\TxSound\ffmpeg-lgpl; si falta, se descarga el fijado)
 #   -Instaladores <carpeta>   salida del instalador (por defecto W:\CLAUDE\TxSound\Instaladores\studio)
 #   -SoloInstalador           no compila: solo regenera el instalador con lo ya compilado
 param(
     [string]$AsioSdk = "W:\CLAUDE\TxSound\asiosdk",
+    [string]$FFmpeg = "W:\CLAUDE\TxSound\ffmpeg-lgpl",
     [string]$Instaladores = "W:\CLAUDE\TxSound\Instaladores\studio",
     [string]$Logs = "W:\CLAUDE\TxSound\Logs",
     [int]$Paralelo = 4,
@@ -27,12 +29,28 @@ if (-not (Test-Path (Join-Path $AsioSdk "common\iasiodrv.h"))) {
     if (-not (Test-Path (Join-Path $AsioSdk "common\iasiodrv.h"))) { throw "No se ha podido preparar el SDK de ASIO" }
 }
 
+# FFmpeg: compilacion LGPL compartida de BtbN (la que enlaza ffmpeg.org), version y SHA-256 fijadas. Nunca la GPL.
+$ffNombre = "ffmpeg-n8.1.3-1018-g945159fc5b-win64-lgpl-shared-8.1"
+$ffSha = "ee25bbe9f737686b2184ff119cada3f3db3371e73d9a5839c63feaee84537d4e"
+$ffDir = Join-Path $FFmpeg "x\$ffNombre"
+if (-not (Test-Path (Join-Path $ffDir "include\libavformat\avformat.h"))) {
+    New-Item -ItemType Directory -Force -Path (Join-Path $FFmpeg "x") | Out-Null
+    $ffZip = Join-Path $FFmpeg "$ffNombre.zip"
+    if (-not (Test-Path $ffZip)) {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        $ProgressPreference = "SilentlyContinue"
+        Invoke-WebRequest -UseBasicParsing "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/$ffNombre.zip" -OutFile $ffZip
+    }
+    if ((Get-FileHash $ffZip -Algorithm SHA256).Hash -ne $ffSha) { throw "El FFmpeg descargado no es el fijado: $ffZip" }
+    Expand-Archive $ffZip (Join-Path $FFmpeg "x")
+}
+
 if (-not $SoloInstalador) {
     $log = Join-Path $Logs "txsound-studio-build.log"
     $build = Join-Path $repo "build"
     # JUCE compila con /MP: sin esto, cada proyecto lanza tantos compiladores como nucleos y puede dejar sin memoria al PC
     $env:_CL_ = "/MP$Paralelo"
-    cmake -S $repo -B $build -G "Visual Studio 17 2022" -A x64 ("-DASIO_SDK_DIR=" + ($AsioSdk -replace '\\', '/')) 2>&1 | Tee-Object -FilePath $log
+    cmake -S $repo -B $build -G "Visual Studio 17 2022" -A x64 ("-DASIO_SDK_DIR=" + ($AsioSdk -replace '\\', '/')) ("-DTXSTUDIO_FFMPEG_DIR=" + ($ffDir -replace '\\', '/')) 2>&1 | Tee-Object -FilePath $log
     if ($LASTEXITCODE -ne 0) { throw "Fallo al configurar (ver $log)" }
     cmake --build $build --config Release --target TxStudio --parallel $Paralelo 2>&1 | Tee-Object -FilePath $log -Append
     if ($LASTEXITCODE -ne 0) { throw "Fallo al compilar (ver $log)" }

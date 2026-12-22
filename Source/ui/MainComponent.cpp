@@ -1,4 +1,6 @@
 #include "MainComponent.h"
+#include "VideoImport.h"
+#include "engine/VideoFile.h"
 #include "MeterStyle.h"
 #include "UiScale.h"
 #include "engine/TrackHelpers.h"
@@ -58,6 +60,7 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
     setWantsKeyboardFocus (true);
 
     studio.addChangeListener (this);
+    editView.onVideoDropped = [this] (const juce::File& f) { importVideo (f); };
     UiScale::changes().addChangeListener (this);
     setSize (1400, 860);
 
@@ -352,8 +355,11 @@ void MainComponent::updateVideo()
     if (! show)
     {
         videoWindow.reset();
+        syncVideo();
         return;
     }
+
+    syncVideo();
 
     if (videoWindow != nullptr)
         return;
@@ -362,7 +368,48 @@ void MainComponent::updateVideo()
     videoWindow->onClose = [this] { juce::MessageManager::callAsync ([sp = juce::Component::SafePointer<MainComponent> (this)]
                                                                      { if (sp != nullptr) sp->showVideo (false); }); };
     videoWindow->onMenu = [this] (juce::PopupMenu& m) { addVideoItems (m); };
+    videoWindow->getView().onRefresh = [this] { syncVideo(); };
+    videoWindow->getView().setMessage (videoMessage);
     videoWindow->setVisible (true);
+}
+
+void MainComponent::syncVideo()
+{
+    auto e = studio.getEdit();
+    const auto wanted = e != nullptr && studio.getEngine().getPropertyStorage().getPropertiesFile().getBoolValue (videoShownKey, false)
+                          ? Video::file (*e) : juce::File();
+
+    if (wanted == videoFile)
+        return;
+
+    videoFile = wanted;
+    videoMessage = {};
+    std::unique_ptr<Video::Source> source;
+
+    if (wanted != juce::File())
+    {
+        juce::String error;
+
+        if (! wanted.existsAsFile())
+            videoMessage = T ("No se encuentra el vídeo:\n") + wanted.getFullPathName();
+        else if ((source = VideoFile::open (wanted, error)) == nullptr)
+            videoMessage = T ("No se puede abrir el vídeo:\n") + wanted.getFileName() + "\n" + error;
+    }
+
+    videoPlayer.open (std::move (source));
+
+    if (videoWindow != nullptr)
+        videoWindow->getView().setMessage (videoMessage);
+}
+
+void MainComponent::importVideo (const juce::File& f)
+{
+    auto done = [sp = juce::Component::SafePointer<MainComponent> (this)] { if (sp != nullptr) sp->showVideo (true); };
+
+    if (f == juce::File())
+        VideoImport::choose (ctx, done);
+    else
+        VideoImport::show (ctx, f, done);
 }
 
 void MainComponent::addVideoItems (juce::PopupMenu& m)
@@ -385,6 +432,18 @@ void MainComponent::addVideoItems (juce::PopupMenu& m)
                [this, e, place] { if (studio.getEdit() == e && e != nullptr) place ("Colocar vídeo", e->getTransport().getPosition().inSeconds()); });
     m.addItem (origin ? T ("Colocar en su TC de origen (") + videoPlayer.info().startTc + ")" : T ("Colocar en su TC de origen (no lleva)"),
                origin.has_value(), false, [place, origin] { place ("Colocar vídeo", *origin); });
+    m.addSeparator();
+    m.addItem (T ("Importar vídeo…"), e != nullptr, false, [this] { importVideo(); });
+    m.addItem (T ("Convertir a un formato cómodo para editar"), has && ! videoPlayer.info().intra, false,
+               [this, e] { if (studio.getEdit() == e) VideoImport::convertCurrent (ctx, {}); });
+    m.addItem (T ("Quitar el vídeo de la sesión"), e != nullptr && Video::file (*e) != juce::File(), false, [this, e]
+    {
+        if (e == nullptr || studio.getEdit() != e)
+            return;
+
+        e->getUndoManager().beginNewTransaction (T ("Quitar vídeo"));
+        Video::remove (*e);
+    });
 }
 
 void MainComponent::updateMixerWindow()
@@ -450,7 +509,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::nextEdge, Cmd::prevEdge, Cmd::clipEndToCursor, Cmd::addTracks, Cmd::recoverLast,
                   Cmd::tracksTaller, Cmd::tracksShorter,
                   Cmd::monitorDim, Cmd::monitorMono, Cmd::monitorMute,
-                  Cmd::videoWindow, Cmd::videoTimecode });
+                  Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -469,6 +528,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::saveSession:     set (T ("Guardar sesión"), "Archivo"); break;
         case Cmd::closeSession:    set (T ("Cerrar sesión"), "Archivo"); break;
         case Cmd::importAudio:     set (T ("Importar audio…"), "Archivo"); break;
+        case Cmd::importVideo:     set (T ("Importar vídeo…"), "Archivo"); break;
         case Cmd::exportMix:       set (T ("Exportar…"), "Archivo"); break;
         case Cmd::settings:        set (T ("Ajustes (audio, plugins, atajos)…"), "Archivo", false); break;
         case Cmd::undo:
@@ -603,6 +663,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::saveSession:      studio.saveSession(); return true;
         case Cmd::closeSession:     studio.closeSession(); return true;
         case Cmd::importAudio:      editView.importAudio(); return true;
+        case Cmd::importVideo:      importVideo(); return true;
         case Cmd::exportMix:
         {
             const auto b = editView.selectionBounds();
@@ -769,7 +830,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::newSession); add (Cmd::openSession); add (Cmd::saveSession); add (Cmd::closeSession);
             m.addSubMenu (T ("Copias automáticas"), copiesMenu());
             m.addSeparator();
-            add (Cmd::importAudio); add (Cmd::exportMix);
+            add (Cmd::importAudio); add (Cmd::importVideo); add (Cmd::exportMix);
             m.addSeparator();
             add (Cmd::sessionTimecode);
             m.addSeparator();
