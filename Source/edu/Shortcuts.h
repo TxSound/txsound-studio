@@ -39,7 +39,10 @@ namespace Cmd
         // 0.21
         videoWindow, videoTimecode, importVideo,
 
-        lastCommand = importVideo       // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        // 0.27
+        waveTaller, waveShorter, waveReset,
+
+        lastCommand = waveReset       // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

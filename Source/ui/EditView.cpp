@@ -1130,6 +1130,25 @@ public:
     //==========================================================================
     // Linea de ganancia y tomas
 
+    /** Cada canal en su franja, sin salirse de ella aunque la onda este aumentada. flipped: polaridad invertida. */
+    void drawLanes (juce::Graphics& g, te::SmartThumbnail& thumb, juce::Rectangle<int> area, te::TimeRange time, float gain, bool flipped)
+    {
+        const float zoom = gain * EditView::waveZoom (*owner.ctx.edit());
+
+        for (int c = 0, n = thumb.getNumChannels(); c < n; ++c)
+        {
+            const auto lane = juce::Rectangle<int>::leftTopRightBottom (area.getX(), area.getY() + c * area.getHeight() / n,
+                                                                        area.getRight(), area.getY() + (c + 1) * area.getHeight() / n);
+            juce::Graphics::ScopedSaveState save (g);
+            g.reduceClipRegion (lane);
+
+            if (flipped)
+                g.addTransform (juce::AffineTransform::verticalFlip ((float) (lane.getY() + lane.getBottom())));
+
+            thumb.drawChannel (g, lane, time, c, zoom);
+        }
+    }
+
     /** Forma de onda con la ganancia de cada tramo: se dibuja por trozos, cada uno con la suya. */
     void drawWave (juce::Graphics& g, te::SmartThumbnail& thumb, juce::Rectangle<int> area,
                    te::TimePosition from, te::TimePosition to, float gain, const std::vector<ClipGain::Range>& ranges)
@@ -1155,23 +1174,7 @@ public:
             const float db = ClipGain::at (ranges, (cuts[i] + cuts[i + 1]) * 0.5);
             juce::Graphics::ScopedSaveState save (g);
             g.reduceClipRegion (slice);
-            const float zoom = std::abs (gain) * juce::Decibels::decibelsToGain (db);
-
-            if (gain >= 0.0f)
-            {
-                thumb.drawChannels (g, area, { from, to }, zoom);
-                continue;
-            }
-
-            // Polaridad invertida: cada canal, volteado en su sitio
-            for (int c = 0, n = thumb.getNumChannels(); c < n; ++c)
-            {
-                const auto lane = juce::Rectangle<int>::leftTopRightBottom (area.getX(), area.getY() + c * area.getHeight() / n,
-                                                                            area.getRight(), area.getY() + (c + 1) * area.getHeight() / n);
-                juce::Graphics::ScopedSaveState flip (g);
-                g.addTransform (juce::AffineTransform::verticalFlip ((float) (lane.getY() + lane.getBottom())));
-                thumb.drawChannel (g, lane, { from, to }, c, zoom);
-            }
+            drawLanes (g, thumb, area, { from, to }, std::abs (gain) * juce::Decibels::decibelsToGain (db), gain < 0.0f);
         }
     }
 
@@ -1277,7 +1280,7 @@ public:
                     const double perPx = pos.getLength().inSeconds() / juce::jmax (1, wave.getWidth());
                     const auto a = from + te::TimeDuration::fromSeconds ((visible.getX() - wave.getX()) * perPx);
                     g.setColour (juce::Colours::white.withAlpha (playing ? 0.8f : 0.35f));
-                    entry.thumb->drawChannels (g, visible, { a, a + te::TimeDuration::fromSeconds (visible.getWidth() * perPx) }, 1.0f);
+                    drawLanes (g, *entry.thumb, visible, { a, a + te::TimeDuration::fromSeconds (visible.getWidth() * perPx) }, 1.0f, false);
                 }
             }
 
@@ -2123,6 +2126,36 @@ void EditView::stepTrackHeights (bool taller)
     setAllTrackHeights (next);
 }
 
+static const juce::Identifier txWaveZoom ("txWaveZoom");
+
+float EditView::waveZoom (const te::Edit& e)            { return juce::jlimit (0.5f, 32.0f, (float) e.state.getProperty (txWaveZoom, 1.0f)); }
+juce::String EditView::waveZoomText (float z)           { return T ("×") + juce::String (z, z == std::round (z) ? 0 : 1).replaceCharacter ('.', ','); }
+
+void EditView::setWaveZoom (te::Edit& e, float z)
+{
+    if (z == 1.0f)  e.state.removeProperty (txWaveZoom, nullptr);
+    else            e.state.setProperty (txWaveZoom, z, nullptr);
+}
+
+void EditView::stepWaveZoom (int step)
+{
+    auto e = ctx.edit();
+
+    if (e == nullptr)
+        return;
+
+    int best = 1;
+    for (int i = 0; i < (int) std::size (waveZooms) && step != 0; ++i)
+        if (std::abs (waveZooms[i] - waveZoom (*e)) < std::abs (waveZooms[best] - waveZoom (*e)))
+            best = i;
+
+    const float z = step == 0 ? 1.0f : waveZooms[juce::jlimit (0, (int) std::size (waveZooms) - 1, best + step)];
+    setWaveZoom (*e, z);
+    toolbar.refresh();
+    showNotice (z == 1.0f ? T ("Onda a su tamaño real") : T ("Onda ") + waveZoomText (z) + T (": solo la vista, el nivel no cambia"));
+    lanes->repaint();
+}
+
 void EditView::zoomTo (double pps, double anchorTime, float x)
 {
     pixelsPerSecond = juce::jlimit (2.0, 2000.0, pps);
@@ -2352,6 +2385,17 @@ void EditView::timerCallback()
 
 void EditView::mouseWheelMove (const juce::MouseEvent& m, const juce::MouseWheelDetails& w)
 {
+    if (m.mods.isCommandDown() && m.mods.isAltDown())
+    {
+        // Una rueda de precision manda muchos avisos pequenos: un paso cada tanto
+        waveWheel += w.deltaY;
+
+        if (std::abs (waveWheel) >= 0.12f)
+            stepWaveZoom (std::exchange (waveWheel, 0.0f) > 0.0f ? 1 : -1);
+
+        return;
+    }
+
     if (m.mods.isCommandDown())
     {
         const double anchor = xToTime ((float) m.getEventRelativeTo (lanes.get()).x);

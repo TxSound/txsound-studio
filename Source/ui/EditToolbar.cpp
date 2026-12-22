@@ -1,4 +1,5 @@
 #include "EditToolbar.h"
+#include "EditView.h"
 #include "engine/Grid.h"
 #include "engine/Recorder.h"
 
@@ -9,7 +10,7 @@ static const double preRolls[] = { 0.0, 1.0, 2.0, 3.0, 5.0, 10.0 };
 
 EditToolbar::EditToolbar (AppContext& c, GainTool& g) : ctx (c), gain (g)
 {
-    for (auto* b : { &grid, &punch, &recover, &gainLine })
+    for (auto* b : { &grid, &punch, &recover, &gainLine, &wave })
     {
         b->setWantsKeyboardFocus (false);
         addAndMakeVisible (b);
@@ -71,6 +72,8 @@ EditToolbar::EditToolbar (AppContext& c, GainTool& g) : ctx (c), gain (g)
     punch.onClick = [this] { ctx.commands.invokeDirectly (Cmd::togglePunch, true); };
     recover.onClick = [this] { ctx.commands.invokeDirectly (Cmd::recoverLast, true); };
     gainLine.onClick = [this] { ctx.commands.invokeDirectly (Cmd::toggleGainLine, true); };
+    wave.onClick = [this] { showWaveMenu(); };
+    HelpCatalog::tag (wave, "edit.waveZoom");
     gainLevel.onChange = [this]
     {
         gain.syllables = gainLevel.getSelectedId() == 2;
@@ -131,6 +134,29 @@ void EditToolbar::resized()
     gap();
     put (gainLine, 124);
     put (gainLevel, 92);
+    gap();
+    put (wave, 84);
+}
+
+void EditToolbar::showWaveMenu()
+{
+    auto e = ctx.edit();
+
+    if (e == nullptr)
+        return;
+
+    juce::PopupMenu menu;
+    menu.addSectionHeader (T ("Alto de la onda (solo la vista)"));
+
+    for (float z : EditView::waveZooms)
+        menu.addItem (EditView::waveZoomText (z) + (z == 1.0f ? T ("  (tamaño real)") : juce::String()), true, EditView::waveZoom (*e) == z, [this, z]
+        {
+            if (auto now = ctx.edit())
+                EditView::setWaveZoom (*now, z);
+            refresh();
+        });
+
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&wave));
 }
 
 void EditToolbar::timerCallback()
@@ -162,6 +188,8 @@ void EditToolbar::timerCallback()
     gainLine.setToggleState (gain.on, juce::dontSendNotification);
     select (gainLevel, gain.syllables ? 2 : 1);
     gainLevel.setEnabled (gain.on);
+    wave.setButtonText (T ("Onda ") + EditView::waveZoomText (EditView::waveZoom (*e)));
+    wave.setToggleState (EditView::waveZoom (*e) != 1.0f, juce::dontSendNotification);
 }
 
 } // namespace txs

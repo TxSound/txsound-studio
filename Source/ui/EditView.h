@@ -25,7 +25,7 @@ namespace txs
       - arrastrar una cabecera: reordenar pistas o meterlas en una carpeta
       - Ctrl + clic en una cabecera: anadirla o quitarla de la seleccion;  Mayus + clic: todas hasta esa. Con varias
         elegidas, moverlas, su altura, su color, R, S, M y borrar van a todas (Alt + clic en un boton: solo esa)
-    Rueda: desplazamiento vertical; Mayus+rueda: horizontal; Ctrl+rueda: zoom.
+    Rueda: desplazamiento vertical; Mayus+rueda: horizontal; Ctrl+rueda: zoom; Ctrl+Alt+rueda: alto de la onda.
 */
 class EditView : public juce::Component,
                  public juce::FileDragAndDropTarget,
@@ -143,6 +143,13 @@ public:
     static int trackH (const te::AudioTrack&);
     static void setTrackH (te::AudioTrack&, int);
     void setAllTrackHeights (int);
+    /** Aumento vertical de la onda en todos los clips. Solo se ve: el nivel no cambia. Se guarda con la sesion. */
+    static constexpr float waveZooms[] { 0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f, 12.0f, 16.0f, 24.0f, 32.0f };
+    static float waveZoom (const te::Edit&);
+    static void setWaveZoom (te::Edit&, float);
+    static juce::String waveZoomText (float);
+    void stepWaveZoom (int);                    // 1 mas, -1 menos, 0 a su tamano
+
     void stepTrackHeights (bool taller);        // todas, al tamano siguiente
 
     // Filas de pista: la altura crece con los carriles de tomas (coordenadas del contenido, sin desplazamiento)
@@ -215,6 +222,7 @@ private:
     juce::Array<te::EditItemID> selectedTracks; // todas, tambien la principal
 
     double viewStart = 0.0, pixelsPerSecond = 40.0;
+    float waveWheel = 0.0f;
     int scrollY = 0, crossfadeTick = 0, laneTick = 0;
     ScrollMode scrollMode = ScrollMode::page;
     double lastCursor = -1.0, lastCursorStamp = 0.0;

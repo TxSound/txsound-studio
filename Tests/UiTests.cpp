@@ -410,6 +410,33 @@ int main (int argc, char** argv)
             ci = inv->getClips().getFirst();
         }
 
+        // --- Alto de la onda (0.27)
+        {
+            // Pixeles claros (la onda) en una franja del clip lejos de su centro
+            auto claros = [&]
+            {
+                const auto r0 = juce::Rectangle<int> ((int) x (2), (int) fila (1) + 22, 240, 12);
+                const auto img = main.createComponentSnapshot (r0);
+                int n = 0;
+                for (int b = 0; b < img.getHeight(); ++b) for (int a = 0; a < img.getWidth(); ++a) n += img.getPixelAt (a, b).getBrightness() > 0.7f;
+                return n;
+            };
+            te::Clip::Ptr c = loc->getClips().getFirst();
+            const float db = dynamic_cast<te::AudioClipBase*> (c.get())->getGainDB();
+            const int antes = claros();
+            for (int i = 0; i < 4; ++i) commands.invokeDirectly (Cmd::waveTaller, false);
+            r.esperar (150);
+            const int despues = claros();
+            ver (EditView::waveZoom (e) == 4.0f && despues > antes + 50, "onda aumentada: se ve mas alta", juce::String (antes) + " y " + juce::String (despues));
+            ver (dynamic_cast<te::AudioClipBase*> (c.get())->getGainDB() == db && ClipGain::ranges (*c).empty() == ClipGain::ranges (*cl).empty(), "y el nivel del clip no cambia");
+            auto boton = buscar<juce::TextButton> (main, [] (juce::TextButton& b) { return b.getButtonText().startsWith (tx::T ("Onda ×")); });
+            ver (boton != nullptr && boton->getToggleState() && boton->getButtonText().endsWith ("4"), "el boton lo dice", boton != nullptr ? boton->getButtonText() : juce::String());
+            foto ("46-onda.png");
+            commands.invokeDirectly (Cmd::waveReset, false);
+            r.esperar (150);
+            ver (EditView::waveZoom (e) == 1.0f && std::abs (claros() - antes) < 20 && ! boton->getToggleState(), "y vuelve a su tamano");
+        }
+
         // --- Edicion (0.8)
         for (auto& id : Shortcuts::getProfileIds())
         {

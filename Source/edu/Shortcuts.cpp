@@ -44,6 +44,8 @@ namespace
             { Cmd::clipEndToCursor, KP ('l', ctrl | alt, 0) },
             { Cmd::tracksTaller,    KP (KP::downKey, ctrl, 0) },
             { Cmd::tracksShorter,   KP (KP::upKey, ctrl, 0) },
+            { Cmd::waveTaller,      KP (KP::upKey, ctrl | alt, 0) },
+            { Cmd::waveShorter,     KP (KP::downKey, ctrl | alt, 0) },
         };
     }
 
@@ -77,6 +79,8 @@ namespace
             { Cmd::zoomOut,          KP ('-', 0, 0) },
             { Cmd::zoomOut,          KP (KP::numberPadSubtract) },
             { Cmd::zoomToFit,        KP (KP::pageDownKey, ctrl, 0) },
+            { Cmd::waveTaller,       KP (KP::upKey, shift, 0) },
+            { Cmd::waveShorter,      KP (KP::downKey, shift, 0) },
             { Cmd::tracksTaller,     KP (KP::pageUpKey) },
             { Cmd::tracksShorter,    KP (KP::pageDownKey) },
             { Cmd::toggleGrid,       KP ('s', alt, 0) },
@@ -256,6 +260,8 @@ namespace
             { Cmd::zoomOut,         KP ('-', ctrl, 0) },
             { Cmd::zoomOut,         KP (KP::numberPadSubtract, ctrl, 0) },
             { Cmd::zoomToFit,       KP ('a', ctrl | alt, 0) },
+            { Cmd::waveTaller,      KP (']', ctrl | alt, 0) },   // como en Pro Tools; en un teclado espanol, las flechas
+            { Cmd::waveShorter,     KP ('[', ctrl | alt, 0) },
             { Cmd::nudgeLeft,       KP (KP::numberPadSubtract) },
             { Cmd::nudgeRight,      KP (KP::numberPadAdd) },
             { Cmd::toggleGrid,      KP (KP::F4Key) },            // modo Grid

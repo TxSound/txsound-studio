@@ -29,10 +29,11 @@ public:
 
 private:
     void timerCallback() override;
+    void showWaveMenu();
 
     AppContext& ctx;
     GainTool& gain;
-    juce::TextButton grid { "Rejilla" }, punch { "Pinchazo in/out" }, recover { "Recuperar" }, gainLine { "Ganancia de clip" };
+    juce::TextButton grid { "Rejilla" }, punch { "Pinchazo in/out" }, recover { "Recuperar" }, gainLine { "Ganancia de clip" }, wave { T ("Onda ×1") };
     juce::ComboBox gridUnit, nudgeUnit, recordMode, preRoll, gainLevel;
     juce::Label nudgeLabel, recordLabel, preRollLabel;
     std::vector<int> separators;

@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 22 dic 2026 · Versión en curso: **0.26.0** (rama `s4d-canal-en-mono`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 22 dic 2026 · Versión en curso: **0.27.0** (rama `s4e-zoom-de-onda`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -70,6 +70,12 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.27.0 — Zoom vertical de la forma de onda (rama `s4e-zoom-de-onda`, 22 dic 2026)
+
+- Botón **Onda ×1** en la barra de edición (de ×0,5 a ×32), **Ctrl + Alt + rueda** o Ctrl + Alt + flechas. En el perfil de Pro Tools, también Ctrl + Alt + corchetes; en el de REAPER, Mayús + flechas.
+- Solo cambia lo que se ve: ni el nivel del clip ni lo que suena. El botón queda encendido si la onda no está a su tamaño real. Se guarda con la sesión.
+- **Qué probar:** subirlo hasta ver respiraciones y colas; comprobar que la ganancia del clip no cambia.
 
 ### 0.26.0 — Clip estéreo en pista mono: suma, solo L o solo R (rama `s4d-canal-en-mono`, 22 dic 2026)
 
