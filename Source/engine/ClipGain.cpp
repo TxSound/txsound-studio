@@ -19,8 +19,8 @@ std::vector<Range> withRange (std::vector<Range> v, Range n)
 
     for (auto& o : v)
     {
-        if (o.start < n.start)  r.push_back ({ o.start, juce::jmin (o.end, n.start), o.db });
-        if (o.end > n.end)      r.push_back ({ juce::jmax (o.start, n.end), o.end, o.db });
+        if (o.start < n.start)  r.push_back ({ o.start, juce::jmin (o.end, n.start), o.db, o.ramp });
+        if (o.end > n.end)      r.push_back ({ juce::jmax (o.start, n.end), o.end, o.db, o.ramp });
     }
 
     if (std::abs (n.db) >= 0.05f)
@@ -34,7 +34,7 @@ std::vector<Range> withRange (std::vector<Range> v, Range n)
         if (o.end - o.start < 0.001)
             continue;
 
-        if (! joined.empty() && o.start - joined.back().end < 0.0005 && std::abs (joined.back().db - o.db) < 0.01f)
+        if (! joined.empty() && o.start - joined.back().end < 0.0005 && std::abs (joined.back().db - o.db) < 0.01f && joined.back().ramp == o.ramp)
             joined.back().end = o.end;
         else
             joined.push_back (o);
@@ -43,38 +43,78 @@ std::vector<Range> withRange (std::vector<Range> v, Range n)
     return joined;
 }
 
-std::vector<Point> toPoints (const std::vector<Range>& ranges)
+/** Niveles seguidos, con los huecos a 0 dB. source: de que tramo sale cada uno, o -1. */
+static std::vector<Range> toSteps (const std::vector<Range>& ranges, std::vector<int>* source = nullptr)
 {
-    // Niveles seguidos, con los huecos a 0 dB
     std::vector<Range> steps;
     double t = -1.0e9;
+    auto add = [&] (Range r, int from) { steps.push_back (r); if (source != nullptr) source->push_back (from); };
 
-    for (auto& r : ranges)
+    for (size_t i = 0; i < ranges.size(); ++i)
     {
-        if (r.start - t > 0.0005)
-            steps.push_back ({ t, r.start, 0.0f });
+        if (ranges[i].start - t > 0.0005)
+            add ({ t, ranges[i].start, 0.0f }, -1);
 
-        steps.push_back (r);
-        t = r.end;
+        add (ranges[i], (int) i);
+        t = ranges[i].end;
     }
 
+    add ({ t, 1.0e9, 0.0f }, -1);
+    return steps;
+}
+
+std::vector<Point> toPoints (const std::vector<Range>& ranges)
+{
     std::vector<Point> p;
 
     if (ranges.empty())
         return p;
 
-    steps.push_back ({ t, 1.0e9, 0.0f });
+    const auto steps = toSteps (ranges);
 
     for (size_t i = 0; i + 1 < steps.size(); ++i)
     {
         const auto& a = steps[i];
         const auto& b = steps[i + 1];
-        const double half = juce::jmin (ramp * 0.5, (a.end - a.start) * 0.5, (b.end - b.start) * 0.5);
+        const double half = juce::jmin (juce::jmax (a.ramp, b.ramp) * 0.5, (a.end - a.start) * 0.5, (b.end - b.start) * 0.5);
         p.push_back ({ b.start - half, a.db });
         p.push_back ({ b.start + half, b.db });
     }
 
     return p;
+}
+
+int rangeOfPoint (const std::vector<Range>& ranges, int point)
+{
+    std::vector<int> source;
+    toSteps (ranges, &source);
+    const int step = (point + 1) / 2;       // los puntos van por parejas: el final de un nivel y el principio del siguiente
+    return juce::isPositiveAndBelow (point, (int) source.size() * 2 - 2) ? source[(size_t) step] : -1;
+}
+
+std::vector<Range> movePoint (const std::vector<Range>& ranges, int point, double time, float db)
+{
+    auto steps = toSteps (ranges);
+    const int boundary = point / 2, step = (point + 1) / 2;
+
+    if (ranges.empty() || ! juce::isPositiveAndBelow (boundary, (int) steps.size() - 1))
+        return ranges;
+
+    auto& a = steps[(size_t) boundary];
+    auto& b = steps[(size_t) boundary + 1];
+    const double was = toPoints (ranges)[(size_t) point].time;
+    const double at = juce::jlimit (juce::jmax (0.0, a.start + 0.005), b.end - 0.005, b.start + time - was);
+    a.end = b.start = at;
+
+    if (step > 0 && step + 1 < (int) steps.size())      // lo de antes y lo de despues de la linea se queda a 0 dB
+        steps[(size_t) step].db = juce::jlimit (minDb, maxDb, db);
+
+    std::vector<Range> r;
+    for (size_t i = 1; i + 1 < steps.size(); ++i)
+        if (std::abs (steps[i].db) >= 0.05f)
+            r.push_back (steps[i]);
+
+    return r;
 }
 
 float interpolate (const std::vector<Point>& p, double t)
@@ -158,6 +198,12 @@ void setRange (te::Clip& c, double start, double end, float db)
         p->setRanges (withRange (p->getRanges(), { juce::jmax (0.0, start), end, db }));
 }
 
+void setRanges (te::Clip& c, const std::vector<Range>& v)
+{
+    if (auto p = v.empty() ? find (c) : ensure (c))
+        p->setRanges (v);
+}
+
 void clear (te::Clip& c)
 {
     if (auto p = find (c))
@@ -220,8 +266,8 @@ std::vector<ClipGainPlugin::Range> ClipGainPlugin::getRanges() const
     {
         auto f = juce::StringArray::fromTokens (item, ":", {});
 
-        if (f.size() == 3 && f[1].getDoubleValue() > f[0].getDoubleValue())
-            r.push_back ({ f[0].getDoubleValue(), f[1].getDoubleValue(), f[2].getFloatValue() });
+        if (f.size() >= 3 && f[1].getDoubleValue() > f[0].getDoubleValue())
+            r.push_back ({ f[0].getDoubleValue(), f[1].getDoubleValue(), f[2].getFloatValue(), f.size() > 3 ? juce::jlimit (0.0, 1.0, f[3].getDoubleValue()) : ClipGain::ramp });
     }
 
     return r;
@@ -232,7 +278,8 @@ static juce::String toString (const std::vector<ClipGainPlugin::Range>& v)
     juce::StringArray s;
 
     for (auto& r : v)
-        s.add (juce::String (r.start, 6) + ":" + juce::String (r.end, 6) + ":" + juce::String (r.db, 2));
+        s.add (juce::String (r.start, 6) + ":" + juce::String (r.end, 6) + ":" + juce::String (r.db, 2)
+               + (r.ramp == ClipGain::ramp ? juce::String() : ":" + juce::String (r.ramp, 3)));
 
     return s.joinIntoString (";");
 }

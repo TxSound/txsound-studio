@@ -507,7 +507,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::toggleAutoLanes, Cmd::suspendAutomation, Cmd::automationFollowsClips,
                   Cmd::invertPolarity, Cmd::selectByTimecode,
                   Cmd::nextEdge, Cmd::prevEdge, Cmd::clipEndToCursor, Cmd::addTracks, Cmd::recoverLast,
-                  Cmd::tracksTaller, Cmd::tracksShorter, Cmd::waveTaller, Cmd::waveShorter, Cmd::waveReset,
+                  Cmd::tracksTaller, Cmd::tracksShorter, Cmd::waveTaller, Cmd::waveShorter, Cmd::waveReset, Cmd::levelVoice,
                   Cmd::monitorDim, Cmd::monitorMono, Cmd::monitorMute,
                   Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo });
 }
@@ -549,6 +549,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::recoverLast:     set (T ("Recuperar lo último que ha entrado (grabación retrospectiva)"), "Transporte"); break;
         case Cmd::tracksTaller:    set (T ("Pistas más altas"), "Ventana"); break;
         case Cmd::tracksShorter:   set (T ("Pistas más bajas"), "Ventana"); break;
+        case Cmd::levelVoice:      set (T ("Nivelar voz…"), "Edición"); break;
         case Cmd::waveTaller:      set (T ("Onda más alta (solo la vista)"), "Ventana"); break;
         case Cmd::waveShorter:     set (T ("Onda más baja (solo la vista)"), "Ventana"); break;
         case Cmd::waveReset:       set (T ("Onda a su tamaño real"), "Ventana"); break;
@@ -757,6 +758,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::clipEndToCursor:  editView.moveClipsTo (EditView::Place::endAtCursor); break;
         case Cmd::nextEdge:         editView.jumpToEdge (true); break;
         case Cmd::prevEdge:         editView.jumpToEdge (false); break;
+        case Cmd::levelVoice:       editView.levelVoice(); break;
         case Cmd::waveTaller:       editView.stepWaveZoom (1); break;
         case Cmd::waveShorter:      editView.stepWaveZoom (-1); break;
         case Cmd::waveReset:        editView.stepWaveZoom (0); break;
@@ -851,7 +853,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             add (Cmd::toggleGrid); add (Cmd::nudgeLeft); add (Cmd::nudgeRight); add (Cmd::toggleGainLine);
             m.addSeparator();
-            add (Cmd::split); add (Cmd::fadeIn); add (Cmd::fadeOut); add (Cmd::normalize);
+            add (Cmd::split); add (Cmd::fadeIn); add (Cmd::fadeOut); add (Cmd::normalize); add (Cmd::levelVoice);
             m.addSeparator();
             add (Cmd::deleteSelection); add (Cmd::invertPolarity);
             m.addSeparator();

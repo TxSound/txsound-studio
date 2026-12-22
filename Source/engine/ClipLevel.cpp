@@ -7,7 +7,7 @@ bool Piece::operator== (const Piece& o) const
 {
     return file == o.file && std::abs (start - o.start) < 1.0e-6 && std::abs (end - o.end) < 1.0e-6 && gainDb == o.gainDb
         && std::equal (ranges.begin(), ranges.end(), o.ranges.begin(), o.ranges.end(),
-                       [] (auto& a, auto& b) { return a.start == b.start && a.end == b.end && a.db == b.db; });
+                       [] (auto& a, auto& b) { return a.start == b.start && a.end == b.end && a.db == b.db && a.ramp == b.ramp; });
 }
 
 Piece pieceOf (const te::AudioClipBase& c, double a, double b)

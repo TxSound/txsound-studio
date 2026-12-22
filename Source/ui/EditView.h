@@ -129,6 +129,7 @@ public:
 
     void editSelectionTc()                      { info.editStart(); }
     void invertPolarity();
+    void levelVoice();                          // clips o tramo seleccionados
     void setMonoChannel (ClipFormat::Mono);     // de los clips estereo seleccionados que esten en pistas mono
     void setSelectionGain (float db);
 

@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 22 dic 2026 · Versión en curso: **0.29.0** (rama `s4g-retrospectiva`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 22 dic 2026 · Versión en curso: **0.30.0** (rama `s5a-nivelar-voz`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -70,6 +70,20 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.30.0 — Nivelar voz (rama `s5a-nivelar-voz`, 22 dic 2026)
+
+- Clic derecho en un clip de voz, o en un tramo seleccionado > **Nivelar voz…**. Iguala palabras y frases con puntos en la línea de ganancia y lleva el conjunto al objetivo: **Promo −23 LUFS**, **Cuña −18 LUFS** o valor libre.
+- Ajustes: uniformidad, subida y bajada máximas, umbral por debajo del cual no se sube nada, rampa entre puntos y tope de pico de −1 dBFS (se puede quitar).
+- **Vista previa real:** con la ventana abierta, el resultado ya se ve y se oye en el clip. Cancelar lo deja como estaba; Aplicar es un solo deshacer.
+- **Respiraciones:** ruido sin tono, de 0,15 a 0,8 s, entre frases o antes de hablar. Dejarlas sin subir, bajarlas X dB o silenciarlas. En el clip salen en violeta: clic para desmarcar o marcar; Alt + arrastrar para marcar otra.
+- **El audio no se corta ni se modifica:** todo son puntos de la línea de ganancia. Ahora los puntos se arrastran con el ratón y, con doble clic, se quita su tramo.
+- Con varios clips, se nivelan juntos. Con un tramo seleccionado, solo cambia ese tramo.
+- Corregido: a 44,1 kHz, las palabras y sílabas detectadas se desplazaban 0,14 s por minuto.
+- Corregido, y venía de antes: con el equipo cargado, el primer Ctrl+Z después de mover un clip podía parecer que no hacía nada. Tracktion ordenaba la pista en un paso de deshacer aparte.
+- **Ojo, cambia una medida:** los LUFS de un clip mono, en «Normalizar» y en el nivel del clip, cuentan ahora como suena en la mezcla, por los dos lados. Marcan 3 dB más que antes, así que «Normalizar» a −23 deja un clip mono 3 dB más bajo que hasta ahora. Lo ya normalizado no cambia.
+- Comprobado con voz sintética, la voz de Windows y una grabación corta de voz humana; no con locuciones tuyas.
+- **Qué probar:** una locución tuya con frases flojas y fuertes, con Promo y Cuña; ver si alguna respiración se le escapa o marca una «s» o una «f»; mover y borrar puntos después de aplicar.
 
 ### 0.29.0 — Grabación retrospectiva de 1 a 10 minutos (rama `s4g-retrospectiva`, 22 dic 2026)
 

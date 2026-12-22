@@ -10,7 +10,7 @@ namespace txs
 /**
     Linea de ganancia de un clip (S2c), como la ganancia de clip de Pro Tools o la curva de volumen del evento de
     Nuendo: tramos [inicio, final) con su ganancia en dB; lo que no esta en ningun tramo queda a 0 dB. Entre tramos
-    hay una rampa de 10 ms para que no haga clic.
+    hay una rampa para que no haga clic: de 10 ms, o la que pida el tramo (la mayor de los dos).
 
     Los tiempos son del archivo de audio (no de la linea de tiempo): mover, recortar o dividir el clip no la cambia.
     Es un plugin interno del clip, asi que suena igual al reproducir y al exportar.
@@ -24,7 +24,7 @@ public:
     static const char* xmlTypeName;
     static juce::ValueTree create();
 
-    struct Range { double start = 0.0, end = 0.0; float db = 0.0f; };
+    struct Range { double start = 0.0, end = 0.0; float db = 0.0f; double ramp = 0.010; };     // ramp: lo que dura el paso a los tramos de al lado
     struct Point { double time = 0.0; float db = 0.0f; };
 
     std::vector<Range> getRanges() const;
@@ -84,6 +84,7 @@ namespace ClipGain
 
     /** Fija la ganancia de un tramo (segundos del archivo). 0 dB lo quita. Crea el plugin si hace falta. */
     void setRange (te::Clip&, double start, double end, float db);
+    void setRanges (te::Clip&, const std::vector<Range>&);
     void clear (te::Clip&);
 
     /** Polaridad del clip (invertida o no). Suena igual al reproducir y al exportar. */
@@ -100,6 +101,13 @@ namespace ClipGain
     // Puro (sin motor): se prueba aparte
     std::vector<Range> withRange (std::vector<Range>, Range);
     std::vector<Point> toPoints (const std::vector<Range>&);
+
+    /** Lleva un punto de la linea (indice de toPoints) a otro instante y otro nivel. El nivel es el de todo su tramo; el
+        instante, el del paso entre los dos tramos. Sin salirse de los tramos vecinos. */
+    std::vector<Range> movePoint (const std::vector<Range>&, int point, double time, float db);
+
+    /** Tramo al que pertenece un punto (indice en la lista), o -1 si es de los que estan a 0 dB. */
+    int rangeOfPoint (const std::vector<Range>&, int point);
     float interpolate (const std::vector<Point>&, double time);
 
     // Linea de tiempo <-> archivo

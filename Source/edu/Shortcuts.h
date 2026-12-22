@@ -42,7 +42,10 @@ namespace Cmd
         // 0.27
         waveTaller, waveShorter, waveReset,
 
-        lastCommand = waveReset       // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        // 0.30
+        levelVoice,
+
+        lastCommand = levelVoice       // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

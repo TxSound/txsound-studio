@@ -40,7 +40,9 @@ std::optional<Measure> measure (juce::AudioFormatReader& reader, juce::int64 sta
         return std::nullopt;
 
     tx::LoudnessMeter meter;
-    meter.prepare (reader.sampleRate, channels);
+    // Un mono suena por los dos lados: su sonoridad es la de dos canales iguales (3 dB mas que uno solo), como en la mezcla
+    const int sides = juce::jmax (2, channels);
+    meter.prepare (reader.sampleRate, sides);
 
     constexpr int block = 8192;
     juce::AudioBuffer<float> buf (channels, block);
@@ -63,7 +65,8 @@ std::optional<Measure> measure (juce::AudioFormatReader& reader, juce::int64 sta
         }
 
         counted += n;
-        meter.process (buf.getArrayOfReadPointers(), channels, n);
+        const float* const both[] = { buf.getReadPointer (0), buf.getReadPointer (0) };
+        meter.process (channels == 1 ? both : buf.getArrayOfReadPointers(), sides, n);
     }
 
     Measure m;

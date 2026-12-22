@@ -228,6 +228,34 @@ function(txs_parche_tracktion_medidores TE_DIR)
     file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
 endfunction()
 
+# Un solo deshacer (0.30). Al mover un clip, Tracktion ordena la pista un momento despues, con deshacer. Si el temporizador
+# que cierra los pasos saltaba entre medias (equipo cargado, operacion larga), el orden quedaba en un paso aparte y el
+# primer Ctrl+Z parecia no hacer nada. Ahora, antes de cerrar un paso, se ordena lo que este pendiente.
+function(txs_parche_tracktion_orden TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_orden_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    set(f "${TE_DIR}/model/clips/tracktion_ClipOwner.cpp")
+    set(b "// TxSound: listas de clips con el orden pendiente\nstatic juce::CriticalSection txsPendingLock;\n")
+    string(APPEND b "static std::map<juce::AsyncUpdater*, Edit*> txsPendingSorts;\n\n")
+    string(APPEND b "static void txsForgetSort (juce::AsyncUpdater* u)\n{\n    const juce::ScopedLock sl (txsPendingLock);\n    txsPendingSorts.erase (u);\n}\n\n")
+    string(APPEND b "void txsSortPendingClips (Edit& e)\n{\n    std::vector<juce::AsyncUpdater*> now;\n\n    {\n        const juce::ScopedLock sl (txsPendingLock);\n\n")
+    string(APPEND b "        for (auto& [u, edit] : txsPendingSorts)\n            if (edit == &e)\n                now.push_back (u);\n    }\n\n")
+    string(APPEND b "    for (auto u : now)\n        u->handleUpdateNowIfNeeded();\n}\n\n")
+    _txs_cambiar("${f}" "struct ClipOwner::ClipList : public" "${b}struct ClipOwner::ClipList : public")
+    _txs_cambiar("${f}" "triggerAsyncUpdate();" "txsSortLater();")
+    _txs_cambiar("${f}" "    ~ClipList() override\n    {\n" "    ~ClipList() override\n    {\n        txsForgetSort (this);\n\n")
+    _txs_cambiar("${f}" "    void handleAsyncUpdate() override\n    {\n"
+                 "    void txsSortLater()\n    {\n        {\n            const juce::ScopedLock sl (txsPendingLock);\n            txsPendingSorts[this] = &edit;\n        }\n\n        triggerAsyncUpdate();\n    }\n\n    void handleAsyncUpdate() override\n    {\n        txsForgetSort (this);\n")
+
+    set(f "${TE_DIR}/model/edit/tracktion_Edit.cpp")
+    _txs_cambiar("${f}" "struct Edit::UndoTransactionTimer   :" "void txsSortPendingClips (Edit&);      // TxSound: en tracktion_ClipOwner.cpp\n\nstruct Edit::UndoTransactionTimer   :")
+    _txs_cambiar("${f}" "            stopTimer();\n            edit.getUndoManager().beginNewTransaction();" "            stopTimer();\n            txsSortPendingClips (edit);\n            edit.getUndoManager().beginNewTransaction();")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
 # Tomas seguras (0.18.1).
 #   - Al empezar a grabar, el temporizador del transporte podia ver el cabezal «ni pendiente ni en marcha» (entre las dos
 #     instrucciones que lo arrancan) y parar la grabacion recien empezada.
@@ -258,6 +286,7 @@ function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     txs_parche_tracktion_medidores("${te}")
     txs_parche_tracktion_tomas("${te}")
     txs_parche_tracktion_tomas_seguras("${te}")
+    txs_parche_tracktion_orden("${te}")
     txs_parche_tracktion_muestra("${te}")
     txs_parche_tracktion_retrospectiva("${te}")
     txs_parche_tracktion_puertos("${te}")

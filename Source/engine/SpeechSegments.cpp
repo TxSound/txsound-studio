@@ -6,25 +6,31 @@ namespace txs::Speech
 std::vector<float> envelope (juce::AudioFormatReader& r, const std::function<bool()>& shouldStop)
 {
     std::vector<float> env;
-    const int hop = juce::jmax (1, juce::roundToInt (r.sampleRate * hopSeconds));
-    const int hopsPerBlock = 512, chans = juce::jlimit (1, 2, (int) r.numChannels);
-    juce::AudioBuffer<float> b (chans, hop * hopsPerBlock);
+    if (r.sampleRate <= 0.0)
+        return env;
 
-    for (juce::int64 pos = 0; pos < r.lengthInSamples; pos += b.getNumSamples())
+    // El paso no siempre es un numero entero de muestras (220,5 a 44,1 kHz): redondearlo desplazaba las palabras 0,14 s por minuto
+    const double hop = r.sampleRate * hopSeconds;
+    const int hopsPerBlock = 512, chans = juce::jlimit (1, 2, (int) r.numChannels);
+    auto edge = [hop] (juce::int64 h) { return (juce::int64) std::llround ((double) h * hop); };
+    juce::AudioBuffer<float> b (chans, (int) std::ceil (hop * hopsPerBlock) + 2);
+
+    for (juce::int64 first = 0; edge (first) < r.lengthInSamples; first += hopsPerBlock)
     {
         if (shouldStop && shouldStop())
             return {};
 
+        const auto pos = edge (first);
         b.clear();
         r.read (&b, 0, (int) juce::jmin ((juce::int64) b.getNumSamples(), r.lengthInSamples - pos), pos, true, chans > 1);
 
-        for (int h = 0; h < hopsPerBlock && pos + h * hop < r.lengthInSamples; ++h)
+        for (juce::int64 h = first; h < first + hopsPerBlock && edge (h) < r.lengthInSamples; ++h)
         {
             float sum = 0.0f;
 
             for (int c = 0; c < chans; ++c)
             {
-                const float v = b.getRMSLevel (c, h * hop, hop);
+                const float v = b.getRMSLevel (c, (int) (edge (h) - pos), (int) (edge (h + 1) - edge (h)));
                 sum += v * v;
             }
 

@@ -63,6 +63,8 @@ Editar
   con Ctrl (Cubase/Nuendo).
 - Estéreo en una pista mono: clic derecho > Canal en mono, para que suene la suma, solo L o solo R.
 - Zoom vertical de la onda: botón «Onda» o Ctrl + Alt + rueda. Solo cambia la vista, no el nivel.
+- Nivelar voz (clic derecho en un clip): iguala palabras y frases, trata las respiraciones y lo lleva
+  a -23 o -18 LUFS. Solo escribe puntos en la línea de ganancia; el audio no se toca.
 
 Timecode y marcadores
 ---------------------

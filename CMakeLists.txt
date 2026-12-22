@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.29.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.30.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -104,6 +104,7 @@ juce_add_binary_data(TxStudioData
 set(TXSTUDIO_S2C_SOURCES
     Source/engine/Autosave.cpp
     Source/engine/MeterDetector.cpp
+    Source/engine/VoiceLevel.cpp
     Source/engine/Video.cpp
     Source/engine/VideoFile.cpp
     Source/engine/ClockLink.cpp
@@ -157,6 +158,7 @@ set(TXSTUDIO_APP_SOURCES
     Source/ui/PluginWindow.cpp
     Source/ui/Dialogs.cpp
     Source/ui/AggregatePanel.cpp
+    Source/ui/VoiceLevelPanel.cpp
     Source/ui/ExportDialog.cpp
     Source/ui/MarkerWindow.cpp
     Source/ui/ShortcutEditor.cpp
@@ -240,7 +242,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     juce_add_console_app(TxStudioEngineTests PRODUCT_NAME "TxStudioEngineTests")
     txs_recurso_al_dia(TxStudioEngineTests)
     target_sources(TxStudioEngineTests PRIVATE
-        Tests/EngineTests.cpp Tests/EdicionTests.cpp Tests/AutomatizacionTests.cpp Tests/MezclaTests.cpp Tests/ExportarTests.cpp Tests/AutoguardadoTests.cpp Tests/TomasSegurasTests.cpp Tests/PlantillasTests.cpp Tests/FormatoTests.cpp Tests/VideoTests.cpp Tests/TarjetasTests.cpp ${TXSTUDIO_S2C_SOURCES} Source/engine/SessionTimecode.cpp Source/engine/Timecode.cpp Source/engine/Markers.cpp
+        Tests/EngineTests.cpp Tests/EdicionTests.cpp Tests/AutomatizacionTests.cpp Tests/MezclaTests.cpp Tests/ExportarTests.cpp Tests/AutoguardadoTests.cpp Tests/TomasSegurasTests.cpp Tests/PlantillasTests.cpp Tests/FormatoTests.cpp Tests/VideoTests.cpp Tests/TarjetasTests.cpp Tests/VozTests.cpp ${TXSTUDIO_S2C_SOURCES} Source/engine/SessionTimecode.cpp Source/engine/Timecode.cpp Source/engine/Markers.cpp
         Source/engine/Templates.cpp Source/engine/Routing.cpp Source/engine/TrackHelpers.cpp Source/engine/MeterTapPlugin.cpp Source/engine/Monitor.cpp
         Source/engine/Normalize.cpp Source/engine/HuiSurface.cpp Source/engine/StudioMackie.cpp Source/engine/FaderCalibrator.cpp Source/engine/Controllers.cpp
         common/Source/dsp/Loudness.cpp)
@@ -260,6 +262,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     add_test(NAME TxStudioAutomationTests COMMAND TxStudioEngineTests automatizacion)
     add_test(NAME TxStudioMixTests COMMAND TxStudioEngineTests mezcla)
     add_test(NAME TxStudioExportTests COMMAND TxStudioEngineTests exportar)
+    add_test(NAME TxStudioVoiceTests COMMAND TxStudioEngineTests voz)
     add_test(NAME TxStudioAutosaveTests COMMAND TxStudioEngineTests autoguardado)
     add_test(NAME TxStudioSafeTakesTests COMMAND TxStudioEngineTests tomas)
     add_test(NAME TxStudioTemplateTests COMMAND TxStudioEngineTests plantillas)

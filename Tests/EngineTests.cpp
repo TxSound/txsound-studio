@@ -20,6 +20,7 @@ using namespace txs;
 
 void crearDemo (const juce::File&);
 int pruebasVideo();                                      // VideoTests.cpp (S3)
+void pruebasVoz (const juce::String& archivo);
 int pruebasFormato();                                    // FormatoTests.cpp (clips mono y estereo)
 int pruebasEdicion (bool edicion, bool grabacion);       // EdicionTests.cpp (S2c)
 int pruebasAutomatizacion();                             // AutomatizacionTests.cpp (S2d)
@@ -605,6 +606,21 @@ static int pruebasBase()
         ver (m && std::abs (m->peakDb + 6.02f) < 0.05f, "normalizar: pico del seno -6,0 dBFS");
         ver (m && std::abs (m->rmsDb + 9.03f) < 0.05f, "normalizar: RMS del seno -9,0 dBFS");
         ver (m && m->lufs > -7.5f && m->lufs < -5.5f, "normalizar: sonoridad integrada del seno (unos -6,7 LUFS)");
+        {
+            // El mismo seno en un archivo mono: suena igual por los dos lados, asi que mide lo mismo
+            const auto fm1 = dir.getChildFile ("seno-mono.wav");
+            juce::AudioBuffer<float> b (1, (int) r->lengthInSamples), dos (2, (int) r->lengthInSamples);
+            r->read (&dos, 0, dos.getNumSamples(), 0, true, true);
+            b.copyFrom (0, 0, dos, 0, 0, b.getNumSamples());
+            {
+                juce::WavAudioFormat wav;
+                std::unique_ptr<juce::AudioFormatWriter> w1 (wav.createWriterFor (fm1.createOutputStream().release(), 48000.0, 1, 24, {}, 0));
+                w1->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+            }
+            std::unique_ptr<juce::AudioFormatReader> r1 (fm.createReaderFor (fm1));
+            auto uno = Normalize::measure (*r1, 0, r1->lengthInSamples);
+            ver (uno && m && std::abs (uno->lufs - m->lufs) < 0.05f && std::abs (uno->rmsDb - m->rmsDb) < 0.05f, "normalizar: un mono mide como suena, por los dos lados");
+        }
         Normalize::Settings s { Normalize::Mode::peak, -1.0f };
         ver (m && std::abs (*Normalize::gainFor (*m, s) - 5.02f) < 0.05f, "pico a -1 dBFS: +5,0 dB");
         s = { Normalize::Mode::rms, -20.0f };
@@ -677,6 +693,9 @@ int main (int argc, char** argv)
 
     if (que.isEmpty() || que == "automatizacion")
         pruebasAutomatizacion();
+
+    if (que.isEmpty() || que == "voz")
+        pruebasVoz (argc > 2 ? juce::String::fromUTF8 (argv[2]) : juce::String());
 
     if (que.isEmpty() || que == "tarjetas")
     {

@@ -16,6 +16,8 @@
 #include "engine/TrackHelpers.h"
 #include "ui/ExportDialog.h"
 #include "ui/MainComponent.h"
+#include "ui/VoiceLevelPanel.h"
+#include "VozSintetica.h"
 #include "Pila.h"
 #include "ui/LevelMeter.h"
 #include "ui/MarkerWindow.h"
@@ -408,6 +410,110 @@ int main (int argc, char** argv)
             Shortcuts::applyProfile (commands, "protools");
             cl = loc->getClips().getFirst();
             ci = inv->getClips().getFirst();
+
+            // Equipo cargado: el temporizador que cierra el paso de deshacer salta entre mover el clip y ordenar la pista
+            {
+                te::Clip::Ptr c (loc->getClips().getFirst());
+                const double antes = inicio (c.get());
+                c->setName (c->getName() + " ");
+                r.esperar (30);
+                juce::Thread::sleep (700);
+                e.getUndoManager().beginNewTransaction ("Mover");
+                c->setStart (te::TimePosition::fromSeconds (juce::jmax (0.0, inicio (inv->getClips().getFirst()) - 0.5)), false, true);     // delante del que ya esta: hay que ordenar
+                c->moveTo (*inv);
+                r.esperar (150);
+                ver (e.getUndoManager().getUndoDescription() == "Mover", "mover un clip con el equipo cargado: ordenar la pista no deja otro paso", e.getUndoManager().getUndoDescription());
+                e.getUndoManager().undo();
+                r.esperar (100);
+                ver (loc->getClips().size() == 1 && inv->getClips().size() == 1 && std::abs (inicio (loc->getClips().getFirst()) - antes) < 1.0e-9, "y un solo deshacer lo devuelve");
+                while (loc->getClips().size() != 1 && e.getUndoManager().undo()) {}
+                e.getUndoManager().undo();
+                r.esperar (100);
+                cl = loc->getClips().getFirst();
+                ci = inv->getClips().getFirst();
+            }
+        }
+
+        // --- Nivelar voz (0.30)
+        {
+            const auto voz = escribirVoz (dir.getChildFile ("voz.wav"), 48000.0);
+            e.getUndoManager().beginNewTransaction ("Voz");
+            te::AudioClipBase::Ptr v = loc->insertWaveClip ("voz", voz, { { te::TimePosition::fromSeconds (20.0), te::TimePosition::fromSeconds (28.0) }, {} }, false).get();
+            auto abrir = [&]
+            {
+                studio.getSelectionManager().selectOnly (v.get());
+                commands.invokeDirectly (Cmd::levelVoice, false);
+                for (int i = 0; i < 100 && ! (VoiceLevelPanel::active() != nullptr && VoiceLevelPanel::active()->isReady()); ++i) r.esperar (50);
+                return VoiceLevelPanel::active();
+            };
+            auto panel = abrir();
+            ver (panel != nullptr && panel->isReady() && panel->breathsOf (*v).size() == 2, "nivelar voz: la ventana encuentra las respiraciones", panel != nullptr ? juce::String (panel->breathsOf (*v).size()) : juce::String());
+
+            if (panel != nullptr && panel->breathsOf (*v).size() == 2)
+            {
+                VoiceLevel::Settings s;
+                panel->setSettings (s);
+                r.esperar (100);
+                ver (ClipGain::hasAny (*v) && std::abs (panel->result().after + 23.0f) < 0.2f && ClipGain::at (ClipGain::ranges (*v), 3.1) <= -8.0f, "nivelar voz: el resultado ya esta en el clip", juce::String (panel->result().after, 2));
+                const auto f = sinAyuda (*panel);
+                ver (f.isEmpty(), "nivelar voz: con ayuda en todo", f.joinIntoString ("; "));
+                foto ("48-nivelar-clip.png");
+                if (capturas != juce::File())
+                {
+                    auto png = capturas.getChildFile ("49-nivelar-voz.png");
+                    png.deleteFile();
+                    juce::FileOutputStream o (png);
+                    juce::PNGImageFormat().writeImageToStream (panel->createComponentSnapshot (panel->getLocalBounds()), o);
+                }
+
+                r.clic (x (23.1), fila (1) + 45);
+                ver (! panel->breathsOf (*v)[0].on && ClipGain::at (ClipGain::ranges (*v), 3.1) > -8.0f, "nivelar voz: un clic desmarca la respiracion");
+                r.clic (x (23.1), fila (1) + 45);
+                ver (panel->breathsOf (*v)[0].on && ClipGain::at (ClipGain::ranges (*v), 3.1) <= -8.0f, "nivelar voz: y otro la vuelve a marcar");
+                r.arrastrar (x (27.3), fila (1) + 45, x (27.7), fila (1) + 45, juce::ModifierKeys::altModifier);
+                ver (panel->breathsOf (*v).size() == 3 && ClipGain::at (ClipGain::ranges (*v), 7.5) <= -8.0f, "nivelar voz: Alt + arrastrar marca otra", juce::String (panel->breathsOf (*v).size()));
+                r.esperar (500);        // Tracktion cierra el paso de deshacer a los 350 ms: una persona tarda mas entre un ajuste y otro
+                s.uniformity = 60.0f;
+                panel->setSettings (s);
+                r.esperar (500);
+                panel->finish (false);
+                r.esperar (100);
+                ver (VoiceLevelPanel::active() == nullptr && ! ClipGain::hasAny (*v) && v->getGainDB() == 0.0f, "nivelar voz: Cancelar lo deja como estaba");
+
+                panel = abrir();
+                if (panel != nullptr)
+                {
+                    for (float u : { 20.0f, 80.0f, 100.0f }) { s.uniformity = u; panel->setSettings (s); r.esperar (500); }
+                    panel->finish (true);
+                    r.esperar (100);
+                    const auto linea = ClipGain::ranges (*v);
+                    ver (! linea.empty() && std::abs (v->getGainDB()) > 0.1f, "nivelar voz: Aplicar deja la linea");
+
+                    e.getUndoManager().undo();
+                    ver (! ClipGain::hasAny (*v) && v->getGainDB() == 0.0f, "nivelar voz: por muchas pruebas que se hagan, un solo deshacer");
+                }
+            }
+
+            // Mover un punto con el raton, y quitarlo con doble clic
+            e.getUndoManager().beginNewTransaction ("Punto");
+            ClipGain::setRange (*v, 2.0, 5.0, 0.6f);
+            e.getUndoManager().beginNewTransaction ("Otro");
+            float alto = 0.0f;
+            for (float y = fila (1) + 20.0f; y < fila (1) + 84.0f && alto == 0.0f; y += 2.0f)
+            {
+                r.arrastrar (x (22), y, x (22) + 40, y);
+                const auto ahora = ClipGain::ranges (*v);
+                if (ahora.size() == 1 && std::abs (ahora[0].start - 3.0) < 0.06) alto = y;
+                else if (ahora.size() != 1 || std::abs (ahora[0].start - 2.0) > 0.001 || ahora[0].db != 0.6f) { e.getUndoManager().undo(); e.getUndoManager().beginNewTransaction ("Otro"); }
+            }
+            ver (alto > 0.0f, "puntos de ganancia: arrastrar uno en horizontal mueve el paso", juce::String (alto - fila (1)));
+            r.clic (x (23), alto, 0, 2);
+            ver (! ClipGain::hasAny (*v), "puntos de ganancia: doble clic quita su tramo");
+            v->removeFromParent();
+            v = nullptr;
+            if (boton->getToggleState()) r.clic (centro.x, centro.y);
+            r.esperar (50);
+            e.getUndoManager().clearUndoHistory();      // que lo de despues no devuelva este clip al deshacer
         }
 
         // --- Alto de la onda (0.27)

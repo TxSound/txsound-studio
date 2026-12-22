@@ -27,7 +27,7 @@ struct Measure
 {
     float peakDb = -100.0f;   // pico de muestra, dBFS
     float rmsDb = -100.0f;    // RMS de todos los canales, dBFS
-    float lufs = -100.0f;     // sonoridad integrada (BS.1770, con puertas)
+    float lufs = -100.0f;     // sonoridad integrada (BS.1770, con puertas); un mono cuenta por los dos lados, que es como suena
 };
 
 /** Mide [start, start + num) muestras del lector. nullopt si no hay audio. */

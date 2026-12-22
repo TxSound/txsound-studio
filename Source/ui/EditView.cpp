@@ -1,4 +1,5 @@
 #include "EditView.h"
+#include "VoiceLevelPanel.h"
 #include "SyncKey.h"
 #include "engine/VideoFile.h"
 #include "engine/TrackHelpers.h"
@@ -1185,8 +1186,60 @@ public:
         return area.getCentreY() - (db >= 0.0f ? db / ClipGain::maxDb : juce::jmax (-1.0f, db / 30.0f)) * half;
     }
 
+    /** «Nivelar voz» abierto: las respiraciones, de otro color. Sin relleno, las que se han desmarcado. */
+    void drawBreaths (juce::Graphics& g, te::AudioClipBase& clip, juce::Rectangle<float> area)
+    {
+        auto p = VoiceLevelPanel::active();
+
+        if (p == nullptr || ! p->owns (clip))
+            return;
+
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (area.getSmallestIntegerContainer());
+
+        for (auto& b : p->breathsOf (clip))
+        {
+            const float x1 = owner.timeToX (ClipGain::toEdit (clip, b.start)), x2 = owner.timeToX (ClipGain::toEdit (clip, b.end));
+            const auto r = juce::Rectangle<float>::leftTopRightBottom (x1, area.getY() + 1.0f, juce::jmax (x1 + 2.0f, x2), area.getBottom() - 1.0f);
+
+            if (b.on)
+            {
+                g.setColour (breathColour.withAlpha (0.38f));
+                g.fillRect (r);
+            }
+
+            g.setColour (breathColour.withAlpha (b.on ? 0.95f : 0.6f));
+            g.drawRect (r, 1.0f);
+        }
+    }
+
+    /** Punto de la linea de ganancia cerca de ahi, o -1. Solo si estan lo bastante separados para cogerlos. */
+    juce::Rectangle<float> gainArea (te::AudioClipBase& c, int trackIndex) const    { return clipBounds (c, trackIndex).withTrimmedTop (15.0f).reduced (0.0f, 2.0f); }
+
+    int gainPointAt (te::AudioClipBase& clip, int trackIndex, juce::Point<float> at)
+    {
+        const auto area = gainArea (clip, trackIndex);
+        const auto points = ClipGain::toPoints (ClipGain::ranges (clip));
+        int best = -1;
+        float nearest = 7.0f;
+
+        for (int i = 0; i < (int) points.size(); ++i)
+        {
+            const juce::Point<float> p (owner.timeToX (ClipGain::toEdit (clip, points[(size_t) i].time)), gainToY (points[(size_t) i].db, area));
+
+            if (const float d = p.getDistanceFrom (at); d < nearest && area.expanded (1.0f).contains (p))
+            {
+                nearest = d;
+                best = i;
+            }
+        }
+
+        return best;
+    }
+
     void drawGainLine (juce::Graphics& g, te::AudioClipBase& clip, juce::Rectangle<float> area)
     {
+        drawBreaths (g, clip, area);
         const auto ranges = ClipGain::ranges (clip);
         const bool on = owner.gainTool.on;
 
@@ -1220,6 +1273,18 @@ public:
 
         if (! on)
             return;
+
+        // Los puntos: se arrastran, y con doble clic se quita su tramo
+        for (size_t i = 0; i < points.size(); ++i)
+        {
+            const float x = owner.timeToX (ClipGain::toEdit (clip, points[i].time));
+
+            if (x < area.getX() || x > area.getRight() || (points.size() > 2 && i % 2 == 0 && i + 1 < points.size()
+                  && owner.timeToX (ClipGain::toEdit (clip, points[i + 1].time)) - x < 1.5f && owner.pixelsPerSecond < 60.0))
+                continue;
+
+            g.fillEllipse (juce::Rectangle<float> (5.0f, 5.0f).withCentre ({ x, gainToY (points[i].db, area) }));
+        }
 
         g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
 
@@ -1346,7 +1411,7 @@ public:
     }
 
     //==========================================================================
-    enum class Mode { none, cursor, move, trimStart, trimEnd, fadeIn, fadeOut, gain, mark };
+    enum class Mode { none, cursor, move, trimStart, trimEnd, fadeIn, fadeOut, gain, gainPoint, mark };
 
     struct Hit
     {
@@ -1452,6 +1517,7 @@ public:
         switch (h.mode)
         {
             case Mode::gain:      setMouseCursor (m.mods.isAltDown() ? juce::MouseCursor::IBeamCursor
+                                                  : gainPointAt (*h.clip, h.trackIndex, m.position) >= 0 ? juce::MouseCursor::UpDownLeftRightResizeCursor
                                                   : hover.end > hover.start ? juce::MouseCursor::UpDownResizeCursor
                                                                             : juce::MouseCursor::IBeamCursor); break;
             case Mode::trimStart:
@@ -1473,6 +1539,25 @@ public:
         auto h = hitTestClip (m.getPosition());
 
         if (h.mode != Mode::gain || h.clip == nullptr)
+            return;
+
+        // Doble clic en un punto: fuera su tramo
+        if (const int point = gainPointAt (*h.clip, h.trackIndex, m.position); point >= 0 && (VoiceLevelPanel::active() == nullptr || ! VoiceLevelPanel::active()->owns (*h.clip)))
+        {
+            auto ranges = ClipGain::ranges (*h.clip);
+            int i = ClipGain::rangeOfPoint (ranges, point);
+            if (i < 0) i = ClipGain::rangeOfPoint (ranges, point % 2 == 0 ? point + 1 : point - 1);     // el de al lado, si el suyo ya esta a 0 dB
+
+            if (i >= 0)
+            {
+                h.clip->edit.getUndoManager().beginNewTransaction (T ("Quitar punto de ganancia"));
+                ranges.erase (ranges.begin() + i);
+                ClipGain::setRanges (*h.clip, ranges);
+                return repaint();
+            }
+        }
+
+        if (auto p = VoiceLevelPanel::active(); p != nullptr && p->owns (*h.clip))
             return;
 
         updateHover (h.clip, (float) m.x, m.mods.isShiftDown());
@@ -1538,6 +1623,28 @@ public:
         // Linea de ganancia: arrastrar arriba o abajo el tramo senalado
         if (h.mode == Mode::gain && ! m.mods.isPopupMenu())
         {
+            auto voice = VoiceLevelPanel::active();
+            const bool levelling = voice != nullptr && voice->owns (*h.clip);
+
+            // Mientras se nivela, el clic marca y desmarca respiraciones; la linea la escribe la ventana
+            if (levelling && ! m.mods.isAltDown())
+            {
+                if (! voice->toggleBreath (*h.clip, ClipGain::toSource (*h.clip, owner.xToTime ((float) m.x))))
+                    placeCursor (*e, m);
+
+                return repaint();
+            }
+
+            if (dragPoint = levelling || m.mods.isAltDown() ? -1 : gainPointAt (*h.clip, h.trackIndex, m.position); dragPoint >= 0)
+            {
+                owner.ctx.selection().selectOnly (h.clip);
+                dragClip = h.clip;
+                mode = Mode::gainPoint;
+                origRanges = ClipGain::ranges (*h.clip);
+                e->getUndoManager().beginNewTransaction (T ("Mover punto de ganancia"));
+                return;
+            }
+
             if (! owner.ctx.selection().isSelected (h.clip))
                 owner.ctx.selection().selectOnly (h.clip);
 
@@ -1648,6 +1755,21 @@ public:
             return repaint();
         }
 
+        if (mode == Mode::gainPoint)
+        {
+            const auto points = ClipGain::toPoints (origRanges);
+
+            if (! juce::isPositiveAndBelow (dragPoint, (int) points.size()))
+                return;
+
+            const auto& p = points[(size_t) dragPoint];
+            const float step = m.mods.isCommandDown() ? 0.03f : 0.2f;
+            const int dx = m.getDistanceFromDragStartX();
+            ClipGain::setRanges (*dragClip, ClipGain::movePoint (origRanges, dragPoint, p.time + (std::abs (dx) < 4 ? 0.0 : dx / owner.pixelsPerSecond * dragClip->getSpeedRatio()),
+                                                                 std::round ((p.db - (float) m.getDistanceFromDragStartY() * step) * 10.0f) * 0.1f));
+            return repaint();
+        }
+
         if (mode == Mode::mark)
         {
             const double t = ClipGain::toSource (*dragClip, owner.xToTime ((float) m.x));
@@ -1706,6 +1828,7 @@ public:
                 break;
             }
             case Mode::gain:
+            case Mode::gainPoint:
             case Mode::mark:
             case Mode::none:
             case Mode::cursor:
@@ -1719,6 +1842,13 @@ public:
     {
         if (autoEditor.mouseUp (m))
             return repaint();
+
+        // Alt + arrastrar con «Nivelar voz» abierto: una respiracion marcada a mano
+        if (auto p = VoiceLevelPanel::active(); mode == Mode::mark && p != nullptr && dragClip != nullptr && p->owns (*dragClip))
+        {
+            p->addBreath (*dragClip, marked.start, marked.end);
+            marked = hover = {};
+        }
 
         if (std::exchange (toggleOnUp, false) && dragClip != nullptr)
         {
@@ -1892,6 +2022,7 @@ public:
         menu.addSeparator();
         menu.addItem (T ("Dividir en el cursor"), [this] { owner.splitAtCursor(); });
         menu.addItem (T ("Normalizar clip…"), [this] { owner.normaliseSelection(); });
+        menu.addItem (T ("Nivelar voz…"), [this] { owner.levelVoice(); });
         menu.addItem (T ("Quitar fundidos"), [c = te::AudioClipBase::Ptr (&clip)]
         {
             c->edit.getUndoManager().beginNewTransaction ("Quitar fundidos");
@@ -1943,7 +2074,9 @@ private:
         bool waiting = false;       // todavia buscando las silabas
     };
 
-    const juce::Colour gainColour { 0xffffd54a };
+    const juce::Colour gainColour { 0xffffd54a }, breathColour { 0xffb07cff };
+    int dragPoint = -1;             // punto de la linea de ganancia que se arrastra
+    std::vector<ClipGain::Range> origRanges;
 
     EditView& owner;
     std::map<juce::String, ThumbEntry> thumbs;
@@ -3157,6 +3290,21 @@ bool EditView::dropOne (te::AudioTrack& dragged, Drop d)
 //==============================================================================
 //  Mover clips y linea de ganancia
 //==============================================================================
+void EditView::levelVoice()
+{
+    const auto clips = clipsInSelection();
+
+    if (clips.isEmpty())
+        return showNotice (T ("Selecciona uno o varios clips de voz"));
+
+    // La linea a la vista: es donde se ve lo que hace, y donde se retoca despues
+    if (! gainTool.on)
+        toggleGainLine();
+
+    const auto r = selectionBounds();
+    VoiceLevelPanel::show (ctx, clips, r.start, r.end, [view = juce::Component::SafePointer<EditView> (this)] { if (view != nullptr) view->lanes->repaint(); });
+}
+
 void EditView::setMonoChannel (ClipFormat::Mono m)
 {
     auto e = ctx.edit();
