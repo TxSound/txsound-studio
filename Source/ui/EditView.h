@@ -4,6 +4,7 @@
 #include "EditToolbar.h"
 #include "AutoLanes.h"
 #include "InfoBar.h"
+#include "engine/ClipFormat.h"
 
 namespace txs
 {
@@ -128,6 +129,7 @@ public:
 
     void editSelectionTc()                      { info.editStart(); }
     void invertPolarity();
+    void setMonoChannel (ClipFormat::Mono);     // de los clips estereo seleccionados que esten en pistas mono
     void setSelectionGain (float db);
 
     //==============================================================================

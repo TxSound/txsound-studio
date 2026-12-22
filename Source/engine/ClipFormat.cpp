@@ -10,7 +10,7 @@ using tx::T;
 namespace txs::ClipFormat
 {
 
-static const juce::Identifier txStereoSource ("txStereoSource"), txTakes ("TXTAKES");
+static const juce::Identifier txStereoSource ("txStereoSource"), txTakes ("TXTAKES"), txMono ("txMono");
 static constexpr double sameEdge = 0.0005;          // segundos: bordes que se dan por iguales
 static constexpr double maxHandle = 5.0;            // audio de mas que se guarda a cada lado, para poder alargar el clip
 
@@ -82,18 +82,18 @@ juce::StringPairArray metadata (const juce::String& description, std::optional<d
 }
 
 //==============================================================================
-/** Archivo mono con la suma de los canales. Si ya se hizo antes con ese mismo archivo, se aprovecha. */
-juce::Result monoOf (te::Edit& e, const juce::File& source, juce::File& result)
+/** Archivo mono con la suma de los canales, o con uno de ellos. Si ya se hizo antes con ese mismo archivo, se aprovecha. */
+juce::Result monoFile (te::Edit& e, const juce::File& source, Mono from, juce::File& result)
 {
     auto r = open (e.engine, source);
 
     if (r == nullptr || r->numChannels < 2)
         return cannotRead (source);
 
-    const auto mark = "TxSound L+R " + juce::String::toHexString ((source.getFileName() + juce::String (source.getSize())
+    const auto mark = "TxSound " + monoName (from) + " " + juce::String::toHexString ((source.getFileName() + juce::String (source.getSize())
                                                                      + juce::String (source.getLastModificationTime().toMilliseconds())).hashCode64());
     const auto folder = audioFolder (e);
-    const auto name = source.getFileNameWithoutExtension() + ".mono";
+    const auto name = source.getFileNameWithoutExtension() + (from == Mono::sum ? ".mono" : "." + monoName (from));
 
     for (auto& f : folder.findChildFiles (juce::File::findFiles, false, name + "*.wav"))
         if (auto old = open (e.engine, f))
@@ -113,6 +113,12 @@ juce::Result monoOf (te::Edit& e, const juce::File& source, juce::File& result)
                      {
                          if (! r->read (in.getArrayOfWritePointers(), chans, at, num))
                              return false;
+
+                         if (from != Mono::sum)
+                         {
+                             b.copyFrom (0, 0, in, from == Mono::left ? 0 : 1, 0, num);
+                             return true;
+                         }
 
                          for (int c = 0; c < chans; ++c)
                              b.addFrom (0, 0, in, c, 0, num, 1.0f / (float) chans);
@@ -158,7 +164,7 @@ juce::Result toMono (te::Clip& c)
 
         juce::File mono;
 
-        if (auto r = monoOf (e, source, mono); r.failed())
+        if (auto r = monoFile (e, source, monoOf (c), mono); r.failed())
             return r;
 
         changes.push_back ({ v, te::SourceFileReference::findPathFromFile (e, mono, e.editFileRetriever().existsAsFile()) });
@@ -540,6 +546,57 @@ int channels (const te::Clip& c)
     return f.existsAsFile() ? te::AudioFile (c.edit.engine, f).getNumChannels() : 0;
 }
 
+juce::String monoName (Mono m)      { return m == Mono::left ? "L" : m == Mono::right ? "R" : "L+R"; }
+
+Mono monoOf (const te::Clip& c)
+{
+    const auto v = c.state[txMono].toString();
+    return v == "L" ? Mono::left : v == "R" ? Mono::right : Mono::sum;
+}
+
+bool isFolded (const te::Clip& c)
+{
+    auto t = dynamic_cast<const te::AudioTrack*> (c.getTrack());
+    return c.state.hasProperty (txStereoSource) && t != nullptr && ! TrackHelpers::isStereo (*t);
+}
+
+juce::Result setMono (const ClipOps::Clips& clips, Mono m)
+{
+    struct Change { te::Clip* clip; juce::ValueTree v; juce::String path; };
+    std::vector<Change> changes;
+
+    for (auto c : clips)
+    {
+        if (! isFolded (*c) || monoOf (*c) == m)
+            continue;
+
+        for (auto& v : sourcesOf (*c))
+        {
+            if (! v.hasProperty (txStereoSource))
+                continue;
+
+            juce::File f;
+
+            if (auto r = monoFile (c->edit, fileIn (c->edit, v, txStereoSource), m, f); r.failed())
+                return r;
+
+            changes.push_back ({ c, v, te::SourceFileReference::findPathFromFile (c->edit, f, c->edit.editFileRetriever().existsAsFile()) });
+        }
+    }
+
+    for (auto& c : changes)
+    {
+        auto* um = &c.clip->edit.getUndoManager();
+
+        if (m == Mono::sum) c.clip->state.removeProperty (txMono, um);
+        else                c.clip->state.setProperty (txMono, monoName (m), um);
+
+        c.v.setProperty (te::IDs::source, c.path, um);
+    }
+
+    return juce::Result::ok();
+}
+
 bool needsMono (const te::Clip& c, const te::AudioTrack& t)     { return ! TrackHelpers::isStereo (t) && channels (c) > 1; }
 
 juce::Result fitTo (te::Clip& c, const te::AudioTrack& t)
@@ -561,7 +618,7 @@ juce::Result move (const std::vector<Move>& moves)
                 {
                     juce::File unused;
 
-                    if (auto r = monoOf (m.clip->edit, f, unused); r.failed())
+                    if (auto r = monoFile (m.clip->edit, f, monoOf (*m.clip), unused); r.failed())
                         return r;
                 }
 

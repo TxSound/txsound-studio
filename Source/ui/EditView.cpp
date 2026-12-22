@@ -1055,7 +1055,8 @@ public:
         g.setColour (TrackColours::textOn (colour));
         g.setFont (juce::FontOptions (11.0f));
         // Seleccionado o arrastrandose: su TC de inicio (para colocar a ojo y comprobar el spot)
-        const auto name = (ClipGain::isInverted (clip) ? T ("Ø  ") : juce::String()) + clip.getName();
+        const auto name = (ClipGain::isInverted (clip) ? T ("Ø  ") : juce::String())
+                        + (ClipFormat::isFolded (clip) ? "[" + ClipFormat::monoName (ClipFormat::monoOf (clip)) + "]  " : juce::String()) + clip.getName();
         const auto title = selected || &clip == dragClip.get()
                          ? name + (inSync && &clip == dragClip.get() ? T ("   EN SINCRONÍA ") : juce::String ("   ")) + SessionTc::format (clip.edit, clip.getPosition().getStart().inSeconds())
                          : name;
@@ -1761,7 +1762,7 @@ public:
                     owner.selectTrack (t);
 
                 if (toMono && result.wasOk())
-                    owner.showNotice (T ("Convertido a mono (L+R)"));
+                    owner.showNotice (T ("Convertido a mono. Clic derecho > Canal en mono: L+R, solo L o solo R"));
             }
 
             juce::MouseCursor::hideWaitCursor();
@@ -1849,6 +1850,17 @@ public:
         menu.addSubMenu (T ("Mover"), moveMenu);
         menu.addItem (T ("Ciclo a la selección"), [this] { owner.loopToSelection(); });
         TrackColours::addToMenu (menu, ClipOps::movable (owner.ctx.selection()));
+
+        // Un estereo en pista mono: que canal suena
+        {
+            juce::PopupMenu mono;
+            const bool folded = ClipFormat::isFolded (clip);
+
+            for (auto [m, text] : { std::pair (ClipFormat::Mono::sum, T ("Suma de los dos, (L+R)/2")), { ClipFormat::Mono::left, T ("Solo L") }, { ClipFormat::Mono::right, T ("Solo R") } })
+                mono.addItem (text, true, folded && ClipFormat::monoOf (clip) == m, [this, m = m] { owner.setMonoChannel (m); });
+
+            menu.addSubMenu (T ("Canal en mono"), mono, folded);
+        }
 
         if (const auto takes = Takes::list (clip); ! takes.empty())
         {
@@ -2888,7 +2900,7 @@ void EditView::importFiles (const juce::StringArray& files, te::AudioTrack* targ
                 }
                 else
                 {
-                    showNotice (T ("Convertido a mono (L+R)"));
+                    showNotice (T ("Convertido a mono. Clic derecho > Canal en mono: L+R, solo L o solo R"));
                 }
             }
         }
@@ -3101,6 +3113,24 @@ bool EditView::dropOne (te::AudioTrack& dragged, Drop d)
 //==============================================================================
 //  Mover clips y linea de ganancia
 //==============================================================================
+void EditView::setMonoChannel (ClipFormat::Mono m)
+{
+    auto e = ctx.edit();
+
+    if (e == nullptr)
+        return;
+
+    e->getUndoManager().beginNewTransaction (T ("Canal en mono"));
+    juce::MouseCursor::showWaitCursor();
+    const auto r = ClipFormat::setMono (ClipOps::movable (ctx.selection()), m);
+    juce::MouseCursor::hideWaitCursor();
+
+    if (r.failed())
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Canal en mono"), r.getErrorMessage());
+
+    lanes->repaint();
+}
+
 void EditView::showNotice (const juce::String& text)
 {
     notice = text;

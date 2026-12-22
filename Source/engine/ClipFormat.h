@@ -5,13 +5,26 @@
 /**
     Clips mono en pistas estereo y clips estereo en pistas mono (0.20.0).
       - Mono en pista estereo: suena igual por L y R (centrado), al mismo nivel. No hace falta otro archivo.
-      - Estereo en pista mono: suma (L+R)/2, como la escucha en mono y la exportacion en mono. Se escribe un archivo mono
+      - Estereo en pista mono: suma (L+R)/2, solo L o solo R, a elegir en cada clip (0.26). Se escribe un archivo mono
         completo en la carpeta Audio; al llevar el clip a una pista estereo recupera el suyo.
       - Dos clips mono de dos pistas, solapados, a una pista estereo: un solo clip con uno en L y el otro en R.
     Los archivos de origen no se tocan. Las agrupa en un solo paso de deshacer quien las llama.
 */
 namespace txs::ClipFormat
 {
+/** Que se oye de un clip estereo en una pista mono. Se guarda en el clip; de vuelta en una estereo no cuenta. */
+enum class Mono { sum, left, right };
+Mono monoOf (const te::Clip&);
+
+/** El clip es estereo, pero esta en mono por su pista. */
+bool isFolded (const te::Clip&);
+
+/** Cambia lo que se oye de esos clips (los que no esten en mono se saltan). Si algo falla, no cambia nada. */
+juce::Result setMono (const ClipOps::Clips&, Mono);
+
+/** «L+R», «L» o «R». */
+juce::String monoName (Mono);
+
 /** Canales del archivo del clip (0 si falta). */
 int channels (const te::Clip&);
 

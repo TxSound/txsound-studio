@@ -216,6 +216,34 @@ int pruebasFormato()
         ver (m->getOriginalFile() == archivoMono && audio.findChildFiles (juce::File::findFiles, false, "musica.mono*").size() == 1, "repetirlo no escribe otro archivo");
         e.getUndoManager().undo();
         ver (m->getOriginalFile() == est && m->getTrack() == s.est, "un solo deshacer: archivo y pista");
+        // Solo un canal (0.26)
+        {
+            e.getUndoManager().beginNewTransaction ("Mono");
+            ClipFormat::move ({ { m, s.mono } });
+            ver (ClipFormat::isFolded (*m) && ClipFormat::monoOf (*m) == ClipFormat::Mono::sum, "al llegar, la suma");
+            juce::AudioBuffer<float> uno (estereo);
+            for (auto [cual, canal, nombre] : { std::tuple (ClipFormat::Mono::left, 0, "musica.L.wav"), { ClipFormat::Mono::right, 1, "musica.R.wav" } })
+            {
+                e.getUndoManager().beginNewTransaction ("Canal");
+                ver (ClipFormat::setMono ({ m.get() }, cual).wasOk() && m->getOriginalFile().getFileName() == nombre && ClipFormat::monoOf (*m) == cual, "solo un canal: su archivo", m->getOriginalFile().getFileName());
+                const auto b = suena (e, render, 0.5, 3.5);
+                ver (distancia (b, 0, uno, canal) < 1.0e-4f && distancia (b, 1, uno, canal) < 1.0e-4f, "suena solo ese, al mismo nivel que en estereo", juce::String (distancia (b, 0, uno, canal), 6));
+            }
+            te::EditFileOperations (e).save (true, true, false);
+            {
+                auto otra = te::loadEditFromFile (engine, e.editFileRetriever());
+                ver (distancia (suena (*otra, render, 0.5, 3.5), 0, uno, 1) < 1.0e-4f, "guardar y abrir: sigue solo R");
+            }
+            ClipFormat::move ({ { m, s.est } });
+            ver (m->getOriginalFile() == est && ! ClipFormat::isFolded (*m), "en una estereo suena entero");
+            ClipFormat::move ({ { m, s.mono } });
+            ver (m->getOriginalFile().getFileName() == "musica.R.wav", "y al volver a mono, el canal elegido");
+            ver (ClipFormat::setMono ({ m.get() }, ClipFormat::Mono::sum).wasOk() && m->getOriginalFile() == archivoMono && ! m->state.hasProperty ("txMono"), "y se puede volver a la suma");
+            e.getUndoManager().beginNewTransaction ("Otro");
+            ClipFormat::setMono ({ m.get() }, ClipFormat::Mono::left);
+            e.getUndoManager().undo();
+            ver (m->getOriginalFile() == archivoMono && ClipFormat::monoOf (*m) == ClipFormat::Mono::sum, "un solo deshacer");
+        }
     }
 
     // --- Tomas estereo: todas a mono, y elegir otra antes de volver

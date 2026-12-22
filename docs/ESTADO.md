@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 22 dic 2026 · Versión en curso: **0.25.0** (rama `s4c-mover-en-sincronia`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 22 dic 2026 · Versión en curso: **0.26.0** (rama `s4d-canal-en-mono`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -70,6 +70,13 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.26.0 — Clip estéreo en pista mono: suma, solo L o solo R (rama `s4d-canal-en-mono`, 22 dic 2026)
+
+- Clic derecho en el clip > **Canal en mono**: suma (L+R)/2, solo L o solo R. Se ve en el nombre del clip ([L+R], [L] o [R]).
+- Vale para todos los clips elegidos y sus tomas, con un solo deshacer. El archivo original no se toca: se escribe otro mono en Audio.
+- Se guarda en el clip: si pasa por una pista estéreo y vuelve, conserva lo elegido.
+- **Qué probar:** un estéreo con cosas distintas en L y R; llevarlo a una pista mono, elegir L y R, y volver a la suma.
 
 ### 0.25.0 — Mover clips a otra pista sin que cambien de tiempo (rama `s4c-mover-en-sincronia`, 22 dic 2026)
 
