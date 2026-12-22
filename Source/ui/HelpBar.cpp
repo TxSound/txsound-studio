@@ -44,6 +44,40 @@ void HelpBar::timerCallback()
     show (id);
 }
 
+juce::TextLayout HelpBar::fit (const HelpCatalog::Entry& entry, float size, int width, int height, float& used)
+{
+    // Debajo de la explicacion, no en la otra punta: se leen seguidas. La letra solo baja si no cabe
+    auto build = [&entry, width] (float s)
+    {
+        juce::AttributedString text;
+        text.setLineSpacing (0.0f);
+        text.append (entry.title + "   ", juce::FontOptions (s + 0.5f, juce::Font::bold), txui::text);
+        text.append (entry.text, juce::FontOptions (s), txui::text.withAlpha (0.82f));
+
+        if (entry.proTools.isNotEmpty() || entry.nuendo.isNotEmpty())
+        {
+            text.append ("\n", juce::FontOptions (s));
+            text.append ("Pro Tools: ", juce::FontOptions (s, juce::Font::bold), txui::accent);
+            text.append (entry.proTools, juce::FontOptions (s), txui::text);
+            text.append ("       Nuendo / Cubase: ", juce::FontOptions (s, juce::Font::bold), txui::warm);
+            text.append (entry.nuendo, juce::FontOptions (s), txui::text);
+        }
+
+        text.setJustification (juce::Justification::centredLeft);
+        juce::TextLayout layout;
+        layout.createLayout (text, (float) width);
+        return layout;
+    };
+
+    used = size;
+    auto layout = build (used);
+
+    while (used - 1.0f >= 11.0f && layout.getHeight() > (float) height + 1.0f)
+        layout = build (used -= 1.0f);
+
+    return layout;
+}
+
 void HelpBar::paint (juce::Graphics& g)
 {
     g.fillAll (juce::Colour (0xff17191d));
@@ -68,34 +102,8 @@ void HelpBar::paint (juce::Graphics& g)
         return;
     }
 
-    // Debajo de la explicacion, no en la otra punta: se leen seguidas. La letra solo baja si no cabe
-    auto build = [this, &r] (float s)
-    {
-        juce::AttributedString text;
-        text.setLineSpacing (0.0f);
-        text.append (entry.title + "   ", juce::FontOptions (s + 0.5f, juce::Font::bold), txui::text);
-        text.append (entry.text, juce::FontOptions (s), txui::text.withAlpha (0.82f));
-
-        if (entry.proTools.isNotEmpty() || entry.nuendo.isNotEmpty())
-        {
-            text.append ("\n", juce::FontOptions (s));
-            text.append ("Pro Tools: ", juce::FontOptions (s, juce::Font::bold), txui::accent);
-            text.append (entry.proTools, juce::FontOptions (s), txui::text);
-            text.append ("       Nuendo / Cubase: ", juce::FontOptions (s, juce::Font::bold), txui::warm);
-            text.append (entry.nuendo, juce::FontOptions (s), txui::text);
-        }
-
-        text.setJustification (juce::Justification::centredLeft);
-        juce::TextLayout layout;
-        layout.createLayout (text, (float) r.getWidth());
-        return layout;
-    };
-
-    auto layout = build (size);
-
-    for (float s = size - 1.0f; s >= 11.0f && layout.getHeight() > (float) r.getHeight() + 1.0f; s -= 1.0f)
-        layout = build (s);
-
+    float used = size;
+    const auto layout = fit (entry, size, r.getWidth(), r.getHeight(), used);
     layout.draw (g, r.toFloat().withSizeKeepingCentre ((float) r.getWidth(), juce::jmin ((float) r.getHeight(), layout.getHeight())));
 }
 

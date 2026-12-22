@@ -1,86 +1,108 @@
 TxSound Studio
 ==============
 
-DAW gratuito de TxSound para grabar, editar y mezclar. Usa los mismos conceptos y nombres
-que Pro Tools, Nuendo y Cubase: pistas, clips, inserts, master, fundidos...
+DAW gratuito de TxSound para grabar, editar, mezclar y entregar. Usa los mismos conceptos y
+nombres que Pro Tools, Nuendo y Cubase: pistas, clips, inserts, stems, automatización...
 
 Primeros pasos
 --------------
-1. Abre "TxSound Studio" desde el menu Inicio.
-2. Archivo > Ajustes > Audio: elige tu interfaz (ASIO si la tiene) y el tamano de bufer.
-   En la misma pestana decide que entradas son pares estereo.
+1. Abre "TxSound Studio" desde el menú Inicio, o haz doble clic en una sesión (.txstudio).
+2. Archivo > Ajustes > Audio: elige tu interfaz (ASIO si la tiene) y el tamaño de búfer.
+   En la misma pestaña decides qué entradas son pares estéreo.
 3. Archivo > Ajustes > Plugins: pulsa "Options > Scan for new or updated VST3 plug-ins"
    para encontrar tus plugins (incluidos los de TxSound).
-4. Crea una sesion desde una plantilla (por ejemplo "Voz") y graba.
+4. Crea una sesión desde una plantilla y graba.
 
-Las sesiones se guardan en Documentos\TxSound Studio\Sesiones\<nombre>\
-con sus grabaciones en la subcarpeta Audio y las exportaciones en Exportaciones.
+Las sesiones se guardan en Documentos\TxSound Studio\Sesiones\<nombre>\ (se puede cambiar en
+la pantalla de inicio), con las grabaciones en Audio, las exportaciones en Exportaciones y las
+copias automáticas en Copias de seguridad.
 
-Timecode
+Plantillas
+----------
+- Spot de TV: Totales, Locución, Efectos y Música, cada uno con su stem. La Música lleva
+  TxSound Ducker y baja sola cuando suenan la Locución o los Totales. Exporta a -23 LUFS.
+- Podcast: dos locutores y música, que también baja sola.
+- Banda y Mezcla musical: carpetas de pistas y reverb y delay por envío.
+- Voz y Sesión vacía.
+Para el ducking hace falta TxSound Ducker instalado y encontrado en Ajustes > Plugins.
+
+Copias automáticas y recuperación
+---------------------------------
+- Studio hace una copia cada 3 minutos si hay cambios sin guardar. Tu sesión no se toca hasta
+  que guardas.
+- Si Studio se cierra de forma inesperada, al volver a abrirlo te ofrece recuperar los cambios.
+- Archivo > Copias automáticas: abrir una copia anterior, ver la carpeta o cambiar cada cuánto
+  se hacen. Se guardan las 20 últimas.
+- La toma que se esté grabando en el momento del cierre no se puede recuperar. Al terminar cada
+  grabación, la sesión se guarda sola.
+
+Grabar
+------
+- Botón R: arma la pista. Grabar mientras suena entra al vuelo; otra vez, sale sin parar.
+- Sustituir o Mezclar: lo grabado borra lo que había debajo o se superpone.
+- Pinchazo in/out con pre-roll, sobre la zona marcada en la regla.
+- En ciclo, cada vuelta queda como una toma del mismo clip.
+- Recuperar: convierte en clip lo último que ha entrado, aunque no estuvieras grabando.
+
+Editar
+------
+- Arrastra un clip para moverlo, sus bordes para recortarlo y sus esquinas superiores para los
+  fundidos. Arrastra en vacío (o con Alt sobre un clip) para seleccionar un tramo.
+- Rejilla, desplazar paso a paso, saltar de clip en clip y mover clips al cursor.
+- Ganancia de clip: por palabras o sílabas, arrastrando arriba o abajo.
+- Barra de información: inicio, final, duración, nivel, ganancia y polaridad de lo seleccionado.
+- Normalizar clip: por pico, RMS o LUFS integrados.
+
+Timecode y marcadores
+---------------------
+- Cada sesión tiene su frecuencia (25 fps por defecto) y su TC de inicio. Se eligen al crearla
+  y se cambian en Archivo > Timecode de la sesión.
+- Doble clic en el contador: escribe un TC (10:00:05:12, o solo cifras: 1000 = 10 s).
+- Clic derecho en un clip: colocarlo en un TC o en su TC de origen (WAV con marca BWF).
+- Marcadores con color y anotación, y marcadores de ciclo con nombre: cada uno puede ser una
+  pieza al exportar.
+
+Mezcla
+------
+- Pistas FX (reciben envíos), grupos (stems) y carpetas de pistas, con su propio bus.
+- Cada pista tiene 5 inserts, 4 envíos y su salida: el master, un grupo o un par de salidas de
+  la interfaz. Lo que formaría un bucle sale marcado "(bucle)" y no se permite.
+- Solo: clic deja solo esa pista; Mayús + clic suma pistas; Ctrl + clic, solo safe.
+- Llave (sidechain): clic derecho en el insert o el botón de la ventana del plugin. Puede ser una
+  pista, un grupo o un bus de llave con varias pistas, que no suena ("Solo llave").
+- Automatización: lectura, toque, enganche y escritura, para volumen, panorama, mute, envíos y
+  plugins. El botón A de la pista abre sus carriles.
+- Escucha: la última tira del mezclador. Sus inserts (corrección de sala), el nivel, Dim, Mono y
+  Mute solo afectan a tus monitores, nunca a lo que se exporta.
+
+Exportar
 --------
-Cada sesion tiene su frecuencia (25 fps por defecto) y su TC de inicio (00:00:00:00
-por defecto). Se eligen al crear la sesion y se cambian en Archivo > Timecode de la sesion.
-- Doble clic en el contador: escribe un TC (10:00:05:12, o solo cifras: 1000 = 10 s)
-  y el cursor va alli.
-- Colocar un clip en un TC: clic derecho en el clip > Colocar en TC... (o menu Edicion).
-  Puedes colocar su inicio o su final.
-- Un WAV con marca de tiempo (BWF) se puede llevar a su TC de origen: clic derecho en
-  el clip > Colocar en su TC de origen.
-- Clic derecho en el contador: ver timecode, compases o minutos y segundos.
-- Marcadores: Insert (o Transporte > Nuevo marcador). Clic en la franja de la regla para
-  ir, arrastrar para mover, doble clic para renombrar. Ventana > Marcadores: la lista.
-- Ciclo a la seleccion: selecciona uno o varios clips (Mayus o Ctrl + clic) y
-  Transporte > Ciclo a la seleccion de clips.
-- Al saltar a un TC o a un marcador, la vista se mueve para mostrar el cursor.
-- Desplazamiento al reproducir (Ventana, o Ctrl+Mayus+F): pasar pagina, cursor
-  estacionario (fijo en el centro) o ninguno.
-- Normalizar clip (Edicion): por pico, RMS o LUFS integrados, con el objetivo que elijas.
+Archivo > Exportar: varias piezas de una vez (toda la sesión, un tramo o los marcadores de ciclo)
+y, de cada una, la mezcla, los stems o las pistas. WAV (con timecode BWF), AIFF, FLAC u OGG,
+normalización a LUFS con techo de pico real y una cola de trabajos que se guarda con la sesión.
 
-Mezcla para post
-----------------
-- Pista > Nueva pista de efectos (FX): recibe envios (p. ej. una reverb).
-- Pista > Nueva pista de grupo: suma las pistas que salen a ella (un stem: dialogo,
-  musica, efectos).
-- En el mezclador, cada pista tiene su salida (master, un grupo o un par de salidas de la
-  interfaz) y 4 envios a pistas FX (clic: elegir FX, pre-fader, silenciar o quitar).
-- La salida del master (debajo de su fader) puede ser cualquier par de la interfaz.
-- Las pistas FX y de grupo tambien tienen envios, una FX puede salir a un grupo y un grupo
-  a otro. Lo que formaria un bucle sale marcado "(bucle)" y no se permite.
+Ventanas, tamaño y ayuda
+------------------------
+- Ventana > Mezcla en ventana aparte, para llevarla a otro monitor.
+- Archivo > Ajustes > Interfaz: tamaño de todo Studio (hasta el 200 %) y del texto de ayuda.
+- Pasa el ratón por encima de cualquier elemento: la barra inferior explica qué es y cómo se
+  llama en Pro Tools y en Nuendo / Cubase.
+- Archivo > Ajustes > Atajos: perfiles de Pro Tools, Cubase / Nuendo, Reaper, FL Studio, Logic
+  Pro y Studio One, o el tuyo propio. Ayuda > Atajos de teclado: la lista completa.
 
-Ventanas y colores
-------------------
-- Ventana > Mezcla en ventana aparte (Ctrl+Mayus+M): la Mezcla en su propia ventana, para
-  llevarla a otro monitor. Edicion y Mezcla recuerdan monitor, posicion y tamano.
-- Clic derecho en la cabecera de una pista (o en su tira del mezclador): color de la pista.
-- El zoom de teclado se centra en el clip seleccionado o, si no hay, en el cursor.
-
-Ayuda
------
-Pasa el raton por encima de cualquier elemento: la barra inferior explica que es
-y como se llama en Pro Tools y en Nuendo/Cubase.
-Ayuda > Atajos de teclado: lista de atajos del perfil elegido (estilo Pro Tools
-o estilo Cubase/Nuendo; se cambia en Ajustes > Atajos).
+Controladoras DAW (Mackie Control y HUI)
+----------------------------------------
+- Archivo > Ajustes > Controladoras: elige el protocolo y los puertos MIDI de entrada y salida.
+  Studio solo abre los puertos que elijas.
+- Faders, panorámicos (V-Pots), solo, mute, rec y select de cada canal, bancos de 8 canales y
+  transporte. Sin EUCON.
+- Calibrar escala: ajusta los faders a la escala impresa en la controladora.
+- Diagnóstico: "Registrar el MIDI de la controladora" lo anota en
+  Documentos\TxSound Studio\Registros\controladora-midi.txt.
 
 Licencias
 ---------
 TxSound Studio es gratuito y software libre bajo la licencia GNU GPL v3 (LICENCIA-GPLv3.txt).
-Codigo fuente: https://github.com/TxSound/txsound-studio
+Código fuente: https://github.com/TxSound/txsound-studio
 Usa Tracktion Engine (GPLv3), JUCE (AGPLv3) y el SDK de ASIO de Steinberg (GPLv3).
 VST y ASIO son marcas de Steinberg Media Technologies GmbH.
-
-Controladoras DAW (Mackie Control y HUI)
-----------------------------------------
-- Archivo > Ajustes > Controladoras: elige el protocolo (Mackie Control o HUI) y los
-  puertos MIDI de entrada y salida. Se aplica al momento y se recuerda.
-- Faders, panoramicos (V-Pots), solo, mute, rec y select de cada canal, bancos de 8
-  canales y transporte (play, stop, grabar, rebobinar, avanzar, ciclo). Sin EUCON.
-- Avid S3 / Artist con EuControl: en el menu del icono de EuControl (bandeja de Windows),
-  «MIDI Setup...». En la fila de puertos 1-4 elige una aplicacion Mackie y pulsa «Apply and
-  Restart». En Studio: Mackie Control, entrada y salida «Euphonix EuMidi1» (canales 1-8) y,
-  como extensor XT, «Euphonix EuMidi2» (canales 9-16).
-- Diagnostico: «Registrar el MIDI de la controladora» anota todo lo que entra y sale por sus
-  puertos en Documentos\TxSound Studio\Registros\controladora-midi.txt. «Reconectar» vuelve a
-  enviar el estado a la controladora.
-- Escala de fader (Mackie): «Calibrar escala...» pide poner el fader 1 de la controladora en
-  cada marca de su escala (+12 a abajo del todo) y pulsar «Siguiente». Se guarda; «De fabrica»
-  vuelve a la escala inicial.

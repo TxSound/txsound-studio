@@ -256,6 +256,9 @@ void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
 void MainComponent::updateLayout()
 {
     const bool hasEdit = studio.getEdit() != nullptr;
+    if (! hasEdit && ! startScreen.isVisible())
+        helpBar.show ("start.new");         // que no se quede la ayuda de la ventana anterior
+
     startScreen.setVisible (! hasEdit);
     transport.setVisible (hasEdit);
     if (mixerDetached)

@@ -168,7 +168,10 @@ ExportComponent::ExportComponent (AppContext& c, Selection s) : ctx (c), selecti
 
     for (int i = 0; i < juce::numElementsInArray (formats); ++i)
         format.addItem (T (formats[i].name), i + 1);
-    HelpCatalog::tag (format, "export.dither");
+    for (auto* c : std::initializer_list<juce::Component*> { &format, &rate, &mono })
+        HelpCatalog::tag (*c, "export.format");
+    for (auto* c : std::initializer_list<juce::Component*> { &folder, &chooseButton, &replace, &revealButton })
+        HelpCatalog::tag (*c, "export.folder");
     format.onChange = [this] { update(); };
 
     for (auto r : rates)
@@ -179,7 +182,8 @@ ExportComponent::ExportComponent (AppContext& c, Selection s) : ctx (c), selecti
 
     // --- Sonoridad
     normalise.onClick = [this] { update(); };
-    HelpCatalog::tag (normalise, "export.loudness");
+    for (auto* c : std::initializer_list<juce::Component*> { &normalise, &preset, &target })
+        HelpCatalog::tag (*c, "export.loudness");
     preset.addItem (T ("Emisión TV, EBU R128 (-23 LUFS / -1 dBTP)"), 1);
     preset.addItem (T ("Podcast / locución (-16 LUFS / -1 dBTP)"), 2);
     preset.addItem (T ("Música en plataformas (-14 LUFS / -1 dBTP)"), 3);
@@ -198,7 +202,8 @@ ExportComponent::ExportComponent (AppContext& c, Selection s) : ctx (c), selecti
     queueList.setRowHeight (26);
     queueList.setColour (juce::ListBox::backgroundColourId, juce::Colour (0xff15181c));
     HelpCatalog::tag (queueList, "export.queue");
-    HelpCatalog::tag (addButton, "export.queue");
+    for (auto* c : { &addButton, &removeButton, &queueButton })
+        HelpCatalog::tag (*c, "export.queue");
     addButton.onClick = [this] { addToQueue(); };
     removeButton.onClick = [this] { removeSelected(); };
     exportButton.onClick = [this] { exportNow(); };

@@ -23,6 +23,7 @@ public:
     };
 
     Entry get (const juce::String& id) const;
+    juce::StringArray ids() const;
 
     static void tag (juce::Component&, const juce::String& id);
     static juce::String findTag (juce::Component*);

@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 22 dic 2026 · Versión en curso: **0.19.0** (rama `s2r-plantillas`, sobre `s2q-tomas-seguras`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 22 dic 2026 · Versión en curso: **0.19.1** (rama `s2s-ayuda`, sobre `s2r-plantillas`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -46,7 +46,8 @@ Source/
   Main.cpp                 Aplicación, ventana, proceso hijo de escaneo de plugins
   engine/
     StudioEngine           te::Engine + comportamientos (ventanas de plugin, progreso), sesión abierta, recientes
-    Templates              Plantillas: vacía, voz, podcast, banda, mezcla musical, spot de TV (objetivo LUFS por plantilla)
+    Templates              Plantillas: pistas, grupos, carpetas, envíos y ducking (objetivo LUFS por plantilla)
+    Autosave               Copias automáticas y recuperación tras un cierre inesperado
     TrackHelpers           Pistas mono/estéreo, entradas, armado, inserts
     MeterTapPlugin         Toma de medida del master: picos, LUFS M/S/I, correlación, cola para espectro
     Exporter               Exportación por piezas y canales en un solo pase, sonoridad, formatos y cola
@@ -68,6 +69,16 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.19.1 — Ayuda y textos al día (rama `s2s-ayuda`, 22 dic 2026)
+
+- **Ayudas que estaban escritas y no salían nunca**: clip, fundidos y fundido cruzado. Sobre la línea de tiempo, la barra inferior explica ahora lo que hay bajo el ratón (clip, fundido, cruzado, ganancia, tomas, automatización o vacío).
+- **Ayuda nueva**: pantalla de inicio (nueva sesión, plantilla, carpeta, recientes), tomas, formato y carpeta de exportación, y cada pestaña de Ajustes.
+- **Al día** con lo nuevo: solo llave, stems, ciclo con tomas, normalizar (pico, RMS o LUFS), mezcla en su ventana, copias automáticas. Corregidas las erratas (*selecciónado*, *aqui*, *metronomo*, *oir*…) y los mensajes sin tildes al crear sesiones. En el menú del clip, «Normalizar clip…» (decía siempre «pico a -1 dBFS»).
+- Recientes: si una sesión ya no está, pone «No encontrada» en vez de 01/01/1970.
+- **LEEME.txt** reescrito: se había quedado en la 0.4 y nombraba controladoras concretas.
+- Prueba nueva que recorre Inicio, Edición y Mezcla: todo lo que se puede tocar tiene ayuda, existe y cabe en la barra.
+- **Pruebas**: motor 530 e interfaz 133, todas bien. Sin probar con tarjeta real.
 
 ### 0.19.0 — Plantillas de sesión al día (rama `s2r-plantillas`, 22 dic 2026)
 

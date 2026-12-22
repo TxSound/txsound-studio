@@ -1286,15 +1286,34 @@ public:
         return h;
     }
 
+    /** Lo que la barra de ayuda explica segun donde esta el raton. */
+    const char* helpFor (const Hit& h, juce::Point<int> p)
+    {
+        if (h.take >= 0)                                        return "edit.take";
+        if (h.clip == nullptr)                                  return "edit.lane";
+        if (h.mode == Mode::fadeIn || h.mode == Mode::fadeOut)  return "edit.fade";
+        if (h.mode == Mode::gain)                               return "edit.gainLine";
+
+        int here = 0;
+
+        for (auto c : owner.tracks[h.trackIndex]->getClips())
+            if (auto ac = dynamic_cast<te::AudioClipBase*> (c))
+                here += clipBounds (*ac, h.trackIndex).contains (p.toFloat()) ? 1 : 0;
+
+        return here > 1 ? "edit.crossfade" : "edit.clip";
+    }
+
     void mouseMove (const juce::MouseEvent& m) override
     {
         if (juce::MouseCursor c; autoEditor.mouseMove (m, c))
         {
             hover = {};
+            HelpCatalog::tag (*this, "auto.lane");
             return setMouseCursor (c);
         }
 
         auto h = hitTestClip (m.getPosition());
+        HelpCatalog::tag (*this, helpFor (h, m.getPosition()));
         updateHover (h.mode == Mode::gain ? h.clip : nullptr, (float) m.x, m.mods.isShiftDown());
 
         if (h.take >= 0)
@@ -1686,7 +1705,7 @@ public:
 
         menu.addSeparator();
         menu.addItem (T ("Dividir en el cursor"), [this] { owner.splitAtCursor(); });
-        menu.addItem (T ("Normalizar (pico a -1 dBFS)"), [this] { owner.normaliseSelection(); });
+        menu.addItem (T ("Normalizar clip…"), [this] { owner.normaliseSelection(); });
         menu.addItem (T ("Quitar fundidos"), [c = te::AudioClipBase::Ptr (&clip)]
         {
             c->edit.getUndoManager().beginNewTransaction ("Quitar fundidos");

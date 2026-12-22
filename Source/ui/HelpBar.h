@@ -20,6 +20,10 @@ public:
 
     /** Muestra la ayuda de un elemento (la barra lo hace sola con el que hay bajo el raton). */
     void show (const juce::String& id);
+    const juce::String& current() const { return currentId; }
+
+    /** El texto en ese hueco; si no cabe, con la letra mas pequena (used: la que ha quedado). */
+    static juce::TextLayout fit (const HelpCatalog::Entry&, float size, int width, int height, float& used);
 
 private:
     void timerCallback() override;

@@ -115,7 +115,7 @@ MarkerList::MarkerList (AppContext& c) : ctx (c)
     table.setMultipleSelectionEnabled (true);
     table.setRowHeight (26);
     table.setColour (juce::ListBox::backgroundColourId, juce::Colour (0xff15181c));
-    HelpCatalog::tag (table, "markers.list");
+    HelpCatalog::tag (*this, "markers.list");
     addAndMakeVisible (table);
 
     for (auto* b : { &addButton, &addCycleButton, &gotoButton, &editButton, &deleteButton, &exportButton })

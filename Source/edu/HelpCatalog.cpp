@@ -21,6 +21,17 @@ HelpCatalog::Entry HelpCatalog::get (const juce::String& id) const
     return { e["t"].toString(), e["x"].toString(), e["pt"].toString(), e["nu"].toString() };
 }
 
+juce::StringArray HelpCatalog::ids() const
+{
+    juce::StringArray r;
+
+    if (auto o = root["studio"].getDynamicObject())
+        for (auto& p : o->getProperties())
+            r.add (p.name.toString());
+
+    return r;
+}
+
 void HelpCatalog::tag (juce::Component& c, const juce::String& id)
 {
     c.getProperties().set (helpProp, id);

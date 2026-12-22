@@ -138,11 +138,61 @@ int main (int argc, char** argv)
         auto tool = buscar<EditToolbar> (main);
         ver (tool != nullptr && loc && inv && mus && dia, "la sesion se abre con su barra de edicion");
 
+        // --- Ayuda: todo lo que se puede tocar la tiene, existe y cabe
+        HelpCatalog catalogo;
+        const auto ids = catalogo.ids();
+        auto sinAyuda = [&] (juce::Component& raiz)
+        {
+            juce::StringArray faltan;
+            std::function<void (juce::Component&)> mirar = [&] (juce::Component& c)
+            {
+                if (! c.isVisible()) return;
+                const auto id = HelpCatalog::findTag (&c);
+                const bool seToca = dynamic_cast<juce::Button*> (&c) || dynamic_cast<juce::ComboBox*> (&c) || dynamic_cast<juce::Slider*> (&c) || dynamic_cast<juce::TextEditor*> (&c);
+                if (id.isNotEmpty() ? ! ids.contains (id) : seToca)
+                    faltan.addIfNotAlreadyThere (id + " " + c.getName() + " " + juce::String (typeid (c).name()));
+                for (auto h : c.getChildren()) mirar (*h);
+            };
+            mirar (raiz);
+            return faltan;
+        };
+        {
+            juce::StringArray largos, raros;
+            for (auto& id : ids)
+            {
+                const auto a = catalogo.get (id);
+                float usada = 0.0f;
+                const auto l = HelpBar::fit (a, 15.0f, 1300, HelpBar::preferredHeight() - 10, usada);
+                float usada2 = 0.0f;
+                const auto l2 = HelpBar::fit (a, 15.0f, 900, HelpBar::preferredHeight() - 10, usada2);
+                if (usada < 13.0f || l2.getHeight() > (float) HelpBar::preferredHeight() - 9.0f)
+                    largos.add (id + " " + juce::String (usada, 0) + "/" + juce::String (usada2, 0));
+                const auto todo = a.title + a.text + a.proTools + a.nuendo;
+                if (a.title.isEmpty() || a.text.isEmpty() || a.proTools.isEmpty() || a.nuendo.isEmpty() || todo.contains ("  ") || todo.contains (" .") || todo.contains (" ,") || ! a.text.trimEnd().endsWithChar ('.'))
+                    raros.add (id);
+            }
+            ver (ids.size() > 75 && raros.isEmpty(), "ayuda: textos completos y bien escritos", juce::String (ids.size()) + " " + raros.joinIntoString (", "));
+            ver (largos.isEmpty(), "ayuda: los textos caben en la barra", largos.joinIntoString (", "));
+            const auto f = sinAyuda (main);
+            ver (f.isEmpty(), "ayuda: toda la ventana de edicion", f.joinIntoString ("; "));
+        }
+
         // Coordenadas de la vista: x = 210 + segundos * 40; las filas, a partir de la regla
         const float filas = (float) main.getLocalPoint (tool, juce::Point<int> (0, tool->getHeight() + EditView::rulerHeight)).y;
         auto x = [] (double s) { return 210.0f + (float) s * 40.0f; };
         auto fila = [&] (int n) { const float alto[] { 0, 86, 172, 372, 458 }; return filas + alto[n]; };
         foto ("1-edicion.png");
+
+        // La ayuda cambia segun donde este el raton
+        {
+            auto ayudaEn = [&] (float px, float py)
+            {
+                r.mover (px, py);
+                return HelpCatalog::findTag (main.getComponentAt (juce::Point<float> (px, py)));
+            };
+            const auto enClip = ayudaEn (x (3), fila (1) + 10), vacio = ayudaEn (x (28), fila (1) + 40);
+            ver (enClip == "edit.clip" && vacio == "edit.lane", "ayuda: sobre un clip explica el clip; en vacio, la linea de tiempo", enClip + " / " + vacio);
+        }
 
         // Mover clip con rejilla de frames, y sin ella
         r.arrastrar (x (3), fila (1) + 10, x (3) + 47, fila (1) + 10);
@@ -915,6 +965,10 @@ int main (int argc, char** argv)
         // --- Pantalla de inicio: la descripcion de cada plantilla cabe, tambien en una ventana pequena
         if (auto inicio = buscar<StartScreen> (main))
         {
+            auto barra = buscar<HelpBar> (main);
+            ver (barra != nullptr && barra->current() == "start.new", "ayuda: al volver al inicio no se queda la de la ventana anterior", barra != nullptr ? barra->current() : juce::String());
+            const auto sin = sinAyuda (*inicio);
+            ver (sin.isEmpty(), "ayuda: toda la pantalla de inicio", sin.joinIntoString ("; "));
             juce::StringArray noCaben;
 
             for (auto [ancho, alto] : { std::pair (1400, 860), { 1000, 640 } })
@@ -951,6 +1005,8 @@ int main (int argc, char** argv)
                     a->exitModalState (0);
             r.esperar (300);
             foto ("36-spot-mezcla.png");
+            const auto sinMezcla = sinAyuda (main);
+            ver (sinMezcla.isEmpty(), "ayuda: todo el mezclador", sinMezcla.joinIntoString ("; "));
             studio.closeSession();
             studio.setSessionsFolder (antes);
             r.esperar (100);

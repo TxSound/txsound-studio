@@ -217,15 +217,15 @@ juce::Result StudioEngine::createSession (const juce::String& rawName, const juc
     auto name = juce::File::createLegalFileName (rawName.trim());
 
     if (name.isEmpty())
-        return juce::Result::fail ("Escribe un nombre para la sesion.");
+        return juce::Result::fail (T ("Escribe un nombre para la sesión."));
 
     auto folder = getSessionsFolder().getChildFile (name);
 
     if (folder.exists())
-        return juce::Result::fail ("Ya existe una sesion llamada \"" + name + "\".");
+        return juce::Result::fail (T ("Ya existe una sesión llamada «") + name + T ("»."));
 
     if (! folder.createDirectory() || ! folder.getChildFile ("Audio").createDirectory())
-        return juce::Result::fail ("No se ha podido crear la carpeta de la sesion.");
+        return juce::Result::fail (T ("No se ha podido crear la carpeta de la sesión."));
 
     closeSession();
 
@@ -233,7 +233,7 @@ juce::Result StudioEngine::createSession (const juce::String& rawName, const juc
     auto newEdit = te::createEmptyEdit (*engine, file);
 
     if (newEdit == nullptr)
-        return juce::Result::fail ("No se ha podido crear la sesion.");
+        return juce::Result::fail (T ("No se ha podido crear la sesión."));
 
     const auto warning = Templates::apply (*newEdit, templateId);
     const auto* rate = tc::findRate (rateId.toStdString());

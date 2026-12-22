@@ -100,6 +100,14 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
         }
     }
     addAndMakeVisible (rateBox);
+    HelpCatalog::tag (*this, "start.new");
+    HelpCatalog::tag (templateBox, "start.template");
+    HelpCatalog::tag (templateInfo, "start.template");
+    HelpCatalog::tag (locationButton, "start.folder");
+    HelpCatalog::tag (locationPath, "start.folder");
+    HelpCatalog::tag (recentList, "start.recent");
+    HelpCatalog::tag (openButton, "start.recent");
+    HelpCatalog::tag (openRecentButton, "start.recent");
     HelpCatalog::tag (rateBox, "session.rate");
 
     startEditor.setText ("00:00:00:00");
@@ -201,7 +209,8 @@ void StartScreen::paintListBoxItem (int row, juce::Graphics& g, int w, int h, bo
     g.drawText (f.getFileNameWithoutExtension(), 10, 2, w - 20, 18, juce::Justification::centredLeft);
     g.setColour (txui::dim);
     g.setFont (juce::FontOptions (11.0f));
-    g.drawText (f.getLastModificationTime().formatted ("%d/%m/%Y %H:%M") + "   " + f.getParentDirectory().getFullPathName(),
+    g.drawText ((f.existsAsFile() ? f.getLastModificationTime().formatted ("%d/%m/%Y %H:%M") : juce::String ("No encontrada"))
+                    + "   " + f.getParentDirectory().getFullPathName(),
                 10, 19, w - 20, 16, juce::Justification::centredLeft);
 }
 
@@ -867,6 +876,11 @@ namespace
             tabs.addTab ("Controladoras", bg, new ControllersTab (c), true);
             tabs.addTab ("Medidores", bg, new MeterSettings (c), true);
             tabs.addTab ("Interfaz", bg, new InterfaceSettings (c), true);
+            const char* const help[] = { "settings.buffer", "settings.plugins", "settings.shortcuts", "settings.controllers", "settings.meters", "settings.look" };
+
+            for (int i = 0; i < tabs.getNumTabs(); ++i)
+                HelpCatalog::tag (*tabs.getTabContentComponent (i), help[i]);
+
             tabs.setCurrentTabIndex ((int) tab);
             addAndMakeVisible (tabs);
             setSize (760, 640);
