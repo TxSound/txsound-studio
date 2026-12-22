@@ -399,7 +399,9 @@ public:
         name.setInterceptsMouseClicks (false, true);
         addAndMakeVisible (name);
 
-        switch (Routing::kind (t))
+        if (Routing::isKeyOnly (t))
+            format.setText (T ("LLAVE · NO SUENA"), juce::dontSendNotification);
+        else switch (Routing::kind (t))
         {
             case Routing::Kind::fx:          format.setText (T ("FX · ESTÉREO"), juce::dontSendNotification); break;
             case Routing::Kind::group:       format.setText (Folders::isFolder (t) ? T ("CARPETA · BUS") : T ("GRUPO · ESTÉREO"), juce::dontSendNotification); break;

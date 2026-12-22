@@ -560,7 +560,7 @@ juce::Array<te::AudioTrack*> stems (te::Edit& e)
     juce::Array<te::AudioTrack*> r;
 
     for (auto t : te::getAudioTracks (e))
-        if (Routing::currentOutput (*t).type != Routing::Output::Type::group)
+        if (const auto o = Routing::currentOutput (*t).type; o != Routing::Output::Type::group && o != Routing::Output::Type::keyOnly)
             r.add (t);
 
     return r;

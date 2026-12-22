@@ -116,3 +116,54 @@ juce::Array<te::Plugin*> listeners (te::AudioTrack& key)
     return r;
 }
 } // namespace txs::Sidechain
+
+namespace txs::Sidechain
+{
+juce::Array<te::AudioTrack*> keyBusCandidates (te::Plugin& p)
+{
+    juce::Array<te::AudioTrack*> r;
+    auto owner = dynamic_cast<te::AudioTrack*> (p.getOwnerTrack());
+
+    if (owner == nullptr)
+        return r;
+
+    for (auto t : te::getAudioTracks (p.edit))
+        if (t != owner && ! Routing::isKeyOnly (*t) && ! Routing::reaches (*owner, *t))
+            r.add (t);
+
+    return r;
+}
+
+te::AudioTrack* newKeyBus (te::Plugin& p, const juce::String& name, const juce::Array<te::AudioTrack*>& sources, bool preFader,
+                           juce::StringArray* skipped)
+{
+    if (! canReceive (p))
+        return nullptr;
+
+    auto bus = Routing::addKeyBus (p.edit, name);
+
+    if (bus == nullptr)
+        return nullptr;
+
+    const auto ok = keyBusCandidates (p);
+
+    for (auto s : sources)
+    {
+        auto send = ok.contains (s) ? Routing::addSend (*s, *bus) : nullptr;
+
+        if (send == nullptr)
+        {
+            if (skipped != nullptr)
+                skipped->add (s->getName());
+
+            continue;
+        }
+
+        if (preFader)
+            Routing::setPreFader (*send, true);
+    }
+
+    setSource (p, bus);
+    return bus;
+}
+} // namespace txs::Sidechain

@@ -6,6 +6,7 @@ namespace txs::Routing
 {
 
 static const juce::Identifier txKindId ("txKind");
+static const juce::Identifier txKeyOnlyId ("txKeyOnly");
 static constexpr int maxAuxBuses = 32;
 
 //==============================================================================
@@ -22,6 +23,7 @@ Kind kind (const te::AudioTrack& t)
 bool isFx (const te::AudioTrack& t)            { return kind (t) == Kind::fx; }
 bool isGroup (const te::AudioTrack& t)         { return kind (t) == Kind::group; }
 bool isSourceTrack (const te::AudioTrack& t)   { auto k = kind (t); return k == Kind::audio || k == Kind::instrument; }
+bool isKeyOnly (const te::AudioTrack& t)       { return ! isSourceTrack (t) && (bool) t.state.getProperty (txKeyOnlyId, false); }
 
 static te::AuxReturnPlugin* returnOf (te::AudioTrack& t)
 {
@@ -118,6 +120,25 @@ te::AudioTrack* addFxTrack (te::Edit& edit, const juce::String& name)
     track->pluginList.insertPlugin (plugin, 0, nullptr);   // el retorno, antes de los inserts
     edit.setAuxBusName (bus, track->getName());
     return track;
+}
+
+te::AudioTrack* addKeyBus (te::Edit& edit, const juce::String& name)
+{
+    int n = 1;
+
+    for (auto t : te::getAudioTracks (edit))
+        if (isKeyOnly (*t))
+            ++n;
+
+    auto t = addFxTrack (edit, name.isNotEmpty() ? name : (n == 1 ? juce::String ("Llave") : "Llave " + juce::String (n)));
+
+    if (t != nullptr)
+    {
+        t->setColour (juce::Colour (0xffd6a13f));
+        setOutput (*t, { Output::Type::keyOnly, {}, {} });
+    }
+
+    return t;
 }
 
 te::AudioTrack* addGroupTrack (te::Edit& edit, const juce::String& name)
@@ -315,6 +336,9 @@ Output currentOutput (te::AudioTrack& t)
     Output o;
     o.label = "Master";
 
+    if (isKeyOnly (t))
+        return { Output::Type::keyOnly, {}, "Solo llave" };
+
     if (auto dest = out.getDestinationTrack())
     {
         o.type = Output::Type::group;
@@ -347,7 +371,7 @@ juce::Array<Output> outputsFor (te::AudioTrack& t)
     // Los grupos que crearian un bucle se listan marcados (el mezclador los muestra y avisa)
     for (auto g : getGroupTracks (t.edit))
         if (g != &t)
-            r.add ({ Output::Type::group, g->itemID.toString(), g->getName(), createsLoop (t, *g) });
+            r.add ({ Output::Type::group, g->itemID.toString(), g->getName() + (isKeyOnly (*g) ? " (solo llave)" : ""), createsLoop (t, *g) });
 
     auto master = masterOutput (t.edit.engine);
 
@@ -355,16 +379,45 @@ juce::Array<Output> outputsFor (te::AudioTrack& t)
         if (d != master)
             r.add ({ Output::Type::device, d->getDeviceID(), outputName (*d) });
 
+    if (! isSourceTrack (t))
+        r.add ({ Output::Type::keyOnly, {}, "Solo llave" });
+
     return r;
 }
 
+static bool setOutputTo (te::AudioTrack&, const Output&);
+
+static void setKeyOnly (te::AudioTrack& t, bool on)
+{
+    if (on == (bool) t.state.getProperty (txKeyOnlyId, false))
+        return;
+
+    if (on) t.state.setProperty (txKeyOnlyId, true, &t.edit.getUndoManager());
+    else    t.state.removeProperty (txKeyOnlyId, &t.edit.getUndoManager());
+
+    t.edit.updateMuteSoloStatuses();    // deja de sonar (o vuelve a sonar) al momento
+}
+
 bool setOutput (te::AudioTrack& t, const Output& o)
+{
+    if (o.type == Output::Type::keyOnly && isSourceTrack (t))
+        return false;
+
+    if (! setOutputTo (t, o))
+        return false;
+
+    setKeyOnly (t, o.type == Output::Type::keyOnly);
+    return true;
+}
+
+static bool setOutputTo (te::AudioTrack& t, const Output& o)
 {
     auto& out = t.getOutput();
 
     switch (o.type)
     {
         case Output::Type::master:
+        case Output::Type::keyOnly:     // sigue en el grafo, por el master, para que su llave llegue; no suena (Solo.cpp)
             out.setOutputToDefaultDevice (false);
             return true;
 

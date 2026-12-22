@@ -5,6 +5,7 @@
 #include "engine/Folders.h"
 #include "engine/NewTracks.h"
 #include "engine/Routing.h"
+#include "engine/Exporter.h"
 #include "engine/Sidechain.h"
 #include "engine/Solo.h"
 #include "engine/TrackHelpers.h"
@@ -144,6 +145,136 @@ static void pruebasEscucha()
 
     Monitor::set (engine, {});
     dir.deleteRecursively();
+}
+
+/** Llave desde varias fuentes (0.17): Locucion y Totales mandan a un bus "solo llave" que no suena; el bus hace de llave
+    de un plugin de la Musica. Tambien un grupo como llave. */
+static void pruebasLlaveBus (te::Engine& engine, const juce::File& dir)
+{
+    auto edit = te::createEmptyEdit (engine, dir.getChildFile ("LlaveBus.txstudio"));
+    auto& e = *edit;
+    for (auto t : te::getAudioTracks (e)) e.deleteTrack (t);
+    Solo::Watcher watcher (e);
+    auto vivir = [] { juce::MessageManager::getInstance()->runDispatchLoopUntil (60); };
+
+    auto mus = TrackHelpers::addAudioTrack (e, true, "Musica"), loc = TrackHelpers::addAudioTrack (e, false, "Locucion"),
+         tot = TrackHelpers::addAudioTrack (e, false, "Totales");
+    // Musica todo el rato; la locucion de 1 a 2 s y los totales de 2,5 a 3 s
+    mus->insertWaveClip ("m", escribir (dir.getChildFile ("lb-mus.wav"), 4.0, [] (double) { return 0.1f; }), { zona (0, 4), {} }, false);
+    loc->insertWaveClip ("l", escribir (dir.getChildFile ("lb-loc.wav"), 4.0, [] (double t) { return t >= 1.0 && t < 2.0 ? 0.2f : 0.0f; }), { zona (0, 4), {} }, false);
+    tot->insertWaveClip ("t", escribir (dir.getChildFile ("lb-tot.wav"), 4.0, [] (double t) { return t >= 2.5 && t < 3.0 ? 0.3f : 0.0f; }), { zona (0, 4), {} }, false);
+
+    auto p = e.getPluginCache().createNewPlugin (LlavePlugin::xmlTypeName, {});
+    TrackHelpers::insertPluginAt (mus->pluginList, p, 0, false);
+    auto mide = [&] { return mezcla (e, dir.getChildFile ("lb.wav"), 0.0, 4.0); };
+    const auto base = mide();       // sin llave
+    auto en = [] (const juce::AudioBuffer<float>& b, double t) { return b.getMagnitude (0, (int) (t * 48000), 4000); };
+
+    // Candidatas: no la propia musica
+    const auto cand = Sidechain::keyBusCandidates (*p);
+    ver (cand.contains (loc) && cand.contains (tot) && ! cand.contains (mus), "bus de llave: se ofrecen las otras pistas, no la de la musica");
+
+    e.getUndoManager().beginNewTransaction();
+    juce::StringArray saltadas;
+    auto bus = Sidechain::newKeyBus (*p, "Llave voz", { loc, tot, mus }, false, &saltadas);
+    vivir();
+    ver (bus != nullptr && Routing::isKeyOnly (*bus) && Routing::isFx (*bus) && bus->getName() == "Llave voz" && Sidechain::source (*p) == bus,
+         "bus de llave: creado, solo llave y puesto como llave");
+    ver (bus != nullptr && saltadas == juce::StringArray ("Musica") && Routing::getSends (*loc).size() == 1 && Routing::getSends (*tot).size() == 1
+          && ! Routing::isPreFader (*Routing::getSends (*loc)[0]), "bus de llave: un envio post desde locucion y totales; la musica se salta");
+    if (bus == nullptr) return;
+
+    ver (Routing::currentOutput (*bus).type == Routing::Output::Type::keyOnly && ! bus->shouldBePlayed() && bus->txsProcessSilently,
+         "bus de llave: no suena y se procesa");
+    const auto con = mide();
+    ver (casi (en (con, 0.5), en (base, 0.5), 0.002), "bus de llave: sin voces, nada cambia", juce::String (en (con, 0.5)) + " / " + juce::String (en (base, 0.5)));
+    ver (en (con, 1.5) > en (base, 1.5) + 0.1f && en (con, 2.75) > en (base, 2.75) + 0.15f, "bus de llave: llegan la locucion y los totales",
+         juce::String (en (con, 1.5)) + " / " + juce::String (en (base, 1.5)) + " · " + juce::String (en (con, 2.75)) + " / " + juce::String (en (base, 2.75)));
+
+    // El bus no suena: sin llave en el plugin, la mezcla es la de antes
+    Sidechain::setSource (*p, nullptr);
+    {
+        const auto m = mide();
+        float peor = 0.0f;
+        for (int i = 0; i < juce::jmin (m.getNumSamples(), base.getNumSamples()); ++i) peor = juce::jmax (peor, std::abs (m.getSample (0, i) - base.getSample (0, i)));
+        ver (m.getNumSamples() == base.getNumSamples() && peor < 1.0e-6f, "bus de llave: no suena en la mezcla", juce::String (peor, 8));
+    }
+    ver (Routing::setOutput (*bus, {}) && ! Routing::isKeyOnly (*bus) && bus->shouldBePlayed() && en (mide(), 1.5) > en (base, 1.5) + 0.1f,
+         "bus de llave: sacado al master, suena");
+    ver (Routing::setOutput (*bus, { Routing::Output::Type::keyOnly, {}, {} }) && ! bus->shouldBePlayed() && casi (en (mide(), 1.5), en (base, 1.5), 0.002),
+         "bus de llave: otra vez solo llave, calla");
+    Sidechain::setSource (*p, bus);
+
+    // Solo
+    Solo::toggle (*mus, true);
+    vivir();
+    {
+        const auto m = mide();
+        ver (! loc->shouldBePlayed() && ! tot->shouldBePlayed() && m.getMagnitude (0, 72000, 4000) > m.getMagnitude (0, 24000, 4000) + 0.1f,
+             "solo de la musica: la llave del bus sigue llegando");
+    }
+    Solo::toggle (*bus, true);
+    vivir();
+    {
+        const auto m = mide();
+        ver (bus->shouldBePlayed() && ! mus->shouldBePlayed() && en (m, 0.5) < 1.0e-5f && en (m, 1.5) > 0.1f, "solo del bus de llave: se oye la llave sola",
+             juce::String (en (m, 0.5)) + " / " + juce::String (en (m, 1.5)));
+    }
+    Solo::clearAll (e);
+    vivir();
+    ver (! bus->shouldBePlayed() && mus->shouldBePlayed(), "sin solos: el bus vuelve a callar");
+
+    // Limites
+    ver (! Routing::setOutput (*loc, { Routing::Output::Type::keyOnly, {}, {} }) && ! Routing::isKeyOnly (*loc), "una pista de audio no puede ser solo llave");
+    {
+        bool ofrece = false;
+        for (auto& o : Routing::outputsFor (*loc)) ofrece = ofrece || o.type == Routing::Output::Type::keyOnly;
+        bool ofreceBus = false;
+        for (auto& o : Routing::outputsFor (*bus)) ofreceBus = ofreceBus || o.type == Routing::Output::Type::keyOnly;
+        ver (! ofrece && ofreceBus, "solo llave se ofrece en FX y grupos, no en pistas");
+    }
+    ver (! Exporter::stems (e).contains (bus) && Exporter::stems (e).contains (loc), "el bus de llave no sale como stem");
+    {
+        auto p2 = e.getPluginCache().createNewPlugin (LlavePlugin::xmlTypeName, {});
+        TrackHelpers::insertPluginAt (loc->pluginList, p2, 0, false);
+        ver (! Sidechain::setSource (*p2, bus) && ! Sidechain::keyBusCandidates (*p2).contains (mus), "bucle: la locucion no puede usar el bus al que manda");
+        p2->removeFromParent();
+    }
+
+    // Guardar y abrir
+    ver (te::EditFileOperations (e).save (true, true, false), "bus de llave: sesion guardada");
+    {
+        auto otra = te::loadEditFromFile (engine, dir.getChildFile ("LlaveBus.txstudio"));
+        auto t = te::getAudioTracks (*otra);
+        auto q = t[0]->pluginList.getPluginsOfType<LlavePlugin>().getFirst();
+        const auto m = mezcla (*otra, dir.getChildFile ("lb2.wav"), 0.0, 4.0);
+        ver (t.size() == 4 && Routing::isKeyOnly (*t[3]) && q != nullptr && Sidechain::source (*q) == t[3] && ! t[3]->shouldBePlayed()
+              && casi (en (m, 1.5), en (con, 1.5), 0.002), "bus de llave: se guarda y al abrir suena igual");
+    }
+
+    // Un grupo como llave: la locucion sale por el grupo DIA, que suena y hace de llave
+    Sidechain::setSource (*p, nullptr);
+    auto dia = Routing::addGroupTrack (e, "DIA");
+    Routing::setOutput (*loc, { Routing::Output::Type::group, dia->itemID.toString(), {} });
+    ver (Sidechain::setSource (*p, dia) && Sidechain::source (*p) == dia, "un grupo como llave");
+    {
+        const auto m = mide();
+        ver (dia->shouldBePlayed() && casi (en (m, 1.5), en (con, 1.5), 0.005), "grupo como llave: le llega y la locucion suena por el grupo", juce::String (en (m, 1.5)) + " / " + juce::String (en (con, 1.5)));
+    }
+    Sidechain::setSource (*p, nullptr);
+    Routing::setOutput (*loc, {});
+
+    // Deshacer la creacion del bus
+    const int antes = te::getAudioTracks (e).size();
+    e.getUndoManager().beginNewTransaction();
+    auto bus2 = Sidechain::newKeyBus (*p, {}, { tot }, true);
+    const auto envios = Routing::getSends (*tot);
+    ver (bus2 != nullptr && bus2->getName() == "Llave 2" && envios.size() == 2 && std::any_of (envios.begin(), envios.end(), [] (auto s) { return Routing::isPreFader (*s); }),
+         "segundo bus: nombre numerado y envio pre", bus2 != nullptr ? bus2->getName() + " / " + juce::String (envios.size()) : juce::String());
+    e.getUndoManager().beginNewTransaction();
+    e.getUndoManager().undo();
+    vivir();
+    ver (te::getAudioTracks (e).size() == antes && Sidechain::source (*p) == nullptr && Routing::getSends (*tot).size() == 1, "bus de llave: un solo deshacer");
 }
 
 int pruebasMezcla()
@@ -352,6 +483,7 @@ int pruebasMezcla()
         ver (fin && casi (fin->peakDb, -17.02, 0.1) && fin->lufs < -10.0f && fin->lufs > -30.0f, "nivel: cuenta la ganancia del clip y la linea de ganancia", fin ? juce::String (fin->peakDb) : "");
     }
 
+    pruebasLlaveBus (engine, dir);
     te::txsTrackAudibility = nullptr;
     dir.deleteRecursively();
     return fallos;

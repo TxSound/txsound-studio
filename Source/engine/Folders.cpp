@@ -246,7 +246,10 @@ void prepareForDeletion (te::AudioTrack& t)
         return;
 
     auto up = parentOf (t);
-    const auto out = Routing::currentOutput (t);
+    auto out = Routing::currentOutput (t);
+
+    if (out.type == Routing::Output::Type::keyOnly)
+        out = {};                               // las pistas no pueden ser "solo llave": al master
 
     for (auto c : contents (t))
     {

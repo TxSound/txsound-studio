@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 21 dic 2026 · Versión en curso: **0.16.0** (rama `s2n-escala`, sobre `s2m-icono-sesion`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 22 dic 2026 · Versión en curso: **0.17.0** (rama `s2o-llave-bus`, sobre `s2n-escala`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -68,6 +68,15 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.17.0 — Llave desde varias fuentes (rama `s2o-llave-bus`, 22 dic 2026)
+
+- **La llave puede ser un bus**: el menú de la llave (barra de la ventana del plugin o clic derecho en el insert) separa *Buses de llave*, *Pistas* y *Grupos y FX*. Un grupo ya podía ser llave; ahora se ve claro.
+- **Salida «Solo llave»** para FX y grupos: el bus no suena en la mezcla ni en las exportaciones y solo sirve de llave. Su medidor sí se mueve. Puesto en solo, se oye (para escuchar la llave). No sale como stem. Las pistas de audio no pueden ser solo llave.
+- **Nuevo bus de llave…** (al final del menú de la llave): nombre, pistas que le mandan señal (p. ej. Locución y Totales; envío a 0 dB, post o pre fader) y queda como llave del plugin. Un solo deshacer. Las pistas que formarían bucle no se ofrecen.
+- Con solo en la Música, la llave le sigue llegando desde el bus aunque Locución y Totales no suenen.
+- Por dentro: el bus sigue saliendo al master para estar en el grafo de Tracktion, y el enganche del solo (`Solo.cpp`) lo procesa siempre sin sonar. Sin parches nuevos en Tracktion. Propiedad `txKeyOnly` en la pista.
+- **Pruebas**: motor 451 comprobaciones e interfaz 113. Sin probar con tarjeta real.
 
 ### 0.16.0 — Escala de interfaz (rama `s2n-escala`, 21 dic 2026)
 

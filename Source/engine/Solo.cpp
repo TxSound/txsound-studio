@@ -7,6 +7,7 @@ namespace txs::Solo
 {
 
 static const juce::Identifier txSoloSafe ("txSoloSafe");
+static const juce::Identifier txKeyOnly ("txKeyOnly");      // Routing: bus "solo llave"
 
 namespace
 {
@@ -137,7 +138,18 @@ void install()
     {
         auto at = dynamic_cast<te::AudioTrack*> (&t);
 
-        if (! anySolo || at == nullptr)
+        if (at == nullptr)
+            return;
+
+        // Bus "solo llave": se procesa siempre (su llave tiene que llegar) y no suena; puesto en solo, se oye
+        if (Routing::isKeyOnly (*at) && ! (anySolo && at->isSolo (false) && ! at->isMuted (true)))
+        {
+            audible = false;
+            silently = true;
+            return;
+        }
+
+        if (! anySolo)
             return;
 
         if (at->isMuted (true))
@@ -233,7 +245,7 @@ static bool matters (const juce::ValueTree& v)
 
 void Watcher::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& id)
 {
-    if (v.hasType (te::IDs::TRACK) ? id == txSoloSafe
+    if (v.hasType (te::IDs::TRACK) ? id == txSoloSafe || id == txKeyOnly
                                    : id == te::IDs::sidechainSourceID ? true
                                    : v.hasType (te::IDs::PLUGIN) ? matters (v) && (id == te::IDs::busNum || id == te::IDs::volume)
                                                                  : matters (v))
@@ -245,8 +257,7 @@ void Watcher::valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree& c, int) 
 
 void Watcher::handleAsyncUpdate()
 {
-    if (edit.areAnyTracksSolo())
-        refresh (edit);
+    refresh (edit);     // sin solo es barato, y hace falta al deshacer un "solo llave"
 }
 
 } // namespace txs::Solo

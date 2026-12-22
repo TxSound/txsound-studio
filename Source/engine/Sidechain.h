@@ -25,3 +25,15 @@ bool setSource (te::Plugin&, te::AudioTrack* key);
 /** Plugins de la sesion que usan esa pista como llave. */
 juce::Array<te::Plugin*> listeners (te::AudioTrack& key);
 } // namespace txs::Sidechain
+
+namespace txs::Sidechain
+{
+/** Bus de llave para el plugin (Routing::addKeyBus): cada pista de sources le manda un envio a 0 dB (pre o post fader)
+    y el bus pasa a ser la llave. Se saltan la pista del plugin, las que formarian bucle y las que ya no admiten mas envios
+    (quedan en skipped). nullptr si no se ha podido crear (sin buses libres o el plugin no admite llave). */
+te::AudioTrack* newKeyBus (te::Plugin&, const juce::String& name, const juce::Array<te::AudioTrack*>& sources, bool preFader,
+                           juce::StringArray* skipped = nullptr);
+
+/** Pistas que pueden mandar al bus de llave de ese plugin sin formar bucle. */
+juce::Array<te::AudioTrack*> keyBusCandidates (te::Plugin&);
+} // namespace txs::Sidechain

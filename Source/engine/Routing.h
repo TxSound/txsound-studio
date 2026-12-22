@@ -17,6 +17,9 @@ namespace te = tracktion;
       (A -> B -> A, por salida o por envio) no se permiten.
     - Salidas: cada pista (audio, instrumento, FX o grupo) va al master, a un grupo o directamente a
       cualquier par de salidas de la interfaz. Un grupo puede ir a otro grupo y una FX a un grupo. El master va al par que se elija (salida por defecto).
+    - Solo llave (0.17): una FX o un grupo que no suena en ningun sitio y solo sirve de llave (sidechain), p. ej.
+      Locucion y Totales enviados a un bus "Llave" que hace bajar la Musica con el Ducker. Se procesa siempre
+      sin sonar (Solo.cpp); puesto en solo, se oye, para escuchar la llave.
 */
 namespace txs::Routing
 {
@@ -31,6 +34,12 @@ bool isSourceTrack (const te::AudioTrack&);
 
 te::AudioTrack* addFxTrack (te::Edit&, const juce::String& name = {});
 te::AudioTrack* addGroupTrack (te::Edit&, const juce::String& name = {});
+
+/** Pista FX con la salida en "solo llave": recibe envios y hace de llave sin sonar. */
+te::AudioTrack* addKeyBus (te::Edit&, const juce::String& name = {});
+
+/** FX o grupo con la salida en "solo llave". */
+bool isKeyOnly (const te::AudioTrack&);
 
 /** Bus aux interno de una pista FX (-1 si no lo es). */
 int fxBus (te::AudioTrack&);
@@ -69,7 +78,7 @@ te::AudioTrack* sendDestination (te::AuxSendPlugin&);
 
 struct Output
 {
-    enum class Type { master, group, device };
+    enum class Type { master, group, device, keyOnly };     // keyOnly: no suena, solo hace de llave (FX y grupos)
     Type type = Type::master;
     juce::String id;        // grupo: itemID; salida: ID del dispositivo
     juce::String label;

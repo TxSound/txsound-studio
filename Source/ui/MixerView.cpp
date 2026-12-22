@@ -414,6 +414,9 @@ namespace
                          && (i == 0 || options[i - 1].type != Routing::Output::Type::device))
                         addSectionHeading (T ("Salidas de la interfaz"));
 
+                    if (options[i].type == Routing::Output::Type::keyOnly)
+                        addSectionHeading (T ("Llave"));
+
                     addItem (T ("→ ") + options[i].label + (options[i].loop ? T ("   (bucle)") : juce::String()), i + 1);
                 }
             }

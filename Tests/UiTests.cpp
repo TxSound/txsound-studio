@@ -18,6 +18,7 @@
 #include "ui/MarkerWindow.h"
 #include "ui/MeterStyle.h"
 #include "ui/PluginWindow.h"
+#include "ui/KeyMenu.h"
 #include "ui/ShortcutEditor.h"
 #include "ui/UiScale.h"
 #include "ui/HelpBar.h"
@@ -725,6 +726,32 @@ int main (int argc, char** argv)
                     r.esperar (200);
                     ver (ed->getWidth() > ancho && marco->getHeight() == ed->getHeight() + 28 && marco->getWidth() == ed->getWidth(), "cambiar el tamano de la ventana", juce::String (ed->getWidth()) + " x " + juce::String (ed->getHeight()));
                 }
+
+                // Nuevo bus de llave desde el menu de la llave: marcar el locutor y crear
+                auto menu = keyMenu (*p);
+                bool hayNuevo = false;
+                for (juce::PopupMenu::MenuItemIterator it (menu); it.next();) hayNuevo = hayNuevo || it.getItem().text.startsWith (T ("Nuevo bus de llave"));
+                ver (hayNuevo, "menu de la llave: nuevo bus de llave");
+                const int pistasAntes = te::getAudioTracks (e).size(), enviosAntes = Routing::getSends (*loc).size();
+                showNewKeyBus (*p);
+                r.esperar (300);
+                auto aw = dynamic_cast<juce::AlertWindow*> (juce::ModalComponentManager::getInstance()->getModalComponent (0));
+                auto marca = aw != nullptr ? buscar<juce::ToggleButton> (*aw, [&] (juce::ToggleButton& t) { return t.getButtonText() == loc->getName(); }) : nullptr;
+                auto crear = aw != nullptr ? buscar<juce::TextButton> (*aw, [] (juce::TextButton& t) { return t.getButtonText() == T ("Crear"); }) : nullptr;
+                ver (marca != nullptr && crear != nullptr, "dialogo del bus de llave: la pista del locutor y Crear");
+                if (marca != nullptr && crear != nullptr)
+                {
+                    marca->setToggleState (true, juce::sendNotification);
+                    crear->triggerClick();
+                    r.esperar (400);
+                }
+                auto llave = Sidechain::source (*p);
+                ver (te::getAudioTracks (e).size() == pistasAntes + 1 && llave != nullptr && Routing::isKeyOnly (*llave) && Routing::getSends (*loc).size() == enviosAntes + 1,
+                     "bus de llave creado desde el dialogo, con el envio del locutor",
+                     juce::String (te::getAudioTracks (e).size() - pistasAntes) + " pistas, llave " + (llave != nullptr ? llave->getName() : juce::String ("-")) + ", envios " + juce::String (Routing::getSends (*loc).size()));
+                e.getUndoManager().undo();
+                r.esperar (300);
+                ver (te::getAudioTracks (e).size() == pistasAntes && Routing::getSends (*loc).size() == enviosAntes, "y un deshacer lo quita");
             }
             if (auto p = mus->pluginList.getPluginsOfType<te::ExternalPlugin>().getFirst()) p->removeFromParent();
             r.esperar (100);
