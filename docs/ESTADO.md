@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 22 dic 2026 · Versión en curso: **0.18.1** (rama `s2q-tomas-seguras`, sobre `s2p-autoguardado`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 22 dic 2026 · Versión en curso: **0.19.0** (rama `s2r-plantillas`, sobre `s2q-tomas-seguras`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -68,6 +68,16 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.19.0 — Plantillas de sesión al día (rama `s2r-plantillas`, 22 dic 2026)
+
+- **Spot de TV**: pistas Totales (estéreo), Locución (mono), Efectos y Música (estéreo); grupos *Stem Voces* (Totales y Locución), *Stem Efectos* y *Stem Música*; bus **Llave** (solo llave) con envíos de Locución y Totales, y **TxSound Ducker puesto en Música** escuchándolo. Sin tocar nada, la música baja 10 dB cuando hablan (preset de fábrica *Autopromo TV*). Exporta a -23 LUFS.
+- **Podcast**: grupo *Voces* y el mismo ducking en la Música con los dos locutores.
+- **Banda**: carpeta *Batería* y una *Reverb* por envío para la voz.
+- **Mezcla musical**: carpetas *Batería* y *Voces* (que son también sus stems) y *Reverb* y *Delay* por envío, al 100 % de efecto.
+- **Sin Ducker** (no instalado o Studio aún no ha buscado los plugins): la sesión se crea igual, con el bus hecho, y Studio explica cómo ponerlo. Si están el normal y el Pro, usa el normal, que es el que tienen los alumnos.
+- La pantalla de inicio dice qué trae cada plantilla (pistas, carpetas, grupos, efectos y ducking), y en ventanas pequeñas se reordena para que quepa.
+- **Pruebas**: motor 530 comprobaciones (con el Ducker instalado de verdad) e interfaz 126. Sin probar con tarjeta real.
 
 ### 0.18.1 — Tomas seguras (rama `s2q-tomas-seguras`, 22 dic 2026)
 

@@ -11,6 +11,7 @@
 #include "engine/Sidechain.h"
 #include "engine/Solo.h"
 #include "engine/Takes.h"
+#include "engine/Templates.h"
 #include "engine/TrackHelpers.h"
 #include "ui/ExportDialog.h"
 #include "ui/MainComponent.h"
@@ -910,6 +911,51 @@ int main (int argc, char** argv)
 
         studio.closeSession();
         r.esperar (100);
+
+        // --- Pantalla de inicio: la descripcion de cada plantilla cabe, tambien en una ventana pequena
+        if (auto inicio = buscar<StartScreen> (main))
+        {
+            juce::StringArray noCaben;
+
+            for (auto [ancho, alto] : { std::pair (1400, 860), { 1000, 640 } })
+            {
+                main.setSize (ancho, alto);
+                auto caja = buscar<juce::ComboBox> (*inicio, [] (juce::ComboBox& b) { return b.getNumItems() == (int) Templates::getAll().size(); });
+
+                for (int i = 0; caja != nullptr && i < caja->getNumItems(); ++i)
+                {
+                    caja->setSelectedItemIndex (i, juce::sendNotificationSync);
+                    const auto& t = Templates::getAll()[(size_t) i];
+                    auto info = buscar<juce::Label> (*inicio, [&] (juce::Label& l) { return l.getText().startsWith (t.description); });
+                    juce::AttributedString s;
+                    if (info != nullptr) s.append (info->getText(), info->getFont());
+                    juce::TextLayout l;
+                    l.createLayout (s, info != nullptr ? (float) info->getBorderSize().subtractedFrom (info->getLocalBounds()).getWidth() : 1.0f);
+                    if (info == nullptr || l.getHeight() > (float) info->getHeight()) noCaben.add (t.name + " " + juce::String (alto) + ": " + juce::String (l.getHeight(), 0) + " en " + juce::String (info != nullptr ? info->getHeight() : 0));
+                }
+
+                foto (alto > 700 ? "34-inicio.png" : "35-inicio-pequena.png");
+            }
+
+            ver (noCaben.isEmpty(), "inicio: la descripcion de las plantillas cabe", noCaben.joinIntoString ("; "));
+
+            // Crear un spot desde aqui, como el usuario
+            const auto antes = StudioEngine::getSessionsFolder();
+            studio.setSessionsFolder (dir);
+            const auto res = studio.createSession ("Spot nuevo", "spot", "25", 0);
+            r.esperar (500);
+            main.setSize (1400, 860);
+            ver (res.wasOk() && studio.getEdit() != nullptr && te::getAudioTracks (*studio.getEdit()).size() == 8, "crear un Spot de TV", res.getErrorMessage());
+            for (int i = juce::ModalComponentManager::getInstance()->getNumModalComponents(); --i >= 0;)
+                if (auto a = dynamic_cast<juce::AlertWindow*> (juce::ModalComponentManager::getInstance()->getModalComponent (i)))
+                    a->exitModalState (0);
+            r.esperar (300);
+            foto ("36-spot-mezcla.png");
+            studio.closeSession();
+            studio.setSessionsFolder (antes);
+            r.esperar (100);
+        }
+
         main.removeFromDesktop();
     }
     dir.deleteRecursively();

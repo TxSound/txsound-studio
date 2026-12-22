@@ -24,6 +24,7 @@ int pruebasExportar();                                   // ExportarTests.cpp (m
 int pruebasMezcla();                                     // MezclaTests.cpp (llave, solos, polaridad)
 int pruebasAutoguardado();                               // AutoguardadoTests.cpp (copias y recuperacion)
 int pruebasTomasSeguras (int veces);                     // TomasSegurasTests.cpp (grabar tras exportar, cambios de dispositivo)
+int pruebasPlantillas();                                 // PlantillasTests.cpp (plantillas de sesion)
 
 static int pruebasBase()
 {
@@ -639,6 +640,9 @@ int main (int argc, char** argv)
 
     if (que.isEmpty() || que == "tomas")
         pruebasTomasSeguras (argc > 2 ? juce::String (argv[2]).getIntValue() : 60);
+
+    if (que.isEmpty() || que == "plantillas")
+        pruebasPlantillas();
 
     if (que.isEmpty() || que == "mezcla")
         pruebasMezcla();

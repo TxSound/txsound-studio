@@ -6,11 +6,24 @@ namespace te = tracktion;
 
 namespace txs::Templates
 {
+    enum class Type { mono, stereo, fx, group, folder };
+
     struct TrackDef
     {
         juce::String name;
-        bool stereo = false;
+        Type type = Type::mono;
         juce::uint32 colour = 0xff3cc8e6;
+        juce::String into;          // grupo o carpeta por donde sale (vacio: al master)
+        juce::String sendTo;        // pista FX a la que envia, post-fader
+        float sendDb = 0.0f;
+        const char* insert = nullptr;   // plugin incluido en Studio (las FX, 100 % humedas)
+    };
+
+    /** «Llave» (bus solo llave) con envios de las voces, y TxSound Ducker en la musica escuchandola. */
+    struct Ducking
+    {
+        juce::String track;             // donde va el Ducker (vacio: la plantilla no lleva)
+        juce::StringArray voices;
     };
 
     struct Template
@@ -23,13 +36,21 @@ namespace txs::Templates
         float truePeakCeiling = -1.0f;   // dBTP
         juce::String loudnessNorm;       // norma de referencia (texto para el alumno)
         bool barsDisplay = false;        // regla y contador en compases (musica); si no, en timecode
+        Ducking ducking;
     };
 
     const std::vector<Template>& getAll();
     const Template* find (const juce::String& id);
 
-    /** Configura una sesion recien creada segun la plantilla. */
-    void apply (te::Edit&, const juce::String& templateId);
+    /** Configura una sesion recien creada segun la plantilla. Devuelve un aviso para el usuario si algo no se ha podido
+        poner (el Ducker no esta instalado o Studio aun no ha buscado los plugins); vacio si todo ha ido bien. */
+    juce::String apply (te::Edit&, const juce::String& templateId);
+
+    /** Pistas y enrutamiento de la plantilla, en texto, para la pantalla de inicio. */
+    juce::String describe (const Template&);
+
+    /** TxSound Ducker entre los plugins encontrados (nullptr si no esta). */
+    std::unique_ptr<juce::PluginDescription> findDucker (te::Engine&);
 
     //==============================================================================
     // Objetivo de sonoridad guardado en la sesion (lo usa la exportacion)

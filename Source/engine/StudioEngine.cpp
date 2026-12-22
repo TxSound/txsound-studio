@@ -235,13 +235,17 @@ juce::Result StudioEngine::createSession (const juce::String& rawName, const juc
     if (newEdit == nullptr)
         return juce::Result::fail ("No se ha podido crear la sesion.");
 
-    Templates::apply (*newEdit, templateId);
+    const auto warning = Templates::apply (*newEdit, templateId);
     const auto* rate = tc::findRate (rateId.toStdString());
     SessionTc::setup (*newEdit, rate != nullptr ? *rate : tc::defaultRate(), startFrame);
     newEdit->getUndoManager().clearUndoHistory();
     attachEdit (std::move (newEdit));
     saveSession();
     addToRecent (file);
+
+    if (warning.isNotEmpty())
+        engine->getUIBehaviour().showInfoMessage (warning);
+
     return juce::Result::ok();
 }
 

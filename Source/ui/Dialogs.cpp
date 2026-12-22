@@ -164,18 +164,7 @@ void StartScreen::updateTemplateInfo()
         return;
 
     auto& t = Templates::getAll()[(size_t) idx];
-    juce::String s = t.description + "\n\n";
-
-    if (! t.tracks.empty())
-    {
-        s << "Pistas: ";
-        juce::StringArray names;
-
-        for (auto& tr : t.tracks)
-            names.add (tr.name + (tr.stereo ? T (" (estéreo)") : " (mono)"));
-
-        s << names.joinIntoString (", ") << "\n";
-    }
+    juce::String s = t.description + "\n\n" + Templates::describe (t);
 
     s << T ("Exportación: ") << T (t.loudnessNorm.toRawUTF8());
     templateInfo.setText (s, juce::dontSendNotification);
@@ -262,14 +251,34 @@ juce::Rectangle<int> StartScreen::rightPanel() const
 void StartScreen::resized()
 {
     auto l = leftPanel().reduced (24, 20);
+    const bool compact = l.getHeight() < 480;       // ventana pequena o proyector: que quepa la descripcion de la plantilla
+    const int gap = compact ? 6 : 12;
     newTitle.setBounds (l.removeFromTop (30));
-    l.removeFromTop (10);
-    nameLabel.setBounds (l.removeFromTop (20));
-    nameEditor.setBounds (l.removeFromTop (30));
-    l.removeFromTop (12);
-    templateLabel.setBounds (l.removeFromTop (20));
-    templateBox.setBounds (l.removeFromTop (30));
-    l.removeFromTop (12);
+    l.removeFromTop (compact ? 4 : 10);
+    {
+        auto labels = l.removeFromTop (20), fields = l.removeFromTop (30);
+
+        if (compact)
+        {
+            const int w = (labels.getWidth() - 12) / 2;
+            nameLabel.setBounds (labels.removeFromLeft (w));
+            nameEditor.setBounds (fields.removeFromLeft (w));
+            labels.removeFromLeft (12);
+            fields.removeFromLeft (12);
+        }
+        else
+        {
+            nameLabel.setBounds (labels);
+            nameEditor.setBounds (fields);
+            l.removeFromTop (gap);
+            labels = l.removeFromTop (20);
+            fields = l.removeFromTop (30);
+        }
+
+        templateLabel.setBounds (labels);
+        templateBox.setBounds (fields);
+    }
+    l.removeFromTop (gap);
     {
         auto labels = l.removeFromTop (20), fields = l.removeFromTop (30);
         const int w = (labels.getWidth() - 12) / 2;
@@ -280,16 +289,24 @@ void StartScreen::resized()
         startLabel.setBounds (labels);
         startEditor.setBounds (fields);
     }
-    l.removeFromTop (12);
-    locationLabel.setBounds (l.removeFromTop (20));
+    l.removeFromTop (gap);
+
+    if (! compact)
+        locationLabel.setBounds (l.removeFromTop (20));
+
     {
         auto row = l.removeFromTop (30);
+
+        if (compact)
+            locationLabel.setBounds (row.removeFromLeft (88));
+
         locationButton.setBounds (row.removeFromRight (100));
         row.removeFromRight (8);
         locationPath.setBounds (row);
     }
-    l.removeFromTop (12);
-    createButton.setBounds (l.removeFromBottom (40).removeFromRight (180));
+    l.removeFromTop (gap);
+    createButton.setBounds (l.removeFromBottom (compact ? 34 : 40).removeFromRight (180));
+    templateInfo.setFont (juce::FontOptions (compact ? 13.0f : 14.0f));
     templateInfo.setBounds (l);
 
     auto r = rightPanel().reduced (24, 20);
