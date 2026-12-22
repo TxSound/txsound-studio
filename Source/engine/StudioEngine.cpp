@@ -118,6 +118,9 @@ namespace
         // El escaneo de plugins se hace en un proceso aparte: un VST3 defectuoso no tumba la app
         bool canScanPluginsOutOfProcess() override                       { return true; }
 
+        // Las tarjetas las abre StudioEngine, despues de anadir las agregadas a los tipos del sistema
+        bool autoInitialiseDeviceManager() override                      { return false; }
+
         // Como en Pro Tools/Nuendo por defecto: el audio grabado no se estira al cambiar el tempo
         bool areAudioClipsRemappedWhenTempoChanges() override            { return false; }
         bool areAutoTempoClipsRemappedWhenTempoChanges() override        { return false; }
@@ -140,6 +143,7 @@ namespace
     };
 
     const char* recentKey = "txRecentSessions";
+    const char* aggregateKey = "txAggregateCards";
 }
 
 //==============================================================================
@@ -149,6 +153,17 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
     engine = std::make_unique<te::Engine> (settingsName,
                                            std::make_unique<StudioUIBehaviour> (*this),
                                            std::make_unique<StudioEngineBehaviour>());
+
+    {
+        auto& dm = engine->getDeviceManager();
+        dm.deviceManager.getAvailableDeviceTypes();             // primero los del sistema: con uno puesto a mano, JUCE ya no los crea
+        auto type = std::make_unique<AggregateDeviceType>();
+        aggregateType = type.get();
+        type->setConfig (AggregateConfig::fromString (engine->getPropertyStorage().getPropertiesFile().getValue (aggregateKey)));
+        type->scanForDevices();
+        dm.deviceManager.addAudioDeviceType (std::move (type));
+        dm.initialise (te::DeviceManager::defaultNumChannelsToOpen, te::DeviceManager::defaultNumChannelsToOpen);
+    }
 
     engine->getPropertyStorage().setProperty (te::SettingID::retrospectiveRecord, Recorder::retrospectiveSeconds);
     engine->getPluginManager().createBuiltInType<MeterTapPlugin>();
@@ -191,6 +206,42 @@ StudioEngine::~StudioEngine()
     closeSession();
     selectionManager.reset();
     engine.reset();
+}
+
+AggregateDevice* StudioEngine::getAggregateDevice() const
+{
+    return dynamic_cast<AggregateDevice*> (engine->getDeviceManager().deviceManager.getCurrentAudioDevice());
+}
+
+juce::String StudioEngine::useAggregate (const AggregateConfig& config)
+{
+    auto& dm = engine->getDeviceManager().deviceManager;
+    const auto lastType = dm.getCurrentAudioDeviceType();
+    const auto lastSetup = dm.getAudioDeviceSetup();
+
+    dm.closeAudioDevice();                                      // suelta las tarjetas antes de volver a cogerlas
+    aggregateType->setConfig (config);
+    aggregateType->scanForDevices();
+    engine->getPropertyStorage().getPropertiesFile().setValue (aggregateKey, config.toString());
+
+    auto setup = lastSetup;
+    setup.outputDeviceName = setup.inputDeviceName = AggregateDevice::deviceName;
+    setup.useDefaultInputChannels = setup.useDefaultOutputChannels = true;
+    dm.setCurrentAudioDeviceType (AggregateDeviceType::typeName, true);
+    auto error = dm.setAudioDeviceSetup (setup, true);
+
+    if (getAggregateDevice() != nullptr && getAggregateDevice()->isOpen())
+        return {};
+
+    if (error.isEmpty()) error = "No se han podido abrir las tarjetas";
+
+    if (lastType != AggregateDeviceType::typeName)              // se vuelve a la que habia
+    {
+        dm.setCurrentAudioDeviceType (lastType, true);
+        dm.setAudioDeviceSetup (lastSetup, true);
+    }
+
+    return error;
 }
 
 juce::File StudioEngine::getSessionsFolder()

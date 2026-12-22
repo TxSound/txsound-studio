@@ -14,6 +14,9 @@ namespace txs
     nivel, atenuar, mono y silencio. Las exportaciones, los stems y las congelaciones no pasan por aqui, y las medidas
     del master tampoco: se toman antes.
 
+    Suena por el par del master o por uno propio. Con par propio, el master sale limpio por el suyo (sin inserts, nivel ni
+    claqueta) y los dos a la vez: se elige con un selector de monitores externo.
+
     Es del estudio, no de la sesion: los plugins y el nivel se guardan en los ajustes del equipo y valen para todas las
     sesiones. Una instancia por sesion abierta.
 */
@@ -51,6 +54,11 @@ public:
     static Controls get();
     static void set (te::Engine&, Controls);
     static void load (te::Engine&);
+
+    /** Salida propia. nullptr: la del master, porque no se ha elegido otra o porque la elegida no esta. */
+    static te::WaveOutputDevice* getOutput (te::Engine&);
+    static void setOutput (te::Engine&, te::WaveOutputDevice*);
+    static bool isOutputMissing (te::Engine&);
 
     /** Pico (dBFS) de lo que sale hacia los monitores, desde la ultima lectura. */
     static float getAndResetPeak (int channel);

@@ -103,6 +103,23 @@ Vídeo
   salir. Clic derecho: elegir monitor, ver el timecode sobre la imagen, colocar o quitar el vídeo.
 - Usa bibliotecas de FFmpeg con licencia LGPLv3 (LICENCIA-FFMPEG.txt).
 
+Master y Control Room por salidas distintas
+-------------------------------------------
+- Mezclador: la tira Master y la tira Control Room tienen cada una su salida. Por ejemplo, Master a
+  Salida 1-2 y Control Room a Salida 9-10: suenan las dos a la vez y eliges con tu selector de monitores.
+- El Master sale tal como se exporta. Los inserts de sala, el nivel, Dim, Mono, Mute y la claqueta van
+  solo al Control Room.
+- "La del Master": una sola salida para todo, como hasta ahora.
+
+Tarjetas agregadas (varias a la vez)
+------------------------------------
+- Archivo > Ajustes > Audio > Tarjetas agregadas: añade las tarjetas y pulsa "Usar estas tarjetas".
+  Dos de 2 entradas y 2 salidas suman 4 y 4. La primera marca el reloj y las demás la siguen.
+- Se abren en modo exclusivo: ningún otro programa puede usarlas mientras tanto. La que no lo
+  admite va en modo compartido, y Studio lo avisa.
+- "Medir retardo": con un cable de una salida a una entrada, para que todas graben y suenen a la
+  vez. Hay que repetirlo si cambias la frecuencia de muestreo o el búfer.
+
 Controladoras DAW (Mackie Control y HUI)
 ----------------------------------------
 - Archivo > Ajustes > Controladoras: elige el protocolo y los puertos MIDI de entrada y salida.

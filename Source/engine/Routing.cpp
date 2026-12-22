@@ -1,4 +1,5 @@
 #include "Routing.h"
+#include "Monitor.h"
 #include "Sidechain.h"
 #include "TrackHelpers.h"
 
@@ -323,10 +324,12 @@ te::WaveOutputDevice* masterOutput (te::Engine& engine)
 
 void setMasterOutput (te::Engine& engine, te::WaveOutputDevice& d)
 {
+    const auto id = d.getDeviceID();        // al activarla, Tracktion rehace la lista y d puede dejar de existir
+
     if (! d.isEnabled())
         d.setEnabled (true);
 
-    engine.getDeviceManager().setDefaultWaveOutDevice (d.getDeviceID());
+    engine.getDeviceManager().setDefaultWaveOutDevice (id);
 }
 
 
@@ -373,11 +376,11 @@ juce::Array<Output> outputsFor (te::AudioTrack& t)
         if (g != &t)
             r.add ({ Output::Type::group, g->itemID.toString(), g->getName() + (isKeyOnly (*g) ? " (solo llave)" : ""), createsLoop (t, *g) });
 
-    auto master = masterOutput (t.edit.engine);
+    auto master = masterOutput (t.edit.engine), room = Monitor::getOutput (t.edit.engine);
 
     for (auto d : getHardwareOutputs (t.edit.engine))
         if (d != master)
-            r.add ({ Output::Type::device, d->getDeviceID(), outputName (*d) });
+            r.add ({ Output::Type::device, d->getDeviceID(), outputName (*d) + (d == room ? " (Control Room)" : "") });
 
     if (! isSourceTrack (t))
         r.add ({ Output::Type::keyOnly, {}, "Solo llave" });

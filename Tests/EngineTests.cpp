@@ -27,6 +27,8 @@ int pruebasMezcla();                                     // MezclaTests.cpp (lla
 int pruebasAutoguardado();                               // AutoguardadoTests.cpp (copias y recuperacion)
 int pruebasTomasSeguras (int veces);                     // TomasSegurasTests.cpp (grabar tras exportar, cambios de dispositivo)
 int pruebasPlantillas();                                 // PlantillasTests.cpp (plantillas de sesion)
+int pruebasTarjetas();                                   // TarjetasTests.cpp (relojes y tarjetas agregadas)
+int pruebasTarjetaAgregada();
 
 static int pruebasBase()
 {
@@ -667,6 +669,12 @@ int main (int argc, char** argv)
 
     if (que.isEmpty() || que == "automatizacion")
         pruebasAutomatizacion();
+
+    if (que.isEmpty() || que == "tarjetas")
+    {
+        fallos += pruebasTarjetas();
+        fallos += pruebasTarjetaAgregada();
+    }
 
     std::printf (fallos ? "\n%d fallos\n" : "\nTodo bien\n", fallos);
     return fallos ? 1 : 0;

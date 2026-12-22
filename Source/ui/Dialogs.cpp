@@ -1,5 +1,6 @@
 #include "Dialogs.h"
 #include "engine/VideoFile.h"
+#include "AggregatePanel.h"
 #include "engine/NewTracks.h"
 #include "BinaryData.h"
 #include "engine/Templates.h"
@@ -419,6 +420,11 @@ namespace
             addAndMakeVisible (selector);
             addAndMakeVisible (inputs);
             addAndMakeVisible (bufferTip);
+            aggregate.setButtonText (T ("Tarjetas agregadas…"));
+            aggregate.setTooltip (T ("Usar varias tarjetas a la vez como si fueran una."));
+            aggregate.onClick = [this, &c] { AggregatePanel::show (c, this); };
+            addAndMakeVisible (aggregate);
+            HelpCatalog::tag (aggregate, "settings.aggregate");
             HelpCatalog::tag (selector, "settings.buffer");
             bufferTip.setText (T ("Grabando: búfer bajo (64-128 muestras). Mezclando con muchos plugins: búfer alto (512-1024)."),
                                juce::dontSendNotification);
@@ -430,13 +436,16 @@ namespace
         {
             auto r = getLocalBounds().reduced (10);
             inputs.setBounds (r.removeFromBottom (140));
-            bufferTip.setBounds (r.removeFromBottom (22));
+            auto row = r.removeFromBottom (26);
+            aggregate.setBounds (row.removeFromRight (170));
+            bufferTip.setBounds (row);
             selector.setBounds (r);
         }
 
         juce::AudioDeviceSelectorComponent selector;
         InputLayoutPanel inputs;
         juce::Label bufferTip;
+        juce::TextButton aggregate;
     };
 
     /** Asistente de calibracion de la escala de fader (Mackie): el fader 1 de la controladora arriba del todo y

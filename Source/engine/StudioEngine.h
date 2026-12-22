@@ -7,6 +7,7 @@
 #include "Automation.h"
 #include "Monitor.h"
 #include "Autosave.h"
+#include "AggregateDevice.h"
 
 namespace te = tracktion;
 
@@ -36,6 +37,11 @@ public:
     te::Edit* getEdit() const                       { return edit.get(); }
     te::SelectionManager& getSelectionManager()     { return *selectionManager; }
     Recorder* getRecorder() const                   { return recorder.get(); }      // nullptr sin sesion
+
+    /** Tarjetas agregadas: lo elegido (se recuerda) y ponerlas en uso. Devuelve el error, o vacio si suena. */
+    AggregateDeviceType* getAggregateType() const   { return aggregateType; }
+    AggregateDevice* getAggregateDevice() const;    // nullptr si se usa otra tarjeta
+    juce::String useAggregate (const AggregateConfig&);
 
     static constexpr const char* sessionExtension = ".txstudio";
 
@@ -75,6 +81,7 @@ private:
     void timerCallback() override;
 
     std::unique_ptr<te::Engine> engine;
+    AggregateDeviceType* aggregateType = nullptr;              // es del gestor de tarjetas del motor
     std::unique_ptr<te::SelectionManager> selectionManager;
     std::unique_ptr<te::Edit> edit;
     std::unique_ptr<SessionTc::AbsoluteClips> absoluteClips;   // despues de edit: se destruye antes

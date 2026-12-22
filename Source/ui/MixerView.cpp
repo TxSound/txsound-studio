@@ -971,6 +971,73 @@ private:
 //==============================================================================
 //  Master
 //==============================================================================
+/** Par de salidas de la interfaz: el del master o el del Control Room (que puede ser el mismo). */
+class HardwareOutputBox : public juce::ComboBox
+{
+public:
+    HardwareOutputBox (AppContext& c, bool isRoom) : ctx (c), room (isRoom)
+    {
+        setWantsKeyboardFocus (false);
+        HelpCatalog::tag (*this, room ? "monitor.output" : "mix.masterOutput");
+        onChange = [this]
+        {
+            auto& engine = ctx.studio.getEngine();
+            auto outs = Routing::getHardwareOutputs (engine);
+            const int i = getSelectedId() - 1;
+
+            if (room && getSelectedId() == sameId)
+                Monitor::setOutput (engine, nullptr);
+            else if (juce::isPositiveAndBelow (i, outs.size()))
+            {
+                if (room) Monitor::setOutput (engine, outs[i]);
+                else      Routing::setMasterOutput (engine, *outs[i]);
+            }
+
+            signature = {};
+        };
+    }
+
+    void update()
+    {
+        if (isPopupActive())
+            return;
+
+        auto& engine = ctx.studio.getEngine();
+        auto outs = Routing::getHardwareOutputs (engine);
+        auto master = Routing::masterOutput (engine);
+        auto current = room ? Monitor::getOutput (engine) : master;
+        const bool missing = room && Monitor::isOutputMissing (engine);
+        juce::String sig (missing ? "!" : "-");
+
+        for (auto d : outs)
+            sig << d->getDeviceID() << (d == current ? "*" : "") << (d == master ? "m" : "") << "|";
+
+        if (sig == signature)
+            return;
+
+        signature = sig;
+        clear (juce::dontSendNotification);
+
+        if (room)
+            addItem (T ("→ La del Master") + (missing ? T (" (falta la elegida)") : juce::String()), sameId);
+
+        for (int i = 0; i < outs.size(); ++i)
+            if (! room || outs[i] != master)
+                addItem (T ("→ ") + Routing::outputName (*outs[i]), i + 1);
+
+        setSelectedId (room && current == nullptr ? (int) sameId : outs.indexOf (current) + 1, juce::dontSendNotification);
+
+        if (outs.isEmpty())
+            setText (T ("(sin salidas de audio)"), juce::dontSendNotification);
+    }
+
+private:
+    static constexpr int sameId = 10000;
+    AppContext& ctx;
+    const bool room;
+    juce::String signature;
+};
+
 class MixerView::MasterStrip : public juce::Component,
                                private juce::Timer
 {
@@ -1019,12 +1086,7 @@ public:
             l->setJustificationType (juce::Justification::centredLeft);
         }
 
-        addAndMakeVisible (toMonitor);
-        toMonitor.setText (T ("→ Escucha"), juce::dontSendNotification);
-        toMonitor.setJustificationType (juce::Justification::centred);
-        toMonitor.setFont (juce::FontOptions (11.0f));
-        toMonitor.setColour (juce::Label::textColourId, txui::dim);
-        HelpCatalog::tag (toMonitor, "monitor.strip");
+        addAndMakeVisible (outBox);
 
         title.setText ("MASTER", juce::dontSendNotification);
         title.setJustificationType (juce::Justification::centred);
@@ -1083,7 +1145,7 @@ public:
         r.removeFromBottom (4);
         autoMode.setBounds (r.removeFromBottom (20).reduced (2, 0));
         r.removeFromBottom (4);
-        toMonitor.setBounds (r.removeFromBottom (22));
+        outBox.setBounds (r.removeFromBottom (22));
         r.removeFromBottom (4);
 
         const int shown = juce::jlimit (2, juce::jmax (2, slots.size()), (r.getHeight() - 148 - minFader) / 21);
@@ -1133,7 +1195,7 @@ private:
             return;
 
         autoMode.update();
-
+        outBox.update();
 
         auto inserts = TrackHelpers::getInserts (e->getMasterPluginList());
 
@@ -1167,7 +1229,8 @@ private:
     juce::OwnedArray<InsertSlot> slots;
     DbFader fader;
     LevelMeter meter;
-    juce::Label title, dbLabel, lufsM, lufsS, lufsI, corrLabel, normLabel, toMonitor;
+    juce::Label title, dbLabel, lufsM, lufsS, lufsI, corrLabel, normLabel;
+    HardwareOutputBox outBox { ctx, false };
     AutoModeButton autoMode { [this] { return ctx.edit(); }, nullptr };
     int fastTick = 0;
     juce::Rectangle<int> lufsArea, corrBar;
@@ -1212,18 +1275,6 @@ public:
 
         addAndMakeVisible (buttons);
         addAndMakeVisible (outBox);
-        outBox.setWantsKeyboardFocus (false);
-        HelpCatalog::tag (outBox, "mix.masterOutput");
-        outBox.onChange = [this]
-        {
-            auto& engine = ctx.studio.getEngine();
-            auto outs = Routing::getHardwareOutputs (engine);
-
-            if (const int i = outBox.getSelectedId() - 1; juce::isPositiveAndBelow (i, outs.size()))
-                Routing::setMasterOutput (engine, *outs[i]);
-
-            outSignature = {};
-        };
 
         for (auto* l : { &title, &dbLabel, &latency })
         {
@@ -1231,7 +1282,7 @@ public:
             l->setJustificationType (juce::Justification::centred);
         }
 
-        title.setText (T ("ESCUCHA"), juce::dontSendNotification);
+        title.setText (T ("CONTROL ROOM"), juce::dontSendNotification);
         title.setFont (juce::FontOptions (13.0f, juce::Font::bold));
         latency.setFont (juce::FontOptions (11.0f));
         latency.setColour (juce::Label::textColourId, txui::dim);
@@ -1296,29 +1347,7 @@ private:
         latency.setText (ms < 0.05 ? T ("sin retraso") : T ("retraso ") + juce::String (ms, 1).replaceCharacter ('.', ',') + " ms", juce::dontSendNotification);
         latency.setColour (juce::Label::textColourId, ms > 12.0 ? txui::warm : txui::dim);
 
-        if (outBox.isPopupActive())
-            return;
-
-        auto outs = Routing::getHardwareOutputs (e->engine);
-        auto current = Routing::masterOutput (e->engine);
-        juce::String sig ("-");
-
-        for (auto d : outs)
-            sig << d->getDeviceID() << (d == current ? "*" : "") << "|";
-
-        if (sig == outSignature)
-            return;
-
-        outSignature = sig;
-        outBox.clear (juce::dontSendNotification);
-
-        for (int i = 0; i < outs.size(); ++i)
-            outBox.addItem (T ("→ ") + Routing::outputName (*outs[i]), i + 1);
-
-        outBox.setSelectedId (outs.indexOf (current) + 1, juce::dontSendNotification);
-
-        if (outs.isEmpty())
-            outBox.setText (T ("(sin salidas de audio)"), juce::dontSendNotification);
+        outBox.update();
     }
 
     AppContext& ctx;
@@ -1326,8 +1355,7 @@ private:
     DbFader fader;
     LevelMeter meter;
     MonitorButtons buttons { ctx };
-    juce::ComboBox outBox;
-    juce::String outSignature;
+    HardwareOutputBox outBox { ctx, true };
     juce::Label title, dbLabel, latency;
 };
 

@@ -57,14 +57,15 @@ struct Tarjeta : juce::Thread
 {
     static constexpr int bloque = 480;
     static constexpr double velocidad = 3.0;
+    const int salidas;
 
-    explicit Tarjeta (te::Engine& e) : Thread ("Tarjeta simulada"), io (e.getDeviceManager().getHostedAudioDeviceInterface())
+    explicit Tarjeta (te::Engine& e, int numSalidas = 2) : Thread ("Tarjeta simulada"), salidas (numSalidas), io (e.getDeviceManager().getHostedAudioDeviceInterface())
     {
         te::HostedAudioDeviceInterface::Parameters p;
         p.sampleRate = 48000.0;
         p.blockSize = bloque;
         p.inputChannels = 1;
-        p.outputChannels = 2;
+        p.outputChannels = salidas;
         io.initialise (p);
         io.prepareToPlay (48000.0, bloque);
         e.getDeviceManager().dispatchPendingUpdates();
@@ -78,7 +79,7 @@ struct Tarjeta : juce::Thread
     {
         const double t0 = juce::Time::getMillisecondCounterHiRes();
         juce::MidiBuffer midi;
-        juce::AudioBuffer<float> b (2, bloque);
+        juce::AudioBuffer<float> b (salidas, bloque);
 
         for (juce::int64 n = 0; ! threadShouldExit();)
         {
@@ -91,7 +92,7 @@ struct Tarjeta : juce::Thread
             {
                 const juce::ScopedLock sl (lock);
                 const float v = entrada != nullptr && ctx->isPlaying() ? entrada (ctx->getUnloopedPosition().inSeconds() + 1.0e-4) : fijo.load();
-                for (int c = 0; c < 2; ++c) juce::FloatVectorOperations::fill (b.getWritePointer (c), v, bloque);
+                for (int c = 0; c < salidas; ++c) juce::FloatVectorOperations::fill (b.getWritePointer (c), v, bloque);
             }
 
             {
@@ -100,6 +101,8 @@ struct Tarjeta : juce::Thread
             }
 
             pico = juce::jmax (pico.load(), b.getMagnitude (0, bloque));
+            for (int c = 0; c < juce::jmin (4, salidas); ++c) picos[c] = juce::jmax (picos[c].load(), b.getMagnitude (c, 0, bloque));
+            if (alBloque) alBloque (b);
             ++n;
         }
     }
@@ -123,6 +126,7 @@ struct Tarjeta : juce::Thread
     juce::CriticalSection lock;
     std::function<float (double)> entrada;
     std::atomic<float> fijo { 0.0f };           // sin funcion: esto. No mira ctx, que al exportar se rehace
-    std::atomic<float> pico { 0.0f };
+    std::atomic<float> pico { 0.0f }, picos[4] {};
+    std::function<void (const juce::AudioBuffer<float>&)> alBloque;     // en su hilo; se pone antes de conectar
 };
 } // namespace

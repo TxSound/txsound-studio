@@ -147,6 +147,115 @@ static void pruebasEscucha()
     dir.deleteRecursively();
 }
 
+/** Master y Control Room por pares distintos (0.23): el master sale limpio, y los dos, a la vez. */
+static void pruebasControlRoom()
+{
+    te::Engine engine ("TxSound Studio Pruebas Control Room", std::make_unique<UiPruebas>(), std::make_unique<MotorPruebas>());
+    engine.getPluginManager().createBuiltInType<MonitorControlPlugin>();
+    auto& ajustes = engine.getPropertyStorage().getPropertiesFile();
+    for (auto k : { "txMonitorPlugins", "txMonitorLoading", "txMonitorControls", "txMonitorOutput" }) ajustes.removeValue (k);
+    Monitor::install();
+    Monitor::load (engine);
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas-cr", {});
+    dir.createDirectory();
+    auto vivir = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+    auto onda = escribir (dir.getChildFile ("tono.wav"), 60.0, [] (double t) { return 0.25f * (float) std::sin (t * 2764.6); });
+    Tarjeta tarjeta (engine, 4);
+    std::atomic<float> distinto { 0.0f };
+    tarjeta.alBloque = [&] (const juce::AudioBuffer<float>& b)
+    {
+        for (int i = 0; i < b.getNumSamples(); ++i) distinto = juce::jmax (distinto.load(), std::abs (b.getSample (0, i) - b.getSample (2, i)));
+    };
+
+    auto outs = Routing::getHardwareOutputs (engine);
+    ver (outs.size() >= 2, "control room: la tarjeta de prueba tiene dos pares", juce::String (outs.size()));
+
+    if (outs.size() < 2)
+        return;
+
+    Routing::setMasterOutput (engine, *outs[0]);
+    auto edit = te::createEmptyEdit (engine, dir.getChildFile ("CR.txstudio"));
+    for (auto t : te::getAudioTracks (*edit)) edit->deleteTrack (t);
+    edit->getMasterVolumePlugin()->setVolumeDb (0.0f);
+    auto pista = TrackHelpers::addAudioTrack (*edit, true, "Tono");
+    pista->insertWaveClip ("t", onda, { { seg (0), seg (60) }, {} }, false);
+    auto monitor = std::make_unique<Monitor> (*edit);
+    auto& tr = edit->getTransport();
+    edit->playInStopEnabled = true;
+    tr.ensureContextAllocated (true);
+    vivir (300);
+    tarjeta.conectar (tr.getCurrentPlaybackContext());
+    tr.play (false);
+    tarjeta.hasta (1.0);
+    float m = 0, c = 0;
+    auto medir = [&] { vivir (300); for (auto& p : tarjeta.picos) p = 0.0f; distinto = 0.0f; vivir (200); m = tarjeta.picos[0]; c = tarjeta.picos[2]; };
+    auto texto = [&] { return "master " + juce::String (m, 4) + ", control room " + juce::String (c, 4); };
+
+    medir();
+    ver (m > 0.2f && c == 0.0f && Monitor::getOutput (engine) == nullptr, "sin elegir otra, la escucha va por el par del master", texto());
+    const float normal = m;
+    Monitor::setOutput (engine, outs[1]);
+    medir();
+    ver (casi (m, normal, 0.001) && casi (c, normal, 0.001) && tr.isPlaying(), "con par propio suenan los dos a la vez, sin parar", texto());
+    ver (distinto < 1.0e-6f, "y a la misma muestra", juce::String (distinto.load(), 9));
+
+    Monitor::set (engine, { -6.0f, false, false, false });
+    medir();
+    ver (casi (m, normal, 0.001) && casi (c / normal, 0.501, 0.01), "el nivel de escucha solo toca el control room", texto());
+    Monitor::set (engine, { 0.0f, false, false, true });
+    medir();
+    ver (casi (m, normal, 0.001) && c == 0.0f, "y su silencio tampoco calla el master", texto());
+    Monitor::set (engine, {});
+
+    auto p = edit->getPluginCache().createNewPlugin (te::VolumeAndPanPlugin::xmlTypeName, {});
+    TrackHelpers::insertPluginAt (monitor->getPlugins(), p, 0, true);
+    dynamic_cast<te::VolumeAndPanPlugin*> (p.get())->setVolumeDb (-12.0f);
+    medir();
+    ver (casi (m, normal, 0.001) && casi (c / normal, 0.251, 0.01), "la correccion de sala, solo en el control room", texto());
+    p->removeFromParent();
+
+    pista->setMute (true);
+    edit->clickTrackEnabled = true;
+    vivir (500);
+    for (auto& x : tarjeta.picos) x = 0.0f;
+    vivir (900);
+    ver (tarjeta.picos[0] < 0.0001f && tarjeta.picos[2] > 0.01f, "la claqueta, solo en el control room", juce::String (tarjeta.picos[0].load(), 4) + " y " + juce::String (tarjeta.picos[2].load(), 4));
+    edit->clickTrackEnabled = false;
+    pista->setMute (false);
+
+    bool marcado = false;
+    for (auto& o : Routing::outputsFor (*pista)) marcado = marcado || o.label.contains ("Control Room");
+    ver (marcado, "en las salidas de las pistas se ve cual es el par del control room");
+
+    // Cambiar la salida principal rehace los dispositivos (y, en la tarjeta simulada, su lista)
+    auto cambiar = [&] (int i)
+    {
+        Routing::setMasterOutput (engine, *Routing::getHardwareOutputs (engine)[i]);
+        vivir (300);
+        tarjeta.ctx = tr.getCurrentPlaybackContext();
+        if (! tr.isPlaying()) tr.play (false);
+    };
+    cambiar (1);
+    medir();
+    ver (m == 0.0f && casi (c, normal, 0.001) && Monitor::getOutput (engine) == nullptr, "el master en ese mismo par: suena una vez, no dos", texto());
+    cambiar (0);
+    medir();
+    ver (casi (m, normal, 0.001) && casi (c, normal, 0.001), "y al devolverlo, vuelven a ser dos", texto());
+
+    ajustes.setValue ("txMonitorOutput", "otra tarjeta");
+    edit->restartPlayback();
+    medir();
+    ver (casi (m, normal, 0.001) && c == 0.0f && Monitor::isOutputMissing (engine), "si falta la elegida, la escucha va con el master", texto());
+    Monitor::setOutput (engine, nullptr);
+    ver (! Monitor::isOutputMissing (engine) && ! ajustes.containsKey ("txMonitorOutput"), "«La del Master» olvida la elegida");
+
+    tr.stop (false, false);
+    tarjeta.stopThread (2000);
+    monitor.reset();
+    edit.reset();
+    dir.deleteRecursively();
+}
+
 /** Llave desde varias fuentes (0.17): Locucion y Totales mandan a un bus "solo llave" que no suena; el bus hace de llave
     de un plugin de la Musica. Tambien un grupo como llave. */
 static void pruebasLlaveBus (te::Engine& engine, const juce::File& dir)
@@ -280,6 +389,7 @@ static void pruebasLlaveBus (te::Engine& engine, const juce::File& dir)
 int pruebasMezcla()
 {
     pruebasEscucha();
+    pruebasControlRoom();
     te::Engine engine ("TxSound Studio Pruebas Mezcla", std::make_unique<UiPruebas>(), std::make_unique<MotorPruebas>());
     engine.getPluginManager().createBuiltInType<ClipGainPlugin>();
     engine.getPluginManager().createBuiltInType<LlavePlugin>();

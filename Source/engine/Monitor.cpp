@@ -11,6 +11,7 @@ namespace
     const char* pluginsKey = "txMonitorPlugins";
     const char* loadingKey = "txMonitorLoading";
     const char* controlsKey = "txMonitorControls";
+    const char* outputKey = "txMonitorOutput";
 
     std::map<te::Edit*, Monitor*>& instances()      { static std::map<te::Edit*, Monitor*> m; return m; }
 
@@ -34,6 +35,8 @@ void Monitor::install()
         auto m = of (e);
         return m != nullptr ? &m->plugins : nullptr;
     };
+
+    te::txsMonitorDevice = [] (te::Edit& e) -> te::OutputDevice* { return of (e) != nullptr ? getOutput (e.engine) : nullptr; };
 }
 
 Monitor* Monitor::of (te::Edit& e)
@@ -178,6 +181,49 @@ void Monitor::load (te::Engine& engine)
     dimOn = s.contains ("dim");
     monoOn = s.contains ("mono");
     muteOn = s.contains ("mute");
+}
+
+static te::WaveOutputDevice* savedOutput (te::Engine& engine)
+{
+    const auto id = engine.getPropertyStorage().getPropertiesFile().getValue (outputKey);
+    auto& dm = engine.getDeviceManager();
+
+    for (int i = 0; i < dm.getNumWaveOutDevices() && id.isNotEmpty(); ++i)
+        if (auto d = dm.getWaveOutDevice (i); d != nullptr && d->getDeviceID() == id)
+            return d;
+
+    return nullptr;
+}
+
+te::WaveOutputDevice* Monitor::getOutput (te::Engine& engine)
+{
+    auto d = savedOutput (engine);
+    return d != nullptr && d->isEnabled() && d != engine.getDeviceManager().getDefaultWaveOutDevice() ? d : nullptr;
+}
+
+bool Monitor::isOutputMissing (te::Engine& engine)
+{
+    return engine.getPropertyStorage().getPropertiesFile().getValue (outputKey).isNotEmpty() && savedOutput (engine) == nullptr;
+}
+
+void Monitor::setOutput (te::Engine& engine, te::WaveOutputDevice* d)
+{
+    auto& settings = engine.getPropertyStorage().getPropertiesFile();
+
+    if (d == nullptr || d == engine.getDeviceManager().getDefaultWaveOutDevice())
+        settings.removeValue (outputKey);
+    else
+    {
+        settings.setValue (outputKey, d->getDeviceID());
+
+        if (! d->isEnabled())
+            d->setEnabled (true);           // Tracktion rehace la lista: d puede dejar de existir
+    }
+
+    settings.saveIfNeeded();
+
+    for (auto& i : instances())
+        i.first->restartPlayback();
 }
 
 float Monitor::getAndResetPeak (int channel)
