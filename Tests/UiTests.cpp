@@ -99,14 +99,17 @@ int main (int argc, char** argv)
         {
             // Sin tarjeta real: si otro programa la tiene cogida, Windows puede no contestar nunca al abrirla
             te::PropertyStorage ajustes ("TxSound Studio Pruebas Interfaz");
+            ajustes.getPropertiesFile().clear();      // sin restos de una pasada que se cortara a medias
             juce::XmlElement x ("DEVICESETUP");
             x.setAttribute ("deviceType", "Windows Audio");
             x.setAttribute ("audioOutputDeviceName", "");
             x.setAttribute ("audioInputDeviceName", "");
             ajustes.setXmlProperty (te::SettingID::audio_device_setup, x);
+            ajustes.getPropertiesFile().setValue ("txOpenSession", dir.getChildFile ("Demo S2c.txstudio").getFullPathName());    // como tras un cierre inesperado
             ajustes.flushSettingsToDisk();
         }
         StudioEngine studio ("TxSound Studio Pruebas Interfaz");
+        ver (studio.takeLeftOpen() == dir.getChildFile ("Demo S2c.txstudio") && studio.takeLeftOpen() == juce::File(), "al arrancar sabe que sesion se quedo abierta, y lo dice una vez");
         juce::ApplicationCommandManager commands;
         MainComponent main (studio, commands);
         // Cada proceso en su sitio: Windows no entrega el raton a una ventana tapada por otra
@@ -835,7 +838,76 @@ int main (int argc, char** argv)
             ver (marco->getWidth() <= 960 && marco->getHeight() <= 480 && buscar<juce::Viewport> (*marco) != nullptr, "un cuadro que no cabe lleva barras de desplazamiento");
         }
 
-        studio.saveSession();
+        // --- Cierre inesperado: lo que hay en el disco con cambios sin guardar, y Studio que vuelve a arrancar
+        {
+            auto& props = studio.getEngine().getPropertyStorage().getPropertiesFile();
+            const auto archivo = studio.getSessionFile();
+            studio.saveSession();
+            ver (props.getValue ("txOpenSession") == archivo.getFullPathName(), "la sesion abierta queda anotada");
+            auto t = te::getAudioTracks (e).getFirst();
+            e.getUndoManager().beginNewTransaction();
+            t->setName ("Sin guardar");
+            r.esperar (50);
+            {
+                Autosave copia (e);
+                e.getUndoManager().beginNewTransaction();
+                t->setName ("Sin guardar 2");
+                r.esperar (50);
+                ver (copia.copyNow(), "copia automatica de una sesion con todo");
+            }
+            const auto caida = dir.getSiblingFile (dir.getFileName() + "-caida");
+            dir.copyDirectoryTo (caida);
+            const auto s = caida.getChildFile (archivo.getFileName());
+            auto nombre = [&] { auto x = studio.getEdit(); return x != nullptr ? te::getAudioTracks (*x).getFirst()->getName() : juce::String ("(ninguna)"); };
+            auto aviso = [&]() -> juce::AlertWindow*
+            {
+                for (int i = juce::ModalComponentManager::getInstance()->getNumModalComponents(); --i >= 0;)
+                    if (auto a = dynamic_cast<juce::AlertWindow*> (juce::ModalComponentManager::getInstance()->getModalComponent (i))) return a;
+                return nullptr;
+            };
+            auto pulsar = [&] (const char* boton)
+            {
+                r.esperar (200);
+                auto a = aviso();
+                if (a == nullptr) return false;
+                a->triggerButtonClick (juce::String::fromUTF8 (boton));
+                r.esperar (400);
+                return true;
+            };
+
+            studio.closeSession();
+            ver (! props.containsKey ("txOpenSession"), "al cerrar bien, no");
+
+            main.open (s);
+            r.esperar (200);
+            if (auto a = aviso(); a != nullptr && capturas != juce::File())
+            {
+                auto f = capturas.getChildFile ("33-recuperar.png");
+                f.deleteFile();
+                juce::FileOutputStream o (f);
+                juce::PNGImageFormat().writeImageToStream (a->createComponentSnapshot (a->getLocalBounds()), o);
+            }
+            ver (studio.getEdit() == nullptr && pulsar ("Ahora no") && studio.getEdit() == nullptr, "«Ahora no»: no abre nada");
+            main.open (s);
+            ver (pulsar ("Recuperar los cambios") && nombre() == "Sin guardar 2", "recuperar: vuelve con los cambios", nombre());
+            studio.closeSession();
+            main.open (s);
+            r.esperar (200);
+            ver (aviso() == nullptr && nombre() == "Sin guardar 2", "la siguiente vez abre sin preguntar", nombre());
+            const auto menu = main.getMenuForIndex (0, {});
+            ver (menu.containsAnyActiveItems() && ! Autosave::copies (s).empty(), "la sesion tiene copias en el menu Archivo");
+            main.open (Autosave::copies (s).back().file);
+            r.esperar (300);
+            ver (studio.getSessionFile().getParentDirectory() == caida && studio.getSessionFile() != s && studio.getSessionName().contains ("(copia"), "abrir una copia: sesion aparte", studio.getSessionName());
+            studio.closeSession();
+            s.replaceWithText ({});
+            main.open (s);
+            ver (pulsar ("Recuperar los cambios") && studio.getEdit() != nullptr, "sesion danada: se recupera de la copia");
+            studio.closeSession();
+            r.esperar (100);
+            caida.deleteRecursively();
+        }
+
         studio.closeSession();
         r.esperar (100);
         main.removeFromDesktop();

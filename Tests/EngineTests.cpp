@@ -22,6 +22,7 @@ int pruebasEdicion (bool edicion, bool grabacion);       // EdicionTests.cpp (S2
 int pruebasAutomatizacion();                             // AutomatizacionTests.cpp (S2d)
 int pruebasExportar();                                   // ExportarTests.cpp (marcadores de ciclo, exportacion y cola)
 int pruebasMezcla();                                     // MezclaTests.cpp (llave, solos, polaridad)
+int pruebasAutoguardado();                               // AutoguardadoTests.cpp (copias y recuperacion)
 
 static int pruebasBase()
 {
@@ -631,6 +632,9 @@ int main (int argc, char** argv)
 
     if (que.isEmpty() || que == "exportar")
         pruebasExportar();
+
+    if (que.isEmpty() || que == "autoguardado")
+        pruebasAutoguardado();
 
     if (que.isEmpty() || que == "mezcla")
         pruebasMezcla();

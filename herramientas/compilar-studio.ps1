@@ -30,6 +30,8 @@ if (-not (Test-Path (Join-Path $AsioSdk "common\iasiodrv.h"))) {
 if (-not $SoloInstalador) {
     $log = Join-Path $Logs "txsound-studio-build.log"
     $build = Join-Path $repo "build"
+    # JUCE compila con /MP: sin esto, cada proyecto lanza tantos compiladores como nucleos y puede dejar sin memoria al PC
+    $env:_CL_ = "/MP$Paralelo"
     cmake -S $repo -B $build -G "Visual Studio 17 2022" -A x64 ("-DASIO_SDK_DIR=" + ($AsioSdk -replace '\\', '/')) 2>&1 | Tee-Object -FilePath $log
     if ($LASTEXITCODE -ne 0) { throw "Fallo al configurar (ver $log)" }
     cmake --build $build --config Release --target TxStudio --parallel $Paralelo 2>&1 | Tee-Object -FilePath $log -Append

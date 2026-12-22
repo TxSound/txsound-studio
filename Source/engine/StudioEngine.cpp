@@ -17,6 +17,7 @@ namespace txs
 namespace
 {
     const char* sessionsRootKey = "txSessionsRoot";
+    const char* openSessionKey = "txOpenSession";       // se quita al cerrar la sesion: si sigue ahi al arrancar, Studio se cerro mal
     juce::File& sessionsRootOverride()  { static juce::File f; return f; }
 }
 
@@ -167,6 +168,9 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
 
     if (saved.isNotEmpty())
         sessionsRootOverride() = juce::File (saved);
+
+    if (const auto open = engine->getPropertyStorage().getPropertiesFile().getValue (openSessionKey); juce::File::isAbsolutePath (open))
+        leftOpen = juce::File (open);
 }
 
 /** Sin tarjeta abierta (no hay, o la tiene otro programa) nadie recoge los cambios de posicion, y el cursor volvia
@@ -244,14 +248,18 @@ juce::Result StudioEngine::createSession (const juce::String& rawName, const juc
 juce::Result StudioEngine::openSession (const juce::File& file)
 {
     if (! file.existsAsFile())
-        return juce::Result::fail ("No se encuentra el archivo de sesion.");
+        return juce::Result::fail (T ("No se encuentra el archivo de sesión."));
+
+    // Un archivo vacio o cortado se abriria como una sesion nueva, y al cerrar se guardaria encima
+    if (! Autosave::isReadable (file))
+        return juce::Result::fail (T ("El archivo de la sesión está dañado y no se puede leer. No se ha modificado."));
 
     closeSession();
 
     auto loaded = te::loadEditFromFile (*engine, file);
 
     if (loaded == nullptr)
-        return juce::Result::fail ("No se ha podido abrir la sesion.");
+        return juce::Result::fail (T ("No se ha podido abrir la sesión."));
 
     attachEdit (std::move (loaded));
     addToRecent (file);
@@ -291,6 +299,17 @@ void StudioEngine::attachEdit (std::unique_ptr<te::Edit> newEdit)
     recorder->onRecorded = [this] { triggerAsyncUpdate(); };
     automation = std::make_unique<Automation> (*edit);
     engine->getExternalControllerManager().setCurrentEdit (edit.get(), selectionManager.get());
+    autosave = std::make_unique<Autosave> (*edit);
+    autosave->onError = [this] (const juce::String& folder)
+    {
+        engine->getUIBehaviour().showWarningAlert (T ("Copia automática"),
+                                                   T ("No se ha podido hacer la copia automática de la sesión en:\n") + folder
+                                                     + T ("\n\nComprueba que hay sitio en el disco y que se puede escribir en esa carpeta. Mientras tanto, guarda a menudo."));
+    };
+
+    auto& props = engine->getPropertyStorage().getPropertiesFile();
+    props.setValue (openSessionKey, getSessionFile().getFullPathName());
+    props.saveIfNeeded();       // ya: si Studio se cierra de golpe, tiene que estar en el disco
 
     sendChangeMessage();
 }
@@ -301,6 +320,10 @@ void StudioEngine::saveSession()
         return;
 
     te::EditFileOperations (*edit).save (true, true, false);
+
+    // No por lo que devuelve save(): tambien es true si ha fallado y se ha elegido seguir
+    if (autosave != nullptr && ! edit->hasChangedSinceSaved())
+        autosave->saved();
 
     if (monitor != nullptr)
         monitor->save();
@@ -315,6 +338,10 @@ void StudioEngine::closeSession()
     cancelPendingUpdate();
     automation->finishAll();
     saveSession();
+    autosave.reset();
+    auto& props = engine->getPropertyStorage().getPropertiesFile();
+    props.removeValue (openSessionKey);
+    props.saveIfNeeded();
     automation.reset();
     recorder.reset();
     soloWatcher.reset();

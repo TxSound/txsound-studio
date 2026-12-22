@@ -47,13 +47,7 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Nueva sesión"), r.getErrorMessage());
     };
 
-    startScreen.onOpen = [this] (const juce::File& f)
-    {
-        auto r = studio.openSession (f);
-
-        if (r.failed())
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Abrir sesión"), r.getErrorMessage());
-    };
+    startScreen.onOpen = [this] (const juce::File& f) { open (f); };
 
     commands.registerAllCommandsForTarget (this);
     commands.setFirstCommandTarget (this);   // los atajos llegan tambien desde la ventana de Mezcla aparte
@@ -84,6 +78,146 @@ MainComponent::~MainComponent()
     UiScale::changes().removeChangeListener (this);
     juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
     setLookAndFeel (nullptr);
+}
+
+void MainComponent::openNow (const juce::File& f)
+{
+    if (const auto r = studio.openSession (f); r.failed())
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Abrir sesión"), r.getErrorMessage());
+}
+
+void MainComponent::open (const juce::File& chosen)
+{
+    auto f = chosen;
+
+    // Una copia abierta desde su carpeta no encontraria los audios
+    if (Autosave::isCopy (f))
+    {
+        f = Autosave::bringOut (chosen);
+
+        if (f == juce::File())
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Abrir una copia"),
+                T ("No se ha podido escribir en la carpeta de la sesión. Comprueba que hay sitio en el disco."));
+            return;
+        }
+    }
+
+    if (const auto copy = Autosave::pending (f))
+        askRecovery (f, *copy);
+    else
+        openNow (f);
+}
+
+/** «hoy a las 12:30» o «22/12/2026 a las 12:30». */
+static juce::String when (juce::Time t)
+{
+    const auto today = juce::Time::getCurrentTime();
+    const bool isToday = t.getDayOfYear() == today.getDayOfYear() && t.getYear() == today.getYear();
+    return (isToday ? juce::String ("hoy") : t.formatted ("%d/%m/%Y")) + t.formatted (" a las %H:%M");
+}
+
+void MainComponent::askRecovery (const juce::File& f, const Autosave::Copy& copy)
+{
+    const bool readable = Autosave::isReadable (f);
+    const auto name = f.getFileNameWithoutExtension();
+    juce::String text;
+
+    if (readable)
+        text = T ("Studio se cerró sin guardar los últimos cambios de «") + name + T ("».\n\nCopia automática: ") + when (copy.time)
+                 + T ("\nGuardada por última vez: ") + when (f.getLastModificationTime())
+                 + T ("\n\nSi recuperas los cambios, la sesión guardada no se pierde: queda en su carpeta «Copias de seguridad».");
+    else
+        text = T ("El archivo de «") + name + T ("» está dañado o no está, pero hay una copia automática de ") + when (copy.time)
+                 + T (".\n\n¿Quieres recuperar la sesión desde esa copia?");
+
+    auto options = juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon).withTitle (T ("Recuperar sesión"))
+                       .withMessage (text).withButton (T ("Recuperar los cambios"));
+
+    if (readable)
+        options = options.withButton (T ("Abrir la guardada"));
+
+    juce::AlertWindow::showAsync (options.withButton (T ("Ahora no")),
+                                  [safe = juce::Component::SafePointer<MainComponent> (this), f, readable] (int button)
+    {
+        if (safe == nullptr || button == 0)
+            return;                                         // «Ahora no»: volvera a preguntarlo al abrirla
+
+        if (button == 1)
+        {
+            if (const auto r = Autosave::recover (f); r.failed())
+            {
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Recuperar sesión"), r.getErrorMessage());
+                return;
+            }
+        }
+        else if (readable)
+        {
+            Autosave::discardPending (f);                   // la copia sigue en Archivo > Copias automaticas
+        }
+
+        safe->openNow (f);
+    });
+}
+
+void MainComponent::offerLeftOpen()
+{
+    const auto f = studio.takeLeftOpen();
+
+    if (f == juce::File() || studio.getEdit() != nullptr)
+        return;
+
+    if (const auto copy = Autosave::pending (f))
+        return askRecovery (f, *copy);
+
+    if (! f.existsAsFile())
+        return;
+
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon).withTitle (T ("Volver a la sesión"))
+                                      .withMessage (T ("La última vez, Studio se cerró de forma inesperada con «") + f.getFileNameWithoutExtension()
+                                                      + T ("» abierta. No hay ninguna copia automática más reciente que lo guardado.\n\n¿Quieres volver a abrirla?"))
+                                      .withButton (T ("Abrir la sesión")).withButton (T ("Ahora no")),
+                                  [safe = juce::Component::SafePointer<MainComponent> (this), f] (int button)
+    {
+        if (safe != nullptr && button == 1)
+            safe->openNow (f);
+    });
+}
+
+juce::PopupMenu MainComponent::copiesMenu()
+{
+    juce::PopupMenu m, every;
+    const auto session = studio.getSessionFile();
+    const auto list = session != juce::File() ? Autosave::copies (session) : std::vector<Autosave::Copy>();
+
+    for (auto& c : list)
+        m.addItem (T ("Abrir la de ") + when (c.time), [safe = juce::Component::SafePointer<MainComponent> (this), f = c.file]
+        {
+            if (safe == nullptr)
+                return;
+
+            if (auto e = safe->studio.getEdit(); e != nullptr && e->getTransport().isRecording())
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Abrir una copia"), T ("Antes hay que terminar de grabar."));
+            else
+                safe->open (f);
+        });
+
+    if (list.empty())
+        m.addItem (session != juce::File() ? T ("Esta sesión todavía no tiene copias") : T ("Abre una sesión para ver sus copias"), false, false, nullptr);
+
+    const auto now = Autosave::minutes (studio.getEngine());
+
+    for (int minutes : { 1, 3, 5, 10, 15 })
+        every.addItem (minutes == 1 ? T ("Cada minuto") : T ("Cada ") + juce::String (minutes) + " minutos", true, juce::approximatelyEqual (now, (double) minutes),
+                       [this, minutes] { Autosave::setMinutes (studio.getEngine(), minutes); });
+
+    every.addSeparator();
+    every.addItem (T ("No hacer copias automáticas"), true, now <= 0.0, [this] { Autosave::setMinutes (studio.getEngine(), 0.0); });
+
+    m.addSeparator();
+    m.addItem (T ("Ver la carpeta de copias"), ! list.empty(), false, [f = Autosave::folderFor (session)] { f.revealToUser(); });
+    m.addSubMenu (T ("Hacer una copia"), every);
+    return m;
 }
 
 void MainComponent::prepareToQuit()
@@ -563,6 +697,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
     {
         case 0:
             add (Cmd::newSession); add (Cmd::openSession); add (Cmd::saveSession); add (Cmd::closeSession);
+            m.addSubMenu (T ("Copias automáticas"), copiesMenu());
             m.addSeparator();
             add (Cmd::importAudio); add (Cmd::exportMix);
             m.addSeparator();

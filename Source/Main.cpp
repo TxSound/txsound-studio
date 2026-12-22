@@ -89,29 +89,30 @@ public:
         open (commandLine);
     }
 
-    void open (const juce::String& commandLine)
+    /** false si no se ha pedido ninguna sesion. */
+    bool open (const juce::String& commandLine)
     {
         const juce::File file (juce::File::isAbsolutePath (commandLine.trim().unquoted()) ? commandLine.trim().unquoted() : juce::String());
 
         if (! file.hasFileExtension (StudioEngine::sessionExtension) || ! file.existsAsFile())
-            return;
+            return false;
 
         if (auto e = studio->getEdit())
         {
             if (te::EditFileOperations (*e).getEditFile() == file)
-                return;                                     // ya es la que esta abierta
+                return true;                                // ya es la que esta abierta
 
             if (e->getTransport().isRecording() || juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0)
             {
                 juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, tx::T ("Abrir sesión"),
                     tx::T ("No se ha abierto «") + file.getFileNameWithoutExtension()
                       + tx::T ("»: antes hay que terminar de grabar o cerrar la ventana que está abierta."));
-                return;
+                return true;
             }
         }
 
-        if (const auto r = studio->openSession (file); r.failed())
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, tx::T ("Abrir sesión"), r.getErrorMessage());
+        window->content->open (file);
+        return true;
     }
 
     void initialise (const juce::String& commandLine) override
@@ -125,7 +126,8 @@ public:
         window = std::make_unique<MainWindow> (*studio, *commands);
 
         // Abrir una sesion pasada por linea de comandos (doble clic en un .txstudio)
-        open (commandLine);
+        if (! open (commandLine))
+            window->content->offerLeftOpen();
     }
 
     void shutdown() override

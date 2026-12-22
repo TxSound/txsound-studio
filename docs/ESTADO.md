@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 22 dic 2026 · Versión en curso: **0.17.0** (rama `s2o-llave-bus`, sobre `s2n-escala`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 22 dic 2026 · Versión en curso: **0.18.0** (rama `s2p-autoguardado`, sobre `s2o-llave-bus`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -68,6 +68,17 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.18.0 — Autoguardado y recuperación (rama `s2p-autoguardado`, 22 dic 2026)
+
+- **Copia automática cada 3 minutos** si hay cambios sin guardar. Va aparte, en `Copias de seguridad\` dentro de la carpeta de la sesión, con fecha y hora en el nombre: el archivo de la sesión no se toca hasta que se guarda. Se conservan las 20 últimas.
+- **Si Studio se cierra mal**, al volver a abrirlo ofrece recuperar: *Recuperar los cambios* (lo guardado se aparta como una copia más), *Abrir la guardada* o *Ahora no* (volverá a preguntar). También pregunta al abrir esa sesión con doble clic o desde Recientes.
+- **Sesión dañada** (corte de luz al guardar): antes se abría vacía y al cerrar se guardaba encima. Ahora no se abre ni se toca, y ofrece la última copia buena.
+- **Archivo > Copias automáticas**: abrir cualquiera de las copias (como sesión aparte, sin pisar la actual), ver la carpeta y elegir cada cuánto se hacen (1, 3, 5, 10 o 15 minutos, o nunca). El ajuste es del equipo.
+- No molesta: reproduciendo o grabando no se pregunta su estado a los plugins (se completa al parar) y exportando no se hace. Mover el cursor no cuenta como cambio. Si no puede escribir, avisa una sola vez.
+- **Límite**: la toma que se esté grabando en el instante del corte no se recupera. Al parar cada grabación la sesión se guarda sola.
+- `compilar-studio.ps1`: `-Paralelo` limita ahora de verdad los compiladores (JUCE usa `/MP`, uno por núcleo, y podía agotar la memoria con Pro Tools abierto).
+- **Pruebas**: motor 481 comprobaciones e interfaz 124. Sin probar con tarjeta real.
 
 ### 0.17.0 — Llave desde varias fuentes (rama `s2o-llave-bus`, 22 dic 2026)
 

@@ -29,6 +29,12 @@ public:
     void resized() override;
     void paint (juce::Graphics&) override;
 
+    /** Abre una sesion. Si tiene cambios de una copia automatica que no llegaron a guardarse, pregunta antes. */
+    void open (const juce::File&);
+
+    /** Al arrancar: si la ultima vez Studio se cerro mal, ofrece volver a la sesion que estaba abierta. */
+    void offerLeftOpen();
+
     /** Al salir: guarda la sesion. */
     void prepareToQuit();
 
@@ -53,6 +59,9 @@ private:
     void addTrack (bool stereo);
     void applyShortcutProfile();
     void updateLayout();
+    void openNow (const juce::File&);
+    void askRecovery (const juce::File&, const Autosave::Copy&);
+    juce::PopupMenu copiesMenu();
 
     StudioEngine& studio;
     juce::ApplicationCommandManager& commands;

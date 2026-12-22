@@ -6,6 +6,7 @@
 #include "Solo.h"
 #include "Automation.h"
 #include "Monitor.h"
+#include "Autosave.h"
 
 namespace te = tracktion;
 
@@ -52,6 +53,9 @@ public:
     /** Abre una sesion existente. */
     juce::Result openSession (const juce::File& sessionFile);
 
+    /** La sesion que estaba abierta si Studio se cerro mal la ultima vez (archivo nulo si se cerro bien). Solo la da una vez. */
+    juce::File takeLeftOpen()                       { return std::exchange (leftOpen, juce::File()); }
+
     /** Guarda la sesion actual (no hace nada si no hay sesion). */
     void saveSession();
 
@@ -78,6 +82,8 @@ private:
     std::unique_ptr<Recorder> recorder;
     std::unique_ptr<Automation> automation;
     std::unique_ptr<Monitor> monitor;
+    std::unique_ptr<Autosave> autosave;
+    juce::File leftOpen;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioEngine)
 };
