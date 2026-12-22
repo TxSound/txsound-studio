@@ -36,7 +36,10 @@ namespace Cmd
         // 0.11 (los tres seguidos y en este orden: MonitorButtons)
         monitorDim, monitorMono, monitorMute,
 
-        lastCommand = monitorMute       // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        // 0.21
+        videoWindow, videoTimecode,
+
+        lastCommand = videoTimecode       // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

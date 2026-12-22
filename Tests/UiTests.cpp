@@ -25,6 +25,7 @@
 #include "ui/UiScale.h"
 #include "ui/HelpBar.h"
 #include "ui/InfoBar.h"
+#include "ui/VideoWindow.h"
 #include "ui/Dialogs.h"
 
 using namespace txs;
@@ -1020,6 +1021,58 @@ int main (int argc, char** argv)
             studio.closeSession();
             r.esperar (100);
             caida.deleteRecursively();
+        }
+
+        // --- Video (S3): la imagen que toca, con un video sintetico y sin abrir ventanas en los monitores
+        {
+            struct Gris : Video::Source
+            {
+                Video::Info i;
+                Gris() { i.width = 160; i.height = 90; i.frames = 100; }
+                const Video::Info& info() const override { return i; }
+                juce::Image frame (std::int64_t n) override
+                {
+                    juce::Image m (juce::Image::RGB, 160, 90, true, juce::SoftwareImageType());
+                    m.clear (m.getBounds(), juce::Colour::greyLevel ((float) (n + 100) / 255.0f));
+                    return m;
+                }
+            };
+
+            HelpCatalog ayuda;
+            AppContext cv { studio, commands, ayuda, main.getLookAndFeel() };
+            Video::Player player;
+            player.open (std::make_unique<Gris>());
+            studio.openSession (dir.getChildFile ("Demo S2c.txstudio"));     // las pruebas de recuperacion la dejan cerrada
+            ver (studio.getEdit() != nullptr, "video: hay sesion abierta");
+            if (studio.getEdit() == nullptr) return 1;
+            auto& e = *studio.getEdit();
+            VideoView v (cv, player);
+            v.setSize (400, 400);
+            juce::String tc;
+            juce::Image enviada;
+            v.onFrame = [&] (const juce::Image& m, const juce::String& t) { enviada = m; tc = t; };
+            Video::setStart (e, 2.0);
+
+            auto ver1 = [&] (double t)
+            {
+                e.getTransport().setPosition (te::TimePosition::fromSeconds (t));
+                for (int i = 0; i < 20; ++i) { r.esperar (10); v.update(); }
+                return v.createComponentSnapshot (v.getLocalBounds()).getPixelAt (200, 200).getRed();
+            };
+
+            const int c10 = ver1 (2.4), fuera = ver1 (1.0), c50 = ver1 (4.0);
+            ver (c10 == 110 && c50 == 150, "video: se ve el cuadro del cursor", juce::String (c10) + " " + juce::String (c50));
+            ver (fuera == 0, "video: antes de que empiece, negro");
+            ver (enviada.isValid() && enviada.getWidth() == 160 && tc == SessionTc::format (e, 4.0), "video: la imagen sale limpia y con su TC (para Connect)", tc);
+            ver (v.createComponentSnapshot (v.getLocalBounds()).getPixelAt (200, 20).getBrightness() == 0.0f, "video: sin deformar, con bandas negras");
+            const auto sinTc = v.createComponentSnapshot (v.getLocalBounds());
+            v.setTimecodeShown (true);
+            const auto conTc = v.createComponentSnapshot (v.getLocalBounds());
+            bool cambia = false;
+            for (int px = 100; px < 300 && ! cambia; ++px) for (int py = 330; py < 390; ++py) cambia = cambia || sinTc.getPixelAt (px, py) != conTc.getPixelAt (px, py);
+            ver (cambia && enviada.getPixelAt (80, 45).getRed() == 150, "video: TC sobre la imagen, solo en pantalla");
+            ver (ids.contains (HelpCatalog::findTag (&v)), "video: tiene su ayuda");
+            Video::remove (e);
         }
 
         studio.closeSession();

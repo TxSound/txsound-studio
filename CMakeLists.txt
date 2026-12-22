@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.20.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.21.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -101,6 +101,7 @@ juce_add_binary_data(TxStudioData
 # Edicion y grabacion (S2c): sin interfaz, tambien en las pruebas del motor
 set(TXSTUDIO_S2C_SOURCES
     Source/engine/Autosave.cpp
+    Source/engine/Video.cpp
     Source/engine/Exporter.cpp
     Source/engine/Automation.cpp
     Source/engine/SurfaceAutomation.cpp
@@ -141,6 +142,7 @@ set(TXSTUDIO_APP_SOURCES
     Source/ui/EditView.cpp
     Source/ui/MixerView.cpp
     Source/ui/FloatingWindow.cpp
+    Source/ui/VideoWindow.cpp
     Source/ui/TrackColours.cpp
     Source/ui/LevelMeter.cpp
     Source/ui/MeterStyle.cpp
@@ -227,7 +229,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     juce_add_console_app(TxStudioEngineTests PRODUCT_NAME "TxStudioEngineTests")
     txs_recurso_al_dia(TxStudioEngineTests)
     target_sources(TxStudioEngineTests PRIVATE
-        Tests/EngineTests.cpp Tests/EdicionTests.cpp Tests/AutomatizacionTests.cpp Tests/MezclaTests.cpp Tests/ExportarTests.cpp Tests/AutoguardadoTests.cpp Tests/TomasSegurasTests.cpp Tests/PlantillasTests.cpp Tests/FormatoTests.cpp ${TXSTUDIO_S2C_SOURCES} Source/engine/SessionTimecode.cpp Source/engine/Timecode.cpp Source/engine/Markers.cpp
+        Tests/EngineTests.cpp Tests/EdicionTests.cpp Tests/AutomatizacionTests.cpp Tests/MezclaTests.cpp Tests/ExportarTests.cpp Tests/AutoguardadoTests.cpp Tests/TomasSegurasTests.cpp Tests/PlantillasTests.cpp Tests/FormatoTests.cpp Tests/VideoTests.cpp ${TXSTUDIO_S2C_SOURCES} Source/engine/SessionTimecode.cpp Source/engine/Timecode.cpp Source/engine/Markers.cpp
         Source/engine/Templates.cpp Source/engine/Routing.cpp Source/engine/TrackHelpers.cpp Source/engine/MeterTapPlugin.cpp Source/engine/Monitor.cpp
         Source/engine/Normalize.cpp Source/engine/HuiSurface.cpp Source/engine/StudioMackie.cpp Source/engine/FaderCalibrator.cpp Source/engine/Controllers.cpp
         common/Source/dsp/Loudness.cpp)
@@ -249,6 +251,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     add_test(NAME TxStudioSafeTakesTests COMMAND TxStudioEngineTests tomas)
     add_test(NAME TxStudioTemplateTests COMMAND TxStudioEngineTests plantillas)
     add_test(NAME TxStudioFormatTests COMMAND TxStudioEngineTests formato)
+    add_test(NAME TxStudioVideoTests COMMAND TxStudioEngineTests video)
 
     # Interfaz completa con raton simulado dentro del programa (ventana fuera de la pantalla)
     juce_add_console_app(TxStudioUiTests PRODUCT_NAME "TxStudioUiTests")

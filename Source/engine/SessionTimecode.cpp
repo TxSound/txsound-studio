@@ -1,4 +1,5 @@
 #include "SessionTimecode.h"
+#include "Video.h"
 #include "ui/Text.h"
 
 using tx::T;
@@ -99,6 +100,9 @@ juce::Result change (te::Edit& e, const tc::Rate& newRate, std::int64_t newStart
 
         for (auto c : clips)
             c->setStart (c->getPosition().getStart() + delta, false, true);
+
+        if (Video::file (e) != juce::File())
+            Video::setStart (e, Video::start (e) + delta.inSeconds());
 
         auto& tr = e.getTransport();
         tr.setPosition (te::TimePosition::fromSeconds (juce::jmax (0.0, tr.getPosition().inSeconds() + delta.inSeconds())));

@@ -7,6 +7,7 @@
 #include "HelpBar.h"
 #include "Dialogs.h"
 #include "FloatingWindow.h"
+#include "VideoWindow.h"
 
 namespace txs
 {
@@ -56,6 +57,9 @@ private:
     void showMixer (bool);
     void setMixerDetached (bool);   // Mezcla en su propia ventana (otro monitor)
     void updateMixerWindow();
+    void showVideo (bool);          // se recuerda si estaba abierta
+    void updateVideo();             // la ventana, segun la sesion abierta
+    void addVideoItems (juce::PopupMenu&);
     void addTrack (bool stereo);
     void applyShortcutProfile();
     void updateLayout();
@@ -79,6 +83,8 @@ private:
     bool mixerShown = false;
     bool mixerDetached = false;
     std::unique_ptr<FloatingWindow> mixerWindow;   // despues de mixerView: se destruye antes
+    Video::Player videoPlayer;
+    std::unique_ptr<VideoWindow> videoWindow;      // despues de videoPlayer
 };
 
 } // namespace txs

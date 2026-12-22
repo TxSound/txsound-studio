@@ -65,6 +65,7 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
         setMixerDetached (true);
 
     updateLayout();
+    updateVideo();
 }
 
 MainComponent::~MainComponent()
@@ -73,6 +74,7 @@ MainComponent::~MainComponent()
         mixerWindow->saveState();
 
     mixerWindow.reset();
+    videoWindow.reset();
     commands.setFirstCommandTarget (nullptr);
     studio.removeChangeListener (this);
     UiScale::changes().removeChangeListener (this);
@@ -242,6 +244,7 @@ void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
     mixerView.editChanged();
     startScreen.refresh();
     updateLayout();
+    updateVideo();
     commands.commandStatusChanged();
 
    #if JUCE_LINUX
@@ -331,6 +334,59 @@ void MainComponent::setMixerDetached (bool d)
     commands.commandStatusChanged();
 }
 
+static const char* videoShownKey = "txVideoShown";
+
+void MainComponent::showVideo (bool show)
+{
+    studio.getEngine().getPropertyStorage().getPropertiesFile().setValue (videoShownKey, show);
+    updateVideo();
+    commands.commandStatusChanged();
+}
+
+void MainComponent::updateVideo()
+{
+    // Solo con una sesion abierta y si el usuario la quiere a la vista
+    const bool show = studio.getEdit() != nullptr
+                       && studio.getEngine().getPropertyStorage().getPropertiesFile().getBoolValue (videoShownKey, false);
+
+    if (! show)
+    {
+        videoWindow.reset();
+        return;
+    }
+
+    if (videoWindow != nullptr)
+        return;
+
+    videoWindow = std::make_unique<VideoWindow> (ctx, videoPlayer);
+    videoWindow->onClose = [this] { juce::MessageManager::callAsync ([sp = juce::Component::SafePointer<MainComponent> (this)]
+                                                                     { if (sp != nullptr) sp->showVideo (false); }); };
+    videoWindow->onMenu = [this] (juce::PopupMenu& m) { addVideoItems (m); };
+    videoWindow->setVisible (true);
+}
+
+void MainComponent::addVideoItems (juce::PopupMenu& m)
+{
+    auto e = studio.getEdit();
+    const bool has = e != nullptr && videoPlayer.isOpen();
+    const auto origin = has ? Video::originStart (*e, videoPlayer.info()) : std::nullopt;
+
+    // Se comprueba al elegir: con el menu abierto la sesion puede haber cambiado
+    auto place = [this, e] (const char* name, double start)
+    {
+        if (studio.getEdit() != e || e == nullptr)
+            return;
+
+        e->getUndoManager().beginNewTransaction (T (name));
+        Video::setStart (*e, start);
+    };
+
+    m.addItem (T ("Colocar el vídeo en el cursor"), has, false,
+               [this, e, place] { if (studio.getEdit() == e && e != nullptr) place ("Colocar vídeo", e->getTransport().getPosition().inSeconds()); });
+    m.addItem (origin ? T ("Colocar en su TC de origen (") + videoPlayer.info().startTc + ")" : T ("Colocar en su TC de origen (no lleva)"),
+               origin.has_value(), false, [place, origin] { place ("Colocar vídeo", *origin); });
+}
+
 void MainComponent::updateMixerWindow()
 {
     if (mixerWindow == nullptr)
@@ -393,7 +449,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::invertPolarity, Cmd::selectByTimecode,
                   Cmd::nextEdge, Cmd::prevEdge, Cmd::clipEndToCursor, Cmd::addTracks, Cmd::recoverLast,
                   Cmd::tracksTaller, Cmd::tracksShorter,
-                  Cmd::monitorDim, Cmd::monitorMono, Cmd::monitorMute });
+                  Cmd::monitorDim, Cmd::monitorMono, Cmd::monitorMute,
+                  Cmd::videoWindow, Cmd::videoTimecode });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -451,6 +508,11 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::deleteTrack:     set (T ("Eliminar pista seleccionada"), "Pista"); break;
         case Cmd::toggleMixer:     set (T ("Alternar edición / mezcla"), "Ventana"); info.setTicked (mixerShown); break;
         case Cmd::mixerWindow:     set (T ("Mezcla en ventana aparte"), "Ventana"); info.setTicked (mixerDetached); break;
+        case Cmd::videoWindow:     set (T ("Ventana de vídeo"), "Ventana"); info.setTicked (videoWindow != nullptr); break;
+        case Cmd::videoTimecode:   set (T ("Timecode sobre el vídeo"), "Ventana");
+            info.setActive (videoWindow != nullptr);
+            info.setTicked (videoWindow != nullptr && videoWindow->getView().isTimecodeShown());
+            break;
         case Cmd::zoomIn:          set (T ("Acercar"), "Ventana"); break;
         case Cmd::zoomOut:         set (T ("Alejar"), "Ventana"); break;
         case Cmd::zoomToFit:       set (T ("Ver toda la sesión"), "Ventana"); break;
@@ -659,6 +721,11 @@ bool MainComponent::perform (const InvocationInfo& info)
                 showMixer (! mixerShown);
             break;
         case Cmd::mixerWindow:      setMixerDetached (! mixerDetached); break;
+        case Cmd::videoWindow:      showVideo (videoWindow == nullptr); break;
+        case Cmd::videoTimecode:
+            if (videoWindow != nullptr)
+                videoWindow->getView().setTimecodeShown (! videoWindow->getView().isTimecodeShown());
+            break;
         case Cmd::zoomIn:           editView.zoom (1.5); break;
         case Cmd::zoomOut:          editView.zoom (1.0 / 1.5); break;
         case Cmd::zoomToFit:        editView.zoomToFit(); break;
@@ -781,6 +848,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         case 5:
             add (Cmd::toggleMixer); add (Cmd::mixerWindow);
+            add (Cmd::videoWindow); add (Cmd::videoTimecode);
             m.addSeparator();
             UiScale::addToMenu (m, ctx);
             m.addSeparator();
