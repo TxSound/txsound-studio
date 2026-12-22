@@ -48,6 +48,10 @@ Editar
 ------
 - Arrastra un clip para moverlo, sus bordes para recortarlo y sus esquinas superiores para los
   fundidos. Arrastra en vacío (o con Alt sobre un clip) para seleccionar un tramo.
+- Un clip se puede llevar a una pista de otro formato: el mono suena centrado en la estéreo y el
+  estéreo se suma a mono (L+R). Dos clips mono de dos pistas, solapados y arrastrados a la vez a
+  una pista estéreo, se unen en un clip estéreo: el de arriba en L y el de abajo en R (o según
+  su nombre, si acaba en .L y .R).
 - Rejilla, desplazar paso a paso, saltar de clip en clip y mover clips al cursor.
 - Ganancia de clip: por palabras o sílabas, arrastrando arriba o abajo.
 - Barra de información: inicio, final, duración, nivel, ganancia y polaridad de lo seleccionado.

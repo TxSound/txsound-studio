@@ -7,6 +7,7 @@
 #include "engine/Normalize.h"
 #include "engine/ClipGain.h"
 #include "engine/ClipOps.h"
+#include "engine/ClipFormat.h"
 #include "engine/Folders.h"
 #include "engine/Grid.h"
 #include "engine/SpeechSegments.h"
@@ -776,10 +777,27 @@ public:
             for (auto c : block)
             {
                 auto ac = dynamic_cast<te::AudioClipBase*> (c);
-                const int row = destinationRow (*c);
+                const int row = joinRow >= 0 ? joinRow : destinationRow (*c);
 
                 if (ac == nullptr || ! juce::isPositiveAndBelow (row, tracks.size()))
                     continue;
+
+                // Dos mono a una estereo: cada uno en su canal
+                if (joinRow >= 0)
+                {
+                    const bool right = ClipFormat::goesRight (*c, block);
+                    auto r = clipBounds (*ac, row);
+                    r = right ? r.removeFromBottom (r.getHeight() * 0.5f - 1.0f) : r.removeFromTop (r.getHeight() * 0.5f - 1.0f);
+                    const auto colour = TrackColours::of (*tracks[row]);
+                    g.setColour (colour.withAlpha (0.85f));
+                    g.fillRoundedRectangle (r, 4.0f);
+                    g.setColour (juce::Colours::white);
+                    g.drawRoundedRectangle (r, 4.0f, 2.0f);
+                    g.setColour (TrackColours::textOn (colour));
+                    g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+                    g.drawText ((right ? "R   " : "L   ") + ac->getName(), r.reduced (6.0f, 0.0f), juce::Justification::centredLeft, true);
+                    continue;
+                }
 
                 const auto own = ClipOps::colour (*ac);
                 drawClip (g, *ac, row, true, ! shiftAllowed ? txui::hot : own.isTransparent() ? TrackColours::of (*tracks[row]) : own);
@@ -792,7 +810,16 @@ public:
                     g.setColour (txui::hot);
                     g.drawRoundedRectangle (r, 4.0f, 2.0f);
                     g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-                    g.drawFittedText (T ("Aquí no: otro formato"), r.getSmallestIntegerContainer().reduced (4), juce::Justification::centred, 2);
+                    g.drawFittedText (T ("Aquí no caben"), r.getSmallestIntegerContainer().reduced (4), juce::Justification::centred, 2);
+                }
+                else if (ClipFormat::needsMono (*c, *tracks[row]))
+                {
+                    const auto r = clipBounds (*ac, row).withTrimmedTop (18.0f).reduced (6.0f, 0.0f).withHeight (16.0f).withWidth (86.0f);
+                    g.setColour (juce::Colours::black.withAlpha (0.6f));
+                    g.fillRoundedRectangle (r, 3.0f);
+                    g.setColour (juce::Colours::white);
+                    g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+                    g.drawText (T ("L+R a mono"), r, juce::Justification::centred, false);
                 }
             }
 
@@ -1587,20 +1614,51 @@ public:
 
         if (dragClip != nullptr && mode == Mode::move && trackShift != 0 && shiftAllowed)
         {
-            // Cambio de pista, todos a la vez (solo entre pistas del mismo formato, como en Pro Tools)
-            std::vector<std::pair<te::Clip::Ptr, te::AudioTrack*>> moves;
+            // Cambio de pista, todos a la vez y cada uno con la conversion que le toque
+            juce::MouseCursor::showWaitCursor();        // un estereo largo tarda un momento
+            auto result = juce::Result::ok();
 
-            for (auto c : block)
-                moves.push_back ({ c, owner.tracks[destinationRow (*c)] });
+            if (joinRow >= 0)
+            {
+                auto track = owner.tracks[joinRow];
+                const bool takes = std::any_of (block.begin(), block.end(), [] (auto c) { return Takes::count (*c) > 0; });
+                ClipOps::Clips made;
+                result = ClipFormat::join (block, *track, made);
 
-            for (auto& [c, dest] : moves)
-                c->moveTo (*dest);
+                if (result.wasOk())
+                {
+                    owner.ctx.selection().deselectAll();
+                    for (auto c : made) owner.ctx.selection().addToSelection (c);
+                    owner.selectTrack (track);
+                    carried = {};
+                    owner.showNotice (takes ? T ("Unidos en un clip estéreo (solo la toma elegida)") : T ("Unidos en un clip estéreo: L y R"));
+                }
+            }
+            else
+            {
+                std::vector<ClipFormat::Move> moves;
 
-            if (auto t = dynamic_cast<te::AudioTrack*> (dragClip->getTrack()))
-                owner.selectTrack (t);
+                for (auto c : block)
+                    moves.push_back ({ c, owner.tracks[destinationRow (*c)] });
+
+                const bool toMono = std::any_of (moves.begin(), moves.end(), [] (auto& m) { return ClipFormat::needsMono (*m.clip, *m.track); });
+                result = ClipFormat::move (moves);
+
+                if (auto t = dynamic_cast<te::AudioTrack*> (dragClip->getTrack()))
+                    owner.selectTrack (t);
+
+                if (toMono && result.wasOk())
+                    owner.showNotice (T ("Convertido a mono (L+R)"));
+            }
+
+            juce::MouseCursor::hideWaitCursor();
+
+            if (result.failed())
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Mover clips"), result.getErrorMessage());
         }
 
         trackShift = 0;
+        joinRow = -1;
         dragging = false;
 
         if (mode == Mode::cursor && owner.hasTimeSelection())
@@ -1644,12 +1702,12 @@ public:
         if (target >= 0 && from >= 0)           // sobre un grupo o fuera de las pistas: se queda en la ultima valida
             trackShift = target - from;
 
-        shiftAllowed = trackShift == 0 || std::all_of (block.begin(), block.end(), [this] (te::Clip* c)
-        {
-            const int row = destinationRow (*c);
-            auto src = dynamic_cast<te::AudioTrack*> (c->getTrack());
-            return row >= 0 && src != nullptr && TrackHelpers::isStereo (*owner.tracks[row]) == TrackHelpers::isStereo (*src);
-        });
+        // Dos clips mono de dos pistas sobre una estereo: se unen, uno en L y otro en R
+        const int over = trackShift != 0 && juce::isPositiveAndBelow (from + trackShift, rows.size()) ? rows[from + trackShift] : -1;
+        joinRow = over >= 0 && TrackHelpers::isStereo (*owner.tracks[over]) && ClipFormat::canJoin (block) ? over : -1;
+
+        shiftAllowed = trackShift == 0 || joinRow >= 0
+                         || std::all_of (block.begin(), block.end(), [this] (te::Clip* c) { return destinationRow (*c) >= 0; });
     }
 
     void showClipMenu (te::AudioClipBase& clip)
@@ -1774,6 +1832,7 @@ private:
     te::AudioClipBase::Ptr dragClip;
     Mode mode = Mode::none;
     int dragTrackIndex = -1, trackShift = 0;    // trackShift: pistas que sube o baja lo que se arrastra
+    int joinRow = -1;               // pista estereo en la que se van a unir como L y R, o -1
     bool shiftAllowed = true, dragging = false;
     double origStart = 0, origEnd = 0, origOffset = 0, origFadeIn = 0, origFadeOut = 0;
 
@@ -2504,7 +2563,7 @@ void EditView::filesDropped (const juce::StringArray& files, int x, int y)
     auto p = lanes->getLocalPoint (this, juce::Point<int> (x, y));
     const int idx = lanes->trackIndexAt (p.y);
     importFiles (files, juce::isPositiveAndBelow (idx, tracks.size()) ? tracks[idx] : nullptr,
-                 juce::jmax (0.0, xToTime ((float) p.x)));
+                 juce::jmax (0.0, xToTime ((float) p.x)), true);
 }
 
 void EditView::importAudio()
@@ -2532,7 +2591,7 @@ void EditView::importAudio()
                           });
 }
 
-void EditView::importFiles (const juce::StringArray& files, te::AudioTrack* target, double time)
+void EditView::importFiles (const juce::StringArray& files, te::AudioTrack* target, double time, bool dropped)
 {
     auto e = ctx.edit();
 
@@ -2544,6 +2603,9 @@ void EditView::importFiles (const juce::StringArray& files, te::AudioTrack* targ
     e->getUndoManager().beginNewTransaction ("Importar audio");
 
     bool first = true;
+    juce::Array<juce::File> ready;
+    juce::MouseCursor::showWaitCursor();
+    const juce::ScopeGuard cursor { [] { juce::MouseCursor::hideWaitCursor(); } };
 
     for (auto& path : files)
     {
@@ -2568,26 +2630,60 @@ void EditView::importFiles (const juce::StringArray& files, te::AudioTrack* targ
             dest = src;
         }
 
+        if (te::AudioFile (e->engine, dest).isValid())
+            ready.add (dest);
+    }
+
+    auto channelsOf = [e] (const juce::File& f) { return te::AudioFile (e->engine, f).getNumChannels(); };
+    auto failed = [] (const juce::Result& r) { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Importar audio"), r.getErrorMessage()); };
+
+    // Dos archivos mono soltados en una pista estereo: uno en L y otro en R
+    if (dropped && ready.size() == 2 && target != nullptr && Routing::isSourceTrack (*target) && TrackHelpers::isStereo (*target)
+         && channelsOf (ready[0]) == 1 && channelsOf (ready[1]) == 1)
+    {
+        if (auto r = ClipFormat::joinFiles (ready[0], ready[1], *target, time); r.failed())
+            failed (r);
+        else
+            showNotice (T ("Unidos en un clip estéreo: L y R"));
+
+        return;
+    }
+
+    for (auto& dest : ready)
+    {
         te::AudioFile af (e->engine, dest);
-
-        if (! af.isValid())
-            continue;
-
+        const auto name = dest.getFileNameWithoutExtension();
         const bool stereo = af.getNumChannels() > 1;
         te::AudioTrack* track = first ? target : nullptr;
 
-        if (track == nullptr || TrackHelpers::isStereo (*track) != stereo || ! Routing::isSourceTrack (*track))
-            track = TrackHelpers::addAudioTrack (*e, stereo, src.getFileNameWithoutExtension());
+        // Soltado sobre una pista, va a esa aunque sea de otro formato; desde el menu, a una nueva del suyo
+        if (track == nullptr || ! Routing::isSourceTrack (*track) || (! dropped && TrackHelpers::isStereo (*track) != stereo))
+            track = TrackHelpers::addAudioTrack (*e, stereo, name);
 
         if (track == nullptr)
             continue;
 
         const auto start = te::TimePosition::fromSeconds (time);
-        auto clip = track->insertWaveClip (src.getFileNameWithoutExtension(), dest,
+        auto clip = track->insertWaveClip (name, dest,
                                            { { start, start + te::TimeDuration::fromSeconds (af.getLength()) }, {} }, false);
 
         if (clip != nullptr)
+        {
             clip->setAutoCrossfade (true);
+
+            if (ClipFormat::needsMono (*clip, *track))
+            {
+                if (auto r = ClipFormat::fitTo (*clip, *track); r.failed())
+                {
+                    clip->removeFromParent();
+                    failed (r);
+                }
+                else
+                {
+                    showNotice (T ("Convertido a mono (L+R)"));
+                }
+            }
+        }
 
         first = false;
     }

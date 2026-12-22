@@ -3,6 +3,7 @@
 #include "Tarjeta.h"
 #include "engine/Automation.h"
 #include "engine/ClipGain.h"
+#include "engine/ClipFormat.h"
 #include "engine/ClipOps.h"
 #include "engine/Exporter.h"
 #include "engine/Folders.h"
@@ -343,16 +344,78 @@ int main (int argc, char** argv)
             r.esperar (100);
             ver (a1->getTrack() == loc && std::abs (inicio (a1) - 1.0) < 1.0e-6, "un solo deshacer");
             soltarEn (x (3), fila (1) + 10, x (3), fila (3) + 30, "13-otro-formato.png");
-            ver (a1->getTrack() == loc, "de mono a estereo no se puede");
+            ver (a1->getTrack() == mus && std::abs (inicio (a1) - 1.0) < 1.0e-6, "un clip mono, a una pista estereo");
             e.getUndoManager().undo();
             r.esperar (100);
-            // Dos a la vez: la segunda no tiene pista mono debajo, asi que ninguna cambia
+            ver (a1->getTrack() == loc && mus->getClips().size() == 1, "deshacer lo devuelve a la suya");
+
+            // En bloque: la musica no tiene pista debajo, asi que no cambia ninguno
+            auto cama = mus->getClips().getFirst();
+            studio.getSelectionManager().selectOnly (a1);
+            studio.getSelectionManager().addToSelection (cama);
+            soltarEn (x (3), fila (1) + 10, x (3), fila (2) + 30, "13b-no-caben.png");
+            ver (a1->getTrack() == loc && cama->getTrack() == mus, "en bloque: o caben todos o no se mueve ninguno");
+            e.getUndoManager().undo();
+            r.esperar (100);
+
+            // Dos mono solapados, juntos, a la estereo: un clip con L y R
             studio.getSelectionManager().selectOnly (a1);
             studio.getSelectionManager().addToSelection (a2);
-            soltarEn (x (3), fila (1) + 10, x (3), fila (2) + 30, nullptr);
-            ver (a1->getTrack() == loc && a2->getTrack() == inv, "en bloque: o caben todos o no se mueve ninguno");
+            soltarEn (x (3), fila (1) + 10, x (3), fila (3) + 30, "13c-dos-a-L-y-R.png");
+            foto ("13d-unidos.png");
+            te::AudioClipBase* unido = nullptr;
+            for (auto c : mus->getClips()) if (c != cama) unido = dynamic_cast<te::AudioClipBase*> (c);
+            ver (unido != nullptr && loc->getClips().isEmpty() && inv->getClips().isEmpty() && ClipFormat::channels (*unido) == 2
+                  && std::abs (inicio (unido) - 1.0) < 1.0e-6 && std::abs (unido->getPosition().getEnd().inSeconds() - 10.0) < 1.0e-6,
+                 "arrastrar dos clips mono a una pista estereo los une como L y R");
+            ver (studio.getSelectionManager().getNumObjectsSelected() == 1 && studio.getSelectionManager().isSelected (unido), "el clip unido queda seleccionado");
+
+            // Y ese estereo, a una mono
+            if (unido != nullptr)
+            {
+                e.getUndoManager().beginNewTransaction();
+                cama->removeFromParent();
+                r.esperar (100);
+                soltarEn (x (3), fila (3) - 114 + 10, x (3), fila (1) + 30, "13e-estereo-a-mono.png");      // sin carriles de tomas, la pista sube
+                ver (loc->getClips().size() == 1 && ClipFormat::channels (*loc->getClips().getFirst()) == 1, "un clip estereo a una pista mono pasa a mono");
+                e.getUndoManager().undo();
+                e.getUndoManager().undo();
+            }
             e.getUndoManager().undo();
             r.esperar (100);
+            ver (loc->getClips().size() == 1 && inv->getClips().size() == 1 && mus->getClips().size() == 1, "deshacer lo deja todo como estaba");
+            a1 = loc->getClips().getFirst();
+            a2 = inv->getClips().getFirst();
+
+            // Archivos soltados: dos mono en una estereo, y un estereo en una mono
+            {
+                auto carpeta = dir.getChildFile ("Fuera");
+                carpeta.createDirectory();
+                auto f1 = escribir (carpeta.getChildFile ("amb_R.wav"), 1.0, [] (double) { return 0.1f; }), f2 = escribir (carpeta.getChildFile ("amb_L.wav"), 1.0, [] (double) { return 0.3f; });
+                auto en = vista->getLocalPoint (&main, juce::Point<float> (x (12), fila (3) + 30)).toInt();
+                vista->filesDropped ({ f1.getFullPathName(), f2.getFullPathName() }, en.x, en.y);
+                te::AudioClipBase* c = nullptr;
+                for (auto k : mus->getClips()) if (inicio (k) > 11.0) c = dynamic_cast<te::AudioClipBase*> (k);
+                ver (c != nullptr && ClipFormat::channels (*c) == 2 && c->getName() == "amb.LR", "dos archivos mono soltados en una estereo: L y R", c != nullptr ? c->getName() : "nada");
+                e.getUndoManager().undo();
+
+                const int pistas = te::getAudioTracks (e).size();
+                auto st = escribirSeno (carpeta.getChildFile ("seno.wav"));
+                en = vista->getLocalPoint (&main, juce::Point<float> (x (12), fila (1) + 30)).toInt();
+                vista->filesDropped ({ st.getFullPathName() }, en.x, en.y);
+                ver (loc->getClips().size() == 2 && te::getAudioTracks (e).size() == pistas && ClipFormat::channels (*loc->getClips().getLast()) == 1, "un archivo estereo soltado en una mono: a esa pista, en mono");
+                e.getUndoManager().undo();
+                vista->importFiles ({ st.getFullPathName() }, loc, 12.0);
+                ver (loc->getClips().size() == 1 && te::getAudioTracks (e).size() == pistas + 1, "importado desde el menu: pista nueva de su formato");
+                e.getUndoManager().undo();
+                r.esperar (200);
+                ver (te::getAudioTracks (e).size() == pistas && loc->getClips().size() == 1 && mus->getClips().size() == 1, "y todo se deshace");
+
+                // Deshacer ha creado otra vez estos clips
+                cl = loc->getClips().getFirst();
+                ci = inv->getClips().getFirst();
+                cm = mus->getClips().getFirst();
+            }
 
             // Zoom en la regla: el punto donde se pincha no se mueve
             const float regla = filas - 8;

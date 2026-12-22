@@ -18,6 +18,7 @@ namespace te = tracktion;
 using namespace txs;
 
 void crearDemo (const juce::File&);
+int pruebasFormato();                                    // FormatoTests.cpp (clips mono y estereo)
 int pruebasEdicion (bool edicion, bool grabacion);       // EdicionTests.cpp (S2c)
 int pruebasAutomatizacion();                             // AutomatizacionTests.cpp (S2d)
 int pruebasExportar();                                   // ExportarTests.cpp (marcadores de ciclo, exportacion y cola)
@@ -643,6 +644,9 @@ int main (int argc, char** argv)
 
     if (que.isEmpty() || que == "plantillas")
         pruebasPlantillas();
+
+    if (que.isEmpty() || que == "formato")
+        pruebasFormato();
 
     if (que.isEmpty() || que == "mezcla")
         pruebasMezcla();

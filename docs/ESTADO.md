@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 22 dic 2026 · Versión en curso: **0.19.2** (rama `s2t-version-exe`, sobre `s2s-ayuda`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 22 dic 2026 · Versión en curso: **0.20.0** (rama `s2u-clips-mono-estereo`, sobre `s2t-version-exe`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -48,6 +48,7 @@ Source/
     StudioEngine           te::Engine + comportamientos (ventanas de plugin, progreso), sesión abierta, recientes
     Templates              Plantillas: pistas, grupos, carpetas, envíos y ducking (objetivo LUFS por plantilla)
     Autosave               Copias automáticas y recuperación tras un cierre inesperado
+    ClipFormat             Clips mono en pistas estéreo y al revés; dos mono unidos como L y R
     TrackHelpers           Pistas mono/estéreo, entradas, armado, inserts
     MeterTapPlugin         Toma de medida del master: picos, LUFS M/S/I, correlación, cola para espectro
     Exporter               Exportación por piezas y canales en un solo pase, sonoridad, formatos y cola
@@ -69,6 +70,16 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.20.0 — Clips mono y estéreo en cualquier pista (rama `s2u-clips-mono-estereo`, 22 dic 2026)
+
+- **Dos clips mono a una pista estéreo**: seleccionados los dos (de dos pistas y solapados) y arrastrados juntos, se unen en un clip estéreo. El de la pista de arriba va a L y el de abajo a R, salvo que los nombres acaben en `.L`/`.R` (también `_L`, `-L` o ` L`). Mientras se arrastra se ve qué va a cada canal. Igual con dos archivos mono soltados desde el Explorador.
+- Si ganancia, polaridad, línea de ganancia o fundidos son iguales en los dos, siguen editables; si no, van aplicados en el archivo nuevo (32 bits flotante, no recorta). Con distinta frecuencia de muestreo se usa la mayor. De los clips con tomas se une la elegida.
+- **Mono en pista estéreo**: suena centrado, al mismo nivel, sin archivo nuevo.
+- **Estéreo en pista mono**: suma (L+R)/2, el mismo criterio que la escucha y la exportación en mono. El archivo nuevo queda en `Audio\` (`nombre.mono.wav`, con su TC de origen) y se aprovecha si se repite. Al volver a una pista estéreo, el clip recupera su estéreo.
+- Un archivo soltado sobre una pista va a esa pista, convertido si hace falta. Importar desde el menú sigue creando una pista nueva si el formato no coincide.
+- La automatización de volumen y panorama de las dos pistas mono no pasa a la estéreo al unir.
+- **Pruebas**: motor 563 e interfaz 141, todas bien; el sonido se compara muestra a muestra antes y después. Sin probar con tarjeta real.
 
 ### 0.19.2 — Versión del .exe (rama `s2t-version-exe`, 22 dic 2026)
 

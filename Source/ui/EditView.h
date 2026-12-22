@@ -14,7 +14,8 @@ namespace txs
     Raton (herramienta "inteligente", como la Smart Tool de Pro Tools):
       - clic en zona vacia: coloca el cursor y selecciona la pista;  arrastrando, selecciona un tramo de tiempo en las
         pistas por las que pasa (sobre un clip, con Alt)
-      - arrastrar un clip: moverlo (tambien a otra pista del mismo formato)
+      - arrastrar un clip: moverlo (tambien a otra pista; si es de otro formato, se
+        convierte, y dos mono solapados sobre una estereo se unen como L y R)
       - bordes izquierdo/derecho del clip: recortar
       - esquinas superiores del clip: fundido de entrada/salida
       - clic derecho: menu del clip
@@ -61,7 +62,8 @@ public:
     void zoom (double factor);
     void zoomToFit();
     void importAudio();
-    void importFiles (const juce::StringArray&, te::AudioTrack* target, double time);
+    /** dropped: soltados sobre una pista; van a esa, convertidos si es de otro formato. */
+    void importFiles (const juce::StringArray&, te::AudioTrack* target, double time, bool dropped = false);
     void deleteSelectedTrack();
 
     /** Mover los clips seleccionados, en bloque (S2c). */
