@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 22 dic 2026 · Versión en curso: **0.20.0** (rama `s2u-clips-mono-estereo`, sobre `s2t-version-exe`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 22 dic 2026 · Versión en curso: **0.22.0** (rama `s3b-tarjetas-agregadas`, sobre `s2u-clips-mono-estereo`; el vídeo, 0.21.0, va aparte en `s3a-video` y está sin terminar) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -70,6 +70,17 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.22.0 — Tarjetas agregadas (rama `s3b-tarjetas-agregadas`, 22 dic 2026)
+
+- **Varias tarjetas a la vez** (hasta 4, también de marcas distintas) como si fueran una: Archivo > Ajustes > Audio > «Tarjetas agregadas…». Dos Focusrite 2i2 = 4 entradas y 4 salidas. Para el motor es un tipo de dispositivo más, así que grabación, pistas y salidas funcionan igual.
+- **WASAPI exclusivo**; la que no lo admite (o la tiene otro programa) se abre en **compartido**, y se avisa con el motivo. Si tampoco, se sigue con las demás y sus canales quedan en silencio. Sin la principal no hay reloj: Studio pasa a otra tarjeta.
+- **Deriva de reloj**: la primera tarjeta manda. El reloj de cada una se mide con un lazo que quita el temblor de las llamadas, y un remuestreo de 48 coeficientes la sigue. La deriva no se acumula.
+- **Asistente «Medir retardo…»**: un cable de salida a entrada. Paso 1, la principal consigo misma; por cada tarjeta más, salida de la principal a su entrada, y su salida a la entrada de la principal. Así se sabe por separado lo que tarda en grabar y en sonar. Vale para la frecuencia y el búfer con los que se mide: si cambian, avisa. El motor calla durante la medida.
+- La ventana muestra el modo de cada tarjeta, su deriva en ppm, los cortes y si está medida.
+- Límites: Windows distingue dos tarjetas iguales solo por el número que les pone («2- Focusrite…»); si se cambian de puerto USB puede cambiar. Con JUCE, cada tarjeta aporta una salida y una entrada de Windows (en una de muchas salidas, los pares que Windows enseña por separado se añaden como tarjetas aparte).
+- Código: `ClockLink` (relojes, remuestreo y medida; sin nada de Windows), `AggregateDevice` (tarjeta y tipo) y `AggregatePanel` (ventana y asistente).
+- **Pruebas**: con tarjetas simuladas (relojes a ±75 y ±200 ppm, llamadas con temblor, una tarjeta que se para, cable simulado). Retardo estable en un minuto (menos de 1 muestra), residuo del remuestreo por debajo de -115 dB y, tras medir, alineadas a menos de 0,2 muestras. **Sin probar con tarjetas reales.**
 
 ### 0.20.0 — Clips mono y estéreo en cualquier pista (rama `s2u-clips-mono-estereo`, 22 dic 2026)
 

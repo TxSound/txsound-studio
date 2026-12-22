@@ -26,6 +26,7 @@
 #include "ui/HelpBar.h"
 #include "ui/InfoBar.h"
 #include "ui/Dialogs.h"
+#include "ui/AggregatePanel.h"
 
 using namespace txs;
 
@@ -1024,6 +1025,36 @@ int main (int argc, char** argv)
 
         studio.closeSession();
         r.esperar (100);
+
+        // --- Tarjetas agregadas: la ventana, sin abrir ninguna tarjeta de este equipo
+        {
+            HelpCatalog ayuda;
+            AppContext c { studio, commands, ayuda, main.getLookAndFeel() };
+            ver (studio.getAggregateType() != nullptr && studio.getAggregateDevice() == nullptr, "tarjetas agregadas: disponibles y sin usar");
+            AggregatePanel p (c);
+            p.setLookAndFeel (&main.getLookAndFeel());
+            bool caben = true;
+            for (auto* h : p.getChildren()) caben = caben && p.getLocalBounds().contains (h->getBounds());
+            ver (caben, "tarjetas agregadas: todo cabe en la ventana");
+            AggregateDevice::Status s;
+            s.inputs = s.outputs = 2; s.state = AggregateDevice::State::shared; s.driftPpm = 12.3; s.locked = true; s.dropouts = 1;
+            const auto t = AggregatePanel::describe (s, 48000);
+            ver (t.contains ("COMPARTIDO") && t.contains ("+12 ppm") && t.contains ("1 corte") && t.contains ("sin medir"), "tarjetas agregadas: avisa del modo compartido", t);
+            s.state = AggregateDevice::State::failed; s.problem = "desconectada";
+            ver (AggregatePanel::describe (s, 48000).contains ("desconectada"), "tarjetas agregadas: avisa si falla una");
+            DelayWizardPanel w (c);
+            w.setLookAndFeel (&main.getLookAndFeel());
+            if (capturas != juce::File())
+                for (auto [comp, n] : { std::pair<juce::Component*, const char*> { &p, "40-tarjetas.png" }, { &w, "41-medir-retardo.png" } })
+                {
+                    auto f = capturas.getChildFile (n);
+                    f.deleteFile();
+                    juce::FileOutputStream o (f);
+                    juce::PNGImageFormat().writeImageToStream (comp->createComponentSnapshot (comp->getLocalBounds()), o);
+                }
+            p.setLookAndFeel (nullptr);
+            w.setLookAndFeel (nullptr);
+        }
 
         // --- Pantalla de inicio: la descripcion de cada plantilla cabe, tambien en una ventana pequena
         if (auto inicio = buscar<StartScreen> (main))

@@ -94,6 +94,15 @@ Ventanas, tamaño y ayuda
 - Archivo > Ajustes > Atajos: perfiles de Pro Tools, Cubase / Nuendo, Reaper, FL Studio, Logic
   Pro y Studio One, o el tuyo propio. Ayuda > Atajos de teclado: la lista completa.
 
+Tarjetas agregadas (varias a la vez)
+------------------------------------
+- Archivo > Ajustes > Audio > Tarjetas agregadas: añade las tarjetas y pulsa "Usar estas tarjetas".
+  Dos de 2 entradas y 2 salidas suman 4 y 4. La primera marca el reloj y las demás la siguen.
+- Se abren en modo exclusivo: ningún otro programa puede usarlas mientras tanto. La que no lo
+  admite va en modo compartido, y Studio lo avisa.
+- "Medir retardo": con un cable de una salida a una entrada, para que todas graben y suenen a la
+  vez. Hay que repetirlo si cambias la frecuencia de muestreo o el búfer.
+
 Controladoras DAW (Mackie Control y HUI)
 ----------------------------------------
 - Archivo > Ajustes > Controladoras: elige el protocolo y los puertos MIDI de entrada y salida.
