@@ -10,15 +10,9 @@ LevelMeter::LevelMeter()
     startTimerHz (30);
 }
 
-float LevelMeter::dbToProportion (float db)
+int LevelMeter::bars() const
 {
-    // Escala de mesa: mas resolucion cerca de 0 dB
-    db = juce::jlimit (-60.0f, 6.0f, db);
-
-    if (db >= -20.0f)
-        return juce::jmap (db, -20.0f, 6.0f, 0.45f, 1.0f);
-
-    return juce::jmap (db, -60.0f, -20.0f, 0.0f, 0.45f);
+    return MeterDetector::isLoudness (MeterStyle::unit().kind) ? 1 : juce::jlimit (1, 2, numChannels ? numChannels() : 2);
 }
 
 void LevelMeter::timerCallback()
@@ -26,18 +20,26 @@ void LevelMeter::timerCallback()
     if (! source)
         return;
 
-    const int n = juce::jlimit (1, 2, numChannels());
+    auto& unit = MeterStyle::unit();
+    const bool peaks = unit.kind == MeterDetector::Kind::peak || ! reading;
+    const bool peakLine = unit.kind == MeterDetector::Kind::rms || unit.kind == MeterDetector::Kind::kSystem;    // la raya: el pico
 
-    for (int c = 0; c < n; ++c)
+    if (lastUnit != &unit)
     {
-        const float v = source (c);
-        maximum = juce::jmax (maximum, v);
-        level[c] = v > level[c] ? v : juce::jmax (v, level[c] - 1.5f);   // caida ~45 dB/s
+        lastUnit = &unit;
+        maximum = level[0] = level[1] = hold[0] = hold[1] = -100.0f;
+    }
 
-        if (level[c] >= hold[c]) { hold[c] = level[c]; holdTicks[c] = 45; }
+    for (int c = 0; c < juce::jlimit (1, 2, numChannels()); ++c)
+    {
+        const float peak = source (c), v = peaks ? peak : reading (c);
+        maximum = juce::jmax (maximum, v);
+        level[c] = peaks && v <= level[c] ? juce::jmax (v, level[c] - 1.5f) : v;   // en pico, caida de ~45 dB/s
+
+        if (const float h = peakLine && ! peaks ? peak : level[c]; h >= hold[c]) { hold[c] = h; holdTicks[c] = 45; }
         else if (--holdTicks[c] <= 0) hold[c] = juce::jmax (-100.0f, hold[c] - 1.0f);
 
-        if (v >= -0.01f)
+        if (peak >= -0.01f)
             clipped[c] = true;
     }
 
@@ -57,20 +59,30 @@ void LevelMeter::mouseDown (const juce::MouseEvent& m)
     repaint();
 }
 
-std::vector<int> LevelMeter::marks (int offset, float height)
+std::vector<int> LevelMeter::marks (const MeterStyle::Unit& unit, float height)
 {
+    const int offset = unit.offset;
     // Numeros redondos en la unidad elegida, los que quepan. El cero de la unidad y el tope digital, siempre
-    std::vector<int> r { 0 };
-    auto y = [&] (int shown) { return height * dbToProportion ((float) (shown - offset)); };
+    std::vector<int> r;
+    auto y = [&] (int shown) { return height * unit.toProportion ((float) (shown - offset)); };
     auto add = [&] (int v)
     {
         const float db = (float) (v - offset);
-        if (db < -56.0f || db > 5.0f) return;
+        if (db < unit.bottom + 1.0f || db > unit.top - 0.5f) return;
         for (int other : r) if (std::abs (y (v) - y (other)) < 13.0f) return;
         r.push_back (v);
     };
 
+    add (0);
     add (offset);
+
+    if (unit.kind == MeterDetector::Kind::vu)
+        for (int v : { 3, -3, -5, -7, -10, -20, 1, -1, -2 })        // la escala de siempre
+            add (v);
+    else if (MeterDetector::isLoudness (unit.kind))
+        for (int v : { -23, -18, -14, -9, -30, -40, -5, -27, -50, -16, -20 })
+            add (v);
+    else
     for (int step : { 6, 10, 3 })
         for (int v = offset - offset % step + (offset % step > 0 ? step : 0) + step; v >= offset - 60; v -= step)
             if (step != 10 || v - offset < -24)
@@ -97,7 +109,7 @@ void LevelMeter::paint (juce::Graphics& g)
         g.drawText (maximum > -99.0f ? juce::String (maximum + (float) unit.offset, 1) : T ("-∞"), top, juce::Justification::centredRight, false);
         g.setFont (juce::FontOptions (9.0f));
         g.setColour (txui::dim);
-        g.drawText (unit.label, bottom, juce::Justification::centredRight, false);
+        g.drawText (T (unit.label), bottom, juce::Justification::centredRight, false);
     }
 
     const float gutter = roomy ? 21.0f : full.getWidth() > 24.0f ? 16.0f : 0.0f;
@@ -106,7 +118,8 @@ void LevelMeter::paint (juce::Graphics& g)
     g.setColour (juce::Colour (0xff0b0d10));
     g.fillRoundedRectangle (r, 2.0f);
 
-    const int n = juce::jlimit (1, 2, numChannels ? numChannels() : 2);
+    const int n = bars();
+    const auto zone = MeterStyle::zones();
     auto inner = r.reduced (2.0f);
     const float clipH = 5.0f;
     auto clipArea = inner.removeFromTop (clipH);
@@ -114,7 +127,7 @@ void LevelMeter::paint (juce::Graphics& g)
     const float gap = 2.0f;
     const float w = (inner.getWidth() - gap * (float) (n - 1)) / (float) n;
 
-    const float midAt = dbToProportion (style.midFrom), highAt = juce::jmax (midAt + 0.002f, dbToProportion (style.highFrom));
+    const float midAt = unit.toProportion (zone.getStart()), highAt = juce::jmax (midAt + 0.002f, unit.toProportion (zone.getEnd()));
     juce::ColourGradient grad (style.low, inner.getBottomLeft(), style.high, inner.getTopLeft(), false);
 
     if (style.gradient)
@@ -131,10 +144,10 @@ void LevelMeter::paint (juce::Graphics& g)
         auto bar = juce::Rectangle<float> (inner.getX() + (float) c * (w + gap), inner.getY(), w, inner.getHeight());
         auto clipBox = juce::Rectangle<float> (bar.getX(), clipArea.getY(), w, clipH);
 
-        g.setColour (clipped[c] ? txui::hot : juce::Colour (0xff2a1414));
+        g.setColour (clipped[c] || (n == 1 && clipped[1]) ? txui::hot : juce::Colour (0xff2a1414));
         g.fillRect (clipBox);
 
-        const float p = dbToProportion (level[c]);
+        const float p = unit.toProportion (level[c]);
 
         if (style.gradient)
         {
@@ -143,19 +156,19 @@ void LevelMeter::paint (juce::Graphics& g)
         }
         else
         {
-            auto zone = [&] (float from, float to, juce::Colour colour)
+            auto part = [&] (float from, float to, juce::Colour colour)
             {
                 if (p <= from) return;
                 g.setColour (colour);
                 const float a = bar.getBottom() - bar.getHeight() * juce::jmin (p, to), b = bar.getBottom() - bar.getHeight() * from;
                 g.fillRect (juce::Rectangle<float> (bar.getX(), a, w, b - a));
             };
-            zone (0.0f, midAt, style.low);
-            zone (midAt, highAt, style.mid);
-            zone (highAt, 1.0f, style.high);
+            part (0.0f, midAt, style.low);
+            part (midAt, highAt, style.mid);
+            part (highAt, 1.0f, style.high);
         }
 
-        const float hy = bar.getBottom() - bar.getHeight() * dbToProportion (hold[c]);
+        const float hy = bar.getBottom() - bar.getHeight() * unit.toProportion (hold[c]);
         g.setColour (juce::Colours::white.withAlpha (0.85f));
         g.fillRect (bar.getX(), hy, w, 1.5f);
     }
@@ -163,9 +176,9 @@ void LevelMeter::paint (juce::Graphics& g)
     // Escala
     g.setFont (juce::FontOptions (roomy ? 10.0f : 9.0f));
 
-    for (int v : marks (unit.offset, inner.getHeight()))
+    for (int v : marks (unit, inner.getHeight()))
     {
-        const float y = inner.getBottom() - inner.getHeight() * dbToProportion ((float) (v - unit.offset));
+        const float y = inner.getBottom() - inner.getHeight() * unit.toProportion ((float) (v - unit.offset));
         g.setColour (juce::Colours::white.withAlpha (0.18f));
         g.drawHorizontalLine ((int) y, inner.getX(), inner.getRight());
 

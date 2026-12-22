@@ -10,6 +10,8 @@
 #include "engine/Solo.h"
 #include "engine/TrackHelpers.h"
 #include "engine/Monitor.h"
+#include "engine/MeterDetector.h"
+#include "engine/MeterTapPlugin.h"
 
 using namespace txs;
 
@@ -199,6 +201,19 @@ static void pruebasControlRoom()
     ver (casi (m, normal, 0.001) && casi (c, normal, 0.001) && tr.isPlaying(), "con par propio suenan los dos a la vez, sin parar", texto());
     ver (distinto < 1.0e-6f, "y a la misma muestra", juce::String (distinto.load(), 9));
 
+    {
+        MeterDetector::setKind (MeterDetector::Kind::rms);
+        MeterDetector d;
+        te::LevelMeasurer::Client cliente;
+        cliente.txsTap = [&] (const juce::AudioBuffer<float>& b, int s, int n) { d.process (b.getReadPointer (0, s), b.getNumChannels() > 1 ? b.getReadPointer (1, s) : nullptr, n, 48000.0); };
+        pista->getLevelMeterPlugin()->measurer.addClient (cliente);
+        vivir (900);
+        const float rmsPista = d.get (0), rmsEscucha = Monitor::getReading (0), pico = juce::Decibels::gainToDecibels (normal);
+        ver (casi (rmsPista, pico - 3.01, 0.3) && casi (rmsEscucha, pico - 3.01, 0.3), "los medidores de pista y de escucha reciben la senal", juce::String (rmsPista, 2) + ", " + juce::String (rmsEscucha, 2) + ", pico " + juce::String (pico, 2));
+        pista->getLevelMeterPlugin()->measurer.removeClient (cliente);
+        MeterDetector::setKind (MeterDetector::Kind::peak);
+    }
+
     Monitor::set (engine, { -6.0f, false, false, false });
     medir();
     ver (casi (m, normal, 0.001) && casi (c / normal, 0.501, 0.01), "el nivel de escucha solo toca el control room", texto());
@@ -256,6 +271,54 @@ static void pruebasControlRoom()
     monitor.reset();
     edit.reset();
     dir.deleteRecursively();
+}
+
+/** Medidores (0.28): cada tipo contra lo que dice su norma, a 44,1, 48 y 96 kHz y con bloques desiguales. */
+static void pruebasMedidores()
+{
+    using K = MeterDetector::Kind;
+    const auto antes = MeterDetector::kind();
+
+    for (double sr : { 44100.0, 48000.0, 96000.0 })
+    {
+        auto medir = [sr] (K k, float db, double hz, double segundos, bool unCanal = false, double silencio = 0.0)
+        {
+            MeterDetector::setKind (k);
+            MeterDetector d;
+            const int n = juce::roundToInt (sr * segundos), total = n + juce::roundToInt (sr * silencio);
+            juce::AudioBuffer<float> b (2, total);
+            b.clear();
+            for (int i = 0; i < n; ++i)
+                for (int c = 0; c < (unCanal ? 1 : 2); ++c)
+                    b.setSample (c, i, juce::Decibels::decibelsToGain (db) * (float) std::sin (juce::MathConstants<double>::twoPi * hz * i / sr));
+
+            float mayor = -100.0f;
+            for (int i = 0, t = 97; i < total; i += t, t = t == 97 ? 441 : 97)
+            {
+                d.process (b.getReadPointer (0, i), b.getReadPointer (1, i), juce::jmin (t, total - i), sr);
+                mayor = juce::jmax (mayor, d.get (0));
+            }
+            return std::pair (d.get (0), mayor);
+        };
+        auto es = [&] (std::pair<float, float> v, double bien, double margen, const char* que) { ver (casi (v.first, bien, margen), que, juce::String (v.first, 2) + " a " + juce::String (sr / 1000.0, 1) + " kHz"); };
+        auto llega = [&] (std::pair<float, float> v, double bien, double margen, const char* que) { ver (casi (v.second, bien, margen), que, juce::String (v.second, 2) + " a " + juce::String (sr / 1000.0, 1) + " kHz"); };
+
+        es (medir (K::rms, -10, 1000, 2), -13.01, 0.1, "medidor RMS: un seno, 3 dB bajo su pico");
+        es (medir (K::kSystem, -20, 1000, 2), -20.0, 0.1, "medidor K: un seno lee su pico");
+        es (medir (K::momentary, -23, 1000, 2), -23.0, 0.1, "LUFS momentanea: seno de referencia de EBU Tech 3341");
+        es (medir (K::shortTerm, -23, 1000, 5), -23.0, 0.1, "LUFS a corto plazo: el mismo");
+        es (medir (K::momentary, -23, 1000, 2, true), -26.01, 0.1, "LUFS: por un solo canal, 3 dB menos");
+        es (medir (K::vu, -18, 1000, 2), -18.0, 0.1, "VU: un seno lee su nivel");
+        llega (medir (K::vu, -18, 1000, 0.3), -18.0, 0.2, "VU: en 300 ms ya esta en su sitio");
+        llega (medir (K::ppmEbu, -9, 5000, 0.010), -11.0, 0.5, "PPM EBU: rafaga de 10 ms, 2 dB menos");
+        llega (medir (K::ppmEbu, -9, 5000, 0.005), -13.0, 0.75, "PPM EBU: rafaga de 5 ms, 4 dB menos");
+        es (medir (K::ppmEbu, -9, 1000, 1), -9.0, 0.3, "PPM EBU: tono fijo");
+        es (medir (K::ppmEbu, -9, 1000, 1, false, 2.8), -33.0, 1.0, "PPM EBU: cae 24 dB en 2,8 s");
+        llega (medir (K::ppmDin, -9, 5000, 0.005), -11.0, 0.5, "PPM DIN: rafaga de 5 ms, 2 dB menos");
+        es (medir (K::ppmDin, -9, 1000, 1, false, 1.7), -29.0, 1.0, "PPM DIN: cae 20 dB en 1,7 s");
+    }
+
+    MeterDetector::setKind (antes);
 }
 
 /** Llave desde varias fuentes (0.17): Locucion y Totales mandan a un bus "solo llave" que no suena; el bus hace de llave
@@ -595,6 +658,7 @@ int pruebasMezcla()
         ver (fin && casi (fin->peakDb, -17.02, 0.1) && fin->lufs < -10.0f && fin->lufs > -30.0f, "nivel: cuenta la ganancia del clip y la linea de ganancia", fin ? juce::String (fin->peakDb) : "");
     }
 
+    pruebasMedidores();
     pruebasLlaveBus (engine, dir);
     te::txsTrackAudibility = nullptr;
     dir.deleteRecursively();

@@ -695,8 +695,15 @@ public:
         if (auto lm = track->getLevelMeterPlugin())
         {
             levelPlugin = lm;
+            levelClient.txsTap = [this] (const juce::AudioBuffer<float>& b, int start, int num)
+            {
+                if (b.getNumChannels() > 0)
+                    detector.process (b.getReadPointer (0, start), b.getNumChannels() > 1 ? b.getReadPointer (1, start) : nullptr, num,
+                                      track->edit.engine.getDeviceManager().getSampleRate());
+            };
             lm->measurer.addClient (levelClient);
             meter.source = [this] (int ch) { return levelClient.getAndClearAudioLevel (ch).dB; };
+            meter.reading = [this] (int ch) { return detector.get (ch); };
         }
 
         meter.numChannels = [this] { return TrackHelpers::isStereo (*track) ? 2 : 1; };
@@ -944,6 +951,7 @@ private:
     te::AudioTrack::Ptr track;
     te::VolumeAndPanPlugin::Ptr volume;
     te::Plugin::Ptr levelPlugin;
+    MeterDetector detector;
     te::LevelMeasurer::Client levelClient;
     juce::Array<te::WaveInputDevice*> inputs;
     int inputTick = 0, fastTick = 0;
@@ -1078,6 +1086,12 @@ public:
                     return tap->getAndResetPeak (ch);
 
             return -100.0f;
+        };
+        meter.reading = [this] (int ch)
+        {
+            auto e = ctx.edit();
+            auto tap = e != nullptr ? MeterTapPlugin::findOnMaster (*e) : nullptr;
+            return tap != nullptr ? tap->getReading (ch) : -100.0f;
         };
 
         for (auto* l : { &title, &dbLabel, &lufsM, &lufsS, &lufsI, &corrLabel, &normLabel })
@@ -1215,6 +1229,7 @@ private:
             corrLabel.setText (T ("Correlación  ") + juce::String (correlation, 2), juce::dontSendNotification);
 
             const float target = (float) e->state.getProperty ("txLoudnessTarget", -16.0f);
+            MeterStyle::setLoudnessTarget (target);
             normLabel.setText (T ("Objetivo: ") + juce::String (target, 0) + " LUFS", juce::dontSendNotification);
 
             const float integ = tap->getIntegrated();
@@ -1272,6 +1287,7 @@ public:
         HelpCatalog::tag (meter, "monitor.meter");
         meter.onMenu = [this] { MeterStyle::showMenu (ctx); };
         meter.source = [] (int ch) { return Monitor::getAndResetPeak (ch); };
+        meter.reading = [] (int ch) { return Monitor::getReading (ch); };
 
         addAndMakeVisible (buttons);
         addAndMakeVisible (outBox);

@@ -2,6 +2,7 @@
 
 #include <tracktion_engine/tracktion_engine.h>
 #include "dsp/Loudness.h"
+#include "MeterDetector.h"
 #include "dsp/AnalyserFifo.h"
 
 namespace te = tracktion;
@@ -53,6 +54,7 @@ public:
     //==============================================================================
     /** Pico (dBFS) desde la ultima lectura. */
     float getAndResetPeak (int channel);
+    float getReading (int channel) const    { return detector.get (channel); }     // segun la unidad de los medidores
     float getMomentary() const          { return loudness.getMomentary(); }
     float getShortTerm() const          { return loudness.getShortTerm(); }
     float getIntegrated() const         { return loudness.getIntegrated(); }
@@ -63,6 +65,7 @@ public:
     tx::AnalyserFifo& getSpectrumFifo() { return spectrumFifo; }
 
 private:
+    MeterDetector detector;
     tx::LoudnessMeter loudness;
     tx::AnalyserFifo spectrumFifo { 32768 };
     std::atomic<float> peak[2] { 0.0f, 0.0f };

@@ -62,6 +62,7 @@ public:
 
     /** Pico (dBFS) de lo que sale hacia los monitores, desde la ultima lectura. */
     static float getAndResetPeak (int channel);
+    static float getReading (int channel);          // segun la unidad de los medidores
 
     /** Si la ultima vez Studio se cerro cargando estos plugins, no se vuelven a cargar. */
     bool wereSkipped() const                    { return skipped; }

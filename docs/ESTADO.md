@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 22 dic 2026 · Versión en curso: **0.27.0** (rama `s4e-zoom-de-onda`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 22 dic 2026 · Versión en curso: **0.28.0** (rama `s4f-medidores`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -70,6 +70,15 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.28.0 — Unidades de los medidores: RMS, K-System, LUFS, VU y PPM (rama `s4f-medidores`, 22 dic 2026)
+
+- Clic derecho en un medidor > Unidades, o Ajustes > Medidores. Además de las de pico: **RMS** (300 ms), **K-20, K-14 y K-12**, **LUFS momentánea** (400 ms) y **a corto plazo** (3 s), **VU** (0 VU = −18 o −20 dBFS) y **PPM** (EBU tipo II y DIN tipo I).
+- Valen para las pistas, el master y el Control Room. Cada unidad trae su escala. En K-System, VU y PPM, también sus zonas de color; en LUFS, el amarillo marca el objetivo de la sesión (±1 LU).
+- En RMS y K-System, la raya blanca es el pico. La luz de tope avisa de los 0 dBFS en todas.
+- Una pista mono lee en LUFS como si sonara por los dos lados.
+- Comprobado con tonos y ráfagas contra BS.1770, IEC 60268-10 y 60268-17, a 44,1, 48 y 96 kHz.
+- **Qué probar:** comparar los LUFS y el K-14 con tu medidor habitual en el mismo punto; ver si la escala se lee bien en los tres anchos.
 
 ### 0.27.0 — Zoom vertical de la forma de onda (rama `s4e-zoom-de-onda`, 22 dic 2026)
 

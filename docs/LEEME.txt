@@ -84,6 +84,7 @@ Mezcla
   plugins. El botón A de la pista abre sus carriles.
 - Escucha: la última tira del mezclador. Sus inserts (corrección de sala), el nivel, Dim, Mono y
   Mute solo afectan a tus monitores, nunca a lo que se exporta.
+- Medidores: clic derecho > Unidades. Pico, RMS, K-System, LUFS, VU y PPM.
 
 Exportar
 --------

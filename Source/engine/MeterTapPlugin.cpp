@@ -115,6 +115,7 @@ void MeterTapPlugin::applyToBuffer (const te::PluginRenderContext& fc)
     correlation = denom > 1.0e-9 ? (float) juce::jlimit (-1.0, 1.0, corrLR / denom) : 1.0f;
 
     const float* chans[2] { scratchL.data(), scratchR.data() };
+    detector.process (chans[0], chans[1], n, sampleRate.load());
     loudness.process (chans, 2, n);
     spectrumFifo.push (mono.data(), n);
 }

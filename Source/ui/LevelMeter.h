@@ -1,13 +1,15 @@
 #pragma once
 
-#include <juce_gui_basics/juce_gui_basics.h>
+#include "MeterStyle.h"
 
 namespace txs
 {
 
 /**
-    Medidor de picos vertical (1 o 2 canales), escala -60..+6 dBFS con caida y retencion de pico.
-    'source' devuelve el pico (dBFS) de cada canal desde la ultima lectura.
+    Medidor vertical (1 o 2 canales) en la unidad elegida (MeterStyle).
+    'source' devuelve el pico (dBFS) de cada canal desde la ultima lectura: es lo que se ve en las unidades de pico, con
+    caida y retencion, y lo que enciende la luz de tope en todas.
+    'reading' devuelve la lectura de las demas (RMS, K, LUFS, VU, PPM), que ya trae su propio movimiento.
 */
 class LevelMeter : public juce::Component,
                    private juce::Timer
@@ -15,7 +17,7 @@ class LevelMeter : public juce::Component,
 public:
     LevelMeter();
 
-    std::function<float (int channel)> source;
+    std::function<float (int channel)> source, reading;
     std::function<int()> numChannels = [] { return 2; };
 
     void paint (juce::Graphics&) override;
@@ -23,14 +25,14 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     std::function<void()> onMenu;
 
-    static float dbToProportion (float db);
-
-    /** Valores que se marcan en la escala, ya en la unidad elegida. offset: valor mostrado = dBFS + offset. */
-    static std::vector<int> marks (int offset, float height);
+    /** Valores que se marcan en la escala, ya en esa unidad. */
+    static std::vector<int> marks (const MeterStyle::Unit&, float height);
 
 private:
     void timerCallback() override;
+    int bars() const;                                   // la sonoridad es una sola, de los dos canales
 
+    const void* lastUnit = nullptr;
     float maximum = -100.0f;                            // pico mas alto desde el ultimo clic
     float level[2] { -100.0f, -100.0f }, hold[2] { -100.0f, -100.0f };
     int holdTicks[2] { 0, 0 };

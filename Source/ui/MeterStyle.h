@@ -1,15 +1,26 @@
 #pragma once
 
 #include "AppContext.h"
+#include "engine/MeterDetector.h"
 
 namespace txs
 {
 
-/** Ancho, unidades y colores de los medidores. Del equipo, no de la sesion. La lectura es siempre de pico de muestra;
-    las unidades solo cambian donde esta el cero de la escala. */
+/** Ancho, unidades y colores de los medidores. Del equipo, no de la sesion. Cada unidad dice que se mide (pico, RMS,
+    sonoridad, VU, PPM), donde esta el cero y que parte de la escala se ve. */
 namespace MeterStyle
 {
-    struct Unit { const char* id; const char* name; const char* label; int offset; };   // valor mostrado = dBFS + offset
+    struct Unit
+    {
+        const char* id; const char* name; const char* label;
+        int offset;                                     // valor mostrado = dBFS + offset
+        const char* group = "";
+        MeterDetector::Kind kind = MeterDetector::Kind::peak;
+        float bottom = -60.0f, knee = -20.0f, top = 6.0f, kneeAt = 0.45f;      // dBFS; por encima de knee, mas resolucion
+        float midFrom = 0.0f, highFrom = 0.0f;          // dBFS; iguales: las zonas de color son las de los ajustes
+
+        float toProportion (float db) const;
+    };
     const std::vector<Unit>& units();
 
     struct Palette { const char* id; const char* name; juce::uint32 low, mid, high; };
@@ -30,6 +41,12 @@ namespace MeterStyle
     void load (juce::PropertiesFile&);
 
     const Unit& unit();
+
+    /** Zonas de color de la unidad (dBFS). En LUFS, segun el objetivo de la sesion. */
+    juce::Range<float> zones();
+    void setLoudnessTarget (float lufs);
+
+    juce::PopupMenu unitMenu (std::function<void (juce::String id)> choose);
     int channelWidth();                                 // ancho del medidor de un canal, con su escala
     juce::ChangeBroadcaster& changes();
 

@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.27.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.28.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -103,6 +103,7 @@ juce_add_binary_data(TxStudioData
 # Edicion y grabacion (S2c): sin interfaz, tambien en las pruebas del motor
 set(TXSTUDIO_S2C_SOURCES
     Source/engine/Autosave.cpp
+    Source/engine/MeterDetector.cpp
     Source/engine/Video.cpp
     Source/engine/VideoFile.cpp
     Source/engine/ClockLink.cpp

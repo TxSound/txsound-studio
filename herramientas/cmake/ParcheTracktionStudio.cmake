@@ -214,6 +214,20 @@ function(txs_parche_tracktion_control_room TE_DIR)
     file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
 endfunction()
 
+# Medidores (0.28): un cliente del medidor de nivel puede recibir la senal, para medir RMS, LUFS, VU o PPM.
+function(txs_parche_tracktion_medidores TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_medidores_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    _txs_cambiar("${TE_DIR}/playback/tracktion_LevelMeasurer.h" "        int getNumChannelsUsed() const noexcept;\n"
+                 "        /** TxSound: la senal que se mide, en el hilo de audio. Se pone antes de addClient. */\n        std::function<void (const juce::AudioBuffer<float>&, int start, int num)> txsTap;\n\n        int getNumChannelsUsed() const noexcept;\n")
+    _txs_cambiar("${TE_DIR}/playback/tracktion_LevelMeasurer.cpp" "    if (clients.isEmpty())\n        return;\n\n    auto numChans = std::min ((int) Client::maxNumChannels, buffer.getNumChannels());"
+                 "    if (clients.isEmpty())\n        return;\n\n    for (auto c : clients)\n        if (c->txsTap)\n            c->txsTap (buffer, start, numSamples);\n\n    auto numChans = std::min ((int) Client::maxNumChannels, buffer.getNumChannels());")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
 # Tomas seguras (0.18.1).
 #   - Al empezar a grabar, el temporizador del transporte podia ver el cabezal «ni pendiente ni en marcha» (entre las dos
 #     instrucciones que lo arrancan) y parar la grabacion recien empezada.
@@ -241,6 +255,7 @@ function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     set(te "${TRACKTION_MODULES_DIR}/tracktion_engine")
     txs_parche_tracktion_escucha("${te}")
     txs_parche_tracktion_control_room("${te}")
+    txs_parche_tracktion_medidores("${te}")
     txs_parche_tracktion_tomas("${te}")
     txs_parche_tracktion_tomas_seguras("${te}")
     txs_parche_tracktion_muestra("${te}")

@@ -9,6 +9,7 @@ namespace MeterStyle
 {
 const std::vector<Unit>& units()
 {
+    using Kind = MeterDetector::Kind;
     static const std::vector<Unit> u {
         { "dbfs",  "dBFS (0 = tope digital)",                          "dBFS", 0 },
         { "ebu",   "dBu, alineación EBU (0 dBFS = +18 dBu)",           "dBu",  18 },
@@ -17,6 +18,19 @@ const std::vector<Unit>& units()
         { "ref18", "Referencia -18 (0 = -18 dBFS)",                    "-18",  18 },
         { "ref14", "Referencia -14 (0 = -14 dBFS)",                    "-14",  14 },
         { "ref12", "Referencia -12 (0 = -12 dBFS)",                    "-12",  12 },
+
+        { "rms",   "RMS, 300 ms (dBFS)",                               "RMS",  0,  "RMS y K-System", Kind::rms },
+        { "k20",   "K-20 (0 = -20 dBFS): mezcla con mucha dinámica",   "K-20", 20, "RMS y K-System", Kind::kSystem, -60.0f, -30.0f, 0.0f, 0.30f, -20.0f, -16.0f },
+        { "k14",   "K-14 (0 = -14 dBFS): música",                      "K-14", 14, "RMS y K-System", Kind::kSystem, -54.0f, -24.0f, 0.0f, 0.30f, -14.0f, -10.0f },
+        { "k12",   "K-12 (0 = -12 dBFS): radio y emisión",             "K-12", 12, "RMS y K-System", Kind::kSystem, -52.0f, -22.0f, 0.0f, 0.30f, -12.0f, -8.0f },
+
+        { "lufsm", "LUFS momentánea (400 ms)",                         "LUFS M", 0, "Sonoridad", Kind::momentary, -54.0f, -36.0f, 0.0f, 0.25f },
+        { "lufss", "LUFS a corto plazo (3 s)",                         "LUFS S", 0, "Sonoridad", Kind::shortTerm, -54.0f, -36.0f, 0.0f, 0.25f },
+
+        { "vu18",  "VU (0 VU = -18 dBFS, EBU)",                        "VU",   18, "VU y PPM", Kind::vu, -40.0f, -25.0f, -13.0f, 0.35f, -21.0f, -18.0f },
+        { "vu20",  "VU (0 VU = -20 dBFS, SMPTE)",                      "VU",   20, "VU y PPM", Kind::vu, -42.0f, -27.0f, -15.0f, 0.35f, -23.0f, -20.0f },
+        { "ppm",   "PPM EBU, tipo II (0 = -18 dBFS)",                  "PPM",  18, "VU y PPM", Kind::ppmEbu, -36.0f, -30.0f, -2.0f, 0.15f, -18.0f, -9.0f },
+        { "ppmdin", "PPM DIN, tipo I (dBFS)",                          "PPM",  0,  "VU y PPM", Kind::ppmDin, -60.0f, -20.0f, 3.0f, 0.45f, -18.0f, -9.0f },
     };
     return u;
 }
@@ -46,6 +60,45 @@ const Unit& unit()
     return units().front();
 }
 
+static float& loudnessTarget()                  { static float t = -23.0f; return t; }
+void setLoudnessTarget (float t)                { loudnessTarget() = t; }
+
+juce::Range<float> zones()
+{
+    auto& u = unit();
+
+    if (MeterDetector::isLoudness (u.kind))
+        return { loudnessTarget() - 1.0f, loudnessTarget() + 1.0f };        // amarillo: en el objetivo
+
+    return u.highFrom != u.midFrom ? juce::Range<float> (u.midFrom, u.highFrom) : juce::Range<float> (get().midFrom, get().highFrom);
+}
+
+float Unit::toProportion (float db) const
+{
+    // Escala de mesa: mas resolucion arriba
+    db = juce::jlimit (bottom, top, db);
+    return db >= knee ? juce::jmap (db, knee, top, kneeAt, 1.0f) : juce::jmap (db, bottom, knee, 0.0f, kneeAt);
+}
+
+juce::PopupMenu unitMenu (std::function<void (juce::String)> choose)
+{
+    juce::PopupMenu m;
+    juce::String group ("-");
+
+    for (auto& u : units())
+    {
+        if (group != u.group)
+        {
+            group = u.group;
+            m.addSectionHeader (group.isEmpty() ? T ("Pico") : T (u.group));
+        }
+
+        m.addItem (T (u.name), true, &unit() == &u, [choose, id = juce::String (u.id)] { choose (id); });
+    }
+
+    return m;
+}
+
 static Settings checked (Settings s)
 {
     s.width = juce::jlimit (0, 2, s.width);
@@ -57,6 +110,7 @@ static Settings checked (Settings s)
 void set (const Settings& s, juce::PropertiesFile& props)
 {
     current() = checked (s);
+    MeterDetector::setKind (unit().kind);
     auto& c = current();
     props.setValue ("txMeters", juce::StringArray { juce::String (c.width), c.unit, c.low.toString(), c.mid.toString(), c.high.toString(),
                                                     juce::String (c.midFrom), juce::String (c.highFrom), c.gradient ? "1" : "0" }.joinIntoString (";"));
@@ -71,6 +125,8 @@ void load (juce::PropertiesFile& props)
     if (v.size() == 8)
         current() = checked ({ v[0].getIntValue(), v[1], juce::Colour::fromString (v[2]).withAlpha (1.0f), juce::Colour::fromString (v[3]).withAlpha (1.0f),
                                juce::Colour::fromString (v[4]).withAlpha (1.0f), v[5].getFloatValue(), v[6].getFloatValue(), v[7] == "1" });
+
+    MeterDetector::setKind (unit().kind);
 }
 
 static bool isPalette (const Palette& p)
@@ -84,13 +140,10 @@ void showMenu (AppContext& ctx)
 {
     auto& props = ctx.studio.getEngine().getPropertyStorage().getPropertiesFile();
     auto change = [&props] (auto edit) { auto s = get(); edit (s); set (s, props); };
-    juce::PopupMenu menu, widths, unitMenu, colours;
+    juce::PopupMenu menu, widths, colours;
 
     for (int i = 0; i < 3; ++i)
         widths.addItem (widthNames[i], true, get().width == i, [change, i] { change ([i] (auto& s) { s.width = i; }); });
-
-    for (auto& u : units())
-        unitMenu.addItem (T (u.name), true, &unit() == &u, [change, id = juce::String (u.id)] { change ([id] (auto& s) { s.unit = id; }); });
 
     for (auto& p : palettes())
         colours.addItem (T (p.name), true, isPalette (p), [change, &p]
@@ -99,7 +152,7 @@ void showMenu (AppContext& ctx)
         });
 
     menu.addSubMenu ("Ancho de los medidores", widths);
-    menu.addSubMenu ("Unidades", unitMenu);
+    menu.addSubMenu ("Unidades", unitMenu ([change] (juce::String id) { change ([id] (auto& s) { s.unit = id; }); }));
     menu.addSubMenu ("Colores", colours);
     menu.addSeparator();
     menu.addItem (T ("Ajustes de medidores…"), [&ctx] { Dialogs::showSettings (ctx, Dialogs::SettingsTab::meters, {}); });
@@ -162,6 +215,7 @@ namespace
                 phase += 0.012f;
                 return juce::jmap (0.5f + 0.5f * std::sin (phase + (float) c * 0.4f), -50.0f, 1.0f);
             };
+            meter.reading = [this] (int c) { return juce::jmap (0.5f + 0.5f * std::sin (phase + (float) c * 0.4f), MeterStyle::unit().bottom, MeterStyle::unit().top - 2.0f); };
             addAndMakeVisible (meter);
         }
 
@@ -178,7 +232,14 @@ namespace
 MeterSettings::MeterSettings (AppContext& c) : ctx (c)
 {
     for (int i = 0; i < 3; ++i) width.addItem (MeterStyle::widthNames[i], i + 1);
-    for (auto& u : MeterStyle::units()) unit.addItem (T (u.name), unit.getNumItems() + 1);
+    juce::String group;
+    for (auto& u : MeterStyle::units())
+    {
+        if (group != u.group) unit.addSectionHeading (T (u.group));
+        group = u.group;
+        unit.addItem (T (u.name), unit.getNumItems() + 1);
+    }
+
     for (auto& p : MeterStyle::palettes()) palette.addItem (T (p.name), palette.getNumItems() + 1);
 
     for (auto* s : { &mid, &high })
@@ -206,8 +267,8 @@ MeterSettings::MeterSettings (AppContext& c) : ctx (c)
         refresh();
     };
     gradient.onClick = [this] { apply(); };
-    info.setText (T ("Valen para todos los canales, el master y la escucha. El medidor lee siempre picos de muestra; las unidades "
-                     "cambian dónde está el cero. La luz de arriba avisa de que se ha llegado a 0 dBFS (clic en el medidor: apagarla)."), juce::dontSendNotification);
+    info.setText (T ("Valen para todos los canales, el master y la escucha. En RMS y K-System, la raya blanca es el pico. En LUFS, "
+                     "el amarillo marca el objetivo de la sesión (±1 LU). K-System, VU y PPM traen sus propias zonas de color. La luz de arriba avisa de que se ha llegado a 0 dBFS (clic en el medidor: apagarla)."), juce::dontSendNotification);
     info.setColour (juce::Label::textColourId, txui::dim);
     info.setJustificationType (juce::Justification::topLeft);
     preview = std::make_unique<Preview>();
@@ -239,6 +300,7 @@ void MeterSettings::refresh()
     auto& s = MeterStyle::get();
     width.setSelectedItemIndex (s.width, juce::dontSendNotification);
     unit.setSelectedItemIndex ((int) (&MeterStyle::unit() - MeterStyle::units().data()), juce::dontSendNotification);
+    for (auto* k : { &mid, &high }) k->setEnabled (MeterStyle::unit().midFrom == MeterStyle::unit().highFrom && ! MeterDetector::isLoudness (MeterStyle::unit().kind));
     mid.setValue (s.midFrom, juce::dontSendNotification);
     high.setValue (s.highFrom, juce::dontSendNotification);
     gradient.setToggleState (s.gradient, juce::dontSendNotification);
@@ -278,7 +340,7 @@ void MeterSettings::resized()
     line (highLabel, high);
     gradient.setBounds (r.removeFromTop (30).withTrimmedLeft (146));
     r.removeFromTop (12);
-    info.setBounds (r.removeFromTop (110));
+    info.setBounds (r.removeFromTop (130));
 }
 
 } // namespace txs

@@ -902,12 +902,22 @@ int main (int argc, char** argv)
                 for (auto& u : MeterStyle::units())
                     for (float alto : { 120.0f, 300.0f, 700.0f })
                     {
-                        const auto m = LevelMeter::marks (u.offset, alto);
-                        cero = cero && std::find (m.begin(), m.end(), 0) != m.end();
+                        const auto m = LevelMeter::marks (u, alto);
+                        cero = cero && ((float) -u.offset > u.top - 0.5f || std::find (m.begin(), m.end(), 0) != m.end());
                         for (size_t i = 1; i < m.size(); ++i)
-                            cabe = cabe && alto * (LevelMeter::dbToProportion ((float) (m[i - 1] - u.offset)) - LevelMeter::dbToProportion ((float) (m[i] - u.offset))) > 12.0f;
+                            cabe = cabe && alto * (u.toProportion ((float) (m[i - 1] - u.offset)) - u.toProportion ((float) (m[i] - u.offset))) > 12.0f;
                     }
                 ver (cabe && cero, "la escala lleva su cero en todas las unidades y las cifras no se pisan");
+                for (auto id : { "k14", "lufsm", "vu18", "ppm" })
+                {
+                    auto otro = antes;
+                    otro.width = 2;
+                    otro.unit = id;
+                    MeterStyle::set (otro, ajustes);
+                    r.esperar (100);
+                    ver (juce::String (id) == MeterStyle::unit().id && MeterDetector::kind() == MeterStyle::unit().kind, "al elegir la unidad cambia lo que se mide", id);
+                    foto (("47-medidor-" + juce::String (id) + ".png").toRawUTF8());
+                }
                 MeterStyle::set (antes, ajustes);
                 r.esperar (100);
 

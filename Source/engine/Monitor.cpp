@@ -1,4 +1,5 @@
 #include "Monitor.h"
+#include "MeterDetector.h"
 #include "ui/Text.h"
 
 using tx::T;
@@ -17,6 +18,7 @@ namespace
 
     // Los lee el hilo de audio
     std::atomic<float> levelDb { 0.0f }, peaks[2] { 0.0f, 0.0f };
+    MeterDetector& detector()       { static MeterDetector d; return d; }
     std::atomic<bool> dimOn { false }, monoOn { false }, muteOn { false };
 
     float targetGain()
@@ -231,6 +233,8 @@ float Monitor::getAndResetPeak (int channel)
     return juce::Decibels::gainToDecibels (peaks[juce::jlimit (0, 1, channel)].exchange (0.0f), -100.0f);
 }
 
+float Monitor::getReading (int channel)     { return detector().get (channel); }
+
 //==============================================================================
 const char* MonitorControlPlugin::xmlTypeName = "txmonitor";
 
@@ -284,6 +288,9 @@ void MonitorControlPlugin::applyToBuffer (const te::PluginRenderContext& fc)
         auto prev = peaks[c].load();
         while (p > prev && ! peaks[c].compare_exchange_weak (prev, p)) {}
     }
+
+    if (channels > 0)
+        detector().process (b.getReadPointer (0, start), channels > 1 ? b.getReadPointer (1, start) : nullptr, n, sampleRate);
 
     if (channels == 1)
         peaks[1] = peaks[0].load();
