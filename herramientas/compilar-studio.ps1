@@ -38,6 +38,11 @@ if (-not $SoloInstalador) {
     if ($LASTEXITCODE -ne 0) { throw "Fallo al compilar (ver $log)" }
 }
 
+# El .exe tiene que llevar la misma version que el instalador
+$exe = Join-Path $repo "build\TxStudio_artefacts\Release\TxSound Studio.exe"
+$versionExe = (Get-Item $exe).VersionInfo.FileVersion
+if ($versionExe -ne $version) { throw "TxSound Studio.exe lleva la version $versionExe y deberia ser la $version" }
+
 $iscc = @((Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"), (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe")) |
     Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw "No se encuentra ISCC.exe de Inno Setup 6" }

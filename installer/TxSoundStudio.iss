@@ -11,6 +11,7 @@
 AppId={{F9F692A8-B7B7-47CF-9838-DD5675A7934A}
 AppName=TxSound Studio
 AppVersion={#AppVersion}
+VersionInfoVersion={#AppVersion}
 AppVerName=TxSound Studio {#AppVersion}
 AppPublisher=TxSound
 AppPublisherURL=https://txsound.es

@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.19.1 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.19.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -73,6 +73,16 @@ add_subdirectory(common)
 # ---------------------------------------------------------------------------
 set(TXSTUDIO_PRODUCT_NAME "TxSound Studio")
 
+# JUCE no rehace el recurso de Windows (version, nombre y empresa del .exe) al cambiar la version: solo mira el icono.
+# Con esto depende tambien de Info.txt, donde JUCE escribe esos datos al configurar.
+function(txs_recurso_al_dia target)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
+        get_target_property(_dir ${target} JUCE_GENERATED_SOURCES_DIRECTORY)
+        get_target_property(_info ${target} JUCE_INFO_FILE)
+        add_custom_command(OUTPUT "${_dir}/${target}_resources.rc" APPEND DEPENDS "${_info}")
+    endif()
+endfunction()
+
 juce_add_gui_app(TxStudio
     PRODUCT_NAME "${TXSTUDIO_PRODUCT_NAME}"
     COMPANY_NAME "TxSound"
@@ -82,6 +92,7 @@ juce_add_gui_app(TxStudio
     MICROPHONE_PERMISSION_TEXT "Grabacion de audio"
     NEEDS_CURL FALSE
     NEEDS_WEB_BROWSER FALSE)
+txs_recurso_al_dia(TxStudio)
 
 juce_add_binary_data(TxStudioData
     SOURCES
@@ -213,6 +224,7 @@ endif()
 option(TXSTUDIO_ENGINE_TESTS "Compilar TxStudioEngineTests" ON)
 if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     juce_add_console_app(TxStudioEngineTests PRODUCT_NAME "TxStudioEngineTests")
+    txs_recurso_al_dia(TxStudioEngineTests)
     target_sources(TxStudioEngineTests PRIVATE
         Tests/EngineTests.cpp Tests/EdicionTests.cpp Tests/AutomatizacionTests.cpp Tests/MezclaTests.cpp Tests/ExportarTests.cpp Tests/AutoguardadoTests.cpp Tests/TomasSegurasTests.cpp Tests/PlantillasTests.cpp ${TXSTUDIO_S2C_SOURCES} Source/engine/SessionTimecode.cpp Source/engine/Timecode.cpp Source/engine/Markers.cpp
         Source/engine/Templates.cpp Source/engine/Routing.cpp Source/engine/TrackHelpers.cpp Source/engine/MeterTapPlugin.cpp Source/engine/Monitor.cpp
@@ -238,6 +250,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
 
     # Interfaz completa con raton simulado dentro del programa (ventana fuera de la pantalla)
     juce_add_console_app(TxStudioUiTests PRODUCT_NAME "TxStudioUiTests")
+    txs_recurso_al_dia(TxStudioUiTests)
     target_sources(TxStudioUiTests PRIVATE Tests/UiTests.cpp Tests/EdicionTests.cpp ${TXSTUDIO_APP_SOURCES})
     target_include_directories(TxStudioUiTests PRIVATE Source common/Source)
     target_compile_definitions(TxStudioUiTests PRIVATE ${_txdefs} JUCE_ASIO=0)

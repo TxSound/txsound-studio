@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 22 dic 2026 · Versión en curso: **0.19.1** (rama `s2s-ayuda`, sobre `s2r-plantillas`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 22 dic 2026 · Versión en curso: **0.19.2** (rama `s2t-version-exe`, sobre `s2s-ayuda`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -69,6 +69,13 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.19.2 — Versión del .exe (rama `s2t-version-exe`, 22 dic 2026)
+
+- **`TxSound Studio.exe` decía 0.1.1** en Propiedades > Detalles desde el 18 de diciembre, aunque el instalador y la aplicación iban al día. JUCE solo rehacía ese recurso si cambiaba el icono; ahora también al cambiar la versión.
+- El instalador lleva también su «Versión del archivo», que salía vacía.
+- `compilar-studio.ps1` se para si la versión del .exe no coincide con la del instalador.
+- Sin cambios en el funcionamiento de Studio.
 
 ### 0.19.1 — Ayuda y textos al día (rama `s2s-ayuda`, 22 dic 2026)
 
