@@ -10,6 +10,7 @@
 #include "engine/Controllers.h"
 #include "engine/HuiSurface.h"
 #include "engine/StudioMackie.h"
+#include "Pila.h"
 #include "engine/FaderCalibrator.h"
 #include "MackieEmulator.h"
 #include "Comun.h"
@@ -631,6 +632,13 @@ static int pruebasBase()
 int main (int argc, char** argv)
 {
     std::setvbuf (stdout, nullptr, _IONBF, 0);
+    juce::SystemStats::setApplicationCrashHandler ([] (void* ep)
+    {
+        std::printf ("FALLO  cierre inesperado en el hilo %s\n", juce::MessageManager::existsAndIsCurrentThread() ? "principal" : "secundario");
+        imprimirPila (ep);
+        std::fflush (stdout);
+        std::_Exit (3);
+    });
     juce::ScopedJuceInitialiser_GUI juce;
     const juce::String que (argc > 1 ? argv[1] : "");
 

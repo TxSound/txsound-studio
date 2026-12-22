@@ -26,6 +26,7 @@
 #include "ui/UiScale.h"
 #include "ui/HelpBar.h"
 #include "ui/InfoBar.h"
+#include "ui/SyncKey.h"
 #include "ui/VideoWindow.h"
 #include "ui/VideoImport.h"
 #include "engine/VideoFile.h"
@@ -358,6 +359,55 @@ int main (int argc, char** argv)
             vista->rebuildIfNeeded();
             vista->selectTrack (loc);
             r.esperar (200);
+        }
+
+        // --- Clips a otra pista en sincronia (0.25)
+        {
+            auto clip = [&] { return te::Clip::Ptr (loc->getClips().getFirst()); };
+            const auto id = clip()->itemID;
+            const double sitio = inicio (clip());
+            const float px = x (sitio + 1.0), y = fila (1) + 10;
+            auto enInvitada = [&] { for (auto c : inv->getClips()) if (c->itemID == id) return te::Clip::Ptr (c); return te::Clip::Ptr(); };
+            auto deshacer = [&] { e.getUndoManager().undo(); r.esperar (200); };
+            auto caso = [&] (const char* que, int mods, bool quieto)
+            {
+                r.arrastrar (px, y, px + 60.0f, fila (2) + 10, mods);
+                auto c = enInvitada();
+                ver (c != nullptr && (std::abs (inicio (c) - sitio) < 1.0e-9) == quieto, que, c != nullptr ? juce::String (inicio (c), 4) : juce::String ("no ha cambiado de pista"));
+                deshacer();
+                ver (enInvitada() == nullptr && clip() != nullptr && std::abs (inicio (clip()) - sitio) < 1.0e-9, "  y deshacer lo devuelve");
+            };
+            r.clic (px, y);
+            caso ("arrastrar en diagonal: cambia de pista y de sitio", 0, false);
+            SyncKey::fakeWindowsKey = true;
+            caso ("con la tecla Windows: solo cambia de pista", 0, true);
+            SyncKey::fakeWindowsKey = false;
+            ver (! SyncKey::usesCtrl(), "perfil de Pro Tools: Ctrl sigue siendo para saltarse la rejilla");
+            Shortcuts::applyProfile (commands, "cubase");
+            ver (SyncKey::usesCtrl(), "perfil de Nuendo: Ctrl es la tecla de sincronia");
+            caso ("perfil de Nuendo, Ctrl: solo cambia de pista", juce::ModifierKeys::ctrlModifier, true);
+
+            // Ctrl desde antes de pulsar, como en Nuendo
+            auto& sel = studio.getSelectionManager();
+            sel.deselectAll();
+            r.ahora += juce::RelativeTime::seconds (1.0);
+            const int ctrl = juce::ModifierKeys::ctrlModifier, boton = ctrl | juce::ModifierKeys::leftButtonModifier;
+            r.mover (px, y, ctrl);
+            r.evento (px, y, boton);
+            for (int i = 1; i <= 5; ++i) r.mover (px + 12.0f * (float) i, y + (fila (2) - fila (1)) * (float) i / 5.0f, boton);
+            foto ("45-en-sincronia.png");
+            r.evento (px + 60.0f, y + fila (2) - fila (1), ctrl);
+            r.esperar (150);
+            ver (enInvitada() != nullptr && std::abs (inicio (enInvitada()) - sitio) < 1.0e-9, "y con Ctrl pulsado desde el principio");
+            deshacer();
+            sel.deselectAll();
+            r.clic (px, y, ctrl);
+            ver (sel.isSelected (clip().get()), "Ctrl + clic sin arrastrar lo suma a la seleccion");
+            r.clic (px, y, ctrl);
+            ver (! sel.isSelected (clip().get()), "y otra vez lo quita");
+            Shortcuts::applyProfile (commands, "protools");
+            cl = loc->getClips().getFirst();
+            ci = inv->getClips().getFirst();
         }
 
         // --- Edicion (0.8)

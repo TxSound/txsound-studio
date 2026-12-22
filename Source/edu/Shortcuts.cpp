@@ -1,4 +1,5 @@
 #include "Shortcuts.h"
+#include "ui/SyncKey.h"
 #include "ui/Text.h"
 
 namespace txs::Shortcuts
@@ -432,6 +433,7 @@ void applyProfile (juce::ApplicationCommandManager& cm, const juce::String& id)
 {
     auto* km = cm.getKeyMappings();
     km->clearAllKeyPresses();
+    SyncKey::setProfile (id, findOwn (id) != nullptr ? findOwn (id)->base : juce::String());
 
     for (auto& b : bindingsOf (id))
         km->addKeyPress (b.cmd, b.key);

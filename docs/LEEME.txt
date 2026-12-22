@@ -58,6 +58,8 @@ Editar
 - Normalizar clip: por pico, RMS o LUFS integrados.
 - Ctrl o Mayús + clic en la cabecera: elegir varias pistas. Lo que hagas en una (mover, altura,
   color, R/S/M, borrar) vale para todas. Alt + clic en un botón: solo esa.
+- Llevar un clip a otra pista sin moverlo en el tiempo: arrastrar con la tecla Windows (Pro Tools) o
+  con Ctrl (Cubase/Nuendo).
 
 Timecode y marcadores
 ---------------------

@@ -1,4 +1,5 @@
 #include "EditView.h"
+#include "SyncKey.h"
 #include "engine/VideoFile.h"
 #include "engine/TrackHelpers.h"
 #include "engine/Markers.h"
@@ -1056,7 +1057,7 @@ public:
         // Seleccionado o arrastrandose: su TC de inicio (para colocar a ojo y comprobar el spot)
         const auto name = (ClipGain::isInverted (clip) ? T ("Ø  ") : juce::String()) + clip.getName();
         const auto title = selected || &clip == dragClip.get()
-                         ? name + "   " + SessionTc::format (clip.edit, clip.getPosition().getStart().inSeconds())
+                         ? name + (inSync && &clip == dragClip.get() ? T ("   EN SINCRONÍA ") : juce::String ("   ")) + SessionTc::format (clip.edit, clip.getPosition().getStart().inSeconds())
                          : name;
         g.drawText (title, titleBar.reduced (5.0f, 0.0f), juce::Justification::centredLeft, true);
 
@@ -1571,7 +1572,10 @@ public:
 
         // Mayus o Ctrl + clic: anade o quita el clip de la seleccion (varios clips para colocar o hacer ciclo)
 
-        if (m.mods.isShiftDown() || m.mods.isCommandDown())
+        // Perfil de Nuendo: Ctrl + clic hace lo mismo, pero al soltar: si se arrastra, es para llevarlo a otra pista en sincronia
+        toggleOnUp = SyncKey::usesCtrl() && m.mods.isCommandDown() && ! m.mods.isShiftDown() && ! m.mods.isPopupMenu() && h.mode == Mode::move;
+
+        if (! toggleOnUp && (m.mods.isShiftDown() || m.mods.isCommandDown()))
         {
             if (sel.isSelected (h.clip)) sel.deselect (h.clip);
             else                         sel.addToSelection (h.clip);
@@ -1582,7 +1586,7 @@ public:
 
         // Clic derecho sobre un clip ya seleccionado: el menu actua sobre toda la seleccion
         // Tambien al arrastrar un clip de una seleccion: se mueven todos (si solo se hace clic, queda ese)
-        if (! ((m.mods.isPopupMenu() || h.mode == Mode::move) && sel.isSelected (h.clip)))
+        if (! toggleOnUp && ! ((m.mods.isPopupMenu() || h.mode == Mode::move) && sel.isSelected (h.clip)))
             sel.selectOnly (h.clip);
 
         if (m.mods.isPopupMenu())
@@ -1600,7 +1604,7 @@ public:
         origOffset = pos.getOffset().inSeconds();
         origFadeIn = h.clip->getFadeIn().inSeconds();
         origFadeOut = h.clip->getFadeOut().inSeconds();
-        block = ClipOps::movable (sel);
+        block = toggleOnUp && ! sel.isSelected (h.clip) ? ClipOps::Clips { h.clip } : ClipOps::movable (sel);
         blockOffset = origStart - ClipOps::startOf (block);
         carried = Automation::ClipMove (block);
         e->getUndoManager().beginNewTransaction ("Editar clip");
@@ -1651,6 +1655,9 @@ public:
         if (std::abs (m.getDistanceFromDragStartX()) < 3 && std::abs (m.getDistanceFromDragStartY()) < 3 && ! m.mouseWasDraggedSinceMouseDown())
             return;
 
+        if (std::exchange (toggleOnUp, false) && ! owner.ctx.selection().isSelected (dragClip.get()))
+            owner.ctx.selection().selectOnly (dragClip.get());
+
         const double dt = m.getDistanceFromDragStartX() / owner.pixelsPerSecond;
         auto snapped = [&] (double t) { return owner.snap (dragClip->edit, t, m.mods); };
         const double len = origEnd - origStart;
@@ -1661,7 +1668,9 @@ public:
             case Mode::move:
             {
                 // El clip arrastrado cae en la rejilla; los demas seleccionados conservan su distancia
-                ClipOps::moveTo (block, snapped (origStart + dt) - blockOffset);
+                // En sincronia: solo cambia de pista, y vuelve a su sitio exacto aunque ya se hubiera movido
+                inSync = SyncKey::isDown (m.mods);
+                ClipOps::moveTo (block, (inSync ? origStart : snapped (origStart + dt)) - blockOffset);
                 dragging = true;
                 updateShift (m.y);
                 break;
@@ -1707,7 +1716,13 @@ public:
         if (autoEditor.mouseUp (m))
             return repaint();
 
-        if (dragClip != nullptr && mode == Mode::move && ! m.mouseWasDraggedSinceMouseDown() && block.size() > 1)
+        if (std::exchange (toggleOnUp, false) && dragClip != nullptr)
+        {
+            auto& sel = owner.ctx.selection();
+            if (sel.isSelected (dragClip.get())) sel.deselect (dragClip.get());
+            else                                 sel.addToSelection (dragClip.get());
+        }
+        else if (dragClip != nullptr && mode == Mode::move && ! m.mouseWasDraggedSinceMouseDown() && block.size() > 1)
             owner.ctx.selection().selectOnly (dragClip.get());
 
         if (dragClip != nullptr && mode == Mode::move && trackShift != 0 && shiftAllowed)
@@ -1757,7 +1772,7 @@ public:
 
         trackShift = 0;
         joinRow = -1;
-        dragging = false;
+        dragging = inSync = false;
 
         if (mode == Mode::cursor && owner.hasTimeSelection())
             if (auto e = owner.ctx.edit(); e != nullptr && ! e->getTransport().isPlaying())
@@ -1931,7 +1946,7 @@ private:
     Mode mode = Mode::none;
     int dragTrackIndex = -1, trackShift = 0;    // trackShift: pistas que sube o baja lo que se arrastra
     int joinRow = -1;               // pista estereo en la que se van a unir como L y R, o -1
-    bool shiftAllowed = true, dragging = false;
+    bool shiftAllowed = true, dragging = false, inSync = false, toggleOnUp = false;
     double origStart = 0, origEnd = 0, origOffset = 0, origFadeIn = 0, origFadeOut = 0;
 
     std::atomic<bool> closing { false };

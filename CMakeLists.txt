@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.24.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.25.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -143,6 +143,7 @@ set(TXSTUDIO_APP_SOURCES
     Source/ui/EditToolbar.cpp
     Source/ui/AutoLanes.cpp
     Source/ui/InfoBar.cpp
+    Source/ui/SyncKey.cpp
     Source/ui/TransportBar.cpp
     Source/ui/EditView.cpp
     Source/ui/MixerView.cpp

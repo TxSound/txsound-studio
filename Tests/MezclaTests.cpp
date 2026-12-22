@@ -251,6 +251,8 @@ static void pruebasControlRoom()
 
     tr.stop (false, false);
     tarjeta.stopThread (2000);
+    p = nullptr;            // antes que la sesion: al destruirse la usan
+    pista = nullptr;
     monitor.reset();
     edit.reset();
     dir.deleteRecursively();

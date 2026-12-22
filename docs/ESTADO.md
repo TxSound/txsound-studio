@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 22 dic 2026 · Versión en curso: **0.24.0** (rama `s4b-varias-pistas`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 22 dic 2026 · Versión en curso: **0.25.0** (rama `s4c-mover-en-sincronia`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -70,6 +70,13 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.25.0 — Mover clips a otra pista sin que cambien de tiempo (rama `s4c-mover-en-sincronia`, 22 dic 2026)
+
+- Al arrastrar un clip a otra pista con la **tecla Windows** (perfil de Pro Tools) o **Ctrl** (perfil de Cubase/Nuendo), se queda exactamente en su tiempo. La tecla se puede pulsar o soltar a mitad del arrastre.
+- La tecla Windows vale con todos los perfiles y, usada así, no abre el menú Inicio.
+- Con varios clips elegidos, todos conservan su sitio.
+- **Qué probar:** con el perfil de Nuendo, Ctrl + arrastrar un clip dos pistas más abajo moviendo también el ratón en horizontal; lo mismo con la tecla Windows y el perfil de Pro Tools; comprobar que al soltarla no se abre Inicio.
 
 ### 0.24.0 — Varias pistas a la vez (rama `s4b-varias-pistas`, 22 dic 2026)
 
