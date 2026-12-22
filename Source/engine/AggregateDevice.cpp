@@ -1,4 +1,5 @@
 #include "AggregateDevice.h"
+#include <algorithm>
 
 namespace txs
 {
@@ -616,6 +617,8 @@ std::vector<AggregateCard> AggregateDeviceType::getSuggestedCards() const
         r.push_back (c);
     }
 
+    // Primero las que tienen entrada y salida
+    std::stable_partition (r.begin(), r.end(), [] (const AggregateCard& c) { return c.input.isNotEmpty() && c.output.isNotEmpty(); });
     return r;
 }
 

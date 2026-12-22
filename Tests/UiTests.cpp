@@ -16,6 +16,7 @@
 #include "engine/TrackHelpers.h"
 #include "ui/ExportDialog.h"
 #include "ui/MainComponent.h"
+#include "Pila.h"
 #include "ui/LevelMeter.h"
 #include "ui/MarkerWindow.h"
 #include "ui/MeterStyle.h"
@@ -43,8 +44,7 @@ struct Raton
 
     void evento (float x, float y, juce::ModifierKeys m)
     {
-        juce::ModifierKeys::currentModifiers = juce::ModifierKeys::currentModifiers.withoutFlags (juce::ModifierKeys::allKeyboardModifiers)
-                                                   .withFlags (m.getRawFlags() & juce::ModifierKeys::allKeyboardModifiers);     // JUCE toma las teclas de aqui
+        juce::ModifierKeys::currentModifiers = m;      // JUCE toma las teclas de aqui, y Tracktion, si hay un boton pulsado (mientras, no parte el deshacer)
         ahora = juce::jmax (juce::Time::getCurrentTime(), ahora + juce::RelativeTime::milliseconds (10));
         c.getPeer()->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, { x, y }, m,
                                        juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, ahora.toMilliseconds());
@@ -88,10 +88,12 @@ int main (int argc, char** argv)
 {
     // Si algo se cierra de golpe, que se sepa donde
     std::setvbuf (stdout, nullptr, _IONBF, 0);
-    juce::SystemStats::setApplicationCrashHandler ([] (void*)
+    juce::SystemStats::setApplicationCrashHandler ([] (void* ep)
     {
         std::printf ("FALLO  cierre inesperado en el hilo %s\n%s\n", juce::MessageManager::existsAndIsCurrentThread() ? "principal" : "secundario",
                      juce::SystemStats::getStackBacktrace().toRawUTF8());
+        imprimirPila (ep);
+        std::fflush (stdout);
         std::_Exit (3);
     });
     juce::ScopedJuceInitialiser_GUI init;

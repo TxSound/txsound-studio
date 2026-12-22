@@ -80,7 +80,7 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 - La ventana muestra el modo de cada tarjeta, su deriva en ppm, los cortes y si está medida.
 - Límites: Windows distingue dos tarjetas iguales solo por el número que les pone («2- Focusrite…»); si se cambian de puerto USB puede cambiar. Con JUCE, cada tarjeta aporta una salida y una entrada de Windows (en una de muchas salidas, los pares que Windows enseña por separado se añaden como tarjetas aparte).
 - Código: `ClockLink` (relojes, remuestreo y medida; sin nada de Windows), `AggregateDevice` (tarjeta y tipo) y `AggregatePanel` (ventana y asistente).
-- **Pruebas**: con tarjetas simuladas (relojes a ±75 y ±200 ppm, llamadas con temblor, una tarjeta que se para, cable simulado). Retardo estable en un minuto (menos de 1 muestra), residuo del remuestreo por debajo de -115 dB y, tras medir, alineadas a menos de 0,2 muestras. **Sin probar con tarjetas reales.**
+- **Pruebas**: motor 602 e interfaz 145, todas bien. Con tarjetas simuladas (relojes a ±75 y ±200 ppm, llamadas con temblor, una tarjeta que se para, cable simulado). Retardo estable en un minuto (menos de 1 muestra), residuo del remuestreo por debajo de -115 dB y, tras medir, alineadas a menos de 0,2 muestras. **Sin probar con tarjetas reales.**
 
 ### 0.20.0 — Clips mono y estéreo en cualquier pista (rama `s2u-clips-mono-estereo`, 22 dic 2026)
 

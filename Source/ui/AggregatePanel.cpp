@@ -73,7 +73,14 @@ AggregatePanel::AggregatePanel (AppContext& c) : ctx (c), config (c.studio.getAg
     HelpCatalog::tag (*this, "settings.aggregate");
     ctx.studio.getAggregateType()->scanForDevices();
 
-    if (config.cards.empty()) { addCard(); addCard(); }
+    if (config.cards.empty())
+    {
+        addCard();
+        addCard();
+
+        if (config.cards.size() == 2 && (config.cards[1].input.isEmpty() || config.cards[1].output.isEmpty()))
+            config.cards.pop_back();                            // el audio de un monitor, por ejemplo
+    }
 
     rebuild();
     startTimerHz (4);
@@ -221,15 +228,15 @@ juce::String AggregatePanel::describe (const AggregateDevice::Status& s, double 
     if (s.state == S::failed)
         return T ("NO FUNCIONA") + (s.problem.isNotEmpty() ? ": " + problemText (s.problem) : juce::String()) + T (". Sus canales están en silencio.");
 
-    t << " · " << (s.state == S::exclusive ? T ("modo exclusivo") : T ("MODO COMPARTIDO: más retardo y Windows puede tocar el sonido"));
+    t << T (" · ") << (s.state == S::exclusive ? T ("modo exclusivo") : T ("MODO COMPARTIDO: más retardo y Windows puede tocar el sonido"));
     if (s.state == S::shared && s.problem.isNotEmpty())
         t << " (" << problemText (s.problem) << ")";
 
     if (! s.main)
-        t << " · " << (s.locked ? T ("reloj ") + (s.driftPpm >= 0 ? "+" : "") + juce::String (s.driftPpm, 0) + " ppm" : T ("enganchando…"))
-          << (s.dropouts > 0 ? " · " + juce::String (s.dropouts) + (s.dropouts == 1 ? T (" corte") : T (" cortes")) : juce::String());
+        t << T (" · ") << (s.locked ? T ("reloj ") + (s.driftPpm >= 0 ? "+" : "") + juce::String (juce::roundToInt (s.driftPpm)) + " ppm" : T ("enganchando…"))
+          << (s.dropouts > 0 ? T (" · ") + juce::String (s.dropouts) + (s.dropouts == 1 ? T (" corte") : T (" cortes")) : juce::String());
 
-    t << " · " << (s.measured ? T ("retardo medido") : T ("retardo sin medir a ") + juce::String (rate / 1000.0, 1).replaceCharacter ('.', ',') + " kHz " + T ("con este búfer"));
+    t << T (" · ") << (s.measured ? T ("retardo medido") : T ("retardo sin medir a ") + juce::String (rate / 1000.0, 1).replaceCharacter ('.', ',') + " kHz " + T ("con este búfer"));
     return t;
 }
 
