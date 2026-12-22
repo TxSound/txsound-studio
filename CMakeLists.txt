@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.18.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.18.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -214,7 +214,7 @@ option(TXSTUDIO_ENGINE_TESTS "Compilar TxStudioEngineTests" ON)
 if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     juce_add_console_app(TxStudioEngineTests PRODUCT_NAME "TxStudioEngineTests")
     target_sources(TxStudioEngineTests PRIVATE
-        Tests/EngineTests.cpp Tests/EdicionTests.cpp Tests/AutomatizacionTests.cpp Tests/MezclaTests.cpp Tests/ExportarTests.cpp Tests/AutoguardadoTests.cpp ${TXSTUDIO_S2C_SOURCES} Source/engine/SessionTimecode.cpp Source/engine/Timecode.cpp Source/engine/Markers.cpp
+        Tests/EngineTests.cpp Tests/EdicionTests.cpp Tests/AutomatizacionTests.cpp Tests/MezclaTests.cpp Tests/ExportarTests.cpp Tests/AutoguardadoTests.cpp Tests/TomasSegurasTests.cpp ${TXSTUDIO_S2C_SOURCES} Source/engine/SessionTimecode.cpp Source/engine/Timecode.cpp Source/engine/Markers.cpp
         Source/engine/Routing.cpp Source/engine/TrackHelpers.cpp Source/engine/MeterTapPlugin.cpp Source/engine/Monitor.cpp
         Source/engine/Normalize.cpp Source/engine/HuiSurface.cpp Source/engine/StudioMackie.cpp Source/engine/FaderCalibrator.cpp Source/engine/Controllers.cpp
         common/Source/dsp/Loudness.cpp)
@@ -233,6 +233,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     add_test(NAME TxStudioMixTests COMMAND TxStudioEngineTests mezcla)
     add_test(NAME TxStudioExportTests COMMAND TxStudioEngineTests exportar)
     add_test(NAME TxStudioAutosaveTests COMMAND TxStudioEngineTests autoguardado)
+    add_test(NAME TxStudioSafeTakesTests COMMAND TxStudioEngineTests tomas)
 
     # Interfaz completa con raton simulado dentro del programa (ventana fuera de la pantalla)
     juce_add_console_app(TxStudioUiTests PRODUCT_NAME "TxStudioUiTests")

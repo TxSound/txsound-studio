@@ -23,6 +23,7 @@ int pruebasAutomatizacion();                             // AutomatizacionTests.
 int pruebasExportar();                                   // ExportarTests.cpp (marcadores de ciclo, exportacion y cola)
 int pruebasMezcla();                                     // MezclaTests.cpp (llave, solos, polaridad)
 int pruebasAutoguardado();                               // AutoguardadoTests.cpp (copias y recuperacion)
+int pruebasTomasSeguras (int veces);                     // TomasSegurasTests.cpp (grabar tras exportar, cambios de dispositivo)
 
 static int pruebasBase()
 {
@@ -635,6 +636,9 @@ int main (int argc, char** argv)
 
     if (que.isEmpty() || que == "autoguardado")
         pruebasAutoguardado();
+
+    if (que.isEmpty() || que == "tomas")
+        pruebasTomasSeguras (argc > 2 ? juce::String (argv[2]).getIntValue() : 60);
 
     if (que.isEmpty() || que == "mezcla")
         pruebasMezcla();

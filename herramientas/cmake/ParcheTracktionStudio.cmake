@@ -183,10 +183,34 @@ function(txs_parche_tracktion_escucha TE_DIR)
     file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
 endfunction()
 
+# Tomas seguras (0.18.1).
+#   - Al empezar a grabar, el temporizador del transporte podia ver el cabezal «ni pendiente ni en marcha» (entre las dos
+#     instrucciones que lo arrancan) y parar la grabacion recien empezada.
+#   - Si cambiaban los dispositivos a media toma (conectar un aparato MIDI, reiniciar la tarjeta), Tracktion borraba lo
+#     grabado. Los cambios MIDI esperan ahora a que termine la toma; con los de audio, se para y se conserva.
+function(txs_parche_tracktion_tomas_seguras TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_tomas_seguras_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    _txs_cambiar("${TE_DIR}/playback/tracktion_EditPlaybackContext.cpp"
+                 "        if (playPending.exchange (false, std::memory_order_acquire))\n            playHead.play();"
+                 "        // TxSound: primero en marcha y despues «no pendiente»; al reves, el transporte podia creer que estaba parado\n        if (playPending.load (std::memory_order_acquire))\n        {\n            playHead.play();\n            playPending.store (false, std::memory_order_release);\n        }")
+    set(d "${TE_DIR}/playback/tracktion_DeviceManager.cpp")
+    _txs_cambiar("${d}" "void DeviceManager::applyNewMidiDeviceList()\n{\n    CRASH_TRACER\n    TRACKTION_ASSERT_MESSAGE_THREAD\n"
+                 "/** TxSound: rehacer los dispositivos descarta la toma en curso; antes, se para y se conserva. */\nstatic void txsKeepTakes (Engine& e)\n{\n    for (auto tc : TransportControl::getAllActiveTransports (e))\n        tc->stopIfRecording();\n}\n\nvoid DeviceManager::applyNewMidiDeviceList()\n{\n    CRASH_TRACER\n    TRACKTION_ASSERT_MESSAGE_THREAD\n\n    // TxSound: grabando, se espera a que termine la toma\n    for (auto tc : TransportControl::getAllActiveTransports (engine))\n    {\n        if (tc->isRecording())\n        {\n            startTimer (500);\n            return;\n        }\n    }\n")
+    _txs_cambiar("${d}" "void DeviceManager::prepareToStart()\n{\n" "void DeviceManager::prepareToStart()\n{\n    txsKeepTakes (engine);\n\n")
+    _txs_cambiar("${d}" "void DeviceManager::clearAllContextDevices()\n{\n" "void DeviceManager::clearAllContextDevices()\n{\n    txsKeepTakes (engine);\n")
+    _txs_cambiar("${d}" "void DeviceManager::reloadAllContextDevices()\n{\n" "void DeviceManager::reloadAllContextDevices()\n{\n    txsKeepTakes (engine);\n")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
 function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     set(te "${TRACKTION_MODULES_DIR}/tracktion_engine")
     txs_parche_tracktion_escucha("${te}")
     txs_parche_tracktion_tomas("${te}")
+    txs_parche_tracktion_tomas_seguras("${te}")
     txs_parche_tracktion_muestra("${te}")
     txs_parche_tracktion_retrospectiva("${te}")
     txs_parche_tracktion_puertos("${te}")

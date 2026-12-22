@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 22 dic 2026 · Versión en curso: **0.18.0** (rama `s2p-autoguardado`, sobre `s2o-llave-bus`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 22 dic 2026 · Versión en curso: **0.18.1** (rama `s2q-tomas-seguras`, sobre `s2p-autoguardado`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -68,6 +68,14 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.18.1 — Tomas seguras (rama `s2q-tomas-seguras`, 22 dic 2026)
+
+- **Grabar justo después de exportar** (fallo aislado del 21 dic): reproducido (1 de 60 con el PC cargado) y corregido. Era de Tracktion: al arrancar, durante un instante el cabezal no constaba ni «pendiente» ni «en marcha», y si el temporizador del transporte miraba justo ahí, paraba la grabación recién empezada. No tenía que ver con exportar: podía pasar en cualquier grabación. Ensanchando ese instante a propósito fallaban 40 de 40 con el mismo síntoma; corregido, 800 de 800 bien con carga.
+- **Conectar un aparato MIDI a media toma borraba lo grabado** (hallado al investigar). Ahora el cambio espera a que termine la toma. Si lo que cambia es la tarjeta de sonido, la grabación se para y lo grabado se conserva.
+- **Si no se puede crear el archivo** (disco lleno, carpeta sin permiso), Studio decía que grababa sin grabar nada. Ahora avisa y no empieza.
+- Parche nuevo de Tracktion: `txs_parche_tracktion_tomas_seguras`.
+- **Pruebas**: motor 487 comprobaciones e interfaz 124. Sin probar con tarjeta real.
 
 ### 0.18.0 — Autoguardado y recuperación (rama `s2p-autoguardado`, 22 dic 2026)
 

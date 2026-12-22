@@ -119,10 +119,25 @@ juce::String Recorder::press()
         }
     }
 
+    const bool wasPlaying = tr.isPlaying();
     tr.record (false);
 
     if (! tr.isRecording())
         return T ("No se ha podido empezar a grabar. Comprueba en Ajustes > Audio que la entrada de la pista está activa.");
+
+    // Tracktion da por buena la grabacion aunque no haya podido crear el archivo: sin esto, diria que graba sin grabar nada
+    bool anyRecording = false;
+
+    for (auto in : edit.getAllInputDevices())
+        anyRecording = anyRecording || in->isRecording();
+
+    if (! anyRecording)
+    {
+        if (wasPlaying) tr.stopRecording (true);
+        else            tr.stop (true, false);
+
+        return T ("No se está grabando: no se ha podido crear el archivo de audio. Comprueba que hay sitio en el disco y que se puede escribir en la carpeta Audio de la sesión.");
+    }
 
     if (isPunchOn (edit))
         startTimer (100);

@@ -90,11 +90,15 @@ struct Tarjeta : juce::Thread
 
             {
                 const juce::ScopedLock sl (lock);
-                const float v = entrada != nullptr && ctx->isPlaying() ? entrada (ctx->getUnloopedPosition().inSeconds() + 1.0e-4) : 0.0f;
+                const float v = entrada != nullptr && ctx->isPlaying() ? entrada (ctx->getUnloopedPosition().inSeconds() + 1.0e-4) : fijo.load();
                 for (int c = 0; c < 2; ++c) juce::FloatVectorOperations::fill (b.getWritePointer (c), v, bloque);
             }
 
-            io.processBlock (b, midi);
+            {
+                const juce::ScopedLock sl (lock);       // como en una tarjeta de verdad: no se reinicia a mitad de un bloque
+                io.processBlock (b, midi);
+            }
+
             pico = juce::jmax (pico.load(), b.getMagnitude (0, bloque));
             ++n;
         }
@@ -118,6 +122,7 @@ struct Tarjeta : juce::Thread
     te::EditPlaybackContext* ctx = nullptr;
     juce::CriticalSection lock;
     std::function<float (double)> entrada;
+    std::atomic<float> fijo { 0.0f };           // sin funcion: esto. No mira ctx, que al exportar se rehace
     std::atomic<float> pico { 0.0f };
 };
 } // namespace
