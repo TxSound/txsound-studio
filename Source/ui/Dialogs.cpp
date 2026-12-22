@@ -426,6 +426,15 @@ namespace
             addAndMakeVisible (aggregate);
             HelpCatalog::tag (aggregate, "settings.aggregate");
             HelpCatalog::tag (selector, "settings.buffer");
+            retroLabel.setText (T ("Grabación retrospectiva: guardar los últimos"), juce::dontSendNotification);
+            for (int m = 1; m <= Recorder::maxRetrospectiveMinutes; ++m) retro.addItem (juce::String (m) + (m == 1 ? " minuto" : " minutos"), m);
+            retro.setSelectedId (Recorder::retrospectiveMinutes (c.studio.getEngine()), juce::dontSendNotification);
+            retro.onChange = [this, &c] { Recorder::setRetrospectiveMinutes (c.studio.getEngine(), retro.getSelectedId()); showMemory (c); };
+            retroInfo.setColour (juce::Label::textColourId, txui::dim);
+            retroInfo.setFont (juce::FontOptions (12.0f));
+            HelpCatalog::tag (retro, "edit.recover");
+            for (juce::Component* k : { (juce::Component*) &retroLabel, (juce::Component*) &retro, (juce::Component*) &retroInfo }) addAndMakeVisible (k);
+            showMemory (c);
             bufferTip.setText (T ("Grabando: búfer bajo (64-128 muestras). Mezclando con muchos plugins: búfer alto (512-1024)."),
                                juce::dontSendNotification);
             bufferTip.setColour (juce::Label::textColourId, txui::dim);
@@ -439,12 +448,25 @@ namespace
             auto row = r.removeFromBottom (26);
             aggregate.setBounds (row.removeFromRight (170));
             bufferTip.setBounds (row);
+            r.removeFromBottom (4);
+            row = r.removeFromBottom (26);
+            retroLabel.setBounds (row.removeFromLeft (290));
+            retro.setBounds (row.removeFromLeft (110));
+            row.removeFromLeft (10);
+            retroInfo.setBounds (row);
             selector.setBounds (r);
+        }
+
+        void showMemory (AppContext& c)
+        {
+            retroInfo.setText (T ("Ocupa unos ") + juce::String (Recorder::retrospectiveMegabytes (c.studio.getEngine(), retro.getSelectedId()))
+                                + T (" MB de memoria con tus entradas activas"), juce::dontSendNotification);
         }
 
         juce::AudioDeviceSelectorComponent selector;
         InputLayoutPanel inputs;
-        juce::Label bufferTip;
+        juce::Label bufferTip, retroLabel, retroInfo;
+        juce::ComboBox retro;
         juce::TextButton aggregate;
     };
 

@@ -1,5 +1,6 @@
 #include "HelpBar.h"
 #include "UiScale.h"
+#include "engine/Recorder.h"
 
 namespace txs
 {
@@ -30,6 +31,9 @@ void HelpBar::show (const juce::String& id)
 {
     currentId = id;
     entry = ctx.help.get (id);
+
+    const int minutes = Recorder::retrospectiveMinutes (ctx.studio.getEngine());
+    entry.text = entry.text.replace ("{retro}", juce::String (minutes) + (minutes == 1 ? " minuto" : " minutos"));
     repaint();
 }
 

@@ -43,6 +43,7 @@ Grabar
 - Pinchazo in/out con pre-roll, sobre la zona marcada en la regla.
 - En ciclo, cada vuelta queda como una toma del mismo clip.
 - Recuperar: convierte en clip lo último que ha entrado, aunque no estuvieras grabando.
+  La duración (1 a 10 minutos) se elige en Archivo > Ajustes > Audio.
 
 Editar
 ------

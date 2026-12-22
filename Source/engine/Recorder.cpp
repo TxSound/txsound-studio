@@ -161,6 +161,35 @@ bool Recorder::pressFor (te::Edit* e)
     return false;
 }
 
+int Recorder::retrospectiveMinutes (te::Engine& e)
+{
+    const int seconds = e.getPropertyStorage().getProperty (te::SettingID::retrospectiveRecord, 60);
+    return juce::jlimit (1, maxRetrospectiveMinutes, seconds / 60);
+}
+
+void Recorder::setRetrospectiveMinutes (te::Engine& e, int minutes)
+{
+    minutes = juce::jlimit (1, maxRetrospectiveMinutes, minutes);
+    e.getPropertyStorage().setProperty (te::SettingID::retrospectiveRecord, minutes * 60);
+    auto& dm = e.getDeviceManager();
+
+    for (int i = 0; i < dm.getNumWaveInDevices(); ++i)
+        if (auto w = dm.getWaveInDevice (i))
+            w->updateRetrospectiveBufferLength (minutes * 60.0);
+}
+
+int Recorder::retrospectiveMegabytes (te::Engine& e, int minutes)
+{
+    auto& dm = e.getDeviceManager();
+    int channels = 0;
+
+    for (int i = 0; i < dm.getNumWaveInDevices(); ++i)
+        if (auto w = dm.getWaveInDevice (i); w != nullptr && w->isEnabled() && w->getDeviceType() == te::InputDevice::waveDevice)
+            channels += w->getChannelSet().size();
+
+    return juce::roundToInt (channels * dm.getSampleRate() * 60.0 * minutes * sizeof (float) / 1048576.0);
+}
+
 juce::String Recorder::recoverLast()
 {
     auto& tr = edit.getTransport();

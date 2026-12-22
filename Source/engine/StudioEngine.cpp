@@ -165,7 +165,7 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
         dm.initialise (te::DeviceManager::defaultNumChannelsToOpen, te::DeviceManager::defaultNumChannelsToOpen);
     }
 
-    engine->getPropertyStorage().setProperty (te::SettingID::retrospectiveRecord, Recorder::retrospectiveSeconds);
+    Recorder::setRetrospectiveMinutes (*engine, Recorder::retrospectiveMinutes (*engine));
     engine->getPluginManager().createBuiltInType<MeterTapPlugin>();
     engine->getPluginManager().createBuiltInType<MonitorControlPlugin>();
     Monitor::install();

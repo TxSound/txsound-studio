@@ -567,6 +567,35 @@ void pruebasGrabacion (te::Engine& engine, const juce::File& dir)
         ver (grabados().isEmpty(), "retrospectiva: un solo deshacer");
     }
 
+    // --- Mas de un minuto (0.29)
+    {
+        Recorder::setRetrospectiveMinutes (engine, 3);
+        limpiar (0.0);
+        tarjeta.poner ([] (double u) { return u < 40.0 ? 0.5f : 0.3f; });
+        tr.play (false);
+        while (! tarjeta.hasta (90.0)) {}
+        tr.stop (false, false);
+        const auto msg = rec.recoverLast();
+        g = grabados();
+        const double largo = g.isEmpty() ? 0.0 : g[0]->getPosition().getLength().inSeconds();
+        ver (msg.isEmpty() && largo > 89.0 && Recorder::retrospectiveMinutes (engine) == 3 && Recorder::retrospectiveMegabytes (engine, 3) > 0, "retrospectiva de 3 minutos: recupera minuto y medio entero", juce::String (largo, 2) + " s, " + juce::String (Recorder::retrospectiveMegabytes (engine, 3)) + " MB");
+        e.getUndoManager().undo();
+
+        Recorder::setRetrospectiveMinutes (engine, 1);
+        limpiar (0.0);
+        tr.play (false);
+        while (! tarjeta.hasta (70.0)) {}
+        tr.stop (false, false);
+        rec.recoverLast();
+        g = grabados();
+        const double corto = g.isEmpty() ? 0.0 : g[0]->getPosition().getLength().inSeconds();
+        ver (corto > 58.0 && corto <= 60.1, "retrospectiva de 1 minuto: solo el ultimo", juce::String (corto, 2));
+        e.getUndoManager().undo();
+        Recorder::setRetrospectiveMinutes (engine, 99);
+        ver (Recorder::retrospectiveMinutes (engine) == 10, "retrospectiva: no pasa de 10 minutos");
+        Recorder::setRetrospectiveMinutes (engine, 1);
+    }
+
     TrackHelpers::setArmed (*t, false);
     ver (rec.recoverLast().isNotEmpty(), "retrospectiva sin pista armada: avisa");
 

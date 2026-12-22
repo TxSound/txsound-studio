@@ -50,8 +50,15 @@ public:
     /** Grabacion retrospectiva: convierte en clip lo ultimo que ha entrado por las pistas armadas, aunque no se
         estuviera grabando. Reproduciendo (o recien parado) cae donde sono; si no, en el cursor. Nunca tapa ni
         recorta lo que ya hay. Devuelve un mensaje si no se puede. */
-    static constexpr int retrospectiveSeconds = 60;
     juce::String recoverLast();
+
+    /** Cuanto se guarda de lo que entra, en minutos (1 a 10). Del equipo. Al cambiarlo, la memoria empieza de cero. */
+    static constexpr int maxRetrospectiveMinutes = 10;
+    static int retrospectiveMinutes (te::Engine&);
+    static void setRetrospectiveMinutes (te::Engine&, int);
+
+    /** Memoria que ocupa con las entradas activas (MB). */
+    static int retrospectiveMegabytes (te::Engine&, int minutes);
 
     /** Onda de lo que se esta grabando en una pista. «at»: segundo de esa onda que corresponde al cursor. */
     struct Live

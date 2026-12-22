@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 22 dic 2026 · Versión en curso: **0.28.0** (rama `s4f-medidores`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 22 dic 2026 · Versión en curso: **0.29.0** (rama `s4g-retrospectiva`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -70,6 +70,12 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.29.0 — Grabación retrospectiva de 1 a 10 minutos (rama `s4g-retrospectiva`, 22 dic 2026)
+
+- **Ajustes > Audio > Grabación retrospectiva**: de 1 a 10 minutos. Al lado se ve la memoria que ocupa con tus entradas. Al cambiarla, empieza de cero.
+- La ayuda de abajo, al pasar por **Recuperar**, explica los pasos y dice cuántos minutos hay elegidos.
+- **Qué probar:** poner 5 minutos, armar una pista, tocar o hablar más de un minuto sin grabar y pulsar Recuperar; probarlo con la sesión sonando y parada.
 
 ### 0.28.0 — Unidades de los medidores: RMS, K-System, LUFS, VU y PPM (rama `s4f-medidores`, 22 dic 2026)
 
