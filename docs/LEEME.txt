@@ -56,7 +56,8 @@ Editar
 - Rejilla, desplazar paso a paso, saltar de clip en clip y mover clips al cursor.
 - Ganancia de clip: por palabras o sílabas, arrastrando arriba o abajo.
 - Barra de información: inicio, final, duración, nivel, ganancia y polaridad de lo seleccionado.
-- Normalizar clip: por pico, RMS o LUFS integrados.
+- Normalizar clip: por pico, RMS o LUFS integrados. Un clip mono mide como en Nuendo (el archivo, BS.1770);
+  medirlo como suena en la mezcla es opcional.
 - Ctrl o Mayús + clic en la cabecera: elegir varias pistas. Lo que hagas en una (mover, altura,
   color, R/S/M, borrar) vale para todas. Alt + clic en un botón: solo esa.
 - Llevar un clip a otra pista sin moverlo en el tiempo: arrastrar con la tecla Windows (Pro Tools) o

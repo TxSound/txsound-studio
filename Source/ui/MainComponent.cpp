@@ -1,5 +1,6 @@
 #include "MainComponent.h"
 #include "VideoImport.h"
+#include "engine/Normalize.h"
 #include "engine/VideoFile.h"
 #include "MeterStyle.h"
 #include "UiScale.h"
@@ -54,6 +55,7 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
     commands.registerAllCommandsForTarget (this);
     commands.setFirstCommandTarget (this);   // los atajos llegan tambien desde la ventana de Mezcla aparte
     MeterStyle::load (studio.getEngine().getPropertyStorage().getPropertiesFile());
+    Normalize::loadMono (studio.getEngine().getPropertyStorage().getPropertiesFile());
     Shortcuts::loadOwn (studio.getEngine().getPropertyStorage().getPropertiesFile());
     applyShortcutProfile();
     addKeyListener (commands.getKeyMappings());

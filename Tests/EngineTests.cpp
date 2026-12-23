@@ -608,7 +608,7 @@ static int pruebasBase()
         ver (m && std::abs (m->rmsDb + 9.03f) < 0.05f, "normalizar: RMS del seno -9,0 dBFS");
         ver (m && m->lufs > -7.5f && m->lufs < -5.5f, "normalizar: sonoridad integrada del seno (unos -6,7 LUFS)");
         {
-            // El mismo seno en un archivo mono: suena igual por los dos lados, asi que mide lo mismo
+            // El mismo seno en un archivo mono: por defecto, el archivo (un canal, 3 dB menos), como Nuendo; en la mezcla, lo mismo que en estereo
             const auto fm1 = dir.getChildFile ("seno-mono.wav");
             juce::AudioBuffer<float> b (1, (int) r->lengthInSamples), dos (2, (int) r->lengthInSamples);
             r->read (&dos, 0, dos.getNumSamples(), 0, true, true);
@@ -619,8 +619,9 @@ static int pruebasBase()
                 w1->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
             }
             std::unique_ptr<juce::AudioFormatReader> r1 (fm.createReaderFor (fm1));
-            auto uno = Normalize::measure (*r1, 0, r1->lengthInSamples);
-            ver (uno && m && std::abs (uno->lufs - m->lufs) < 0.05f && std::abs (uno->rmsDb - m->rmsDb) < 0.05f, "normalizar: un mono mide como suena, por los dos lados");
+            auto uno = Normalize::measure (*r1, 0, r1->lengthInSamples), dosLados = Normalize::measure (*r1, 0, r1->lengthInSamples, true);
+            ver (uno && m && std::abs (uno->lufs - m->lufs + 3.01f) < 0.05f && std::abs (uno->rmsDb - m->rmsDb) < 0.05f, "normalizar: un mono mide por defecto como el archivo, igual que Nuendo", uno ? juce::String (uno->lufs, 2) : "");
+            ver (dosLados && m && std::abs (dosLados->lufs - m->lufs) < 0.05f, "normalizar: con la opcion, un mono mide como suena en la mezcla");
         }
         Normalize::Settings s { Normalize::Mode::peak, -1.0f };
         ver (m && std::abs (*Normalize::gainFor (*m, s) - 5.02f) < 0.05f, "pico a -1 dBFS: +5,0 dB");

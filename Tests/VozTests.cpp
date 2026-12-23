@@ -152,6 +152,16 @@ void pruebasVoz (const juce::String& archivo)
         const float parte = lufs (f, 3.35, 5.2, 2.0f, l2);
         ver (std::abs (parte + 23.0f) < 0.3f, "voz: y el tramo llega a su objetivo", juce::String (parte, 2));
         ver (f.loadFileAsData (ahora) && ahora == huella, "voz: el archivo de audio no se toca");
+
+        // Un mono, como el archivo o como suena en la mezcla: 3 dB de diferencia, y Nivelar voz y el nivel del clip van a una
+        s = {};
+        r = VoiceLevel::compute ({ item }, s);
+        const float archivoDb = r->clips[0].clipGain;
+        Normalize::monoAsInMix = true;
+        r = VoiceLevel::compute ({ item }, s);
+        const float mezclaDb = r->clips[0].clipGain, aparte = lufs (f, 0.0, 8.0, mezclaDb, r->clips[0].line);
+        Normalize::monoAsInMix = false;
+        ver (std::abs (archivoDb - mezclaDb - 3.01f) < 0.05f && std::abs (aparte + 23.0f) < 0.3f, "voz: medir como en la mezcla deja un mono 3 dB mas bajo", juce::String (archivoDb - mezclaDb, 2) + ", " + juce::String (aparte, 2));
     }
 
     // --- Con el motor: suena como se ha medido, se guarda y se deshace

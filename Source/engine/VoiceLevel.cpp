@@ -1,4 +1,5 @@
 #include "VoiceLevel.h"
+#include "Normalize.h"
 #include "KWeighting.h"
 
 namespace txs::VoiceLevel
@@ -7,6 +8,9 @@ namespace
 {
     constexpr double hop = Speech::hopSeconds;
     constexpr double phraseGap = 0.35;              // una pausa mas larga separa frases
+
+    /** El mismo criterio que Normalizar: un mono, como el archivo o como suena en la mezcla. */
+    double weight (const Audio& a)                  { return a.mono && Normalize::monoAsInMix ? 2.0 : 1.0; }
 
     float loudness (double energy)                  { return energy > 1.0e-10 ? (float) (-0.691 + 10.0 * std::log10 (energy)) : -100.0f; }
     float gain (float db)                           { return juce::Decibels::decibelsToGain (db, -100.0f); }
@@ -183,7 +187,7 @@ namespace
         for (size_t i = 0; i < e.size(); ++i)
         {
             const double g = gain (extra + ClipGain::interpolate (points, item.audio.start + ((double) i + 0.5) * hop));
-            e[i] = item.audio.energy[i] * g * g;
+            e[i] = item.audio.energy[i] * weight (item.audio) * g * g;
             peak = juce::jmax (peak, item.audio.peak[i] * (float) g);
         }
 
@@ -211,6 +215,7 @@ std::optional<Audio> analyse (const juce::File& file, double start, double end, 
     Audio a;
     a.start = start;
     a.end = end;
+    a.mono = chans == 1;
     a.energy.reserve ((size_t) hops);
     a.peak.reserve ((size_t) hops);
 
@@ -254,8 +259,7 @@ std::optional<Audio> analyse (const juce::File& file, double start, double end, 
             }
         }
 
-        // Un mono suena por los dos lados: cuenta como dos canales iguales
-        a.energy.push_back ((float) (k / n * (chans == 1 ? 2.0 : 1.0)));
+        a.energy.push_back ((float) (k / n));
         a.peak.push_back (top);
         const float level = juce::Decibels::gainToDecibels ((float) std::sqrt (flat / (n * chans)), -100.0f);
         envelope.push_back (level);
@@ -329,7 +333,7 @@ std::optional<Result> compute (const std::vector<Item>& items, const Settings& s
 
     for (size_t i = 0; i < items.size(); ++i)
         for (auto& w : items[i].audio.words)
-            words.push_back ({ i, w.start, w.end, items[i].clipGain + loudness (meanEnergy (items[i].audio.energy, w.start - items[i].audio.start, w.end - items[i].audio.start)) });
+            words.push_back ({ i, w.start, w.end, items[i].clipGain + loudness (weight (items[i].audio) * meanEnergy (items[i].audio.energy, w.start - items[i].audio.start, w.end - items[i].audio.start)) });
 
     Result r;
     float ignored = 0.0f;

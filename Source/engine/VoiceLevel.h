@@ -37,6 +37,7 @@ struct Audio
 {
     double start = 0.0, end = 0.0;                  // segundos del archivo
     std::vector<float> energy, peak;                // cada Speech::hopSeconds: energia con ponderacion K (suma de canales) y pico
+    bool mono = false;                              // cuenta una vez o dos segun Normalize::monoAsInMix
     std::vector<Speech::Segment> words;             // sin las respiraciones
     std::vector<Breath> breaths;
 };

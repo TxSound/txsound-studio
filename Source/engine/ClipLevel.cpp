@@ -5,7 +5,7 @@ namespace txs::ClipLevel
 
 bool Piece::operator== (const Piece& o) const
 {
-    return file == o.file && std::abs (start - o.start) < 1.0e-6 && std::abs (end - o.end) < 1.0e-6 && gainDb == o.gainDb
+    return file == o.file && std::abs (start - o.start) < 1.0e-6 && std::abs (end - o.end) < 1.0e-6 && gainDb == o.gainDb && monoAsInMix == o.monoAsInMix
         && std::equal (ranges.begin(), ranges.end(), o.ranges.begin(), o.ranges.end(),
                        [] (auto& a, auto& b) { return a.start == b.start && a.end == b.end && a.db == b.db && a.ramp == b.ramp; });
 }
@@ -80,7 +80,7 @@ std::optional<Normalize::Measure> measure (const Piece& p, std::function<bool()>
     GainReader g (*r, p, shouldStop);
     const auto a = juce::jlimit ((juce::int64) 0, r->lengthInSamples, (juce::int64) std::llround (p.start * r->sampleRate));
     const auto b = juce::jlimit (a, r->lengthInSamples, (juce::int64) std::llround (p.end * r->sampleRate));
-    auto m = Normalize::measure (g, a, b - a);
+    auto m = Normalize::measure (g, a, b - a, p.monoAsInMix);
     return shouldStop && shouldStop() ? std::nullopt : m;
 }
 } // namespace txs::ClipLevel

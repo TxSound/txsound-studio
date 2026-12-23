@@ -1,6 +1,10 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 22 dic 2026 · Versión en curso: **0.31.0** (rama `s5b-reparar-clics`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 23 dic 2026 · Versión en curso: **0.32.0** (rama `s6a-lufs-mono-nuendo`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+
+## Tanda del 23 dic 2026: qué probar
+
+- **Studio 0.32.0, LUFS de un clip mono.** Normalizar una locución mono a −23 en Studio y en Nuendo: el nivel del clip tiene que quedar igual. Con «Como suenan en la mezcla», 3 dB más bajo.
 
 ## Resumen del 22 dic 2026: qué hay y qué probar
 
@@ -13,7 +17,7 @@ Nada de esto está en `main` ni instalado. Todo pasa sus pruebas automáticas; f
 3. **Studio, tarjetas agregadas (0.22.0).** Solo se ha probado con tarjetas simuladas. Con dos tarjetas: comprobar entradas y salidas, medir el retardo con un cable y dejarlas sonando 20 o 30 minutos.
 4. **Studio, salidas de Master y Control Room (0.23.0).** Master a 1-2 y Control Room a 9-10, con el Big Knob. Si el Control Room tiene su propio par, la claqueta suena solo ahí.
 5. **Studio, vídeo (0.21.0).** Importar un vídeo de trabajo con TC, a pantalla completa en otro monitor, y comprobar la sincronía al reproducir y al mover el cursor. Probar la conversión a DNxHR.
-6. **Studio, Nivelar voz (0.30.0).** Una locución con frases flojas y fuertes, con Promo y con Cuña. Ver si se le escapa alguna respiración o si marca una «s» o una «f». Ojo: desde esta versión, «Normalizar» mide los clips mono como suenan en la mezcla, y los deja 3 dB más bajos que antes con el mismo objetivo.
+6. **Studio, Nivelar voz (0.30.0).** Una locución con frases flojas y fuertes, con Promo y con Cuña. Ver si se le escapa alguna respiración o si marca una «s» o una «f». (Lo de medir los clips mono como suenan en la mezcla queda solo como opción desde la 0.32.0.)
 7. **Studio, De-click y De-mouth click (0.31.0).** Una locución con ruidos de boca. «Solo lo que se quita» enseña si se cuela alguna consonante.
 8. **Connect, guion (0.7.20 y 0.7.21).** Avanzar y retroceder desde el Estudio, y mirarlo en un móvil en vertical y en horizontal, con y sin vídeo.
 9. **Studio, edición (0.24.0 a 0.27.0).** Varias pistas a la vez, mover clips en sincronía, canal en mono y zoom de la onda.
@@ -110,6 +114,13 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 
 ## Versiones
 
+### 0.32.0 — LUFS de un clip mono, como Nuendo (rama `s6a-lufs-mono-nuendo`, 23 dic 2026)
+
+- Un clip mono se mide **por defecto como el archivo** (un canal, BS.1770), igual que Nuendo. La 0.30.0 y la 0.31.0 lo medían como suena en la mezcla, 3 dB más.
+- **Como suena en la mezcla** queda como opción, en Normalizar y en Nivelar voz. Es un solo ajuste del programa: vale para Normalizar, el nivel del clip y Nivelar voz, para que el mismo objetivo dé lo mismo en los tres.
+- Los clips estéreo y los medidores de pista no cambian. Lo ya normalizado, tampoco.
+- **Qué probar:** normalizar la misma locución mono a −23 en Nuendo y en Studio y comparar.
+
 ### 0.31.0 — De-click y De-mouth click (rama `s5b-reparar-clics`, 22 dic 2026)
 
 - Clic derecho en un clip, o en un tramo seleccionado > **Reparar**: **De-click** (chasquidos muy cortos: corte digital, cable, estática) y **De-mouth click** (ruidos de boca: saliva, labios).
@@ -133,7 +144,7 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 - Con varios clips, se nivelan juntos. Con un tramo seleccionado, solo cambia ese tramo.
 - Corregido: a 44,1 kHz, las palabras y sílabas detectadas se desplazaban 0,14 s por minuto.
 - Corregido, y venía de antes: con el equipo cargado, el primer Ctrl+Z después de mover un clip podía parecer que no hacía nada. Tracktion ordenaba la pista en un paso de deshacer aparte.
-- **Ojo, cambia una medida:** los LUFS de un clip mono, en «Normalizar» y en el nivel del clip, cuentan ahora como suena en la mezcla, por los dos lados. Marcan 3 dB más que antes, así que «Normalizar» a −23 deja un clip mono 3 dB más bajo que hasta ahora. Lo ya normalizado no cambia.
+- **Ojo, cambia una medida** (desde la 0.32.0, solo como opción): los LUFS de un clip mono, en «Normalizar» y en el nivel del clip, cuentan ahora como suena en la mezcla, por los dos lados. Marcan 3 dB más que antes, así que «Normalizar» a −23 deja un clip mono 3 dB más bajo que hasta ahora. Lo ya normalizado no cambia.
 - Comprobado con voz sintética, la voz de Windows y una grabación corta de voz humana; no con locuciones tuyas.
 - **Qué probar:** una locución tuya con frases flojas y fuertes, con Promo y Cuña; ver si alguna respiración se le escapa o marca una «s» o una «f»; mover y borrar puntos después de aplicar.
 

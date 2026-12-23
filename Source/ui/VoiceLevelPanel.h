@@ -65,7 +65,7 @@ private:
     juce::Label presetLabel, targetLabel, uniformLabel, upLabel, downLabel, thresholdLabel, rampLabel, breathLabel, breathDbLabel, status, hint;
     juce::ComboBox preset, breaths;
     juce::Slider target, uniform, up, down, threshold, ramp, breathDb;
-    juce::ToggleButton protect, listen;
+    juce::ToggleButton protect, asInMix, listen;
     juce::TextButton apply, cancel;
 };
 

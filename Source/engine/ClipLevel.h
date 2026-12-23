@@ -13,6 +13,7 @@ struct Piece
     double start = 0.0, end = 0.0;          // segundos del archivo
     float gainDb = 0.0f;
     std::vector<ClipGain::Range> ranges;
+    bool monoAsInMix = Normalize::monoAsInMix;      // la opcion que habia al pedirlo
 
     bool operator== (const Piece&) const;
 };

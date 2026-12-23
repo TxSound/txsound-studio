@@ -1,4 +1,5 @@
 #include "VoiceLevelPanel.h"
+#include "engine/Normalize.h"
 #include "UiScale.h"
 
 namespace txs
@@ -137,6 +138,13 @@ VoiceLevelPanel::VoiceLevelPanel (AppContext& c, const juce::Array<te::AudioClip
     listen.setButtonText (T ("Vista previa (apagada: como estaba)"));
     listen.setToggleState (true, juce::dontSendNotification);
     protect.onClick = [this] { changed(); };
+    asInMix.setButtonText (T ("Medir los clips mono como suenan en la mezcla (+3 dB)"));
+    asInMix.setToggleState (Normalize::monoAsInMix, juce::dontSendNotification);
+    asInMix.onClick = [this]
+    {
+        Normalize::saveMono (ctx.studio.getEngine().getPropertyStorage().getPropertiesFile(), asInMix.getToggleState());
+        changed();
+    };
     listen.onClick = [this] { preview (listen.getToggleState()); };
     apply.setButtonText ("Aplicar");
     cancel.setButtonText ("Cancelar");
@@ -144,13 +152,14 @@ VoiceLevelPanel::VoiceLevelPanel (AppContext& c, const juce::Array<te::AudioClip
     apply.onClick = [this] { finish (true); };
     cancel.onClick = [this] { finish (false); };
 
-    for (juce::Component* k : { (juce::Component*) &preset, (juce::Component*) &breaths, (juce::Component*) &protect, (juce::Component*) &listen, (juce::Component*) &apply, (juce::Component*) &cancel })
+    for (juce::Component* k : { (juce::Component*) &preset, (juce::Component*) &breaths, (juce::Component*) &protect, (juce::Component*) &asInMix, (juce::Component*) &listen, (juce::Component*) &apply, (juce::Component*) &cancel })
         addAndMakeVisible (k);
 
     HelpCatalog::tag (*this, "edit.voiceLevel");
     HelpCatalog::tag (breaths, "edit.breaths");
+    HelpCatalog::tag (asInMix, "edit.monoLoudness");
     refresh();
-    setSize (520, 520);
+    setSize (520, 546);
     startTimerHz (20);
 }
 
@@ -442,6 +451,7 @@ void VoiceLevelPanel::resized()
     line (breathLabel, breaths);
     line (breathDbLabel, breathDb);
     protect.setBounds (r.removeFromTop (26));
+    asInMix.setBounds (r.removeFromTop (26));
     listen.setBounds (r.removeFromTop (26));
     auto buttons = r.removeFromBottom (32);
     cancel.setBounds (buttons.removeFromRight (110).reduced (2));

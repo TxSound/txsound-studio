@@ -2,6 +2,7 @@
 
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_data_structures/juce_data_structures.h>   // PropertiesFile
+#include <atomic>
 #include <optional>
 
 /**
@@ -27,11 +28,18 @@ struct Measure
 {
     float peakDb = -100.0f;   // pico de muestra, dBFS
     float rmsDb = -100.0f;    // RMS de todos los canales, dBFS
-    float lufs = -100.0f;     // sonoridad integrada (BS.1770, con puertas); un mono cuenta por los dos lados, que es como suena
+    float lufs = -100.0f;     // sonoridad integrada (BS.1770, con puertas)
 };
 
+/** Como cuenta un archivo mono en LUFS. Por defecto, el archivo tal cual (BS.1770: un canal), como Nuendo. Con la opcion,
+    como suena en la mezcla: por los dos lados, 3 dB mas. Es un ajuste del programa y vale igual para Normalizar, el nivel
+    del clip y Nivelar voz: el mismo objetivo tiene que dar el mismo resultado en los tres. */
+inline std::atomic<bool> monoAsInMix { false };
+void loadMono (juce::PropertiesFile&);
+void saveMono (juce::PropertiesFile&, bool asInMix);
+
 /** Mide [start, start + num) muestras del lector. nullopt si no hay audio. */
-std::optional<Measure> measure (juce::AudioFormatReader&, juce::int64 start, juce::int64 num);
+std::optional<Measure> measure (juce::AudioFormatReader&, juce::int64 start, juce::int64 num, bool mix = monoAsInMix);
 
 /** Valor de la medida para un tipo. */
 float valueFor (const Measure&, Mode);

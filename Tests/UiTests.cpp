@@ -1,6 +1,7 @@
 // Pruebas de la interfaz de S2c: la ventana completa, fuera de la pantalla, con el raton simulado dentro del programa.
 // «TxStudioUiTests [carpeta]»: ademas guarda capturas en esa carpeta.
 #include "Tarjeta.h"
+#include "engine/Normalize.h"
 #include "engine/Automation.h"
 #include "engine/ClipGain.h"
 #include "engine/ClipFormat.h"
@@ -597,6 +598,39 @@ int main (int argc, char** argv)
                     e.getUndoManager().undo();
                     ver (! ClipGain::hasAny (*v) && v->getGainDB() == 0.0f, "nivelar voz: por muchas pruebas que se hagan, un solo deshacer");
                 }
+            }
+
+            // Normalizar: un mono, por defecto, como el archivo (Nuendo); en la mezcla, solo si se elige
+            {
+                auto& props = studio.getEngine().getPropertyStorage().getPropertiesFile();
+                v->setGainDB (0.0f);
+                auto normalizar = [&] (int mono)
+                {
+                    studio.getSelectionManager().selectOnly (v.get());
+                    commands.invokeDirectly (Cmd::normalize, false);
+                    r.esperar (150);
+                    auto w = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
+                    if (w == nullptr) return -100.0f;
+                    auto caja = w->getComboBoxComponent ("mono");
+                    w->getComboBoxComponent ("mode")->setSelectedItemIndex (2, juce::sendNotificationSync);
+                    ver (caja != nullptr && caja->isEnabled() && caja->getSelectedItemIndex() == 0, "normalizar: por defecto, un mono como el archivo");
+                    if (caja != nullptr) caja->setSelectedItemIndex (mono, juce::sendNotificationSync);
+                    if (capturas != juce::File() && mono == 0)
+                    {
+                        auto png = capturas.getChildFile ("52-normalizar.png");
+                        png.deleteFile();
+                        juce::FileOutputStream o (png);
+                        juce::PNGImageFormat().writeImageToStream (w->createComponentSnapshot (w->getLocalBounds()), o);
+                    }
+                    w->exitModalState (1);
+                    r.esperar (400);
+                    return v->getGainDB();
+                };
+                const float comoArchivo = normalizar (0), comoMezcla = normalizar (1);
+                ver (std::abs (comoArchivo - comoMezcla - 3.01f) < 0.05f, "normalizar: como en la mezcla, 3 dB mas bajo", juce::String (comoArchivo, 2) + " y " + juce::String (comoMezcla, 2));
+                Normalize::saveMono (props, false);
+                v->setGainDB (0.0f);
+                r.esperar (50);
             }
 
             // Mover un punto con el raton, y quitarlo con doble clic

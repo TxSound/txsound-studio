@@ -3792,6 +3792,10 @@ void EditView::normaliseSelection()
                                     Normalize::nameOf (Normalize::Mode::lufs) };
     w->addComboBox ("mode", modes, T ("Tipo"));
     w->addTextEditor ("target", juce::String (last.target, 1), T ("Objetivo"));
+    w->addComboBox ("mono", { T ("Como el archivo, igual que Nuendo (BS.1770)"), T ("Como suenan en la mezcla (+3 dB)") }, T ("LUFS de los clips mono"));
+    w->getComboBoxComponent ("mono")->setSelectedItemIndex (Normalize::monoAsInMix ? 1 : 0, juce::dontSendNotification);
+    w->getComboBoxComponent ("mono")->setEnabled (last.mode == Normalize::Mode::lufs);
+    HelpCatalog::tag (*w->getComboBoxComponent ("mono"), "edit.monoLoudness");
     auto* box = w->getComboBoxComponent ("mode");
     box->setSelectedItemIndex ((int) last.mode, juce::dontSendNotification);
     box->onChange = [w, box]
@@ -3799,6 +3803,7 @@ void EditView::normaliseSelection()
         // Al cambiar de tipo se propone su objetivo habitual
         const auto m = (Normalize::Mode) box->getSelectedItemIndex();
         w->getTextEditor ("target")->setText (juce::String (Normalize::defaultTarget (m), 1));
+        w->getComboBoxComponent ("mono")->setEnabled (m == Normalize::Mode::lufs);
     };
     w->addButton (T ("Normalizar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton (T ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
@@ -3821,6 +3826,7 @@ void EditView::normaliseSelection()
         }
 
         Normalize::save (props, s);
+        Normalize::saveMono (props, w->getComboBoxComponent ("mono")->getSelectedItemIndex() == 1);
         auto ed = ctx.edit();
 
         if (ed == nullptr)

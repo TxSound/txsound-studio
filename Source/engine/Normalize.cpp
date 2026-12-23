@@ -32,7 +32,7 @@ juce::String nameOf (Mode m)
     return {};
 }
 
-std::optional<Measure> measure (juce::AudioFormatReader& reader, juce::int64 start, juce::int64 num)
+std::optional<Measure> measure (juce::AudioFormatReader& reader, juce::int64 start, juce::int64 num, bool mix)
 {
     const int channels = (int) reader.numChannels;
 
@@ -40,8 +40,9 @@ std::optional<Measure> measure (juce::AudioFormatReader& reader, juce::int64 sta
         return std::nullopt;
 
     tx::LoudnessMeter meter;
-    // Un mono suena por los dos lados: su sonoridad es la de dos canales iguales (3 dB mas que uno solo), como en la mezcla
-    const int sides = juce::jmax (2, channels);
+    // Como en la mezcla: un mono suena por los dos lados y mide como dos canales iguales (3 dB mas que el archivo)
+    const bool twice = mix && channels == 1;
+    const int sides = twice ? 2 : channels;
     meter.prepare (reader.sampleRate, sides);
 
     constexpr int block = 8192;
@@ -66,7 +67,7 @@ std::optional<Measure> measure (juce::AudioFormatReader& reader, juce::int64 sta
 
         counted += n;
         const float* const both[] = { buf.getReadPointer (0), buf.getReadPointer (0) };
-        meter.process (channels == 1 ? both : buf.getArrayOfReadPointers(), sides, n);
+        meter.process (twice ? both : buf.getArrayOfReadPointers(), sides, n);
     }
 
     Measure m;
@@ -112,5 +113,12 @@ void save (juce::PropertiesFile& p, const Settings& s)
 {
     p.setValue ("txNormalizeMode", s.mode == Mode::rms ? "rms" : s.mode == Mode::lufs ? "lufs" : "peak");
     p.setValue ("txNormalizeTarget", s.target);
+}
+
+void loadMono (juce::PropertiesFile& p)                  { monoAsInMix = p.getValue ("txMonoLoudness", "file") == "mix"; }
+void saveMono (juce::PropertiesFile& p, bool asInMix)
+{
+    monoAsInMix = asInMix;
+    p.setValue ("txMonoLoudness", asInMix ? "mix" : "file");
 }
 } // namespace txs::Normalize
