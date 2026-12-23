@@ -41,6 +41,9 @@ void apply (te::Engine&, const Settings&);
     para otros programas (en Windows un puerto lo puede tener solo uno). */
 void openOnlyChosenPorts();
 
+/** Es uno de los puertos de la controladora elegida. */
+bool isControllerPort (te::Engine&, const juce::String& port);
+
 juce::StringArray midiInputs (te::Engine&);
 juce::StringArray midiOutputs (te::Engine&);
 

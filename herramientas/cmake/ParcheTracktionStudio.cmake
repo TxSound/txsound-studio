@@ -439,6 +439,21 @@ function(txs_parche_tracktion_cerrojo TE_DIR)
     file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
 endfunction()
 
+# Desarmar corta la escucha (0.44). Tracktion recordaba en una variable si la entrada se estaba oyendo. Al rehacerse el contexto con la
+# pista ya armada (al abrir la sesion, al cambiar de tarjeta) la variable empezaba en «no», y al desarmar no se enteraba: seguia sonando.
+# Y es una por entrada: con dos pistas en la misma, tampoco. Ahora, si cambia el armado, se rehace el grafo siempre.
+function(txs_parche_tracktion_desarmar TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_desarmar_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    _txs_cambiar("${TE_DIR}/playback/devices/tracktion_InputDevice.cpp"
+                 "if (destinationsChanged || (! wasRecording && wasLivePlayActive != isLivePlayActive))"
+                 "if (destinationsChanged || ! wasRecording)")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
 function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     set(te "${TRACKTION_MODULES_DIR}/tracktion_engine")
     txs_parche_tracktion_escucha("${te}")
@@ -453,6 +468,7 @@ function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     txs_parche_tracktion_puertos("${te}")
     txs_parche_tracktion_automatizacion("${te}")
     txs_parche_tracktion_cerrojo("${te}")
+    txs_parche_tracktion_desarmar("${te}")
     set(marca "${te}/txs_parche_studio_1.txt")
     if(EXISTS "${marca}")
         return()

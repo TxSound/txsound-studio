@@ -1,4 +1,5 @@
 #include "TrackHelpers.h"
+#include "MidiIn.h"
 #include "MeterTapPlugin.h"
 #include "Monitor.h"
 #include "Automation.h"
@@ -69,6 +70,7 @@ te::AudioTrack* addInstrumentTrack (te::Edit& edit, const juce::String& name)
     track->state.setProperty (txInstrumentId, true, &edit.getUndoManager());
     track->setName (name.isNotEmpty() ? name : "Instrumento " + juce::String (tracks.size() + 1));
     assignInput (*track, nullptr);
+    MidiIn::setUp (*track);
     return track.get();
 }
 
@@ -248,6 +250,20 @@ juce::Array<te::Plugin*> getInserts (te::PluginList& list)
             result.add (p);
 
     return result;
+}
+
+int removeInserts (const juce::Array<te::AudioTrack*>& tracks)
+{
+    int n = 0;
+
+    for (auto t : tracks)
+        for (auto p : getInserts (t->pluginList))
+        {
+            p->removeFromParent();
+            ++n;
+        }
+
+    return n;
 }
 
 void insertPluginAt (te::PluginList& list, te::Plugin::Ptr plugin, int slot, bool isMaster)

@@ -1,4 +1,6 @@
 #include "AafImportPanel.h"
+#include "engine/Routing.h"
+#include "engine/TrackHelpers.h"
 #include "engine/VideoFile.h"
 
 namespace txs
@@ -218,9 +220,97 @@ AafImportPanel::AafImportPanel (AppContext& c, std::shared_ptr<Aaf::Document> d)
         addAndMakeVisible (x);
 
     HelpCatalog::tag (*this, "aaf.import");
+    buildRows();
     refresh();
     updateStart();
-    setSize (640, 536);
+    setSize (680, 610);
+}
+
+void AafImportPanel::buildRows()
+{
+    juce::StringArray names;
+
+    if (auto* e = ctx.edit())
+        for (auto t : te::getAudioTracks (*e))
+            if (Routing::isSourceTrack (*t) && ! TrackHelpers::isInstrumentTrack (*t))
+            {
+                existing.push_back (t->itemID);
+                names.add (t->getName() + (TrackHelpers::isStereo (*t) ? T ("  (estéreo)") : "  (mono)"));
+            }
+
+    for (size_t i = 0; i < doc->tracks.size(); ++i)
+    {
+        const auto& k = doc->tracks[i];
+        if (k.clips.empty()) continue;
+
+        Row r;
+        r.track = i;
+        r.name = std::make_unique<juce::Label> (juce::String(), k.name + ": " + plural ((int) k.clips.size(), "clip", "clips") + (k.muted ? " (mute)" : ""));
+        r.name->setFont (juce::FontOptions (13.0f));
+        r.name->setColour (juce::Label::textColourId, txui::text);
+        r.to = std::make_unique<juce::ComboBox>();
+        r.to->addItem (T ("Pista nueva"), 1);
+        r.to->addItem (T ("No importar"), 2);
+        r.to->addSeparator();
+        for (int n = 0; n < names.size(); ++n) r.to->addItem (T ("→ ") + names[n], 10 + n);
+        r.to->setSelectedId (1, juce::dontSendNotification);
+        r.to->onChange = [this] { rowChanged(); };
+        HelpCatalog::tag (*r.to, "aaf.destination");
+        rowHolder.addAndMakeVisible (*r.name);
+        rowHolder.addAndMakeVisible (*r.to);
+        rows.push_back (std::move (r));
+    }
+
+    rowView.setViewedComponent (&rowHolder, false);
+    rowView.setScrollBarsShown (true, false);
+    addAndMakeVisible (rowView);
+
+    byName.setButtonText (T ("Emparejar por nombre"));
+    HelpCatalog::tag (byName, "aaf.destination");
+    byName.onClick = [this, names]
+    {
+        auto* e = ctx.edit();
+        if (e == nullptr) return;
+
+        for (auto& r : rows)
+            for (size_t n = 0; n < existing.size(); ++n)
+                if (auto* t = te::findTrackForID (*e, existing[n]); t != nullptr && t->getName().trim().equalsIgnoreCase (doc->tracks[r.track].name.trim()))
+                    r.to->setSelectedId (10 + (int) n, juce::dontSendNotification);
+
+        rowChanged();
+    };
+    byName.setEnabled (! existing.empty());
+    addAndMakeVisible (byName);
+
+    rowNote.setFont (juce::FontOptions (12.5f));
+    rowNote.setColour (juce::Label::textColourId, txui::dim);
+    rowNote.setBorderSize ({ 1, 0, 1, 0 });
+    rowNote.setMinimumHorizontalScale (0.8f);
+    addAndMakeVisible (rowNote);
+    rowChanged();
+}
+
+void AafImportPanel::rowChanged()
+{
+    int into = 0;
+    for (auto& r : rows) into += r.to->getSelectedId() >= 10 ? 1 : 0;
+
+    rowNote.setText (into == 0 ? T ("Puedes llevar cada pista a una nueva o a una que ya exista.")
+                               : T ("En las que ya existen se sustituye solo el trozo que ocupa el AAF. Lo de antes y lo de después se queda."), juce::dontSendNotification);
+}
+
+void AafImportPanel::layoutRows()
+{
+    constexpr int h = 28;
+    const int w = rowView.getWidth() - rowView.getScrollBarThickness() - 2;
+    rowHolder.setSize (w, juce::jmax (1, (int) rows.size() * h));
+
+    for (size_t i = 0; i < rows.size(); ++i)
+    {
+        auto line = juce::Rectangle<int> (0, (int) i * h, w, h).reduced (4, 2);
+        rows[i].to->setBounds (line.removeFromRight (260));
+        rows[i].name->setBounds (line.withTrimmedRight (8));
+    }
 }
 
 void AafImportPanel::updateStart()
@@ -261,18 +351,16 @@ void AafImportPanel::refresh()
     const int lost = doc->numMissing();
     juce::String t;
 
-    for (auto& k : doc->tracks)
-        if (! k.clips.empty())
-            t << k.name << ": " << plural ((int) k.clips.size(), "clip", "clips") << (k.muted ? " (mute)" : "") << "\n";
-
     if (lost > 0)
     {
-        t << T ("\nAudio sin encontrar:\n");
+        t << T ("Audio sin encontrar:\n");
         for (auto& s : doc->sources)
             if (s.missing()) t << "  " << (s.original.isNotEmpty() ? Aaf::pathOf (s.original) : s.name) << "\n";
     }
 
     list.setText (t.trimEnd(), false);
+    list.setVisible (lost > 0);
+    resized();
     missing.setText (lost > 0 ? T ("Faltan ") + juce::String (lost) + T (" de ") + plural ((int) doc->sources.size(), "archivo de audio", "archivos de audio") + "."
                               : T ("Está todo su audio."), juce::dontSendNotification);
     missing.setColour (juce::Label::textColourId, lost > 0 ? juce::Colour (0xffe0a040) : txui::dim);
@@ -306,6 +394,14 @@ void AafImportPanel::chooseFolder()
 AafImportPanel::Options AafImportPanel::getOptions() const
 {
     Options o;
+    o.where.destinations.resize (doc->tracks.size());
+
+    for (auto& r : rows)
+        if (const int id = r.to->getSelectedId(); id == 2)
+            o.where.destinations[r.track].skip = true;
+        else if (id >= 10)
+            o.where.destinations[r.track].track = existing[(size_t) (id - 10)];
+
     o.copy = copy.getToggleState();
     o.where.video = video.getToggleState();
     o.where.markers = markers.getToggleState();
@@ -349,7 +445,18 @@ void AafImportPanel::resized()
     search.setBounds (row.removeFromRight (190));
     missing.setBounds (row.withTrimmedTop (5));
     r.removeFromBottom (6);
-    list.setBounds (r);
+    if (list.isVisible())
+    {
+        list.setBounds (r.removeFromBottom (juce::jmin (84, r.getHeight() / 3)));
+        r.removeFromBottom (6);
+    }
+
+    row = r.removeFromBottom (26);
+    byName.setBounds (row.removeFromRight (190));
+    rowNote.setBounds (row.withTrimmedRight (10).withTrimmedTop (3));
+    r.removeFromBottom (6);
+    rowView.setBounds (r);
+    layoutRows();
 }
 
 //==============================================================================

@@ -68,7 +68,6 @@ public:
     void beginCarry();                          // apunta donde estan...
     void carryBy (double seconds);              // ...y los deja a esa distancia de alli
     void removeSelected();
-    void splitSelected (double t);
 
     std::function<void()> onTimecodeChange;     // el sobreimpreso se ha cambiado desde aqui
 

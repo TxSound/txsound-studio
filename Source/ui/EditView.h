@@ -60,6 +60,11 @@ public:
     void cutSelection();
     void paste();
 
+    /** Copias de lo elegido, una detras de otra, en sus mismas pistas. Con un tramo, cada copia ocupa el tramo entero. Queda elegida
+        la ultima. No usa el portapapeles. */
+    void duplicateSelection (int times);
+    void askDuplicate();                        // pregunta cuantas
+
     /** Quita lo que hay del inicio del clip al cursor (start) o del cursor al final. Los elegidos o el de debajo del cursor. */
     void trimToCursor (bool start);
 
@@ -97,6 +102,7 @@ public:
     void showAllTracks();
     void setTrackHidden (te::AudioTrack&, bool);
     void revealTrack (te::AudioTrack&, bool add);       // la muestra si esta oculta o en una carpeta plegada, la elige y va a ella
+    void removePlugins();                       // todos los inserts de las pistas elegidas
     void deleteSelectedTrack();                 // pregunta antes si alguna tiene clips
 
     /** Mover los clips seleccionados, en bloque (S2c). */
@@ -147,13 +153,23 @@ public:
 
     bool hasTimeSelection() const               { return range.end > range.start + 1.0e-6; }
 
+    /** El tramo, tambien (o solo) en la pista de video. y: hasta donde se arrastra, en coordenadas de la linea de tiempo; por debajo
+        de 0 no entra ninguna pista de audio. */
+    void selectOverVideo (double from, double to, int y);
+    bool isVideoInRange() const                 { return rangeVideo && hasTimeSelection(); }
+    juce::Array<Video::Clip> videoInSelection() const;
+
+    /** El ultimo clic ha sido en la pista de video: sin nada elegido, los comandos actuan sobre su clip de debajo del cursor. */
+    void setVideoActive (bool b)                { videoActive = b; }
+
     /** En las pistas de lo que ya este seleccionado; si no hay nada, en la pista elegida. */
     void setTimeSelection (double start, double end);
-    void clearTimeSelection()                   { range = {}; rangeTracks.clear(); }
+    void clearTimeSelection()                   { range = {}; rangeTracks.clear(); rangeVideo = false; }
 
     /** Limites del tramo; si no hay, los de los clips seleccionados; si tampoco, el cursor. */
     Bounds selectionBounds() const;
     juce::Array<te::AudioClipBase*> clipsInSelection() const;
+    ClipOps::Clips allInSelection() const;                      // lo mismo, contando los MIDI
     juce::Array<te::AudioTrack*> tracksInRange() const;
 
     void editSelectionTc()                      { info.editStart(); }
@@ -168,6 +184,13 @@ public:
     // Coordenadas (compartidas por la regla y la linea de tiempo)
     float timeToX (double seconds) const        { return (float) ((seconds - viewStart) * pixelsPerSecond); }
     double xToTime (float x) const              { return viewStart + x / pixelsPerSecond; }
+
+    /** Desde cada mouseDrag: si el raton llega al borde de la linea de tiempo, o sale de ella, la vista sigue en esa direccion,
+        mas deprisa cuanto mas lejos, tambien con el raton quieto. at y from (donde se pulso), en coordenadas de la linea de
+        tiempo. true si se ha movido. */
+    bool scrollForDrag (juce::Point<int> at, juce::Point<int> from, bool sideways, bool upDown);
+    juce::Point<int> toLanes (const juce::Component& from, juce::Point<int>) const;
+    int lanesHeight() const;
 
     static constexpr int headerWidth = 210, infoHeight = 28, toolbarHeight = 30, rulerHeight = 70, defaultTrackHeight = 86, minTrackHeight = 54, maxTrackHeight = 360, takeHeight = 38, autoHeight = 58, scrollSize = 14;
 
@@ -238,8 +261,11 @@ private:
     EditToolbar toolbar { ctx, gainTool };
     Bounds range;
     juce::Array<te::EditItemID> rangeTracks;
+    bool rangeVideo = false, videoActive = false;
+    double lastDragScroll = 0.0;
+    juce::Array<Video::Clip> videosAtCursor() const;            // los elegidos o, si se esta en la pista de video, el que se ve ahi
     ClipOps::Clips clipsToEdit();               // los del tramo (separandolos) o los seleccionados
-    juce::Array<te::AudioClipBase*> clipsAtCursor() const;      // los elegidos o, sin ninguno, los de la pista elegida bajo el cursor
+    ClipOps::Clips clipsAtCursor() const;       // los elegidos o, sin ninguno, los de la pista elegida bajo el cursor
     void removeSelection (const juce::String& step);
     void removeTracks (const juce::Array<te::AudioTrack::Ptr>&);
     InfoBar info { ctx, *this };

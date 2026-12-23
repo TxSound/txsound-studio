@@ -71,7 +71,7 @@ int pruebasGuia (const juce::File& capturas)
         auto main = new MainComponent (studio, commands);
         ventana->setContentOwned (main, true);
         ventana->setMenuBar (main);
-        ventana->setBounds (-6000 - 1500 * (int) (juce::Time::getHighResolutionTicks() / 1000 % 16), 0, 1400, 860);
+        ventana->setBounds (-6000 - 1500 * (int) (juce::Time::getHighResolutionTicks() / 1000 % 16), 3000, 1400, 860);
         ventana->addToDesktop (juce::ComponentPeer::windowIsTemporary | juce::ComponentPeer::windowIgnoresKeyPresses);
         ventana->setVisible (true);
         esperar (300);

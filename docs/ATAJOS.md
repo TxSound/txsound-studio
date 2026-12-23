@@ -28,6 +28,9 @@ En `Source/edu/Shortcuts.cpp`, la primera parte de cada perfil es lo que sale en
 
 - **Todos (0.43):** Alt + Mayús + E abre y cierra el editor de canal.
 
+- **Todos (0.44):** Ctrl+D duplica y Ctrl+K duplica varias veces (en Nuendo, las suyas; con el perfil de Pro Tools, además, Alt+R, su Repeat).
+  Ctrl+Mayús+S, Guardar sesión como. Alt+Mayús+K, teclado MIDI en pantalla.
+
 ## Teclado español (0.42)
 
 Los manuales dan teclas del teclado americano. Studio mira qué teclado hay puesto en Windows y las adapta:

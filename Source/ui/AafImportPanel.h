@@ -30,6 +30,18 @@ public:
     static juce::String describe (const Aaf::Document&);
 
 private:
+    /** Las pistas del AAF y a donde va cada una. */
+    struct Row { size_t track = 0; std::unique_ptr<juce::Label> name; std::unique_ptr<juce::ComboBox> to; };
+    std::vector<Row> rows;
+    std::vector<te::EditItemID> existing;       // las de la sesion que pueden llevar clips, por orden
+    juce::Component rowHolder;
+    juce::Viewport rowView;
+    juce::TextButton byName;
+    juce::Label rowNote;
+    void buildRows();
+    void rowChanged();
+    void layoutRows();
+
     void refresh();
     void chooseFolder();
     void updateStart();                         // donde empezara, o por que no vale lo escrito

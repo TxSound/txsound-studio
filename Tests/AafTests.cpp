@@ -365,6 +365,30 @@ int pruebasAaf (const juce::File& ejemplosDeLibAAF)
 
         e->getUndoManager().undo();
         ver (TrackHelpers::getAudioTracks (*e).size() == antes && juce::String (SessionTc::rate (*e).id) == "25", "un solo deshacer lo quita todo", juce::String (TrackHelpers::getAudioTracks (*e).size()));
+
+        // En pistas que ya estan: sin tocar lo de antes ni lo de despues, ni su fader
+        auto voz = TrackHelpers::addAudioTrack (*e, false, "Voz"), cama = TrackHelpers::addAudioTrack (*e, true, "Cama");
+        const auto tono = escribirSeno (dir.getChildFile ("ya estaba.wav"));
+        double fin = 0.0;
+        for (auto& c : d.tracks[0].clips) fin = juce::jmax (fin, c.start + c.length);
+        const double en = 20.0, primero = en + d.tracks[0].clips.front().start;
+        te::Clip::Ptr delante = voz->insertWaveClip ("delante", tono, { { te::TimePosition::fromSeconds (1.0), te::TimePosition::fromSeconds (2.0) }, {} }, false);
+        te::Clip::Ptr debajo = voz->insertWaveClip ("debajo", tono, { { te::TimePosition::fromSeconds (primero + 0.5), te::TimePosition::fromSeconds (primero + 1.0) }, {} }, false);
+        te::Clip::Ptr detras = voz->insertWaveClip ("detras", tono, { { te::TimePosition::fromSeconds (en + fin + 1.0), te::TimePosition::fromSeconds (en + fin + 2.0) }, {} }, false);
+        voz->getVolumePlugin()->setVolumeDb (-7.0f);
+        e->getUndoManager().clearUndoHistory();
+        const int pistas = TrackHelpers::getAudioTracks (*e).size();
+        Aaf::Placement w { en, false, false, false };
+        w.destinations.resize (d.tracks.size());
+        w.destinations[0].track = voz->itemID;
+        w.destinations[1].skip = true;
+        Aaf::apply (*e, d, p, w);
+        ver (TrackHelpers::getAudioTracks (*e).size() == pistas + (int) d.tracks.size() - 2 && cama->getClips().isEmpty(), "a pistas del proyecto: solo se crean las que no tienen destino", juce::String (TrackHelpers::getAudioTracks (*e).size() - pistas));
+        ver (voz->getClips().size() == 2 + (int) d.tracks[0].clips.size() && voz->getClips().contains (delante.get()) && voz->getClips().contains (detras.get()) && ! voz->getClips().contains (debajo.get()),
+             "a una pista del proyecto: se conserva lo de antes y lo de despues, y se sustituye lo del medio", juce::String (voz->getClips().size()));
+        ver (std::abs (voz->getVolumePlugin()->getVolumeDb() + 7.0f) < 0.05f && voz->getName() == "Voz", "su fader y su nombre no cambian");
+        e->getUndoManager().undo();
+        ver (voz->getClips().size() == 3 && TrackHelpers::getAudioTracks (*e).size() == pistas, "y se deshace de una vez", juce::String (voz->getClips().size()));
     }
 
     // --- Ganancias, y lo que falta se queda en su sitio

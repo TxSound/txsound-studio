@@ -242,6 +242,17 @@ public:
         for (auto& c : clips)
             drawClip (g, *e, c);
 
+        if (view.isVideoInRange())
+        {
+            const auto b = view.selectionBounds();
+            const auto r = juce::Rectangle<float>::leftTopRightBottom (view.timeToX (b.start), 0.0f, view.timeToX (b.end), (float) getHeight() - 1.0f);
+            g.setColour (juce::Colours::white.withAlpha (0.25f));
+            g.fillRect (r);
+            g.setColour (juce::Colours::white.withAlpha (0.8f));
+            g.fillRect (r.withWidth (1.0f));
+            g.fillRect (r.withLeft (r.getRight() - 1.0f));
+        }
+
         g.setColour (txui::border);
         g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
 
@@ -327,7 +338,7 @@ public:
     }
 
     //==========================================================================
-    enum class Mode { none, move, trimStart, trimEnd };
+    enum class Mode { none, move, trimStart, trimEnd, range };
     struct Hit { Video::Clip clip; Mode mode = Mode::none; };
 
     Hit at (juce::Point<float> p) const
@@ -364,9 +375,18 @@ public:
             return;
 
         const auto h = at (m.position);
+        const double t = juce::jmax (0.0, view.xToTime (m.position.x));
+        grabTime = view.xToTime (m.position.x);
+        view.setVideoActive (true);
+
+        // Clic derecho dentro del tramo: el menu actua sobre el
+        if (m.mods.isPopupMenu() && h.mode != Mode::none && view.isVideoInRange() && t >= view.selectionBounds().start && t < view.selectionBounds().end)
+            return showMenu (h.clip, t);
+
         view.clearTimeSelection();
 
-        if (h.mode == Mode::none)
+        // En un hueco, o con Alt sobre un clip: coloca el cursor y, arrastrando, elige un tramo
+        if (h.mode == Mode::none || (h.mode == Mode::move && m.mods.isAltDown() && ! m.mods.isPopupMenu()))
         {
             lane.deselect();
             lane.ctx.selection().deselectAll();
@@ -379,8 +399,10 @@ public:
                 return menu.showMenuAsync ({});
             }
 
-            e->getTransport().setPosition (te::TimePosition::fromSeconds (view.snap (*e, juce::jmax (0.0, view.xToTime (m.position.x)), m.mods)));
-            return;
+            start = view.snap (*e, t, m.mods);
+            mode = Mode::range;
+            e->getTransport().setPosition (te::TimePosition::fromSeconds (start));
+            return repaint();
         }
 
         const bool was = lane.chosen.contains (h.clip.id());
@@ -418,11 +440,20 @@ public:
     {
         auto e = lane.ctx.edit();
 
-        if (e == nullptr || mode == Mode::none || ! clip.isValid() || (! dragged && std::abs (m.getDistanceFromDragStartX()) < 3))
+        if (e == nullptr || mode == Mode::none || (mode != Mode::range && ! clip.isValid()) || (! dragged && std::abs (m.getDistanceFromDragStartX()) < 3))
             return;
 
         dragged = true;
-        const double dt = m.getDistanceFromDragStartX() / (double) (view.timeToX (1.0) - view.timeToX (0.0));
+        const auto p = view.toLanes (*this, m.getPosition());
+        view.scrollForDrag (p, view.toLanes (*this, m.getMouseDownPosition()), true, mode == Mode::range && p.y > 0);
+
+        if (mode == Mode::range)        // hacia abajo, tambien las pistas de audio por las que pasa
+        {
+            view.selectOverVideo (start, view.snap (*e, juce::jmax (0.0, view.xToTime (m.position.x)), m.mods), p.y);
+            return repaint();
+        }
+
+        const double dt = view.xToTime (m.position.x) - grabTime;
         auto placed = [&] (double t) { return Video::toFrame (*e, view.snap (*e, t, m.mods)); };
 
         if (mode == Mode::move)
@@ -457,6 +488,9 @@ public:
                 lane.select (clip, false);
             }
         }
+
+        if (auto e = lane.ctx.edit(); e != nullptr && mode == Mode::range && view.isVideoInRange() && ! e->getTransport().isPlaying())
+            e->getTransport().setPosition (te::TimePosition::fromSeconds (view.selectionBounds().start));
 
         audio.clear();
         carried = {};
@@ -528,6 +562,8 @@ public:
         menu.addItem (T ("Cortar"), [safe] { if (safe != nullptr) safe->view.cutSelection(); });
         menu.addItem (T ("Pegar en el cursor"), ! Clipboard::isEmpty(), false, [safe] { if (safe != nullptr) safe->view.paste(); });
         menu.addSeparator();
+        menu.addItem (T ("Duplicar"), [safe] { if (safe != nullptr) safe->view.duplicateSelection (1); });
+        menu.addItem (T ("Duplicar varias veces…"), [safe] { if (safe != nullptr) safe->view.askDuplicate(); });
         menu.addItem (T ("Dividir en el cursor"), [safe] { if (safe != nullptr) safe->view.splitAtCursor(); });
         menu.addItem (T ("Cortar desde el inicio del clip hasta el cursor"), [safe] { if (safe != nullptr) safe->view.trimToCursor (true); });
         menu.addItem (T ("Cortar desde el cursor hasta el final del clip"), [safe] { if (safe != nullptr) safe->view.trimToCursor (false); });
@@ -565,7 +601,7 @@ private:
     Video::Clip clip;
     Mode mode = Mode::none;
     bool dragged = false;
-    double start = 0.0, end = 0.0, audioStart = 0.0;
+    double start = 0.0, end = 0.0, audioStart = 0.0, grabTime = 0.0;
     ClipOps::Clips audio;               // los de audio elegidos a la vez: van con el
     Automation::ClipMove carried;
 };
@@ -695,13 +731,6 @@ void VideoLane::removeSelected()
             Video::remove (*e, c);
 
     chosen.clear();
-}
-
-void VideoLane::splitSelected (double t)
-{
-    if (auto e = ctx.edit())
-        for (auto& c : selected())
-            Video::split (*e, c, Video::toFrame (*e, t));
 }
 
 } // namespace txs

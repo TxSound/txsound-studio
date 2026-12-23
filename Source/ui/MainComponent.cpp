@@ -3,6 +3,7 @@
 #include "PluginWindow.h"
 #include "VideoImport.h"
 #include "AafImportPanel.h"
+#include "SaveAs.h"
 #include "engine/Normalize.h"
 #include "engine/VideoFile.h"
 #include "MeterStyle.h"
@@ -101,6 +102,7 @@ MainComponent::~MainComponent()
 
     mixerWindow.reset();
     if (channelWindow != nullptr) channelWindow->saveState();
+    showKeyboard (false);
     channelEditor.onTrackChange = nullptr;
     channelWindow.reset();
     videoWindow.reset();
@@ -303,9 +305,7 @@ void MainComponent::updateLayout()
     transport.setMixerShown (mixerShown);
     updateMixerWindow();
 
-    if (onTitleChange)
-        onTitleChange (hasEdit ? studio.getSessionName() + "  —  " + TXSTUDIO_PRODUCT_NAME : juce::String (TXSTUDIO_PRODUCT_NAME));
-
+    updateTitle();
     resized();
 
     if (hasEdit)
@@ -602,11 +602,75 @@ void MainComponent::showChannel (te::AudioTrack* t)
     commands.commandStatusChanged();
 }
 
+void MainComponent::showKeyboard (bool show)
+{
+    if (! show)
+    {
+        if (keyboardWindow != nullptr)
+        {
+            keyboard->allOff();
+            keyboardWindow->saveState();
+            keyboardWindow->setView (nullptr);
+            keyboardWindow.reset();
+            keyboard.reset();
+        }
+    }
+    else
+    {
+        if (keyboardWindow == nullptr)
+        {
+            keyboard = std::make_unique<KeyboardPanel> (ctx, [this] { return instrumentToPlay(); });
+            keyboardWindow = std::make_unique<FloatingWindow> (T ("Teclado MIDI  —  ") + TXSTUDIO_PRODUCT_NAME, "keyboard", studio.getEngine().getPropertyStorage().getPropertiesFile(),
+                                                               commands, juce::Rectangle<int> (860, 230));
+            keyboardWindow->setView (keyboard.get());
+            keyboardWindow->onClose = [this] { juce::MessageManager::callAsync ([sp = juce::Component::SafePointer<MainComponent> (this)] { if (sp != nullptr) sp->showKeyboard (false); }); };
+        }
+
+        keyboardWindow->setVisible (true);
+        keyboardWindow->toFront (true);
+        keyboard->focusKeys();
+    }
+
+    commands.commandStatusChanged();
+}
+
+te::AudioTrack* MainComponent::instrumentToPlay()
+{
+    auto e = studio.getEdit();
+
+    if (e == nullptr)
+        return nullptr;
+
+    if (auto t = editView.getSelectedTrack(); t != nullptr && TrackHelpers::isInstrumentTrack (*t))
+        return t;
+
+    te::AudioTrack* first = nullptr;        // sin ninguna elegida: la que este armada, o la primera
+
+    for (auto t : te::getAudioTracks (*e))
+        if (TrackHelpers::isInstrumentTrack (*t))
+        {
+            if (TrackHelpers::isArmed (*t)) return t;
+            if (first == nullptr) first = t;
+        }
+
+    return first;
+}
+
 void MainComponent::updateChannelWindow()
 {
     if (channelWindow != nullptr)
         if (auto t = channelEditor.getTrack())
             channelWindow->setName (T ("Canal: ") + t->getName() + "  —  " + TXSTUDIO_PRODUCT_NAME);
+}
+
+void MainComponent::updateTitle()
+{
+    const bool hasEdit = studio.getEdit() != nullptr;
+
+    if (onTitleChange)
+        onTitleChange (hasEdit ? studio.getSessionName() + "  —  " + TXSTUDIO_PRODUCT_NAME : juce::String (TXSTUDIO_PRODUCT_NAME));
+
+    updateMixerWindow();
 }
 
 void MainComponent::updateMixerWindow()
@@ -678,7 +742,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::monitorDim, Cmd::monitorMono, Cmd::monitorMute,
                   Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo, Cmd::importAaf, Cmd::talkback, Cmd::videoToConnect, Cmd::videoTrack,
                   Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd,
-                  Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows, Cmd::guide, Cmd::channelEditor });
+                  Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows, Cmd::guide, Cmd::channelEditor,
+                  Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::removePlugins, Cmd::midiKeyboard });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -695,6 +760,11 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::newSession:      set (T ("Nueva sesión…"), "Archivo", false); break;
         case Cmd::openSession:     set (T ("Abrir sesión…"), "Archivo", false); break;
         case Cmd::saveSession:     set (T ("Guardar sesión"), "Archivo"); break;
+        case Cmd::saveSessionAs:   set (T ("Guardar sesión como…"), "Archivo"); break;
+        case Cmd::duplicate:       set (T ("Duplicar"), "Edición"); break;
+        case Cmd::duplicateTimes:  set (T ("Duplicar varias veces…"), "Edición"); break;
+        case Cmd::midiKeyboard:    set (T ("Teclado MIDI en pantalla"), "Ventana"); info.setTicked (keyboardWindow != nullptr); break;
+        case Cmd::removePlugins:   set (T ("Quitar todos los plugins de las pistas elegidas"), "Pista"); break;
         case Cmd::closeSession:    set (T ("Cerrar sesión"), "Archivo"); break;
         case Cmd::importAudio:     set (T ("Importar audio en la pista elegida…"), "Archivo"); break;
         case Cmd::closePluginWindows: set (T ("Cerrar las ventanas de plugins"), "Ventana"); break;
@@ -987,6 +1057,11 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::copy:             editView.copySelection(); break;
         case Cmd::cut:              editView.cutSelection(); break;
         case Cmd::paste:            editView.paste(); break;
+        case Cmd::duplicate:        editView.duplicateSelection (1); break;
+        case Cmd::duplicateTimes:   editView.askDuplicate(); break;
+        case Cmd::removePlugins:    editView.removePlugins(); break;
+        case Cmd::midiKeyboard:     showKeyboard (keyboardWindow == nullptr); break;
+        case Cmd::saveSessionAs:    SaveAs::ask (ctx, [this] { updateTitle(); }); break;
         case Cmd::trimStart:        editView.trimToCursor (true); break;
         case Cmd::trimEnd:          editView.trimToCursor (false); break;
         case Cmd::clipStart:        editView.goToClip (false); break;
@@ -1090,7 +1165,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
     switch (index)
     {
         case 0:
-            add (Cmd::newSession); add (Cmd::openSession); add (Cmd::saveSession); add (Cmd::closeSession);
+            add (Cmd::newSession); add (Cmd::openSession); add (Cmd::saveSession); add (Cmd::saveSessionAs); add (Cmd::closeSession);
             m.addSubMenu (T ("Copias automáticas"), copiesMenu());
             m.addSeparator();
             add (Cmd::importAudio); add (Cmd::importToNewTracks); add (Cmd::importVideo); add (Cmd::importAaf); add (Cmd::exportMix);
@@ -1102,7 +1177,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 1:
             add (Cmd::undo); add (Cmd::redo);
             m.addSeparator();
-            add (Cmd::copy); add (Cmd::cut); add (Cmd::paste); add (Cmd::deleteSelection);
+            add (Cmd::copy); add (Cmd::cut); add (Cmd::paste); add (Cmd::duplicate); add (Cmd::duplicateTimes); add (Cmd::deleteSelection);
             m.addSeparator();
             add (Cmd::spotClip); add (Cmd::clipToCursor); add (Cmd::clipEndToCursor); add (Cmd::clipToStart); add (Cmd::clipToEnd);
             m.addSeparator();
@@ -1126,6 +1201,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::trackList); add (Cmd::hideTracks); add (Cmd::showAllTracks);
             m.addSeparator();
             add (Cmd::clearSolos);
+            add (Cmd::removePlugins);
             m.addSeparator();
             add (Cmd::deleteTrack);
             break;
@@ -1179,7 +1255,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addItem (T ("Ajustes del talkback…"), [this] { TalkbackPanel::show (ctx); });
             break;
         case 5:
-            add (Cmd::toggleMixer); add (Cmd::mixerWindow); add (Cmd::channelEditor); add (Cmd::closePluginWindows);
+            add (Cmd::toggleMixer); add (Cmd::mixerWindow); add (Cmd::channelEditor); add (Cmd::midiKeyboard); add (Cmd::closePluginWindows);
             add (Cmd::videoTrack); add (Cmd::videoWindow); add (Cmd::videoTimecode); add (Cmd::videoToConnect);
             m.addSeparator();
             UiScale::addToMenu (m, ctx);

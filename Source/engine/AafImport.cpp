@@ -872,6 +872,23 @@ juce::Result prepare (te::Engine& engine, const Document& d, const juce::File& s
 }
 
 //==============================================================================
+/** La linea de un clip con la automatizacion de su pista sumada. */
+static std::vector<ClipGain::Point> addCurves (const std::vector<ClipGain::Point>& clip, const std::vector<ClipGain::Point>& track, double start, double length)
+{
+    if (track.empty())
+        return clip;
+
+    std::vector<double> times { 0.0, length };
+    for (auto& p : clip)  times.push_back (juce::jlimit (0.0, length, p.time));
+    for (auto& p : track) if (p.time > start && p.time < start + length) times.push_back (p.time - start);
+    std::sort (times.begin(), times.end());
+    times.erase (std::unique (times.begin(), times.end()), times.end());
+
+    std::vector<ClipGain::Point> r;
+    for (double t : times) r.push_back ({ t, curveAt (clip, t) + curveAt (track, start + t) });
+    return r;
+}
+
 void apply (te::Edit& e, const Document& d, const Prepared& p, const Placement& where)
 {
     e.getUndoManager().beginNewTransaction (T ("Importar AAF"));
@@ -883,14 +900,49 @@ void apply (te::Edit& e, const Document& d, const Prepared& p, const Placement& 
     const double zero = where.sessionAtStart ? 0.0 : where.start;
     auto at = [] (double t) { return te::TimePosition::fromSeconds (t); };
 
+    juce::Array<te::EditItemID> filled;         // si dos pistas del AAF van a la misma, la segunda no borra a la primera
+
     for (auto& lane : p.lanes)
     {
-        auto* track = TrackHelpers::addAudioTrack (e, lane.stereo, lane.name);
+        const auto n = (size_t) (lane.track - d.tracks.data());
+        const auto to = n < where.destinations.size() ? where.destinations[n] : Placement::Destination();
+        if (to.skip) continue;
+
+        auto* track = to.track.isValid() ? dynamic_cast<te::AudioTrack*> (te::findTrackForID (e, to.track)) : nullptr;
+        const bool existing = track != nullptr;
+
+        if (existing && ! filled.contains (to.track))
+        {
+            double first = std::numeric_limits<double>::max(), last = 0.0;
+
+            for (auto& other : p.lanes)
+                if (const auto m = (size_t) (other.track - d.tracks.data()); m < where.destinations.size() && where.destinations[m].track == to.track && ! where.destinations[m].skip)
+                    for (auto& item : other.items)
+                    {
+                        first = juce::jmin (first, juce::jmax (0.0, zero + item.clip->start));
+                        last = juce::jmax (last, zero + item.clip->start + item.clip->length);
+                    }
+
+            if (last > first)
+                te::deleteRegion (*track, { at (first), at (last) });
+
+            filled.add (to.track);
+        }
+
+        if (! existing) track = TrackHelpers::addAudioTrack (e, lane.stereo, lane.name);
         if (track == nullptr) continue;
 
         for (auto& item : lane.items)
         {
-            const auto& c = *item.clip;
+            auto c = *item.clip;
+
+            if (existing)           // el fader de la pista no se toca: su nivel, al clip
+            {
+                c.gainDb += lane.track->automation.empty() ? lane.track->gainDb : 0.0f;
+                c.automation = addCurves (c.automation, lane.track->automation, c.start, c.length);
+                c.muted = c.muted || lane.track->muted;
+            }
+
             const double start = zero + c.start, end = start + c.length;
             if (end <= 0.0) continue;
 
@@ -912,10 +964,17 @@ void apply (te::Edit& e, const Document& d, const Prepared& p, const Placement& 
                 for (auto& r : ranges) { r.start += c.offset; r.end += c.offset; }      // la linea va con el archivo
                 ClipGain::setRanges (*clip, ranges);
             }
+
+            if (existing)
+                if (const auto r = ClipFormat::fitTo (*clip, *track); r.failed())
+                    clip->setName (clip->getName() + T (" (sin convertir)"));
         }
 
         // En orden ya, dentro de este deshacer: de el dependen los fundidos cruzados
         te::txsSortPendingClips (e);
+
+        if (existing)
+            continue;
 
         const auto& t = *lane.track;
 

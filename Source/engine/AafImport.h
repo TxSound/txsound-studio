@@ -111,6 +111,12 @@ struct Placement
     bool sessionAtStart = false;            // la sesion pasa a empezar en el TC de la secuencia (o en startTc), y a sus fps
     bool markers = true, video = true;
     juce::String startTc;                   // con sessionAtStart: otro TC de inicio, a los fps de la secuencia
+
+    /** A donde va cada pista del AAF, por su orden en Document::tracks. Sin decir nada, a una pista nueva. En una que ya existe se
+        quita lo que haya entre el primer clip que llega y el ultimo; lo de antes y lo de despues se queda. Su fader, su pan y sus
+        plugins no se tocan: el nivel que traiga la pista del AAF pasa a los clips, y suena igual. */
+    struct Destination { te::EditItemID track; bool skip = false; };
+    std::vector<Destination> destinations;
 };
 
 /** Lo coloca en la sesion, en un solo paso de deshacer. */

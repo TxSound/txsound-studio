@@ -212,6 +212,12 @@ Clip insertCopy (te::Edit& e, const juce::ValueTree& clip, double start)
     return Clip (s);
 }
 
+void cropCopy (juce::ValueTree& clip, double fromStart, double length)
+{
+    clip.setProperty (offsetId, (double) clip[offsetId] + fromStart, nullptr);
+    clip.setProperty (lengthId, length, nullptr);
+}
+
 void bringToFront (te::Edit& e, Clip c)
 {
     if (auto p = c.state.getParent(); p.indexOf (c.state) < p.getNumChildren() - 1)

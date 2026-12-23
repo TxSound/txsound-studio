@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 23 dic 2026 · Versión en curso: **0.43.0** (rama `c2-editor-de-canal`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 23 dic 2026 · Versión en curso: **0.44.0** (rama `c3-edicion-y-pistas`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -8,6 +8,7 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
 
 - **0.42.0, fallos.** Abrir tres ventanas de plugins, cerrar una y seguir trabajando en Edición y en el mezclador: las otras dos no se esconden. Cargar tus instrumentos habituales, cambiarlos por otro y cerrar la sesión; sobre todo FM8, Kontakt y Omnisphere. Asignar una orden a la ñ, a la ç y a Mayús + 7. En un insert: Básicos, VST3 y TxSound, y ordenar por tipo de efecto.
 - **0.43.0, editor de canal.** En el mezclador, botón «e» de una tira (o Alt + Mayús + E). Añadir un Ecualizador a la música y, en «Comparar con…», elegir la Locución: se ven los dos espectros y, en rojo, dónde se tapan. Después, Ecualizador dinámico o Ducker con la Locución de llave: ver si se entiende quién baja a quién y cómo suena. Mover el pan nuevo, que ocupa todo el ancho de la tira. Con plugins VST en la pista, abrir su ventana desde el editor.
+- **0.44.0, edición y pistas.** Arrastrar un clip hasta el borde de la ventana y dejar el ratón quieto: la vista sigue sola, también hacia abajo y con pistas y marcadores. Duplicar un clip o un tramo (Ctrl + D) y varias veces (Ctrl + K). «Guardar sesión como», en la misma carpeta y en otro disco: abrir después la original y ver que sigue como estaba. En vídeo, Alt + arrastrar sobre un clip marca un tramo: dividirlo, borrarlo, copiarlo y pegarlo. Importar un AAF eligiendo, en cada pista, una de las tuyas: lo que había antes y después tiene que seguir ahí. Crear una pista de instrumento, elegir el instrumento y tocar: tiene que sonar sin tocar nada más. Probarlo con tu teclado MIDI y con el de la pantalla (Alt + Mayús + K), y grabar unas notas. **Tu teclado MIDI de verdad no se ha podido probar aquí.**
 
 ## Tanda A (notas de la prueba de Chema): qué probar
 
@@ -156,6 +157,19 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.44.0 — Edición, pistas, Guardar como, AAF e instrumento (rama `c3-edicion-y-pistas`, 23 dic 2026)
+
+- **Desplazar al arrastrar.** Al llevar un clip, un tramo, un borde, un marcador o una pista hasta el borde de la vista, esta se desplaza sola, más deprisa cuanto más lejos esté el ratón.
+- **Duplicar.** Una vez (Ctrl + D) o las que se pidan (Ctrl + K), en un solo paso de deshacer. Sirve con clips, con tramos de varias pistas y con vídeo. No cambia lo que hubiera copiado.
+- **Guardar sesión como** (Ctrl + Mayús + S). En la misma carpeta comparte el audio y no recarga nada. En otra carpeta o disco copia el audio y el vídeo. La sesión de antes se queda como estaba la última vez que se guardó.
+- **Quitar todos los plugins** de las pistas elegidas: menú Pista, clic derecho en la cabecera o en la tira. El instrumento, los envíos y el fader se quedan.
+- **Vídeo como audio.** Se seleccionan tramos, también junto con pistas de audio, y valen dividir, cortar hasta el cursor, copiar, pegar, duplicar y borrar.
+- **AAF sobre pistas que ya existen.** Cada pista del AAF puede ir a una nueva, a una del proyecto o no importarse. En una del proyecto solo se sustituye lo que hay entre el primer clip que llega y el último. Su fader, su pan y sus plugins no se tocan; el nivel que traiga la pista del AAF pasa a los clips.
+- **Pista de instrumento.** Nace armada y con todos los teclados MIDI: se elige el instrumento y suena. Botón con teclas en la cabecera y en la tira: en ámbar si falta algo, en verde cuando llegan notas; al pulsarlo salen los tres pasos. Al crear otra, la anterior se desarma. Teclado en pantalla (Alt + Mayús + K), que también se graba.
+- **Clips MIDI a la vista.** Lo que se graba en una pista de instrumento se ve con sus notas y se edita como un clip: mover, recortar, dividir, copiar y duplicar. Todavía no hay editor de notas.
+- **Fallo corregido: desarmar no siempre cortaba la escucha.** Si la sesión se abría con una pista ya armada, al quitarle la R se seguía oyendo su entrada. Pasaba también en las de audio. Es un fallo de Tracktion: lo corrige un parche en `herramientas/cmake`.
+- Los puertos MIDI solo se abren si una pista los pide, y nunca el de la controladora.
 
 ### 0.43.0 — Editor de canal, Ecualizador dinámico y Ducker (rama `c2-editor-de-canal`, 23 dic 2026)
 

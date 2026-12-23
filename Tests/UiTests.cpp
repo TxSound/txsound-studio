@@ -55,6 +55,7 @@ using namespace txs;
 void crearDemo (const juce::File&);
 int pruebasGuia (const juce::File& capturas);          // GuiaTests.cpp (Asistente guiado)
 int pruebasInstrumento (const juce::String& nombre, bool conFoco);     // InstrumentosTests.cpp
+int pruebasPistas (const juce::File& capturas);        // PistasTests.cpp (0.44)
 void ignorarRatonReal();                                // RatonReal.cpp
 
 namespace
@@ -126,6 +127,8 @@ int main (int argc, char** argv)
     ignorarRatonReal();
     if (argc > 2 && juce::String (argv[1]) == "instrumento")
         return pruebasInstrumento (juce::String::fromUTF8 (argv[2]), argc > 3);
+    if (argc > 1 && juce::String (argv[1]) == "pistas")
+        return pruebasPistas (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
     if (argc > 1 && juce::String (argv[1]) == "guia")
         return pruebasGuia (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
     const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("txstudio-pruebas-interfaz-" + juce::Uuid().toString());
@@ -2282,6 +2285,22 @@ int main (int argc, char** argv)
                     sitio->setSelectedId (1, juce::sendNotificationSync);
                     campo->setText ("0:20", true); r.esperar (60);
                 }
+            }
+            {
+                // A donde va cada pista
+                const auto destinos = panel.getOptions().where.destinations;
+                ver (destinos.size() == doc->tracks.size() && std::none_of (destinos.begin(), destinos.end(), [] (auto& d) { return d.skip || d.track.isValid(); }), "importar AAF: de entrada, todas a pistas nuevas", juce::String ((int) destinos.size()));
+                auto combo = buscar<juce::ComboBox> (panel, [] (juce::ComboBox& c) { return HelpCatalog::findTag (&c) == "aaf.destination"; });
+                ver (combo != nullptr && combo->getNumItems() >= 3, "importar AAF: cada pista tiene su destino");
+                if (combo != nullptr)
+                {
+                    combo->setSelectedItemIndex (combo->getNumItems() - 1, juce::sendNotificationSync);
+                    r.esperar (60);
+                    const auto ahora = panel.getOptions().where.destinations;
+                    ver (! ahora.empty() && (ahora[0].skip || ahora[0].track.isValid()), "importar AAF: y se puede cambiar", combo->getText());
+                }
+                const auto f = sinAyuda (panel);
+                ver (f.isEmpty(), "importar AAF: con ayuda en todo", f.joinIntoString ("; "));
             }
             if (capturas != juce::File())
             {

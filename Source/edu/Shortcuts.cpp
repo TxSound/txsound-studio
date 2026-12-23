@@ -50,6 +50,10 @@ namespace
             { Cmd::talkback,        KP (KP::F6Key) },
             { Cmd::guide,           KP (KP::F1Key) },
             { Cmd::channelEditor,   KP ('e', alt | shift, 0) },
+            { Cmd::midiKeyboard,    KP ('k', alt | shift, 0) },
+            { Cmd::saveSessionAs,   KP ('s', ctrl | shift, 0) },
+            { Cmd::duplicate,       KP ('d', ctrl, 0) },
+            { Cmd::duplicateTimes,  KP ('k', ctrl, 0) },
             { Cmd::copy,            KP ('c', ctrl, 0) },
             { Cmd::cut,             KP ('x', ctrl, 0) },
             { Cmd::paste,           KP ('v', ctrl, 0) },
@@ -261,6 +265,7 @@ namespace
             { Cmd::fadeOut,         KP ('g', 0, 0) },
             { Cmd::trimStart,       KP ('a', 0, 0) },            // Trim Start to Insertion y Trim End to Insertion
             { Cmd::trimEnd,         KP ('s', 0, 0) },
+            { Cmd::duplicateTimes,  KP ('r', alt, 0) },          // Repeat
             { Cmd::toggleMixer,     KP ('=', ctrl, 0) },
             // Pro Tools usa Ctrl+] / Ctrl+[ (teclado US). En un teclado espanol los corchetes
             // van con AltGr, asi que se anaden Ctrl + / Ctrl - (teclas directas).

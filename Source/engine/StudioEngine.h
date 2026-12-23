@@ -3,6 +3,7 @@
 #include <tracktion_engine/tracktion_engine.h>
 #include "SessionTimecode.h"
 #include "Recorder.h"
+#include "MidiIn.h"
 #include "Solo.h"
 #include "Automation.h"
 #include "Monitor.h"
@@ -69,6 +70,17 @@ public:
     /** Cierra la sesion actual guardandola antes. */
     void closeSession();
 
+    /** Guardar como: se sigue trabajando en la nueva, y la de antes se queda como estaba la ultima vez que se guardo.
+        En la misma carpeta comparte el audio. En otra, antes hay que llevar alli los archivos con copySessionFiles. */
+    juce::Result saveSessionAs (const juce::String& name, const juce::File& folder);
+
+    /** El nombre vale y no hay ya una sesion asi en esa carpeta. */
+    juce::Result canSaveAs (const juce::String& name, const juce::File& folder) const;
+
+    /** Copia lo que hay en la carpeta de una sesion (audio, video...) menos las sesiones y sus copias automaticas. progress recibe
+        de 0 a 1 y devuelve false para cancelar: entonces no queda nada en la carpeta nueva. Cualquier hilo. */
+    static juce::Result copySessionFiles (const juce::File& from, const juce::File& to, const std::function<bool (double)>& progress);
+
     juce::File getSessionFile() const;
     juce::String getSessionName() const;
 
@@ -78,6 +90,7 @@ public:
 private:
     void attachEdit (std::unique_ptr<te::Edit>);
     void addToRecent (const juce::File&);
+    void closeSession (bool save);
     void handleAsyncUpdate() override               { saveSession(); }              // tras una grabacion
     void timerCallback() override;
 
@@ -87,6 +100,7 @@ private:
     std::unique_ptr<te::Edit> edit;
     std::unique_ptr<SessionTc::AbsoluteClips> absoluteClips;   // despues de edit: se destruye antes
     std::unique_ptr<Solo::Watcher> soloWatcher;
+    std::unique_ptr<MidiIn::Watcher> midiIn;
     std::unique_ptr<Recorder> recorder;
     std::unique_ptr<Automation> automation;
     std::unique_ptr<Monitor> monitor;

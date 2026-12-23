@@ -87,6 +87,9 @@ juce::Result bring (te::Edit& e, juce::File& f)
 }
 } // namespace
 
+Keeper::Keeper() : kept (std::make_shared<Content> (content())) {}
+Keeper::~Keeper()                   { content() = *std::static_pointer_cast<Content> (kept); }
+
 bool isEmpty()                      { return content().audio.empty() && content().video.empty(); }
 bool hasAudio()                     { return ! content().audio.empty(); }
 void clear()                        { content() = {}; }
@@ -145,9 +148,22 @@ bool copy (te::Edit& e, const ClipOps::Clips& clips, const juce::Array<Video::Cl
 
         auto s = v.state.createCopy();
         s.setProperty ("file", Video::fileOf (e, v).getFullPathName(), nullptr);
-        c.video.push_back ({ s, v.start() });
-        first = juce::jmin (first, v.start());
-        last = juce::jmax (last, v.end());
+        double from = v.start(), to = v.end();
+
+        if (span)
+        {
+            from = juce::jmax (from, Video::toFrame (e, span->start));
+            to = juce::jmin (to, Video::toFrame (e, span->end));
+
+            if (to <= from + 1.0e-6)
+                continue;
+
+            Video::cropCopy (s, from - v.start(), to - from);
+        }
+
+        c.video.push_back ({ s, from });
+        first = juce::jmin (first, from);
+        last = juce::jmax (last, to);
     }
 
     if (c.audio.empty() && c.video.empty())

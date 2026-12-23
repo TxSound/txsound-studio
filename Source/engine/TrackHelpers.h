@@ -64,6 +64,10 @@ namespace txs::TrackHelpers
 
     juce::Array<te::Plugin*> getInserts (te::PluginList&);
     bool isUserInsert (te::Plugin&);
+
+    /** Quita todos los inserts de esas pistas; el instrumento, los envios y el fader se quedan. Devuelve cuantos eran. El paso de
+        deshacer lo abre quien llama. */
+    int removeInserts (const juce::Array<te::AudioTrack*>&);
     constexpr int maxInserts = 5;   // como Pro Tools: 5 inserts por bloque (A-E)
 
     /** Inserta un plugin en la posicion de insert 'slot' (0..maxInserts-1). */

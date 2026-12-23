@@ -4,6 +4,7 @@
 #include "TransportBar.h"
 #include "EditView.h"
 #include "MixerView.h"
+#include "InstrumentPanel.h"
 #include "ChannelEditor.h"
 #include "HelpBar.h"
 #include "Dialogs.h"
@@ -67,6 +68,9 @@ private:
     void showChannel (te::AudioTrack*);         // editor de canal (nullptr: cerrarlo)
     void updateChannelWindow();
     void updateMixerWindow();
+    void showKeyboard (bool);
+    te::AudioTrack* instrumentToPlay();         // la que toca el teclado en pantalla
+    void updateTitle();                         // el nombre de la sesion, en las ventanas
     void showVideo (bool);          // se recuerda si estaba abierta
     void importVideo (const juce::File& = {}, std::optional<double> dropped = {});
     void importAaf (const juce::File& = {});
@@ -102,6 +106,8 @@ private:
     std::unique_ptr<FloatingWindow> mixerWindow;   // despues de mixerView: se destruye antes
     ChannelEditor channelEditor { ctx };
     std::unique_ptr<FloatingWindow> channelWindow;
+    std::unique_ptr<KeyboardPanel> keyboard;
+    std::unique_ptr<FloatingWindow> keyboardWindow; // despues de keyboard
     Video::Deck videoDeck;
     juce::Image videoPicture;                       // la ultima, por si Connect se inserta despues
     const Connect::Api* videoGoesTo = nullptr;

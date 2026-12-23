@@ -1,5 +1,6 @@
 #include "MixerView.h"
 #include "PluginPicker.h"
+#include "InstrumentPanel.h"
 #include "PluginHosting.h"
 #include "engine/PluginTypes.h"
 #include "engine/Basics.h"
@@ -647,6 +648,8 @@ public:
             instrumentButton.setWantsKeyboardFocus (false);
             instrumentButton.onClick = [this] { instrumentClicked(); };
             scanCallback = scan;
+            midi = std::make_unique<MidiButton> (ctx, *track, scan);
+            addAndMakeVisible (*midi);
         }
 
         HelpCatalog::tag (pan, "mix.pan");
@@ -742,6 +745,11 @@ public:
 
         juce::PopupMenu menu;
         TrackColours::addToMenu (menu, *track, &name);
+        menu.addItem (T ("Quitar todos los plugins"), ! TrackHelpers::getInserts (track->pluginList).isEmpty(), false, [t = track]
+        {
+            t->edit.getUndoManager().beginNewTransaction (T ("Quitar todos los plugins"));
+            TrackHelpers::removeInserts ({ t.get() });
+        });
 
         if (Folders::isFolder (*track))
             menu.addItem (Folders::isCollapsed (*track) ? T ("Desplegar carpeta (doble clic)") : T ("Plegar carpeta (doble clic)"),
@@ -774,7 +782,9 @@ public:
 
         input.setBounds (r.getX(), r.getY(), r.getWidth(), 22);
         routeInfo.setBounds (r.getX(), r.getY(), r.getWidth(), 22);
-        instrumentButton.setBounds (r.removeFromTop (22));
+        auto first = r.removeFromTop (22);
+        if (midi != nullptr) midi->setBounds (first.removeFromRight (26).withTrimmedLeft (2));
+        instrumentButton.setBounds (first);
         r.removeFromTop (2);
         output.setBounds (r.removeFromTop (22));
         r.removeFromTop (4);
@@ -904,7 +914,6 @@ private:
             auto* instr = TrackHelpers::getInstrument (*track);
             instrumentButton.setButtonText (instr != nullptr ? T ("♪  ") + instr->getName() : T ("♪  Instrumento  +"));
             instrumentButton.setColour (juce::TextButton::textColourOffId, instr != nullptr ? txui::text : txui::dim.withAlpha (0.6f));
-            arm.setEnabled (false);
         }
 
         auto inserts = TrackHelpers::getInserts (track->pluginList);
@@ -972,6 +981,7 @@ private:
     juce::Label routeInfo;
     bool isInstrument = false;
     juce::TextButton instrumentButton;
+    std::unique_ptr<MidiButton> midi;
     std::function<void()> scanCallback;
     std::function<void (te::AudioTrack&)> onEdit;
     PanBar pan;

@@ -96,10 +96,10 @@ namespace
         void showWarningMessage (const juce::String& message) override
         {
             if (message == "Couldn't open the MIDI port" || message == "Couldn't open device")
-                return showWarningAlert (T ("Controladora no disponible"),
-                                         T ("Otro programa (por ejemplo, Nuendo o Pro Tools) está usando el puerto MIDI de la controladora, "
-                                            "o no está conectada. Studio funciona igual, sin ella.\n\n"
-                                            "Para usarla aquí, cierra el otro programa y vuelve a abrir Studio."));
+                return showWarningAlert (T ("Puerto MIDI no disponible"),
+                                         T ("Otro programa (por ejemplo, Nuendo o Pro Tools) está usando el puerto MIDI de la controladora o de un teclado, "
+                                            "o no está conectado. Studio funciona igual, sin él.\n\n"
+                                            "Para usarlo aquí, cierra el otro programa y vuelve a abrir la sesión."));
 
             showWarningAlert (TXSTUDIO_PRODUCT_NAME, message);
         }
@@ -362,6 +362,7 @@ void StudioEngine::attachEdit (std::unique_ptr<te::Edit> newEdit)
 
     edit->getTransport().ensureContextAllocated();
     TrackHelpers::restoreInputs (*edit);
+    midiIn = std::make_unique<MidiIn::Watcher> (*edit);
     Routing::restoreOutputs (*edit);
     soloWatcher = std::make_unique<Solo::Watcher> (*edit);
     Solo::refresh (*edit);
@@ -399,7 +400,9 @@ void StudioEngine::saveSession()
         monitor->save();
 }
 
-void StudioEngine::closeSession()
+void StudioEngine::closeSession()              { closeSession (true); }
+
+void StudioEngine::closeSession (bool save)
 {
     if (edit == nullptr)
         return;
@@ -408,12 +411,14 @@ void StudioEngine::closeSession()
     edit->getTransport().stop (false, true);
     cancelPendingUpdate();
     automation->finishAll();
-    saveSession();
+    if (save) saveSession();
+    else      Autosave::discardPending (getSessionFile());
     autosave.reset();
     auto& props = engine->getPropertyStorage().getPropertiesFile();
     props.removeValue (openSessionKey);
     props.saveIfNeeded();
     automation.reset();
+    midiIn.reset();
     recorder.reset();
     soloWatcher.reset();
     selectionManager->deselectAll();
@@ -427,6 +432,149 @@ void StudioEngine::closeSession()
     SessionGuard::releaseAll();
     monitor.reset();
     old.reset();
+}
+
+juce::Result StudioEngine::canSaveAs (const juce::String& rawName, const juce::File& folder) const
+{
+    const auto name = juce::File::createLegalFileName (rawName.trim());
+
+    if (edit == nullptr || name.isEmpty())
+        return juce::Result::fail (T ("Escribe un nombre para la sesión."));
+
+    if (folder != getSessionFile().getParentDirectory() && folder.exists())
+        return juce::Result::fail (T ("Ya existe la carpeta «") + folder.getFileName() + T ("»."));
+
+    if (folder.getChildFile (name + sessionExtension).exists())
+        return juce::Result::fail (T ("Ya existe una sesión llamada «") + name + T ("»."));
+
+    return juce::Result::ok();
+}
+
+juce::Result StudioEngine::copySessionFiles (const juce::File& from, const juce::File& to, const std::function<bool (double)>& progress)
+{
+    struct Item { juce::File file; juce::int64 size; };
+    std::vector<Item> items;
+    juce::int64 total = 0, done = 0;
+    const auto copies = Autosave::folderFor (from.getChildFile ("x"));
+
+    for (const auto& f : from.findChildFiles (juce::File::findFiles, true))
+        if (! f.hasFileExtension (sessionExtension) && ! f.isAChildOf (copies) && ! f.isAChildOf (to))
+        {
+            items.push_back ({ f, f.getSize() });
+            total += f.getSize();
+        }
+
+    if (! to.createDirectory())
+        return juce::Result::fail (T ("No se ha podido crear la carpeta de la sesión."));
+
+    if (const auto room = to.getBytesFreeOnVolume(); room > 0 && room < total + 50 * 1024 * 1024)
+    {
+        to.deleteRecursively();
+        return juce::Result::fail (T ("No hay sitio en ese disco: hacen falta ") + juce::File::descriptionOfSizeInBytes (total) + ".");
+    }
+
+    juce::HeapBlock<char> block (1 << 20);
+
+    for (auto& i : items)
+    {
+        const auto dest = to.getChildFile (i.file.getRelativePathFrom (from));
+        dest.getParentDirectory().createDirectory();
+        juce::FileInputStream in (i.file);
+        bool ok = in.openedOk();
+
+        {
+            juce::FileOutputStream out (dest);
+            ok = ok && out.openedOk();
+
+            while (ok && ! in.isExhausted())
+            {
+                const int n = in.read (block, 1 << 20);
+                ok = n >= 0 && out.write (block, (size_t) juce::jmax (0, n));
+                done += n;
+
+                if (progress && ! progress (total > 0 ? (double) done / (double) total : 1.0))
+                {
+                    ok = false;
+                    break;
+                }
+            }
+
+            out.flush();
+            ok = ok && out.getStatus().wasOk();
+        }
+
+        if (! ok)
+        {
+            to.deleteRecursively();
+            return juce::Result::fail (T ("No se ha podido copiar ") + i.file.getFileName() + ".");
+        }
+
+        dest.setLastModificationTime (i.file.getLastModificationTime());
+    }
+
+    return juce::Result::ok();
+}
+
+/** Las rutas completas que apuntan dentro de la carpeta de antes pasan a ser relativas a la sesion. */
+static void makeRelative (juce::ValueTree v, const juce::File& folder)
+{
+    for (int i = 0; i < v.getNumProperties(); ++i)
+    {
+        const auto id = v.getPropertyName (i);
+
+        if (const auto& p = v[id]; p.isString() && juce::File::isAbsolutePath (p.toString()))
+            if (const juce::File f (p.toString()); f.isAChildOf (folder))
+                v.setProperty (id, f.getRelativePathFrom (folder).replaceCharacter ('\\', '/'), nullptr);
+    }
+
+    for (auto child : v)
+        makeRelative (child, folder);
+}
+
+juce::Result StudioEngine::saveSessionAs (const juce::String& rawName, const juce::File& folder)
+{
+    if (edit == nullptr)
+        return juce::Result::fail (T ("No hay ninguna sesión abierta."));
+
+    const auto before = getSessionFile();
+    const auto name = juce::File::createLegalFileName (rawName.trim());
+    const auto dest = folder.getChildFile (name + sessionExtension);
+
+    if (name.isEmpty() || dest.exists())
+        return juce::Result::fail (name.isEmpty() ? T ("Escribe un nombre para la sesión.") : T ("Ya existe una sesión llamada «") + name + T ("»."));
+
+    edit->getTransport().stop (false, false);
+    cancelPendingUpdate();
+
+    if (folder == before.getParentDirectory())
+    {
+        // La misma sesion abierta, con otro archivo: ni se recargan los plugins ni se pierde el deshacer
+        edit->editFileRetriever = [dest] { return dest; };
+        saveSession();
+
+        if (! dest.existsAsFile())
+        {
+            edit->editFileRetriever = [before] { return before; };
+            return juce::Result::fail (T ("No se ha podido guardar en ") + folder.getFullPathName());
+        }
+
+        Autosave::discardPending (before);
+        auto& props = engine->getPropertyStorage().getPropertiesFile();
+        props.setValue (openSessionKey, dest.getFullPathName());
+        props.saveIfNeeded();
+        addToRecent (dest);
+        return juce::Result::ok();
+    }
+
+    edit->flushState();
+    auto state = edit->state.createCopy();
+    makeRelative (state, before.getParentDirectory());
+
+    if (const auto xml = state.createXml(); xml == nullptr || ! folder.createDirectory() || ! xml->writeTo (dest))
+        return juce::Result::fail (T ("No se ha podido guardar en ") + folder.getFullPathName());
+
+    closeSession (false);           // los cambios sin guardar van solo a la nueva
+    return openSession (dest);
 }
 
 juce::File StudioEngine::getSessionFile() const

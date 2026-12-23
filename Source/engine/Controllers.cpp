@@ -1,5 +1,6 @@
 #include "Controllers.h"
 #include "HuiSurface.h"
+#include "MidiIn.h"
 #include "StudioMackie.h"
 
 namespace txs::Controllers
@@ -93,8 +94,10 @@ static bool isChosen (const Settings& s, const juce::String& port)
 
 void openOnlyChosenPorts()
 {
-    te::txsMidiPortWanted = [] (te::Engine& e, const juce::String& port) { return isChosen (load (e), port); };
+    te::txsMidiPortWanted = [] (te::Engine& e, const juce::String& port) { return isChosen (load (e), port) || MidiIn::isWanted (port); };
 }
+
+bool isControllerPort (te::Engine& engine, const juce::String& port)    { return isChosen (load (engine), port); }
 
 static void enableMidiPorts (te::Engine& engine, const Settings& s)
 {
@@ -102,7 +105,7 @@ static void enableMidiPorts (te::Engine& engine, const Settings& s)
 
     for (auto& d : dm.getMidiInDevices())
         if (dynamic_cast<te::PhysicalMidiInputDevice*> (d.get()) != nullptr)
-            d->setEnabled (isChosen (s, d->getName()));
+            d->setEnabled (isChosen (s, d->getName()) || MidiIn::isWanted (d->getName()));
 
     for (int i = 0; i < dm.getNumMidiOutDevices(); ++i)
         if (auto d = dm.getMidiOutDevice (i))

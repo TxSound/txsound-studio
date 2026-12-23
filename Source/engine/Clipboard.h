@@ -19,6 +19,18 @@ struct Span { double start = 0.0, end = 0.0; };
     No toca la sesion. false si no hay nada que copiar. */
 bool copy (te::Edit&, const ClipOps::Clips&, const juce::Array<Video::Clip>&, std::optional<Span> = {});
 
+/** Guarda lo copiado y lo devuelve al destruirse: para usar copy y paste sin que el usuario pierda lo suyo. */
+class Keeper
+{
+public:
+    Keeper();
+    ~Keeper();
+
+private:
+    std::shared_ptr<void> kept;
+    JUCE_DECLARE_NON_COPYABLE (Keeper)
+};
+
 bool isEmpty();
 bool hasAudio();
 void clear();
