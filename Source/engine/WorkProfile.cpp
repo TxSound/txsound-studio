@@ -87,7 +87,7 @@ juce::StringArray WorkProfile::names()
     juce::StringArray r;
 
     for (auto& f : root().findChildFiles (juce::File::findDirectories, false))
-        if (f.getChildFile (fileName).existsAsFile() && ! f.getFileName().equalsIgnoreCase (general()))
+        if (! f.getFileName().equalsIgnoreCase (general()))
             r.add (f.getFileName());
 
     r.sortNatural();
@@ -141,11 +141,16 @@ WorkProfile WorkProfile::load (const juce::String& wanted, juce::String* problem
                 if (d.track.isNotEmpty()) list.push_back (d);
             }
 
-        if (r.failed() || list.empty())
+        if (folder.isDirectory() && ! folder.getChildFile (fileName).existsAsFile())     // solo tiene plantillas
+        {
+            p.name = wanted;
+            p.folder = folder;
+        }
+        else if (r.failed() || list.empty())
         {
             if (problem != nullptr)
                 *problem = T ("No se puede usar el perfil «") + wanted + T ("»: ")
-                             + (! folder.getChildFile (fileName).existsAsFile() ? T ("falta su perfil.json.") : r.failed() ? r.getErrorMessage() : T ("no tiene ningún reparto."))
+                             + (! folder.getChildFile (fileName).existsAsFile() ? T ("no está en la carpeta de perfiles.") : r.failed() ? r.getErrorMessage() : T ("no tiene ningún reparto."))
                              + T (" Se usa el General.");
         }
         else

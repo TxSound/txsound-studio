@@ -4,6 +4,7 @@
 #include "AafSort.h"
 #include "MeterTapPlugin.h"
 #include "Templates.h"
+#include "UserTemplates.h"
 #include "TrackHelpers.h"
 #include "Routing.h"
 #include "SessionTimecode.h"
@@ -301,18 +302,25 @@ juce::Result StudioEngine::createSession (const juce::String& rawName, const juc
     if (folder.exists())
         return juce::Result::fail (T ("Ya existe una sesión llamada «") + name + T ("»."));
 
+    // Una plantilla propia es una sesion sin clips: se copia y se abre
+    const auto own = UserTemplates::findSession (templateId);
+
+    if (templateId.startsWith ("perfil:") && (! own || ! Autosave::isReadable (own->file)))
+        return juce::Result::fail (T ("Esa plantilla ya no está, o su archivo está dañado."));
+
     if (! folder.createDirectory() || ! folder.getChildFile ("Audio").createDirectory())
         return juce::Result::fail (T ("No se ha podido crear la carpeta de la sesión."));
 
     closeSession();
 
     auto file = folder.getChildFile (name + sessionExtension);
-    auto newEdit = te::createEmptyEdit (*engine, file);
+    const bool copied = own && own->file.copyFileTo (file);
+    auto newEdit = ! own ? te::createEmptyEdit (*engine, file) : copied ? te::loadEditFromFile (*engine, file) : nullptr;
 
     if (newEdit == nullptr)
         return juce::Result::fail (T ("No se ha podido crear la sesión."));
 
-    const auto warning = Templates::apply (*newEdit, templateId);
+    const auto warning = own ? juce::String() : Templates::apply (*newEdit, templateId);
     const auto* rate = tc::findRate (rateId.toStdString());
     SessionTc::setup (*newEdit, rate != nullptr ? *rate : tc::defaultRate(), startFrame);
     newEdit->getUndoManager().clearUndoHistory();

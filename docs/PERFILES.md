@@ -1,12 +1,14 @@
 # Perfiles de trabajo
 
-Un perfil dice cómo trabaja cada uno: de momento, a qué pista va cada clip al importar un AAF. Studio trae uno, **General**. Los propios son carpetas en `Documentos\TxSound Studio\Perfiles`, una por perfil, y no van con el programa: son privados de cada equipo.
+Un perfil dice cómo trabaja cada uno: a qué pista va cada clip al importar un AAF, de qué plantillas parte y cómo exporta. Studio trae uno, **General**. Los propios son carpetas en `Documentos\TxSound Studio\Perfiles`, una por perfil, y no van con el programa: son privados de cada equipo.
 
 ```
 Documentos\TxSound Studio\Perfiles\
     Mi trabajo\
         perfil.json       lo escribes tú
         aprendido.json    lo escribe Studio con tus correcciones
+        Plantillas\       plantillas de proyecto (Archivo > Guardar como plantilla…)
+        Exportaciones\    plantillas de exportación (Exportar > Plantillas…)
 ```
 
 ## perfil.json
@@ -39,3 +41,33 @@ El orden de la lista es el orden de las pistas nuevas.
 5. Cómo suena.
 
 Aprende al guardar la sesión: mira qué clips del reparto están ahora en otra pista. Para que olvide algo, se borra su línea de `aprendido.json`, o el archivo entero.
+
+## Plantillas de proyecto
+
+Son sesiones normales sin clips, marcadores, vídeo ni automatización: quedan las pistas, sus colores, los plugins con sus ajustes, las salidas, los envíos y el objetivo de sonoridad. Se guardan con Archivo > Guardar como plantilla… y salen en la pantalla de inicio.
+
+«Desde carpeta o zip…» crea una sesión con una plantilla y mete dentro lo que haya en la carpeta: el AAF, con el reparto del perfil; el vídeo, en su pista; y los audios sueltos, en la pista que les toque por su nombre o por cómo suenan. El zip se descomprime en la carpeta de la sesión y no se modifica.
+
+## Plantillas de exportación
+
+Cada una es un `.json` con una lista de `trabajos`, uno por cada archivo o grupo de archivos que se exporta. Lo normal es guardarlas desde Exportar > Plantillas…, pero se pueden escribir a mano:
+
+```json
+{
+  "version": 1,
+  "trabajos": [
+    { "piezas": "marcadores", "mezcla": true, "pistas": [], "formato": "wav", "bits": 24, "frecuencia": 48000,
+      "carpeta": "Exportaciones", "normalizar": true, "lufs": -23, "pico": -1 }
+  ]
+}
+```
+
+| Campo | Valor |
+| --- | --- |
+| `piezas` | `sesion`, o `marcadores`: una pieza por cada marcador de ciclo |
+| `mezcla`, `pistas` | si sale la mezcla y qué pistas sueltas, por su nombre |
+| `formato`, `bits`, `frecuencia`, `mono` | el archivo |
+| `carpeta`, `nombre`, `sustituir` | dónde se guarda (dentro de la sesión, o una ruta entera), cómo se llama y si se pisa el anterior |
+| `normalizar`, `lufs`, `pico` | nivel de entrega: LUFS integrados y dBTP |
+
+Lo que no se ponga vale lo de siempre: la sesión entera, la mezcla, WAV de 24 bits a 48 kHz en Exportaciones.

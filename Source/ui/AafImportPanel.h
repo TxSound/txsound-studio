@@ -64,6 +64,9 @@ namespace AafImport
     /** Elige el archivo y lo importa. onVideo: si ha traido un video (para ensenar su ventana). */
     void choose (AppContext&, std::function<void()> onVideo);
     void show (AppContext&, const juce::File&, std::function<void()> onVideo);
+
+    /** Sin preguntar nada. onDone: al terminar, con el resumen y los avisos; si se cancela, no se llama. */
+    void start (AppContext&, std::shared_ptr<Aaf::Document>, AafImportPanel::Options, std::function<void()> onVideo, std::function<void (const juce::String&)> onDone);
 }
 
 } // namespace txs

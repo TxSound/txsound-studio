@@ -78,16 +78,17 @@ namespace
             }
 
             if (result.failed())
-                return tell (juce::MessageBoxIconType::WarningIcon, result.getErrorMessage());
+                return onDone ? onDone (result.getErrorMessage()) : tell (juce::MessageBoxIconType::WarningIcon, result.getErrorMessage());
 
-            juce::String text;
+            juce::String text, summary;
 
             if (options.profile.isNotEmpty())
             {
                 juce::String problem;
                 const auto sorted = AafSort::sort (*e, *doc, prepared, kinds, WorkProfile::load (options.profile, &problem), options.where);
                 Aaf::apply (*e, sorted->document, sorted->prepared, sorted->where);
-                text = T ("Reparto automático (perfil ") + sorted->where.profile + "): " + AafSort::describe (*sorted) + "\n\n" + Aaf::report (sorted->document, &sorted->prepared);
+                summary = AafSort::describe (*sorted);
+                text = T ("Reparto automático (perfil ") + sorted->where.profile + "): " + summary + "\n\n" + Aaf::report (sorted->document, &sorted->prepared);
                 if (problem.isNotEmpty()) prepared.warnings.insert (0, problem);
             }
             else
@@ -107,15 +108,19 @@ namespace
                 juce::StringArray first (prepared.warnings);
                 const int more = first.size() - 8;
                 if (more > 0) { first.removeRange (8, more); first.add (T ("…y ") + juce::String (more) + T (" avisos más.")); }
-                tell (juce::MessageBoxIconType::InfoIcon, T ("Importado, con avisos:\n\n") + first.joinIntoString ("\n")
-                        + T ("\n\nLos clips sin audio están en su sitio. La lista completa está en ") + report.getRelativePathFrom (session.getParentDirectory()) + ".");
+                const auto rest = T ("\n\nLos clips sin audio están en su sitio. La lista completa está en ") + report.getRelativePathFrom (session.getParentDirectory()) + ".";
+                if (! onDone) return tell (juce::MessageBoxIconType::InfoIcon, T ("Importado, con avisos:\n\n") + first.joinIntoString ("\n") + rest);
+                summary << "\n\n" << first.joinIntoString ("\n") << rest;
             }
+
+            if (onDone) onDone (summary);
         }
 
         AppContext& ctx;
         const std::shared_ptr<Aaf::Document> doc;
         const AafImportPanel::Options options;
         std::function<void()> onVideo;
+        std::function<void (const juce::String&)> onDone;
         const juce::File session;
         Aaf::Prepared prepared;
         AafSort::Kinds kinds;
@@ -145,6 +150,14 @@ namespace
         o.resizable = false;
         if (auto* w = o.launchAsync()) w->setLookAndFeel (&ctx.lnf);
     }
+}
+
+void AafImport::start (AppContext& ctx, std::shared_ptr<Aaf::Document> d, AafImportPanel::Options o, std::function<void()> onVideo, std::function<void (const juce::String&)> onDone)
+{
+    if (ctx.edit() == nullptr) return;
+    auto* job = new Job (ctx, std::move (d), std::move (o), std::move (onVideo));       // se borra solo al terminar
+    job->onDone = std::move (onDone);
+    job->launchThread();
 }
 
 //==============================================================================

@@ -69,8 +69,9 @@ namespace Cmd
         duplicate, duplicateTimes, saveSessionAs, removePlugins, midiKeyboard,
         inputMonitor,
         connect,
+        newFromFolder, saveTemplate,
 
-        lastCommand = connect                  // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        lastCommand = saveTemplate                  // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

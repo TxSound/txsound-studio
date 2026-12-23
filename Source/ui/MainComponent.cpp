@@ -4,6 +4,8 @@
 #include "VideoImport.h"
 #include "AafImportPanel.h"
 #include "SaveAs.h"
+#include "IntakePanel.h"
+#include "TemplateUi.h"
 #include "ConnectPanel.h"
 #include "engine/Normalize.h"
 #include "engine/VideoFile.h"
@@ -64,6 +66,7 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
     };
 
     startScreen.onOpen = [this] (const juce::File& f) { open (f); };
+    startScreen.onFolder = [this] (const juce::File& f) { newFromFolder (f); };
 
     commands.registerAllCommandsForTarget (this);
     commands.setFirstCommandTarget (this);   // los atajos llegan tambien desde la ventana de Mezcla aparte
@@ -554,6 +557,36 @@ void MainComponent::importAaf (const juce::File& f)
         AafImport::show (ctx, f, video);
 }
 
+void MainComponent::newFromFolder (const juce::File& f)
+{
+    IntakeUi::Hooks h;
+    h.createSession = [this] (const IntakePanel::Options& o)
+    {
+        const tc::Rate* rate = &tc::defaultRate();
+        std::int64_t start = 0;
+
+        if (const auto own = UserTemplates::findSession (o.templateId))
+        {
+            const auto info = UserTemplates::infoOf (*own);
+            if (auto* r = tc::findRate (info.rateId.toStdString())) rate = r;
+            start = tc::parse (info.startTc.toStdString(), *rate).value_or (0);
+        }
+
+        return studio.createSession (o.name, o.templateId, rate->id, start);
+    };
+    h.onVideo = [sp = juce::Component::SafePointer<MainComponent> (this)] { if (sp != nullptr) sp->showVideo (true); };
+    h.onDone = [sp = juce::Component::SafePointer<MainComponent> (this)] (const juce::String& s)
+    {
+        if (sp == nullptr) return;
+        sp->commands.invokeDirectly (Cmd::zoomToFit, true);
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Proyecto preparado"), s);
+    };
+
+    if (f != juce::File())             IntakeUi::show (ctx, f, h);
+    else if (startScreen.isShowing())  IntakeUi::choose (ctx, startScreen.getFolderButton(), h);
+    else                               IntakeUi::choose (ctx, *this, h);
+}
+
 void MainComponent::addVideoItems (juce::PopupMenu& m)
 {
     auto e = studio.getEdit();
@@ -775,7 +808,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo, Cmd::importAaf, Cmd::talkback, Cmd::videoToConnect, Cmd::videoTrack,
                   Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd,
                   Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows, Cmd::guide, Cmd::channelEditor,
-                  Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect });
+                  Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::newFromFolder, Cmd::saveTemplate, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -793,6 +826,8 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::openSession:     set (T ("Abrir sesión…"), "Archivo", false); break;
         case Cmd::saveSession:     set (T ("Guardar sesión"), "Archivo"); break;
         case Cmd::saveSessionAs:   set (T ("Guardar sesión como…"), "Archivo"); break;
+        case Cmd::saveTemplate:    set (T ("Guardar como plantilla…"), "Archivo"); break;
+        case Cmd::newFromFolder:   set (T ("Proyecto desde carpeta o zip…"), "Archivo", false); break;
         case Cmd::duplicate:       set (T ("Duplicar"), "Edición"); break;
         case Cmd::duplicateTimes:  set (T ("Duplicar varias veces…"), "Edición"); break;
         case Cmd::midiKeyboard:    set (T ("Teclado MIDI en pantalla"), "Ventana"); info.setTicked (keyboardWindow != nullptr); break;
@@ -955,6 +990,10 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::newSession:
         case Cmd::openSession:
             studio.closeSession();
+            return true;
+
+        case Cmd::newFromFolder:
+            newFromFolder();
             return true;
 
         case Cmd::monitorDim:
@@ -1127,6 +1166,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::removePlugins:    editView.removePlugins(); break;
         case Cmd::inputMonitor:     editView.toggleInputMonitor(); break;
         case Cmd::midiKeyboard:     showKeyboard (keyboardWindow == nullptr); break;
+        case Cmd::saveTemplate:     TemplateUi::saveSession (ctx, {}); break;
         case Cmd::saveSessionAs:    SaveAs::ask (ctx, [this] { updateTitle(); }); break;
         case Cmd::trimStart:        editView.trimToCursor (true); break;
         case Cmd::trimEnd:          editView.trimToCursor (false); break;
@@ -1208,7 +1248,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
     switch (index)
     {
         case 0:
-            add (Cmd::newSession); add (Cmd::openSession); add (Cmd::saveSession); add (Cmd::saveSessionAs); add (Cmd::closeSession);
+            add (Cmd::newSession); add (Cmd::newFromFolder); add (Cmd::openSession); add (Cmd::saveSession); add (Cmd::saveSessionAs); add (Cmd::saveTemplate); add (Cmd::closeSession);
             m.addSubMenu (T ("Copias automáticas"), copiesMenu());
             m.addSeparator();
             add (Cmd::importAudio); add (Cmd::importToNewTracks); add (Cmd::importVideo); add (Cmd::importAaf); add (Cmd::exportMix);

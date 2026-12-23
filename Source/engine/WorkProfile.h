@@ -32,7 +32,7 @@ struct WorkProfile
     //==============================================================================
     static juce::File root();
     static void setRootForTests (const juce::File&);
-    static juce::StringArray names();                   // General y las carpetas con un perfil.json
+    static juce::StringArray names();                   // General y las carpetas que haya. Sin perfil.json, reparten como el General
     static juce::String general();
     static WorkProfile load (const juce::String& name, juce::String* problem = nullptr);     // si no esta o no vale, el General
 

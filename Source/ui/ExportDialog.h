@@ -1,7 +1,7 @@
 #pragma once
 
 #include "AppContext.h"
-#include "engine/Exporter.h"
+#include "engine/UserTemplates.h"
 #include <map>
 
 namespace txs
@@ -62,6 +62,9 @@ private:
     void remember (const Exporter::Job&);
     void refreshQueue();
     void removeSelected();
+    void templatesMenu();
+    void load (const UserTemplates::Entry&);
+    void saveTemplate (bool wholeQueue);
     void exportNow();
     void exportQueue();
     bool runJob (const Exporter::Job&);
@@ -82,7 +85,7 @@ private:
                        normalise { T ("Normalizar la mezcla a sonoridad") };
     juce::TextButton mixOnly { "Solo mezcla" }, allStems { "Stems" }, allTracks { "Pistas" }, chooseButton { T ("Cambiar…") }, tokens { T ("Insertar…") },
                      addButton { T ("Añadir a la cola") }, removeButton { "Quitar de la cola" }, exportButton { "Exportar ahora" },
-                     queueButton { "Exportar la cola" }, revealButton { T ("Mostrar en carpeta") };
+                     queueButton { "Exportar la cola" }, templatesButton { T ("Plantillas…") }, revealButton { T ("Mostrar en carpeta") };
     juce::ListBox queueList;
 };
 } // namespace txs

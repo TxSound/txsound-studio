@@ -5,6 +5,7 @@
 #include "engine/NewTracks.h"
 #include "BinaryData.h"
 #include "engine/Templates.h"
+#include "engine/UserTemplates.h"
 #include "engine/TrackHelpers.h"
 #include "ExportDialog.h"
 #include "MarkerWindow.h"
@@ -75,11 +76,7 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
     };
     addAndMakeVisible (locationButton);
 
-    int id = 1;
-
-    for (auto& t : Templates::getAll())
-        templateBox.addItem (t.name, id++);
-
+    fillTemplates();
     templateBox.setSelectedId (2, juce::dontSendNotification);   // Voz
     templateBox.onChange = [this] { updateTemplateInfo(); };
     addAndMakeVisible (templateBox);
@@ -103,6 +100,9 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
         }
     }
     addAndMakeVisible (rateBox);
+    folderButton.onClick = [this] { if (onFolder) onFolder ({}); };
+    HelpCatalog::tag (folderButton, "intake");
+    addAndMakeVisible (folderButton);
     guideButton.onClick = [this] { if (onGuide) onGuide(); };
     HelpCatalog::tag (guideButton, "guide.panel");
     addAndMakeVisible (guideButton);
@@ -136,8 +136,8 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
         const auto ridx = rateBox.getSelectedId() - 1;
         const auto& rate = juce::isPositiveAndBelow (ridx, (int) tc::rates().size()) ? tc::rates()[(size_t) ridx] : tc::defaultRate();
 
-        if (onCreate && juce::isPositiveAndBelow (idx, (int) Templates::getAll().size()))
-            onCreate (nameEditor.getText(), Templates::getAll()[(size_t) idx].id, rate.id, startEditor.getText());
+        if (onCreate && juce::isPositiveAndBelow (idx, templateIds.size()))
+            onCreate (nameEditor.getText(), templateIds[idx], rate.id, startEditor.getText());
     };
     addAndMakeVisible (createButton);
 
@@ -173,14 +173,59 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
 
 void StartScreen::chooseTemplate (const juce::String& templateId)
 {
-    for (size_t i = 0; i < Templates::getAll().size(); ++i)
-        if (Templates::getAll()[i].id == templateId)
-            templateBox.setSelectedId ((int) i + 1, juce::sendNotificationSync);
+    if (const int i = templateIds.indexOf (templateId); i >= 0)
+        templateBox.setSelectedId (i + 1, juce::sendNotificationSync);
+}
+
+void StartScreen::fillTemplates()
+{
+    const auto was = templateIds[templateBox.getSelectedId() - 1];
+    templateIds.clear();
+    templateBox.clear (juce::dontSendNotification);
+
+    for (auto& t : Templates::getAll())
+    {
+        templateIds.add (t.id);
+        templateBox.addItem (t.name, templateIds.size());
+    }
+
+    const auto own = UserTemplates::sessions();
+    if (! own.empty()) templateBox.addSeparator();
+
+    for (auto& t : own)
+    {
+        templateIds.add (t.id());
+        templateBox.addItem (t.label(), templateIds.size());
+    }
+
+    templateBox.setSelectedId (juce::jmax (0, templateIds.indexOf (was)) + 1, juce::dontSendNotification);
+}
+
+bool StartScreen::isInterestedInFileDrag (const juce::StringArray& files)
+{
+    const juce::File f (files[0]);
+    return files.size() == 1 && (f.hasFileExtension ("zip") || f.isDirectory());
+}
+
+void StartScreen::filesDropped (const juce::StringArray& files, int, int)
+{
+    if (onFolder && isInterestedInFileDrag (files)) onFolder (juce::File (files[0]));
 }
 
 void StartScreen::updateTemplateInfo()
 {
     auto idx = templateBox.getSelectedId() - 1;
+
+    if (const auto own = UserTemplates::findSession (templateIds[idx]))
+    {
+        const auto info = UserTemplates::infoOf (*own);
+        templateInfo.setText (T ("Plantilla propia, del perfil ") + own->profile + ".\n\n" + T ("Pistas: ") + info.tracks, juce::dontSendNotification);
+
+        for (size_t i = 0; i < tc::rates().size(); ++i)
+            if (info.rateId == tc::rates()[i].id) rateBox.setSelectedId ((int) i + 1, juce::dontSendNotification);
+        if (info.startTc.isNotEmpty()) startEditor.setText (info.startTc, false);
+        return;
+    }
 
     if (! juce::isPositiveAndBelow (idx, (int) Templates::getAll().size()))
         return;
@@ -195,6 +240,8 @@ void StartScreen::updateTemplateInfo()
 void StartScreen::refresh()
 {
     connectButton.setVisible (connectButton.refresh());
+    fillTemplates();                            // puede haber guardado una
+    updateTemplateInfo();
     recent = ctx.studio.getRecentSessions();
     recentList.updateContent();
     recentList.repaint();
@@ -331,7 +378,12 @@ void StartScreen::resized()
         locationPath.setBounds (row);
     }
     l.removeFromTop (gap);
-    createButton.setBounds (l.removeFromBottom (compact ? 34 : 40).removeFromRight (180));
+    {
+        auto row = l.removeFromBottom (compact ? 34 : 40);
+        createButton.setBounds (row.removeFromRight (juce::jmin (180, row.getWidth() / 2 - 5)));
+        row.removeFromRight (10);
+        folderButton.setBounds (row.removeFromLeft (juce::jmin (190, row.getWidth())));
+    }
     templateInfo.setFont (juce::FontOptions (compact ? 13.0f : 14.0f));
     templateInfo.setBounds (l);
 

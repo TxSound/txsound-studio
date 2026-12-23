@@ -32,18 +32,6 @@ struct Enlace
     }
 };
 
-void ajustesSinTarjeta (const char* app, bool limpiar = true)
-{
-    te::PropertyStorage ajustes (app);
-    if (limpiar) ajustes.getPropertiesFile().clear();
-    juce::XmlElement x ("DEVICESETUP");
-    x.setAttribute ("deviceType", "Windows Audio");
-    x.setAttribute ("audioOutputDeviceName", "");
-    x.setAttribute ("audioInputDeviceName", "");
-    ajustes.setXmlProperty (te::SettingID::audio_device_setup, x);
-    ajustes.flushSettingsToDisk();
-}
-
 /** Un plugin de Connect de mentira: la Locucion y las Direcciones dan un valor fijo; el Envio apunta lo que le llega. */
 struct PluginFalso : public juce::AudioPluginInstance
 {

@@ -1,4 +1,5 @@
 #include "ExportDialog.h"
+#include "TemplateUi.h"
 #include "engine/Guide.h"
 #include "engine/Markers.h"
 #include "engine/Routing.h"
@@ -205,6 +206,8 @@ ExportComponent::ExportComponent (AppContext& c, Selection s) : ctx (c), selecti
     HelpCatalog::tag (queueList, "export.queue");
     for (auto* c : { &addButton, &removeButton, &queueButton })
         HelpCatalog::tag (*c, "export.queue");
+    HelpCatalog::tag (templatesButton, "export.templates");
+    templatesButton.onClick = [this] { templatesMenu(); };
     addButton.onClick = [this] { addToQueue(); };
     removeButton.onClick = [this] { removeSelected(); };
     exportButton.onClick = [this] { exportNow(); };
@@ -218,7 +221,7 @@ ExportComponent::ExportComponent (AppContext& c, Selection s) : ctx (c), selecti
 
     for (auto* comp : std::initializer_list<juce::Component*> { &mixOnly, &allStems, &allTracks, &folder, &chooseButton, &pattern, &tokens, &format, &rate,
                                                                 &mono, &replace, &normalise, &preset, &target, &tp, &queueList, &addButton, &removeButton,
-                                                                &exportButton, &queueButton, &revealButton, &report, &names })
+                                                                &exportButton, &queueButton, &revealButton, &templatesButton, &report, &names })
         addAndMakeVisible (comp);
 
     names.setColour (juce::Label::textColourId, txui::dim);
@@ -405,6 +408,72 @@ void ExportComponent::addToQueue()
     queueList.selectRow ((int) queue.size() - 1);
 }
 
+void ExportComponent::templatesMenu()
+{
+    juce::PopupMenu m, remove;
+
+    for (auto& t : UserTemplates::exports())
+    {
+        m.addItem (t.label(), [this, t] { load (t); });
+        remove.addItem (t.label(), [t] { t.file.moveToTrash(); });
+    }
+
+    if (m.getNumItems() > 0) m.addSeparator();
+    m.addItem (T ("Guardar lo que hay en la ventana…"), exportButton.isEnabled(), false, [this] { saveTemplate (false); });
+    m.addItem (T ("Guardar toda la cola…"), ! queue.empty(), false, [this] { saveTemplate (true); });
+    if (remove.getNumItems() > 0) m.addSubMenu (T ("Borrar una"), remove);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (templatesButton).withDeletionCheck (*this));
+}
+
+/** Con un trabajo, a la ventana; con varios, a la cola. */
+void ExportComponent::load (const UserTemplates::Entry& t)
+{
+    auto e = ctx.edit();
+    if (e == nullptr) return;
+
+    juce::StringArray missing;
+    const auto jobs = UserTemplates::loadExport (*e, t, missing);
+    juce::String s;
+
+    if (jobs.empty())
+        s = T ("La plantilla «") + t.name + T ("» está vacía o dañada.");
+    else if (jobs.size() == 1)
+    {
+        selection = {};
+        show (jobs[0]);
+        s = T ("Plantilla «") + t.name + T ("» cargada.");
+    }
+    else
+    {
+        for (auto& j : jobs) Exporter::addToQueue (*e, j);
+        refreshQueue();
+        s = T ("Plantilla «") + t.name + T ("»: ") + juce::String ((int) jobs.size()) + T (" trabajos añadidos a la cola.");
+    }
+
+    if (! missing.isEmpty()) s << T ("\nEn esta sesión no hay ninguna pista llamada ") << missing.joinIntoString (", ") << ".";
+    for (auto& j : jobs)
+        if (j.what == Exporter::What::cycles && j.cycles.isEmpty()) { s << T ("\nPide los marcadores de ciclo, y esta sesión no tiene."); break; }
+    report.setText (s, false);
+}
+
+void ExportComponent::saveTemplate (bool wholeQueue)
+{
+    const auto jobs = wholeQueue ? queue : std::vector<Exporter::Job> { job() };
+    const auto session = ctx.studio.getSessionFile();
+    TemplateUi::askName (ctx, T ("Plantilla de exportación"), T ("Guarda las pistas por su nombre, el formato, la carpeta, los nombres de archivo y la sonoridad."), {},
+                         [] (const juce::String& p, const juce::String& n)
+                         {
+                             for (auto& t : UserTemplates::exports()) if (t.profile.equalsIgnoreCase (p) && t.name.equalsIgnoreCase (n)) return true;
+                             return false;
+                         },
+                         [c = &ctx, session, jobs] (const juce::String& p, const juce::String& n)
+                         {
+                             if (c->edit() == nullptr || c->studio.getSessionFile() != session) return juce::Result::fail (T ("La sesión ya no está abierta."));
+                             return UserTemplates::saveExport (*c->edit(), jobs, p, n);
+                         },
+                         [sp = juce::Component::SafePointer<ExportComponent> (this)] { if (sp != nullptr) sp->report.setText (T ("Plantilla guardada."), false); });
+}
+
 void ExportComponent::removeSelected()
 {
     const int row = queueList.getSelectedRow();
@@ -543,7 +612,11 @@ void ExportComponent::resized()
     report.setBounds (r.removeFromBottom (110));
     r.removeFromBottom (8);
     queueList.setBounds (r.removeFromBottom (92));
-    queueLabel.setBounds (r.removeFromBottom (22));
+    {
+        auto head = r.removeFromBottom (26);
+        templatesButton.setBounds (head.removeFromRight (130).withTrimmedBottom (3));
+        queueLabel.setBounds (head);
+    }
     r.removeFromBottom (4);
 
     auto left = r.removeFromLeft (r.getWidth() * 46 / 100);

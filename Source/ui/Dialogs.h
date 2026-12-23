@@ -8,6 +8,7 @@ namespace txs
 
 /** Pantalla de inicio: nueva sesion desde plantilla o abrir una reciente. */
 class StartScreen : public juce::Component,
+                    public juce::FileDragAndDropTarget,
                     private juce::ListBoxModel
 {
 public:
@@ -22,6 +23,11 @@ public:
                         const juce::String& rateId, const juce::String& startTc)> onCreate;
     std::function<void (const juce::File&)> onOpen;
     std::function<void()> onGuide;
+    std::function<void (const juce::File&)> onFolder;           // proyecto desde carpeta o zip; sin archivo, se elige
+
+    bool isInterestedInFileDrag (const juce::StringArray&) override;
+    void filesDropped (const juce::StringArray&, int, int) override;
+    juce::TextButton& getFolderButton()                         { return folderButton; }
 
     void chooseTemplate (const juce::String& templateId);       // desde el Asistente guiado
 
@@ -31,6 +37,8 @@ private:
     void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
 
     void updateTemplateInfo();
+    void fillTemplates();
+    juce::StringArray templateIds;                              // las propias, despues de las de Studio
     juce::Rectangle<int> leftPanel() const;
     juce::Rectangle<int> rightPanel() const;
 
@@ -45,6 +53,7 @@ private:
     std::shared_ptr<juce::FileChooser> locationChooser;
     juce::TextButton guideButton { T ("Guíame paso a paso") };
     ConnectButton connectButton { ctx };                                    // entre un proyecto y otro, la conexion sigue
+    juce::TextButton folderButton { T ("Desde carpeta o zip…") };
     juce::TextButton createButton { T ("Crear sesión") }, openButton { T ("Abrir otra sesión…") },
                      openRecentButton { T ("Abrir") };
     juce::ListBox recentList;

@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.47.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.48.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -131,6 +131,8 @@ set(TXSTUDIO_S2C_SOURCES
     Source/engine/AafSort.cpp
     Source/engine/AudioKind.cpp
     Source/engine/WorkProfile.cpp
+    Source/engine/UserTemplates.cpp
+    Source/engine/Intake.cpp
     Source/engine/ConnectLink.cpp
     Source/engine/Talkback.cpp
     Source/engine/ClockLink.cpp
@@ -195,6 +197,8 @@ set(TXSTUDIO_APP_SOURCES
     Source/ui/SaveAs.cpp
     Source/ui/InstrumentPanel.cpp
     Source/ui/AafImportPanel.cpp
+    Source/ui/IntakePanel.cpp
+    Source/ui/TemplateUi.cpp
     Source/ui/TalkbackPanel.cpp
     Source/ui/ConnectPanel.cpp
     Source/ui/TrackColours.cpp
@@ -331,7 +335,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     # Interfaz completa con raton simulado dentro del programa (ventana fuera de la pantalla)
     juce_add_console_app(TxStudioUiTests PRODUCT_NAME "TxStudioUiTests")
     txs_recurso_al_dia(TxStudioUiTests)
-    target_sources(TxStudioUiTests PRIVATE Tests/UiTests.cpp Tests/GuiaTests.cpp Tests/InstrumentosTests.cpp Tests/RatonReal.cpp Tests/PistasTests.cpp Tests/ConexionTests.cpp Tests/EdicionTests.cpp ${TXSTUDIO_APP_SOURCES})
+    target_sources(TxStudioUiTests PRIVATE Tests/UiTests.cpp Tests/GuiaTests.cpp Tests/InstrumentosTests.cpp Tests/RatonReal.cpp Tests/PistasTests.cpp Tests/ConexionTests.cpp Tests/MaterialTests.cpp Tests/EdicionTests.cpp ${TXSTUDIO_APP_SOURCES})
     target_include_directories(TxStudioUiTests PRIVATE Source common/Source)
     target_compile_definitions(TxStudioUiTests PRIVATE ${_txdefs} JUCE_ASIO=0)
     if(MSVC)    # simbolos: si se cierra de golpe, la pila dice donde

@@ -7,10 +7,24 @@ namespace
 te::TimePosition seg (double s)                 { return te::TimePosition::fromSeconds (s); }
 te::TimeRange zona (double a, double b)         { return { seg (a), seg (b) }; }
 
-/** WAV mono de duracion dada, con una funcion del tiempo. */
+/** Ajustes de una app de pruebas en los que no hay tarjeta de sonido. */
+void ajustesSinTarjeta (const char* app, bool limpiar = true)
+{
+    te::PropertyStorage ajustes (app);
+    if (limpiar) ajustes.getPropertiesFile().clear();
+    juce::XmlElement x ("DEVICESETUP");
+    x.setAttribute ("deviceType", "Windows Audio");
+    x.setAttribute ("audioOutputDeviceName", "");
+    x.setAttribute ("audioInputDeviceName", "");
+    ajustes.setXmlProperty (te::SettingID::audio_device_setup, x);
+    ajustes.flushSettingsToDisk();
+}
+
+/** Archivo mono de 24 bits a 48 kHz, con una funcion del tiempo. */
 juce::File escribir (const juce::File& f, double dur, std::function<float (double)> v)
 {
     juce::WavAudioFormat wav;
+    f.getParentDirectory().createDirectory();
     f.deleteFile();
     std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (f.createOutputStream().release(), 48000.0, 1, 24, {}, 0));
     juce::AudioBuffer<float> b (1, (int) (dur * 48000.0));
