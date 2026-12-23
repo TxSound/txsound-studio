@@ -1,5 +1,6 @@
 #include "EditView.h"
 #include "VoiceLevelPanel.h"
+#include "ClipRepairPanel.h"
 #include "SyncKey.h"
 #include "engine/VideoFile.h"
 #include "engine/TrackHelpers.h"
@@ -1186,6 +1187,45 @@ public:
         return area.getCentreY() - (db >= 0.0f ? db / ClipGain::maxDb : juce::jmax (-1.0f, db / 30.0f)) * half;
     }
 
+    /** De-click o De-mouth click abiertos: los clics. Sin relleno, los que se dejan. */
+    void drawClicks (juce::Graphics& g, te::AudioClipBase& clip, juce::Rectangle<float> area)
+    {
+        auto p = ClipRepairPanel::active();
+
+        if (p == nullptr || ! p->owns (clip))
+            return;
+
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (area.getSmallestIntegerContainer());
+
+        for (auto& m : p->marksOf (clip))
+        {
+            const float x1 = owner.timeToX (ClipGain::toEdit (clip, m.start)), x2 = owner.timeToX (ClipGain::toEdit (clip, m.end));
+
+            if (x2 < area.getX() || x1 > area.getRight())
+                continue;
+
+            const auto r = juce::Rectangle<float> (x1, area.getY(), juce::jmax (1.5f, x2 - x1), area.getHeight());
+            juce::Path flag;            // arriba, para verlo y acertar aunque el clic mida menos que un pixel
+            flag.addTriangle (r.getCentreX() - 4.5f, area.getY(), r.getCentreX() + 4.5f, area.getY(), r.getCentreX(), area.getY() + 8.0f);
+
+            if (m.on)
+            {
+                g.setColour (clickColour.withAlpha (0.55f));
+                g.fillRect (r);
+                g.setColour (clickColour);
+                g.fillPath (flag);
+            }
+            else
+            {
+                g.setColour (clickColour.withAlpha (0.25f));
+                g.fillRect (r);
+                g.setColour (clickColour.withAlpha (0.8f));
+                g.strokePath (flag, juce::PathStrokeType (1.0f));
+            }
+        }
+    }
+
     /** «Nivelar voz» abierto: las respiraciones, de otro color. Sin relleno, las que se han desmarcado. */
     void drawBreaths (juce::Graphics& g, te::AudioClipBase& clip, juce::Rectangle<float> area)
     {
@@ -1240,6 +1280,14 @@ public:
     void drawGainLine (juce::Graphics& g, te::AudioClipBase& clip, juce::Rectangle<float> area)
     {
         drawBreaths (g, clip, area);
+        drawClicks (g, clip, area);
+
+        if (mode == Mode::mark && marked.clip == &clip && ! owner.gainTool.on)
+        {
+            g.setColour (juce::Colours::white.withAlpha (0.3f));
+            g.fillRect (juce::Rectangle<float>::leftTopRightBottom (owner.timeToX (ClipGain::toEdit (clip, marked.start)), area.getY(), owner.timeToX (ClipGain::toEdit (clip, marked.end)), area.getBottom()));
+        }
+
         const auto ranges = ClipGain::ranges (clip);
         const bool on = owner.gainTool.on;
 
@@ -1620,6 +1668,25 @@ public:
             return repaint();
         }
 
+        // Reparando: el raton marca y desmarca clics
+        if (auto p = ClipRepairPanel::active(); p != nullptr && p->owns (*h.clip) && ! m.mods.isPopupMenu() && (h.mode == Mode::move || h.mode == Mode::gain)
+             && (float) m.y > clipBounds (*h.clip, h.trackIndex).getY() + 15.0f)
+        {
+            const double t = ClipGain::toSource (*h.clip, owner.xToTime ((float) m.x));
+
+            if (m.mods.isAltDown())
+            {
+                dragClip = h.clip;
+                mode = Mode::mark;
+                markFrom = t;
+                marked = {};
+                return;
+            }
+
+            if (p->toggle (*h.clip, t, 5.0 / owner.pixelsPerSecond * h.clip->getSpeedRatio()))
+                return repaint();
+        }
+
         // Linea de ganancia: arrastrar arriba o abajo el tramo senalado
         if (h.mode == Mode::gain && ! m.mods.isPopupMenu())
         {
@@ -1850,6 +1917,12 @@ public:
             marked = hover = {};
         }
 
+        if (auto p = ClipRepairPanel::active(); mode == Mode::mark && p != nullptr && dragClip != nullptr && p->owns (*dragClip))
+        {
+            p->add (*dragClip, marked.start, marked.end);
+            marked = hover = {};
+        }
+
         if (std::exchange (toggleOnUp, false) && dragClip != nullptr)
         {
             auto& sel = owner.ctx.selection();
@@ -2023,6 +2096,13 @@ public:
         menu.addItem (T ("Dividir en el cursor"), [this] { owner.splitAtCursor(); });
         menu.addItem (T ("Normalizar clip…"), [this] { owner.normaliseSelection(); });
         menu.addItem (T ("Nivelar voz…"), [this] { owner.levelVoice(); });
+
+        juce::PopupMenu repairMenu;
+        repairMenu.addItem (T ("De-click… (chasquidos, cortes)"), [this] { owner.repairClicks (ClipRepair::Kind::click); });
+        repairMenu.addItem (T ("De-mouth click… (ruidos de boca)"), [this] { owner.repairClicks (ClipRepair::Kind::mouth); });
+        repairMenu.addSeparator();
+        repairMenu.addItem (T ("Volver al audio sin reparar"), ClipRepair::originalOf (clip) != juce::File(), false, [this] { owner.unrepair(); });
+        menu.addSubMenu ("Reparar", repairMenu);
         menu.addItem (T ("Quitar fundidos"), [c = te::AudioClipBase::Ptr (&clip)]
         {
             c->edit.getUndoManager().beginNewTransaction ("Quitar fundidos");
@@ -2074,7 +2154,7 @@ private:
         bool waiting = false;       // todavia buscando las silabas
     };
 
-    const juce::Colour gainColour { 0xffffd54a }, breathColour { 0xffb07cff };
+    const juce::Colour gainColour { 0xffffd54a }, breathColour { 0xffb07cff }, clickColour { 0xffff5a4e };
     int dragPoint = -1;             // punto de la linea de ganancia que se arrastra
     std::vector<ClipGain::Range> origRanges;
 
@@ -2504,7 +2584,7 @@ void EditView::timerCallback()
             for (auto c : t->getClips())
                 if (auto ac = dynamic_cast<te::AudioClipBase*> (c))
                     if (ac->getAutoCrossfade() == Recorder::isLayered (*ac))    // grabado en Mezclar: suenan los dos
-                        ac->setAutoCrossfade (! Recorder::isLayered (*ac));
+                        ac->state.setProperty (te::IDs::autoCrossfade, ! Recorder::isLayered (*ac), nullptr);      // sin deshacer: no lo ha hecho el usuario
 
     ruler->repaint();
     lanes->repaint();
@@ -3290,12 +3370,52 @@ bool EditView::dropOne (te::AudioTrack& dragged, Drop d)
 //==============================================================================
 //  Mover clips y linea de ganancia
 //==============================================================================
+void EditView::repairClicks (ClipRepair::Kind kind)
+{
+    const auto clips = clipsInSelection();
+
+    if (clips.isEmpty())
+        return showNotice (T ("Selecciona uno o varios clips"));
+
+    if (auto p = VoiceLevelPanel::active())
+        p->finish (false);
+
+    const auto r = selectionBounds();
+    ClipRepairPanel::show (ctx, kind, clips, r.start, r.end, [view = juce::Component::SafePointer<EditView> (this)] { if (view != nullptr) view->lanes->repaint(); });
+}
+
+void EditView::unrepair()
+{
+    if (auto p = ClipRepairPanel::active())
+        p->finish (false);
+
+    juce::Array<te::AudioClipBase*> repaired;
+
+    for (auto c : clipsInSelection())
+        if (ClipRepair::originalOf (*c) != juce::File())
+            repaired.add (c);
+
+    if (repaired.isEmpty())
+        return showNotice (T ("Lo seleccionado no tiene reparaciones"));
+
+    ctx.edit()->getUndoManager().beginNewTransaction (T ("Volver al audio sin reparar"));
+
+    for (auto c : repaired)
+        if (auto r = ClipRepair::revert (*c); r.failed())
+            showNotice (r.getErrorMessage());
+
+    lanes->repaint();
+}
+
 void EditView::levelVoice()
 {
     const auto clips = clipsInSelection();
 
     if (clips.isEmpty())
         return showNotice (T ("Selecciona uno o varios clips de voz"));
+
+    if (auto p = ClipRepairPanel::active())
+        p->finish (false);
 
     // La linea a la vista: es donde se ve lo que hace, y donde se retoca despues
     if (! gainTool.on)

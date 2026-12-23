@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 22 dic 2026 · Versión en curso: **0.30.0** (rama `s5a-nivelar-voz`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 22 dic 2026 · Versión en curso: **0.31.0** (rama `s5b-reparar-clics`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Producto
 
@@ -70,6 +70,19 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.31.0 — De-click y De-mouth click (rama `s5b-reparar-clics`, 22 dic 2026)
+
+- Clic derecho en un clip, o en un tramo seleccionado > **Reparar**: **De-click** (chasquidos muy cortos: corte digital, cable, estática) y **De-mouth click** (ruidos de boca: saliva, labios).
+- **No destructivo:** se escribe un archivo nuevo en Audio y el original queda intacto. Aplicar es un solo deshacer. **Reparar > Volver al audio sin reparar** recupera el original cuando quieras.
+- El trozo se rehace a partir de lo que suena antes y después; no se silencia. Fuera de los clics no cambia ni una muestra. De-mouth click rehace solo los agudos, salvo en los silencios.
+- Los clics salen en rojo en el clip: clic en uno para dejarlo; Alt + arrastrar para marcar otro. Botones para ir de uno a otro.
+- **Escuchar:** reparado, como estaba o solo lo que se quita.
+- Ajustes: sensibilidad y duración máxima. Con tomas, cambia solo la elegida. Un estéreo en pista mono se repara en estéreo.
+- El archivo nuevo es una copia completa: ocupa lo mismo que el original, y con grabaciones muy largas la escucha tarda en prepararse.
+- Comprobado con clics y ruidos de boca añadidos a voz sintética y a una grabación de voz humana, no con locuciones tuyas. En las pausas, los clics bajan más de 40 dB; dentro de una palabra fuerte el arreglo es menos exacto, pero queda por debajo de la voz.
+- Corregido, y venía de antes: un segundo después de poner un clip nuevo, el primer Ctrl+Z podía parecer que no hacía nada. El ajuste del fundido automático entraba en el historial de deshacer.
+- **Qué probar:** una locución con ruidos de boca; elegir «Solo lo que se quita» y ver si se cuela alguna «t» o «k»; aplicar, deshacer y volver al original.
 
 ### 0.30.0 — Nivelar voz (rama `s5a-nivelar-voz`, 22 dic 2026)
 

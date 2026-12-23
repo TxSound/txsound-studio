@@ -65,6 +65,8 @@ Editar
 - Zoom vertical de la onda: botón «Onda» o Ctrl + Alt + rueda. Solo cambia la vista, no el nivel.
 - Nivelar voz (clic derecho en un clip): iguala palabras y frases, trata las respiraciones y lo lleva
   a -23 o -18 LUFS. Solo escribe puntos en la línea de ganancia; el audio no se toca.
+- Reparar (clic derecho en un clip): De-click y De-mouth click. Escriben un archivo nuevo; el original
+  no se toca y se puede volver a él.
 
 Timecode y marcadores
 ---------------------

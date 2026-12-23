@@ -17,6 +17,7 @@
 #include "ui/ExportDialog.h"
 #include "ui/MainComponent.h"
 #include "ui/VoiceLevelPanel.h"
+#include "ui/ClipRepairPanel.h"
 #include "VozSintetica.h"
 #include "Pila.h"
 #include "ui/LevelMeter.h"
@@ -434,6 +435,108 @@ int main (int argc, char** argv)
             }
         }
 
+        // --- De-click y De-mouth click (0.31)
+        {
+            const auto sucio = escribirVoz (dir.getChildFile ("clics.wav"), 48000.0);
+            {
+                // Tres clics de una muestra en las pausas y dentro de una palabra
+                juce::WavAudioFormat wav;
+                std::unique_ptr<juce::AudioFormatReader> lee (wav.createReaderFor (sucio.createInputStream().release(), true));
+                juce::AudioBuffer<float> b (1, (int) lee->lengthInSamples);
+                lee->read (&b, 0, b.getNumSamples(), 0, true, false);
+                lee = nullptr;
+                for (double t : { 2.5, 5.2, 6.8 }) b.addSample (0, (int) (t * 48000.0), 0.25f);
+                sucio.deleteFile();
+                std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (sucio.createOutputStream().release(), 48000.0, 1, 24, {}, 0));
+                w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+            }
+            e.getUndoManager().beginNewTransaction ("Clics");
+            te::AudioClipBase::Ptr v = loc->insertWaveClip ("clics", sucio, { { te::TimePosition::fromSeconds (20.0), te::TimePosition::fromSeconds (28.0) }, {} }, false).get();
+            const auto esperarPanel = [&]
+            {
+                for (int i = 0; i < 160 && ! (ClipRepairPanel::active() != nullptr && ClipRepairPanel::active()->isReady()); ++i) r.esperar (50);
+                return ClipRepairPanel::active();
+            };
+            for (int i = 0; i < 80 && ! v->getAutoCrossfade(); ++i) r.esperar (50);
+            r.esperar (500);
+            ver (v->getAutoCrossfade() && e.getUndoManager().getUndoDescription() == "Clics", "clip recien puesto: el fundido automatico no deja otro paso de deshacer", e.getUndoManager().getUndoDescription());
+            auto abrir = [&] (juce::CommandID que)
+            {
+                studio.getSelectionManager().selectOnly (v.get());
+                commands.invokeDirectly (que, false);
+                return esperarPanel();
+            };
+            auto tiene = [&] (double t) { for (auto& m : ClipRepairPanel::active()->marksOf (*v)) if (t >= m.start && t <= m.end) return m.on ? 1 : 0; return -1; };
+            foto ("50-declick-clip.png"); r.esperar (1000); foto ("50-declick-clip.png");      // con la onda ya puesta, para ver que cambia al archivo reparado
+            auto panel = abrir (Cmd::declick);
+            ver (panel != nullptr && panel->isReady() && tiene (2.5) == 1 && tiene (5.2) == 1 && tiene (6.8) == 1, "de-click: encuentra los tres clics",
+                 panel != nullptr ? juce::String (panel->marksOf (*v).size()) : juce::String());
+
+            if (panel != nullptr && panel->isReady())
+            {
+                ver (v->getOriginalFile() != sucio && v->getOriginalFile().existsAsFile(), "de-click: el clip ya suena reparado", v->getOriginalFile().getFileName());
+                const auto f = sinAyuda (*panel);
+                ver (f.isEmpty(), "de-click: con ayuda en todo", f.joinIntoString ("; "));
+                foto ("50-declick-clip.png");         // la primera crea la miniatura (aqui solo se pinta al hacer la foto)
+                r.esperar (1000);
+                foto ("50-declick-clip.png");
+                if (capturas != juce::File())
+                {
+                    auto png = capturas.getChildFile ("51-declick.png");
+                    png.deleteFile();
+                    juce::FileOutputStream o (png);
+                    juce::PNGImageFormat().writeImageToStream (panel->createComponentSnapshot (panel->getLocalBounds()), o);
+                }
+                const int cuantos = (int) panel->marksOf (*v).size();
+                r.clic (x (22.5), fila (1) + 45);
+                ver (tiene (2.5) == 0, "de-click: un clic del raton lo deja como estaba");
+                r.clic (x (22.5), fila (1) + 45);
+                ver (tiene (2.5) == 1, "de-click: y otro lo vuelve a reparar");
+                panel->add (*v, 7.5, 7.504);
+                ver ((int) panel->marksOf (*v).size() == cuantos + 1, "de-click: se puede marcar uno a mano");
+                esperarPanel();
+                panel->setListen (ClipRepairPanel::Listen::original);
+                ver (v->getOriginalFile() == sucio, "de-click: «Como estaba» suena el original");
+                panel->setListen (ClipRepairPanel::Listen::removed);
+                esperarPanel();
+                ver (v->getOriginalFile().getFileName().contains (".quitado"), "de-click: tambien suena solo lo que se quita", v->getOriginalFile().getFileName());
+                panel->finish (false);
+                r.esperar (2500);
+                ver (ClipRepairPanel::active() == nullptr && v->getOriginalFile() == sucio, "de-click: Cancelar lo deja como estaba");
+                const auto quedan = [&] { return ClipFormat::audioFolderOf (e).findChildFiles (juce::File::findFiles, false, "clics.*").size(); };
+                ver (quedan() == 0, "de-click: y no deja archivos sueltos", juce::String (quedan()));
+
+                // Otra vez, y Aplicar sin esperar a que acabe
+                studio.getSelectionManager().selectOnly (v.get());
+                commands.invokeDirectly (Cmd::declick, false);
+                esperarPanel();
+                ClipRepairPanel::active()->toggle (*v, 5.2, 0.01);
+                ClipRepairPanel::active()->finish (true);
+                for (int i = 0; i < 100 && ClipRepairPanel::active() != nullptr; ++i) r.esperar (50);
+                const auto limpio = v->getOriginalFile();
+                ver (ClipRepairPanel::active() == nullptr && limpio != sucio && limpio.existsAsFile() && ClipRepair::originalOf (*v) == sucio, "de-click: Aplicar espera a tenerlo y deja el archivo nuevo", limpio.getFileName());
+                r.esperar (2500);
+                ver (quedan() == 1 && limpio.existsAsFile(), "de-click: solo queda el archivo que se usa", juce::String (quedan()));
+                e.getUndoManager().undo();
+                ver (v->getOriginalFile() == sucio, "de-click: un solo deshacer");
+                e.getUndoManager().redo();
+                ver (v->getOriginalFile() == limpio, "de-click: y rehacer");
+                studio.getSelectionManager().selectOnly (v.get());
+                commands.invokeDirectly (Cmd::unrepair, false);
+                ver (v->getOriginalFile() == sucio && ClipRepair::originalOf (*v) == juce::File(), "de-click: volver al audio sin reparar");
+
+                panel = abrir (Cmd::demouth);
+                ver (panel != nullptr && panel->isReady(), "de-mouth click: se abre y busca");
+                if (panel != nullptr) panel->finish (false);
+                r.esperar (100);
+            }
+
+            v->removeFromParent();
+            v = nullptr;
+            r.esperar (50);
+            e.getUndoManager().clearUndoHistory();      // que lo de despues no devuelva este clip al deshacer
+        }
+
         // --- Nivelar voz (0.30)
         {
             const auto voz = escribirVoz (dir.getChildFile ("voz.wav"), 48000.0);
@@ -457,6 +560,8 @@ int main (int argc, char** argv)
                 ver (ClipGain::hasAny (*v) && std::abs (panel->result().after + 23.0f) < 0.2f && ClipGain::at (ClipGain::ranges (*v), 3.1) <= -8.0f, "nivelar voz: el resultado ya esta en el clip", juce::String (panel->result().after, 2));
                 const auto f = sinAyuda (*panel);
                 ver (f.isEmpty(), "nivelar voz: con ayuda en todo", f.joinIntoString ("; "));
+                foto ("48-nivelar-clip.png");         // la primera crea la miniatura (aqui solo se pinta al hacer la foto)
+                r.esperar (1000);
                 foto ("48-nivelar-clip.png");
                 if (capturas != juce::File())
                 {

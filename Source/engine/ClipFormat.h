@@ -28,6 +28,26 @@ juce::String monoName (Mono);
 /** Canales del archivo del clip (0 si falta). */
 int channels (const te::Clip&);
 
+/** El archivo del clip antes de sumarlo a mono: el estereo, si esta en mono por su pista; si no, el que suena. */
+juce::File ownFile (const te::Clip&);
+
+/** Lo que tenia cada archivo antes de cambiarlo por otro: su ruta y la del estereo. */
+using Swaps = std::map<juce::String, std::pair<juce::var, juce::var>>;
+
+/** Pone otro archivo igual de largo en lugar de ese, en el clip y en la toma que lo use. Si esta sumado a mono, escribe
+    tambien la suma del nuevo. Sin UndoManager es solo para escuchar: 'before' guarda lo que habia y 'made' lo que escribe. */
+juce::Result replaceFile (te::Clip&, const juce::File& from, const juce::File& to, juce::UndoManager*, Swaps* before = nullptr, juce::Array<juce::File>* made = nullptr);
+
+/** Deshace los cambios de escucha en toda la sesion (tambien en los clips que hayan salido de dividir uno). */
+void swapBack (te::Edit&, const Swaps&);
+
+/** Copia completa de un archivo con cambios, en esa carpeta. 'change' recibe cada bloque ya leido. Cualquier hilo. */
+juce::Result rewrite (te::Engine&, const juce::File& source, const juce::File& folder, const juce::String& ending, juce::File& result,
+                      const std::function<bool (juce::AudioBuffer<float>&, juce::int64 at, int num)>& change);
+
+/** Carpeta Audio de la sesion. */
+juce::File audioFolderOf (const te::Edit&);
+
 /** Al llevarlo a esa pista hay que sumarlo a mono. */
 bool needsMono (const te::Clip&, const te::AudioTrack&);
 

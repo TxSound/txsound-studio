@@ -21,6 +21,7 @@ using namespace txs;
 void crearDemo (const juce::File&);
 int pruebasVideo();                                      // VideoTests.cpp (S3)
 void pruebasVoz (const juce::String& archivo);
+void pruebasRepara();
 int pruebasFormato();                                    // FormatoTests.cpp (clips mono y estereo)
 int pruebasEdicion (bool edicion, bool grabacion);       // EdicionTests.cpp (S2c)
 int pruebasAutomatizacion();                             // AutomatizacionTests.cpp (S2d)
@@ -693,6 +694,9 @@ int main (int argc, char** argv)
 
     if (que.isEmpty() || que == "automatizacion")
         pruebasAutomatizacion();
+
+    if (que.isEmpty() || que == "repara")
+        pruebasRepara();
 
     if (que.isEmpty() || que == "voz")
         pruebasVoz (argc > 2 ? juce::String::fromUTF8 (argv[2]) : juce::String());

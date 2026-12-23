@@ -560,6 +560,110 @@ bool isFolded (const te::Clip& c)
     return c.state.hasProperty (txStereoSource) && t != nullptr && ! TrackHelpers::isStereo (*t);
 }
 
+/** El estereo del que sale lo que suena. El clip guarda el de cuando paso a mono; si despues se eligio otra toma, vale el de esa. */
+static juce::var stereoOf (const te::Clip& c)
+{
+    const auto current = c.state[te::IDs::source].toString();
+
+    for (auto t : c.state.getChildWithName (txTakes))
+        if (t[te::IDs::source].toString() == current)
+            return t[txStereoSource];
+
+    return c.state[txStereoSource];
+}
+
+juce::File ownFile (const te::Clip& c)
+{
+    if (isFolded (c))
+        if (const auto stereo = stereoOf (c).toString(); stereo.isNotEmpty())
+            if (auto f = te::SourceFileReference::findFileFromString (c.edit, stereo); f.existsAsFile())
+                return f;
+
+    return fileIn (c.edit, c.state, te::IDs::source);
+}
+
+juce::Result replaceFile (te::Clip& c, const juce::File& from, const juce::File& to, juce::UndoManager* um, Swaps* before, juce::Array<juce::File>* made)
+{
+    auto& e = c.edit;
+    const bool relative = e.editFileRetriever().existsAsFile();
+    auto path = [&] (const juce::File& f) { return te::SourceFileReference::findPathFromFile (e, f, relative); };
+    struct Change { juce::ValueTree v; juce::String source, stereo; };
+    std::vector<Change> changes;
+
+    for (auto& v : sourcesOf (c))
+    {
+        const bool whole = v == c.state;
+        const auto stereo = whole ? stereoOf (c) : v[txStereoSource];
+        const bool folded = isFolded (c) && stereo.toString().isNotEmpty() && te::SourceFileReference::findFileFromString (e, stereo.toString()) == from;
+
+        if (! folded && fileIn (e, v, te::IDs::source) != from)
+            continue;
+
+        auto shown = to;
+
+        if (folded)
+        {
+            if (auto r = monoFile (e, to, monoOf (c), shown); r.failed())
+                return r;
+
+            if (made != nullptr)
+                made->addIfNotAlreadyThere (shown);
+        }
+
+        changes.push_back ({ v, path (shown), folded ? path (to) : juce::String() });
+    }
+
+    if (changes.empty())
+        return juce::Result::fail (T ("El clip ya no usa ") + from.getFileName());
+
+    for (auto& k : changes)
+    {
+        if (before != nullptr)
+            before->insert_or_assign (k.source, std::make_pair (k.v[te::IDs::source], k.v[txStereoSource]));
+
+        if (k.stereo.isNotEmpty())
+            k.v.setProperty (txStereoSource, k.stereo, um);
+
+        k.v.setProperty (te::IDs::source, k.source, um);
+    }
+
+    return juce::Result::ok();
+}
+
+void swapBack (te::Edit& e, const Swaps& before)
+{
+    if (before.empty())
+        return;
+
+    for (auto t : te::getAudioTracks (e))
+        for (auto c : t->getClips())
+            for (auto& v : sourcesOf (*c))
+                if (auto old = before.find (v[te::IDs::source].toString()); old != before.end())
+                {
+                    if (old->second.second.isVoid()) v.removeProperty (txStereoSource, nullptr);
+                    else                             v.setProperty (txStereoSource, old->second.second, nullptr);
+
+                    v.setProperty (te::IDs::source, old->second.first, nullptr);
+                }
+}
+
+juce::File audioFolderOf (const te::Edit& e)        { return audioFolder (e); }
+
+juce::Result rewrite (te::Engine& engine, const juce::File& source, const juce::File& folder, const juce::String& ending, juce::File& result,
+                      const std::function<bool (juce::AudioBuffer<float>&, juce::int64 at, int num)>& change)
+{
+    auto r = open (engine, source);
+
+    if (r == nullptr || r->numChannels < 1)
+        return cannotRead (source);
+
+    result = folder.getNonexistentChildFile (source.getFileNameWithoutExtension() + ending, ".wav", false);
+    const int chans = (int) r->numChannels;
+
+    return writeWav (result, r->sampleRate, chans, bitsOf (*r), metadata ("TxSound" + ending, SessionTc::fileOriginSeconds (source), r->sampleRate), r->lengthInSamples,
+                     [&] (juce::AudioBuffer<float>& b, juce::int64 at, int num) { return r->read (b.getArrayOfWritePointers(), chans, at, num) && change (b, at, num); });
+}
+
 juce::Result setMono (const ClipOps::Clips& clips, Mono m)
 {
     struct Change { te::Clip* clip; juce::ValueTree v; juce::String path; };

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppContext.h"
+#include "engine/ClipRepair.h"
 #include "EditToolbar.h"
 #include "AutoLanes.h"
 #include "InfoBar.h"
@@ -129,6 +130,8 @@ public:
 
     void editSelectionTc()                      { info.editStart(); }
     void invertPolarity();
+    void repairClicks (ClipRepair::Kind);       // clips o tramo seleccionados
+    void unrepair();                            // vuelven al archivo de antes de reparar
     void levelVoice();                          // clips o tramo seleccionados
     void setMonoChannel (ClipFormat::Mono);     // de los clips estereo seleccionados que esten en pistas mono
     void setSelectionGain (float db);
