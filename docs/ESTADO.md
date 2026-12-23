@@ -1,9 +1,10 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 23 dic 2026 · Versión en curso: **0.32.0** (rama `s6a-lufs-mono-nuendo`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 23 dic 2026 · Versión en curso: **0.33.0** (rama `s4a-aaf`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda del 23 dic 2026: qué probar
 
+- **Studio 0.33.0, importar AAF.** Un AAF real de Premiere, siguiendo `docs/PROBAR-AAF.md`: comparar tres puntos (principio, mitad y final), los fundidos y las ganancias. Solo se ha probado con los AAF de ejemplo de LibAAF.
 - **Studio 0.32.0, LUFS de un clip mono.** Normalizar una locución mono a −23 en Studio y en Nuendo: el nivel del clip tiene que quedar igual. Con «Como suenan en la mezcla», 3 dB más bajo.
 
 ## Resumen del 22 dic 2026: qué hay y qué probar
@@ -113,6 +114,17 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.33.0 — Importar AAF (rama `s4a-aaf`, 23 dic 2026)
+
+- **Archivo > Importar AAF…**, o arrastrar el `.aaf` a la Edición. Antes de importar enseña pistas, clips, duración, fps, TC de inicio y el audio que falta, con «Buscar en una carpeta…».
+- **Qué trae:** cada clip en su TC, fundidos de entrada, de salida y cruzados con su curva, ganancia del clip (fija o con puntos), volumen de pista (fijo o automatizado), panorama fijo, mute y solo, marcadores, y el vídeo enlazado si viene.
+- **Audio:** incrustado (se extrae a la carpeta de la sesión) o en archivos aparte. Las pistas 5.1 y 7.1 llegan como una mono por canal.
+- **Un solo Ctrl+Z** quita toda la importación. El AAF no se modifica nunca. En `Audio\<nombre>\Informe del AAF.txt` queda todo lo que traía.
+- **No se importa:** efectos y plugins, automatización del panorama ni cambios de velocidad (avisa). Si hay varios clips de vídeo, se enlaza el primero.
+- **LibAAF** (GPL v2 o posterior) va en `third_party/libaaf`, solo de lectura. Su licencia está en el instalador.
+- **Pruebas:** se compara cada clip con lo que declara el autor de los AAF de ejemplo de LibAAF (Premiere, Media Composer, Pro Tools y otros).
+- **Qué probar:** `docs/PROBAR-AAF.md`.
 
 ### 0.32.0 — LUFS de un clip mono, como Nuendo (rama `s6a-lufs-mono-nuendo`, 23 dic 2026)
 

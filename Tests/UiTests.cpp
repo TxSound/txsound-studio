@@ -33,6 +33,7 @@
 #include "ui/SyncKey.h"
 #include "ui/VideoWindow.h"
 #include "ui/VideoImport.h"
+#include "ui/AafImportPanel.h"
 #include "engine/VideoFile.h"
 #include "ui/Dialogs.h"
 #include "ui/AggregatePanel.h"
@@ -1481,6 +1482,34 @@ int main (int argc, char** argv)
             ver (cambia && enviada.getPixelAt (80, 45).getRed() == 150, "video: TC sobre la imagen, solo en pantalla");
             ver (ids.contains (HelpCatalog::findTag (&v)), "video: tiene su ayuda");
             Video::remove (e);
+        }
+
+        // --- Importar AAF: que trae, que falta y donde va
+        {
+            HelpCatalog ayuda;
+            AppContext ca { studio, commands, ayuda, main.getLookAndFeel() };
+            auto doc = std::make_shared<Aaf::Document>();
+            const auto leido = Aaf::read (juce::File (juce::String::fromUTF8 (TXS_TEST_DATA)).getChildFile ("aaf/PR_Fades.aaf"), {}, *doc);
+            ver (leido.wasOk(), "importar AAF: se lee", leido.getErrorMessage());
+            AafImportPanel panel (ca, doc);
+            panel.setLookAndFeel (&main.getLookAndFeel());
+            const auto o = panel.getOptions();
+            ver (doc->numMissing() > 0 && o.copy && ! o.where.sessionAtStart && ! o.where.video && ! o.where.markers, "importar AAF: con clips en la sesion no propone cambiar su TC, ni lo que el AAF no trae");
+            ver (AafImportPanel::describe (*doc).contains (T ("pistas")) && AafImportPanel::describe (*doc).contains ("29,97"), "importar AAF: resume lo que trae", AafImportPanel::describe (*doc));
+            ver (ids.contains (HelpCatalog::findTag (&panel)), "importar AAF: tiene su ayuda");
+            if (capturas != juce::File())
+            {
+                auto f = capturas.getChildFile ("importar-aaf.png");
+                f.deleteFile();
+                juce::FileOutputStream s (f);
+                juce::PNGImageFormat().writeImageToStream (panel.createComponentSnapshot (panel.getLocalBounds()), s);
+            }
+            auto medios = dir.getChildFile ("medios aaf");
+            medios.createDirectory();
+            juce::File (juce::String::fromUTF8 (TXS_TEST_DATA)).getChildFile ("aaf/1000hz-18dbs16b44.1k.wav").copyFileTo (medios.getChildFile ("stereo-identif.wav"));
+            panel.searchIn (medios);
+            ver (doc->numMissing() == 0, "importar AAF: busca lo que falta en otra carpeta", juce::String (doc->numMissing()));
+            panel.setLookAndFeel (nullptr);
         }
 
        #if TXS_FFMPEG

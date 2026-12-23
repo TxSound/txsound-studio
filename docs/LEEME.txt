@@ -116,6 +116,15 @@ Vídeo
   salir. Clic derecho: elegir monitor, ver el timecode sobre la imagen, colocar o quitar el vídeo.
 - Usa bibliotecas de FFmpeg con licencia LGPLv3 (LICENCIA-FFMPEG.txt).
 
+AAF (Premiere, Media Composer, Resolve, Pro Tools)
+--------------------------------------------------
+- Archivo > Importar AAF, o arrástralo a la Edición. Cada clip va a su TC, con sus fundidos y su
+  ganancia (los puntos, en la línea de ganancia). También el volumen y panorama de las pistas, los
+  marcadores y el vídeo, si se encuentra.
+- Si falta audio, «Buscar en una carpeta». Lo que siga faltando se queda en su sitio, sin sonido.
+- El audio va a Audio\<nombre>, con un informe de lo que traía el AAF. Un deshacer lo quita todo.
+- Usa LibAAF, con licencia GPLv2 o posterior (LICENCIA-LIBAAF.txt).
+
 Master y Control Room por salidas distintas
 -------------------------------------------
 - Mezclador: la tira Master y la tira Control Room tienen cada una su salida. Por ejemplo, Master a

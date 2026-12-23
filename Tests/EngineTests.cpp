@@ -20,6 +20,8 @@ using namespace txs;
 
 void crearDemo (const juce::File&);
 int pruebasVideo();                                      // VideoTests.cpp (S3)
+int pruebasAaf (const juce::File& ejemplosDeLibAAF);     // AafTests.cpp (S4)
+int probarAaf (const juce::File& aaf, const juce::File& medios);
 void pruebasVoz (const juce::String& archivo);
 void pruebasRepara();
 int pruebasFormato();                                    // FormatoTests.cpp (clips mono y estereo)
@@ -683,6 +685,14 @@ int main (int argc, char** argv)
 
     if (que.isEmpty() || que == "video")
         pruebasVideo();
+
+    // aaf [archivo.aaf [carpeta del audio]]; con la carpeta test de LibAAF, todos sus ejemplos
+    if (que == "aaf" && argc > 2 && juce::String::fromUTF8 (argv[2]).endsWithIgnoreCase (".aaf"))
+        return probarAaf (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String::fromUTF8 (argv[2])),
+                          argc > 3 ? juce::File::getCurrentWorkingDirectory().getChildFile (juce::String::fromUTF8 (argv[3])) : juce::File());
+
+    if (que.isEmpty() || que == "aaf")
+        pruebasAaf (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
 
     if (que.isEmpty() || que == "formato")
         pruebasFormato();

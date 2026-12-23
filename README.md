@@ -36,4 +36,4 @@ Linux (comprobación de compilación): `cmake -G Ninja -B build -DCMAKE_BUILD_TY
 
 ## Licencia
 
-GPLv3 (ver `LICENSE`). Usa Tracktion Engine (GPLv3/comercial), JUCE (AGPLv3/comercial), el SDK de ASIO de Steinberg (GPLv3/propietaria) y FFmpeg (LGPLv3, DLL sin modificar).
+GPLv3 (ver `LICENSE`). Usa Tracktion Engine (GPLv3/comercial), JUCE (AGPLv3/comercial), el SDK de ASIO de Steinberg (GPLv3/propietaria), FFmpeg (LGPLv3, DLL sin modificar) y LibAAF (GPLv2 o posterior, en `third_party/libaaf`).

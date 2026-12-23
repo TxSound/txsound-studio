@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.32.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.33.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -53,6 +53,20 @@ else()
     # Emulador de controladora (pruebas) y solo encadenado por el enrutamiento
     include(herramientas/cmake/ParcheTracktionStudio.cmake)
     txs_parche_tracktion_studio("${tracktion_engine_SOURCE_DIR}/modules")
+endif()
+
+# LibAAF (GPLv2 o posterior): leer AAF. Ver third_party/libaaf/CAMBIOS-TXSOUND.txt
+file(GLOB _aaf_fuentes CONFIGURE_DEPENDS
+    third_party/libaaf/src/AAFCore/*.c third_party/libaaf/src/AAFIface/*.c
+    third_party/libaaf/src/LibCFB/*.c third_party/libaaf/src/common/*.c)
+add_library(txs_libaaf STATIC ${_aaf_fuentes})
+target_include_directories(txs_libaaf PUBLIC third_party/libaaf/include)
+# NDEBUG siempre: un AAF raro no debe cerrar el programa por un assert
+target_compile_definitions(txs_libaaf PRIVATE NDEBUG _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS)
+if(MSVC)
+    target_compile_options(txs_libaaf PRIVATE /W0 /utf-8)
+else()
+    target_compile_options(txs_libaaf PRIVATE -w)
 endif()
 
 # SDK de ASIO (Steinberg, GPLv3 o licencia propietaria gratuita). Solo Windows.
@@ -109,6 +123,7 @@ set(TXSTUDIO_S2C_SOURCES
     Source/engine/ClipRepair.cpp
     Source/engine/Video.cpp
     Source/engine/VideoFile.cpp
+    Source/engine/AafImport.cpp
     Source/engine/ClockLink.cpp
     Source/engine/AggregateDevice.cpp
     Source/engine/Exporter.cpp
@@ -154,6 +169,7 @@ set(TXSTUDIO_APP_SOURCES
     Source/ui/FloatingWindow.cpp
     Source/ui/VideoWindow.cpp
     Source/ui/VideoImport.cpp
+    Source/ui/AafImportPanel.cpp
     Source/ui/TrackColours.cpp
     Source/ui/LevelMeter.cpp
     Source/ui/MeterStyle.cpp
@@ -217,6 +233,7 @@ target_link_libraries(TxStudio PRIVATE
     juce::juce_recommended_lto_flags)
 
 txs_ffmpeg(TxStudio)
+target_link_libraries(TxStudio PRIVATE txs_libaaf)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(TxStudio PRIVATE "-latomic")
@@ -245,7 +262,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     juce_add_console_app(TxStudioEngineTests PRODUCT_NAME "TxStudioEngineTests")
     txs_recurso_al_dia(TxStudioEngineTests)
     target_sources(TxStudioEngineTests PRIVATE
-        Tests/EngineTests.cpp Tests/EdicionTests.cpp Tests/AutomatizacionTests.cpp Tests/MezclaTests.cpp Tests/ExportarTests.cpp Tests/AutoguardadoTests.cpp Tests/TomasSegurasTests.cpp Tests/PlantillasTests.cpp Tests/FormatoTests.cpp Tests/VideoTests.cpp Tests/TarjetasTests.cpp Tests/VozTests.cpp Tests/ReparaTests.cpp ${TXSTUDIO_S2C_SOURCES} Source/engine/SessionTimecode.cpp Source/engine/Timecode.cpp Source/engine/Markers.cpp
+        Tests/EngineTests.cpp Tests/EdicionTests.cpp Tests/AutomatizacionTests.cpp Tests/MezclaTests.cpp Tests/ExportarTests.cpp Tests/AutoguardadoTests.cpp Tests/TomasSegurasTests.cpp Tests/PlantillasTests.cpp Tests/FormatoTests.cpp Tests/VideoTests.cpp Tests/TarjetasTests.cpp Tests/VozTests.cpp Tests/ReparaTests.cpp Tests/AafTests.cpp ${TXSTUDIO_S2C_SOURCES} Source/engine/SessionTimecode.cpp Source/engine/Timecode.cpp Source/engine/Markers.cpp
         Source/engine/Templates.cpp Source/engine/Routing.cpp Source/engine/TrackHelpers.cpp Source/engine/MeterTapPlugin.cpp Source/engine/Monitor.cpp
         Source/engine/Normalize.cpp Source/engine/HuiSurface.cpp Source/engine/StudioMackie.cpp Source/engine/FaderCalibrator.cpp Source/engine/Controllers.cpp
         common/Source/dsp/Loudness.cpp)
@@ -259,6 +276,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
         juce::juce_recommended_config_flags)
     target_compile_definitions(TxStudioEngineTests PRIVATE TXS_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/Tests/datos")
     txs_ffmpeg(TxStudioEngineTests)
+    target_link_libraries(TxStudioEngineTests PRIVATE txs_libaaf)
     add_test(NAME TxStudioEngineTests COMMAND TxStudioEngineTests base)
     add_test(NAME TxStudioEditTests COMMAND TxStudioEngineTests edicion)
     add_test(NAME TxStudioRecordTests COMMAND TxStudioEngineTests grabacion)
@@ -272,6 +290,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     add_test(NAME TxStudioTemplateTests COMMAND TxStudioEngineTests plantillas)
     add_test(NAME TxStudioFormatTests COMMAND TxStudioEngineTests formato)
     add_test(NAME TxStudioVideoTests COMMAND TxStudioEngineTests video)
+    add_test(NAME TxStudioAafTests COMMAND TxStudioEngineTests aaf)
     add_test(NAME TxStudioCardTests COMMAND TxStudioEngineTests tarjetas)
 
     # Interfaz completa con raton simulado dentro del programa (ventana fuera de la pantalla)
@@ -291,6 +310,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
         juce::juce_recommended_config_flags)
     target_compile_definitions(TxStudioUiTests PRIVATE TXS_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/Tests/datos")
     txs_ffmpeg(TxStudioUiTests)
+    target_link_libraries(TxStudioUiTests PRIVATE txs_libaaf)
     add_test(NAME TxStudioUiTests COMMAND TxStudioUiTests)
     set_tests_properties(TxStudioUiTests PROPERTIES RUN_SERIAL TRUE)
 endif()

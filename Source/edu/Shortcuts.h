@@ -48,7 +48,10 @@ namespace Cmd
         // 0.31
         declick, demouth, unrepair,
 
-        lastCommand = unrepair       // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        // 0.33
+        importAaf,
+
+        lastCommand = importAaf       // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

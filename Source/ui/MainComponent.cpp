@@ -1,5 +1,6 @@
 #include "MainComponent.h"
 #include "VideoImport.h"
+#include "AafImportPanel.h"
 #include "engine/Normalize.h"
 #include "engine/VideoFile.h"
 #include "MeterStyle.h"
@@ -63,6 +64,7 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
 
     studio.addChangeListener (this);
     editView.onVideoDropped = [this] (const juce::File& f) { importVideo (f); };
+    editView.onAafDropped = [this] (const juce::File& f) { importAaf (f); };
     UiScale::changes().addChangeListener (this);
     setSize (1400, 860);
 
@@ -414,6 +416,16 @@ void MainComponent::importVideo (const juce::File& f)
         VideoImport::show (ctx, f, done);
 }
 
+void MainComponent::importAaf (const juce::File& f)
+{
+    auto video = [sp = juce::Component::SafePointer<MainComponent> (this)] { if (sp != nullptr) sp->showVideo (true); };
+
+    if (f == juce::File())
+        AafImport::choose (ctx, video);
+    else
+        AafImport::show (ctx, f, video);
+}
+
 void MainComponent::addVideoItems (juce::PopupMenu& m)
 {
     auto e = studio.getEdit();
@@ -511,7 +523,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::nextEdge, Cmd::prevEdge, Cmd::clipEndToCursor, Cmd::addTracks, Cmd::recoverLast,
                   Cmd::tracksTaller, Cmd::tracksShorter, Cmd::waveTaller, Cmd::waveShorter, Cmd::waveReset, Cmd::levelVoice, Cmd::declick, Cmd::demouth, Cmd::unrepair,
                   Cmd::monitorDim, Cmd::monitorMono, Cmd::monitorMute,
-                  Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo });
+                  Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo, Cmd::importAaf });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -531,6 +543,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::closeSession:    set (T ("Cerrar sesión"), "Archivo"); break;
         case Cmd::importAudio:     set (T ("Importar audio…"), "Archivo"); break;
         case Cmd::importVideo:     set (T ("Importar vídeo…"), "Archivo"); break;
+        case Cmd::importAaf:       set (T ("Importar AAF…"), "Archivo"); break;
         case Cmd::exportMix:       set (T ("Exportar…"), "Archivo"); break;
         case Cmd::settings:        set (T ("Ajustes (audio, plugins, atajos)…"), "Archivo", false); break;
         case Cmd::undo:
@@ -673,6 +686,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::closeSession:     studio.closeSession(); return true;
         case Cmd::importAudio:      editView.importAudio(); return true;
         case Cmd::importVideo:      importVideo(); return true;
+        case Cmd::importAaf:        importAaf(); return true;
         case Cmd::exportMix:
         {
             const auto b = editView.selectionBounds();
@@ -846,7 +860,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::newSession); add (Cmd::openSession); add (Cmd::saveSession); add (Cmd::closeSession);
             m.addSubMenu (T ("Copias automáticas"), copiesMenu());
             m.addSeparator();
-            add (Cmd::importAudio); add (Cmd::importVideo); add (Cmd::exportMix);
+            add (Cmd::importAudio); add (Cmd::importVideo); add (Cmd::importAaf); add (Cmd::exportMix);
             m.addSeparator();
             add (Cmd::sessionTimecode);
             m.addSeparator();

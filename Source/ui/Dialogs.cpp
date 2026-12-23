@@ -1200,6 +1200,7 @@ namespace Dialogs
 
         if (const auto ff = VideoFile::libraryInfo(); ff.isNotEmpty())
             s << T ("\n\nVídeo: este programa usa bibliotecas del proyecto FFmpeg con licencia LGPLv3 (LICENCIA-FFMPEG.txt).\n") << ff;
+        s << T ("\n\nAAF: usa LibAAF, de Adrien Gesta-Fline, con licencia GPLv2 o posterior (LICENCIA-LIBAAF.txt).");
         juce::ignoreUnused (ctx);
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Acerca de"), s);
     }

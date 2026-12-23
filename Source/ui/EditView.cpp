@@ -3019,7 +3019,7 @@ bool EditView::isInterestedInFileDrag (const juce::StringArray& files)
         return false;
 
     for (auto& f : files)
-        if (isAudioFile (f) || VideoFile::isVideo (f))
+        if (isAudioFile (f) || VideoFile::isVideo (f) || f.endsWithIgnoreCase (".aaf"))
             return true;
 
     return false;
@@ -3027,6 +3027,15 @@ bool EditView::isInterestedInFileDrag (const juce::StringArray& files)
 
 void EditView::filesDropped (const juce::StringArray& files, int x, int y)
 {
+    for (auto& f : files)
+        if (f.endsWithIgnoreCase (".aaf"))
+        {
+            if (onAafDropped)
+                onAafDropped (f);
+
+            return;
+        }
+
     // Una sesion lleva un video: si vienen varios, el primero
     for (auto& f : files)
         if (VideoFile::isVideo (f))

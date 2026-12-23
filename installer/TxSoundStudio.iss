@@ -64,6 +64,8 @@ Source: "..\build\TxStudio_artefacts\Release\avutil-60.dll"; DestDir: "{app}"; F
 Source: "..\build\TxStudio_artefacts\Release\swresample-6.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build\TxStudio_artefacts\Release\swscale-9.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENCIA-FFMPEG.txt"; DestDir: "{app}"; Flags: ignoreversion
+; LibAAF (importar AAF): va dentro del programa, bajo la GPL
+Source: "LICENCIA-LIBAAF.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\docs\LEEME.txt"; DestDir: "{app}"; Flags: ignoreversion isreadme
 #ifdef AsioSdkDir
 Source: "{#AsioSdkDir}\LICENSE.txt"; DestDir: "{app}"; DestName: "LICENCIA-ASIO-SDK.txt"; Flags: ignoreversion

@@ -60,6 +60,7 @@ private:
     void showVideo (bool);          // se recuerda si estaba abierta
     void syncVideo();               // abre o cierra el archivo segun la sesion (tambien al deshacer)
     void importVideo (const juce::File& = {});
+    void importAaf (const juce::File& = {});
     void updateVideo();             // la ventana, segun la sesion abierta
     void addVideoItems (juce::PopupMenu&);
     void addTrack (bool stereo);

@@ -1,0 +1,317 @@
+#include "AafImportPanel.h"
+#include "engine/VideoFile.h"
+
+namespace txs
+{
+
+namespace
+{
+    void tell (juce::MessageBoxIconType icon, const juce::String& text)
+    {
+        juce::AlertWindow::showMessageBoxAsync (icon, T ("Importar AAF"), text);
+    }
+
+    juce::String plural (int n, const char* one, const char* many)      { return juce::String (n) + " " + T (n == 1 ? one : many); }
+
+    /** Leer el AAF y buscar su audio: con un disco de red puede tardar. */
+    struct Reader : public juce::ThreadWithProgressWindow
+    {
+        Reader (AppContext& c, const juce::File& f, std::function<void()> v)
+            : ThreadWithProgressWindow (T ("Leyendo el AAF"), true, false), ctx (c), file (f), onVideo (std::move (v))
+        {
+            setProgress (-1.0);
+            setStatusMessage (T ("Buscando su audio…"));
+        }
+
+        void run() override                                             { result = Aaf::read (file, {}, *doc); }
+        void threadComplete (bool) override;
+
+        AppContext& ctx;
+        const juce::File file;
+        std::function<void()> onVideo;
+        std::shared_ptr<Aaf::Document> doc = std::make_shared<Aaf::Document>();
+        juce::Result result { juce::Result::ok() };
+    };
+
+    /** Prepara el audio con barra de progreso y Cancelar; al acabar, lo pone en la sesion. */
+    struct Job : public juce::ThreadWithProgressWindow
+    {
+        Job (AppContext& c, std::shared_ptr<Aaf::Document> d, AafImportPanel::Options o, std::function<void()> v)
+            : ThreadWithProgressWindow (T ("Importar AAF"), true, true, 10000, T ("Cancelar")),
+              ctx (c), doc (std::move (d)), options (o), onVideo (std::move (v)), session (c.studio.getSessionFile())
+        {
+        }
+
+        void run() override
+        {
+            result = Aaf::prepare (ctx.studio.getEngine(), *doc, session.getParentDirectory(), options.copy, prepared,
+                                   [this] (double p, const juce::String& what)
+                                   {
+                                       setProgress (p);
+                                       if (what.isNotEmpty()) setStatusMessage (what);
+                                       return ! threadShouldExit();
+                                   });
+        }
+
+        void threadComplete (bool cancelled) override
+        {
+            const std::unique_ptr<Job> self (this);
+            auto* e = ctx.edit();
+
+            if (cancelled || e == nullptr || ctx.studio.getSessionFile() != session)
+            {
+                if (result.wasOk()) prepared.folder.deleteRecursively();        // acabo justo al cancelar
+                return;
+            }
+
+            if (result.failed())
+                return tell (juce::MessageBoxIconType::WarningIcon, result.getErrorMessage());
+
+            Aaf::apply (*e, *doc, prepared, options.where);
+
+            const auto report = prepared.folder.getChildFile (T ("Informe del AAF.txt"));
+            report.replaceWithText (Aaf::report (*doc, &prepared), false, false, "\r\n");
+
+            if (options.where.video && doc->video && doc->video->file.existsAsFile() && onVideo)
+                onVideo();
+
+            if (! prepared.warnings.isEmpty())
+            {
+                juce::StringArray first (prepared.warnings);
+                const int more = first.size() - 8;
+                if (more > 0) { first.removeRange (8, more); first.add (T ("…y ") + juce::String (more) + T (" avisos más.")); }
+                tell (juce::MessageBoxIconType::InfoIcon, T ("Importado, con avisos:\n\n") + first.joinIntoString ("\n")
+                        + T ("\n\nLos clips sin audio están en su sitio. La lista completa está en ") + report.getRelativePathFrom (session.getParentDirectory()) + ".");
+            }
+        }
+
+        AppContext& ctx;
+        const std::shared_ptr<Aaf::Document> doc;
+        const AafImportPanel::Options options;
+        std::function<void()> onVideo;
+        const juce::File session;
+        Aaf::Prepared prepared;
+        juce::Result result { juce::Result::ok() };
+    };
+
+    void Reader::threadComplete (bool)
+    {
+        const std::unique_ptr<Reader> self (this);
+
+        if (ctx.edit() == nullptr) return;
+        if (result.failed()) return tell (juce::MessageBoxIconType::WarningIcon, result.getErrorMessage());
+        if (doc->numClips() == 0 && ! doc->video) return tell (juce::MessageBoxIconType::InfoIcon, file.getFileName() + T (" no tiene clips de audio."));
+
+        auto* panel = new AafImportPanel (ctx, doc);
+        panel->onImport = [&c = ctx, d = doc, v = onVideo] (AafImportPanel::Options o)
+        {
+            if (c.edit() != nullptr) (new Job (c, d, o, v))->launchThread();        // se borra solo al terminar
+        };
+
+        juce::DialogWindow::LaunchOptions o;
+        o.content.setOwned (panel);
+        o.dialogTitle = T ("Importar AAF");
+        o.dialogBackgroundColour = juce::Colour (0xff1c2026);
+        o.escapeKeyTriggersCloseButton = true;
+        o.useNativeTitleBar = true;
+        o.resizable = false;
+        if (auto* w = o.launchAsync()) w->setLookAndFeel (&ctx.lnf);
+    }
+}
+
+//==============================================================================
+juce::String AafImportPanel::describe (const Aaf::Document& d)
+{
+    const int seconds = (int) std::ceil (d.end());
+    juce::String t;
+    t << plural ((int) d.tracks.size(), "pista", "pistas") << T (" · ") << plural (d.numClips(), "clip", "clips")
+      << T (" · ") << seconds / 60 << ":" << juce::String (seconds % 60).paddedLeft ('0', 2)
+      << T (" · ") << juce::String (d.fps, std::abs (d.fps - std::round (d.fps)) < 0.001 ? 0 : 3).replaceCharacter ('.', ',') << " fps"
+      << T (" · TC ") << d.startTc;
+    if (d.product.isNotEmpty()) t << T (" · ") << d.product;
+    return t;
+}
+
+AafImportPanel::AafImportPanel (AppContext& c, std::shared_ptr<Aaf::Document> d) : ctx (c), doc (std::move (d))
+{
+    auto style = [this] (juce::Label& l, juce::Colour colour, float size, bool bold = false)
+    {
+        l.setFont (juce::FontOptions (size, bold ? juce::Font::bold : juce::Font::plain));
+        l.setColour (juce::Label::textColourId, colour);
+        l.setJustificationType (juce::Justification::topLeft);
+        l.setBorderSize ({ 1, 0, 1, 0 });
+        addAndMakeVisible (l);
+    };
+    style (name, txui::text, 15.0f, true);
+    style (details, txui::dim, 13.0f);
+    style (missing, txui::text, 13.0f);
+    style (positionLabel, txui::text, 14.0f);
+    style (warning, juce::Colour (0xffe0a040), 13.0f);
+    name.setText (doc->name, juce::dontSendNotification);
+    details.setText (describe (*doc), juce::dontSendNotification);
+    positionLabel.setText (T ("Colocar"), juce::dontSendNotification);
+
+    list.setMultiLine (true, false);
+    list.setReadOnly (true);
+    list.setCaretVisible (false);
+    list.setFont (juce::FontOptions (13.0f));
+    list.setColour (juce::TextEditor::backgroundColourId, juce::Colour (0xff14171c));
+    list.setColour (juce::TextEditor::textColourId, txui::text);
+
+    search.setButtonText (T ("Buscar en una carpeta…"));
+    search.onClick = [this] { chooseFolder(); };
+    copy.setButtonText (T ("Copiar el audio a la carpeta de la sesión"));
+    copy.setToggleState (true, juce::dontSendNotification);
+    markers.setButtonText (doc->markers.empty() ? T ("Marcadores (no trae)") : T ("Marcadores (") + juce::String ((int) doc->markers.size()) + ")");
+    markers.setToggleState (! doc->markers.empty(), juce::dontSendNotification);
+    markers.setEnabled (! doc->markers.empty());
+
+    // --- Donde
+    bool empty = true;
+    if (auto* e = ctx.edit())
+    {
+        origin = doc->timelineStart (*e);
+        for (auto t : te::getAudioTracks (*e)) empty = empty && t->getClips().isEmpty();
+
+        const auto& r = SessionTc::rate (*e);
+        juce::String w;
+        if (! doc->rateSupported)
+            w = T ("Studio no trabaja a ") + juce::String (doc->fps, 2).replaceCharacter ('.', ',') + T (" fps: el sonido va en su sitio, pero el TC se verá a ") + juce::String::fromUTF8 (doc->rate.name) + ".";
+        else if (juce::String (r.id) != doc->rate.id)
+            w = T ("La secuencia va a ") + juce::String::fromUTF8 (doc->rate.name) + T (" y la sesión a ") + juce::String::fromUTF8 (r.name)
+                  + (empty ? T (". La primera opción cambia la sesión.") : T (": irán a la vez, pero sus timecodes no coincidirán."));
+        warning.setText (w, juce::dontSendNotification);
+    }
+
+    if (empty)          position.addItem (T ("En su TC, y que la sesión empiece en ") + doc->startTc, 4);
+    if (origin >= 0.0)  position.addItem (T ("En su TC (") + doc->startTc + ")", 1);
+    position.addItem (T ("Al principio de la sesión"), 2);
+    position.addItem (T ("En el cursor"), 3);
+    // En su TC, si queda a mano; a horas del principio no se veria
+    position.setSelectedId (empty ? 4 : origin >= 0.0 && origin <= 3600.0 ? 1 : 2, juce::dontSendNotification);
+
+    import.setButtonText (T ("Importar"));
+    import.onClick = [this]
+    {
+        const auto o = getOptions();
+        auto done = onImport;
+        if (auto* w = findParentComponentOfClass<juce::DialogWindow>()) w->exitModalState (1);
+        if (done) done (o);
+    };
+    cancel.setButtonText (T ("Cancelar"));
+    cancel.onClick = [this] { if (auto* w = findParentComponentOfClass<juce::DialogWindow>()) w->exitModalState (0); };
+
+    for (auto* x : std::initializer_list<juce::Component*> { &list, &search, &copy, &video, &markers, &position, &import, &cancel })
+        addAndMakeVisible (x);
+
+    HelpCatalog::tag (*this, "aaf.import");
+    refresh();
+    setSize (640, 500);
+}
+
+void AafImportPanel::refresh()
+{
+    const int lost = doc->numMissing();
+    juce::String t;
+
+    for (auto& k : doc->tracks)
+        if (! k.clips.empty())
+            t << k.name << ": " << plural ((int) k.clips.size(), "clip", "clips") << (k.muted ? " (mute)" : "") << "\n";
+
+    if (lost > 0)
+    {
+        t << T ("\nAudio sin encontrar:\n");
+        for (auto& s : doc->sources)
+            if (s.missing()) t << "  " << (s.original.isNotEmpty() ? Aaf::pathOf (s.original) : s.name) << "\n";
+    }
+
+    list.setText (t.trimEnd(), false);
+    missing.setText (lost > 0 ? T ("Faltan ") + juce::String (lost) + T (" de ") + plural ((int) doc->sources.size(), "archivo de audio", "archivos de audio") + "."
+                              : T ("Está todo su audio."), juce::dontSendNotification);
+    missing.setColour (juce::Label::textColourId, lost > 0 ? juce::Colour (0xffe0a040) : txui::dim);
+
+    const bool found = doc->video && doc->video->file.existsAsFile();
+    search.setVisible (lost > 0 || (doc->video && ! found && ! doc->video->embedded));
+    video.setButtonText (! doc->video ? T ("Vídeo (no trae)") : found ? T ("Vídeo: ") + doc->video->file.getFileName()
+                                      : doc->video->embedded ? T ("Vídeo (va dentro del AAF: expórtalo aparte)") : T ("Vídeo (no se encuentra: ") + doc->video->name + ")");
+    video.setEnabled (found);
+    video.setToggleState (found, juce::dontSendNotification);
+}
+
+void AafImportPanel::searchIn (const juce::File& folder)
+{
+    juce::MouseCursor::showWaitCursor();
+    Aaf::locate (*doc, folder);
+    juce::MouseCursor::hideWaitCursor();
+    refresh();
+}
+
+void AafImportPanel::chooseFolder()
+{
+    auto chooser = std::make_shared<juce::FileChooser> (T ("Carpeta donde está el audio"), doc->file.getParentDirectory());
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                          [sp = juce::Component::SafePointer<AafImportPanel> (this), chooser] (const juce::FileChooser& fc)
+                          {
+                              if (sp != nullptr && fc.getResult().isDirectory()) sp->searchIn (fc.getResult());
+                          });
+}
+
+AafImportPanel::Options AafImportPanel::getOptions() const
+{
+    Options o;
+    o.copy = copy.getToggleState();
+    o.where.video = video.getToggleState();
+    o.where.markers = markers.getToggleState();
+    o.where.sessionAtStart = position.getSelectedId() == 4;
+
+    if (position.getSelectedId() == 1)      o.where.start = origin;
+    else if (position.getSelectedId() == 3) if (auto* e = ctx.edit()) o.where.start = e->getTransport().getPosition().inSeconds();
+
+    return o;
+}
+
+void AafImportPanel::resized()
+{
+    auto r = getLocalBounds().reduced (16);
+    name.setBounds (r.removeFromTop (22));
+    details.setBounds (r.removeFromTop (22));
+    r.removeFromTop (6);
+
+    auto buttons = r.removeFromBottom (30);
+    import.setBounds (buttons.removeFromRight (120));
+    buttons.removeFromRight (8);
+    cancel.setBounds (buttons.removeFromRight (110));
+    r.removeFromBottom (6);
+    warning.setBounds (r.removeFromBottom (38));
+    r.removeFromBottom (2);
+    auto row = r.removeFromBottom (28);
+    positionLabel.setBounds (row.removeFromLeft (76).withTrimmedTop (5));
+    position.setBounds (row.removeFromLeft (400));
+    r.removeFromBottom (8);
+    markers.setBounds (r.removeFromBottom (26));
+    video.setBounds (r.removeFromBottom (26));
+    copy.setBounds (r.removeFromBottom (26));
+    r.removeFromBottom (6);
+    row = r.removeFromBottom (28);
+    search.setBounds (row.removeFromRight (190));
+    missing.setBounds (row.withTrimmedTop (5));
+    r.removeFromBottom (6);
+    list.setBounds (r);
+}
+
+//==============================================================================
+void AafImport::show (AppContext& ctx, const juce::File& f, std::function<void()> onVideo)
+{
+    if (ctx.edit() != nullptr)
+        (new Reader (ctx, f, std::move (onVideo)))->launchThread();
+}
+
+void AafImport::choose (AppContext& ctx, std::function<void()> onVideo)
+{
+    if (ctx.edit() == nullptr) return;
+    auto chooser = std::make_shared<juce::FileChooser> (T ("Importar AAF"), juce::File::getSpecialLocation (juce::File::userDocumentsDirectory), "*.aaf");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [&ctx, chooser, onVideo] (const juce::FileChooser& fc) { if (fc.getResult().existsAsFile()) show (ctx, fc.getResult(), onVideo); });
+}
+
+} // namespace txs

@@ -1,0 +1,12 @@
+LibAAF en TxSound Studio
+========================
+Origen:   https://github.com/agfline/LibAAF, commit 7925dff. Copyright (C) 2017-2024 Adrien Gesta-Fline.
+Licencia: GPLv2 o posterior (LICENSE). Studio la usa bajo la GPLv3. Solo para leer.
+
+Copiado:  LICENSE, README.md, include/ y src/ (sin herramientas ni pruebas).
+
+Cambios (23-12-2026):
+  - include/libaaf/version.h: escrito a mano; en el original lo genera CMake con git.
+  - src/AAFIface/AAFIEssenceFile.c: al sacar audio, la ruta de destino se abre en UTF-8 (con fopen fallaba con acentos).
+  - src/AAFIface/AAFIEssenceFile.c: ya no se intenta abrir la ruta original tal cual; lo hace Studio, que no va por su
+    cuenta a servidores de red que vengan escritos en el AAF.
