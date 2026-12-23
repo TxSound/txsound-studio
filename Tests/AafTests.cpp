@@ -1,6 +1,6 @@
 // Pruebas de importar AAF (S4): con los AAF de ejemplo de LibAAF y lo que su autor dice que hay en cada uno.
-#include "Comun.h"
-#include "engine/AafImport.h"
+#include "Tarjeta.h"
+#include "engine/AafSort.h"
 #include "engine/ClipFormat.h"
 #include "engine/ClipGain.h"
 #include "engine/Markers.h"
@@ -161,6 +161,208 @@ te::WaveAudioClip* clipDe (te::AudioTrack* t, int n)
 }
 
 const auto siempre = [] (double, const juce::String&) { return true; };
+}
+
+/** Reparto automatico (0.47): a que pista va cada clip, con que se junta, y lo que se aprende. */
+void pruebasReparto()
+{
+    te::Engine engine ("TxSound Studio Pruebas Reparto", std::make_unique<UiPruebas>(), std::make_unique<MotorPruebas>());
+    engine.getPluginManager().createBuiltInType<ClipGainPlugin>();
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile (juce::String::fromUTF8 ("txstudio-reparto-ñ"), {});
+    dir.createDirectory();
+    WorkProfile::setRootForTests (dir.getChildFile ("Perfiles"));
+    auto u = [] (const char* s) { return juce::String::fromUTF8 (s); };
+
+    // --- Nombres
+    {
+        ver (WorkProfile::wordsOf (u ("LOC_Réf-02b.WAV")).joinIntoString ("|") == "loc|ref|b", "reparto: palabras de un nombre", WorkProfile::wordsOf (u ("LOC_Réf-02b.WAV")).joinIntoString ("|"));
+        ver (WorkProfile::names().size() == 1 && WorkProfile::names()[0] == "General", "reparto: de entrada solo esta el perfil General");
+        auto p = WorkProfile::load ({});
+        struct Caso { const char *clip, *pista, *va; AudioKind suena; };
+        using K = AudioKind;
+        for (auto& c : { Caso { "LOC_promo_01.wav", "A1", "Locución", K::voice }, Caso { "Loc ref v2.wav", "A1", "Loc referencia", K::voice }, Caso { "TOT_prueba 3", "A2", "Totales", K::voice },
+                         Caso { "whoosh 12.wav", "A3", "Efectos", K::music }, Caso { "MUS_tema.wav", "A4", "Música", K::music }, Caso { "C0012.wav", "Entrevistas", "Totales", K::voice },
+                         Caso { "xk3345.wav", "A5", "Música", K::music }, Caso { "xk3345.wav", "A5", "Efectos", K::effect }, Caso { "xk3345.wav", "A5", "Locución", K::voice }, Caso { "xk3345.wav", "A5", "", K::unknown } })
+            ver (p.trackFor (u (c.clip), u (c.pista), c.suena) == u (c.va), "reparto: a que pista va", u (c.clip) + " / " + u (c.pista) + " -> " + p.trackFor (u (c.clip), u (c.pista), c.suena));
+
+        // Aprender
+        ver (! p.learn ("Audio 3.wav", u ("Música")) && ! p.learn ("0012.wav", u ("Música")), "reparto: de un nombre que no dice nada no se aprende");
+        ver (p.learn ("LOC cierre 1.wav", "Totales") && p.trackFor ("loc_cierre_7.wav", "A1", K::voice) == "Totales" && p.trackFor (u ("LOC promo.wav"), "A1", K::voice) == u ("Locución"), "reparto: una correccion manda sobre la regla, solo en ese nombre");
+        p.learn ("Pepa cocina.wav", "Totales");
+        ver (p.trackFor ("Pepa jardin.wav", "A1", K::voice) == u ("Locución"), "reparto: con una sola correccion no se generaliza");
+        p.learn (u ("Pepa salón.wav"), "Totales");
+        ver (p.trackFor ("Pepa jardin.wav", "A1", K::voice) == "Totales", "reparto: con dos iguales, si");
+        ver (p.saveLearned().wasOk() && WorkProfile::load ({}).learned == p.learned, "reparto: lo aprendido se guarda y se lee");
+        p.folder.getChildFile ("aprendido.json").deleteFile();
+
+        // Un perfil propio
+        WorkProfile mio;
+        mio.name = "Mi trabajo";
+        mio.folder = WorkProfile::root().getChildFile (mio.name);
+        mio.destinations = { { "VOCES A", K::voice, { "a*" }, 0xff112233 }, { "FONDOS", K::music, { "fondo" }, 0 }, { "RUIDOS", K::effect, {}, 0 } };
+        juce::String problema;
+        ver (mio.save().wasOk() && WorkProfile::names().contains ("Mi trabajo"), "reparto: un perfil propio sale en la lista");
+        const auto leido = WorkProfile::load ("Mi trabajo", &problema);
+        ver (problema.isEmpty() && leido.destinations.size() == 3 && leido.destinations[0].kind == K::voice && leido.destinations[0].colour == 0xff112233 && leido.trackFor ("fondo 3", "x", K::voice) == "FONDOS" && leido.trackFor ("x9", "x", K::effect) == "RUIDOS", "reparto: y se usa entero");
+        mio.folder.getChildFile ("perfil.json").replaceWithText ("{ esto no vale");
+        ver (WorkProfile::load ("Mi trabajo", &problema).name == "General" && problema.contains ("Mi trabajo"), "reparto: si el archivo esta mal, lo dice y usa el General", problema);
+        mio.save();
+    }
+
+    // --- En la sesion
+    {
+        auto e = te::createEmptyEdit (engine, dir.getChildFile ("Reparto.txstudio"));
+        for (auto t : te::getAudioTracks (*e)) e->deleteTrack (t);
+        const auto mono = escribir (dir.getChildFile ("mono.wav"), 60.0, [] (double t) { return 0.2f * (float) std::sin (t * 2000.0); });
+
+        // Una pista de la sesion que ya tiene algo entre 0 y 5 s, y otra con sitio
+        auto locutor = TrackHelpers::addAudioTrack (*e, false, u ("Locución"));
+        locutor->insertWaveClip ("de antes", mono, { { te::TimePosition(), te::TimePosition::fromSeconds (5.0) }, {} }, false);
+        auto musica = TrackHelpers::addAudioTrack (*e, true, u ("Música"));
+        musica->insertWaveClip ("lejos", mono, { { te::TimePosition::fromSeconds (100.0), te::TimePosition::fromSeconds (110.0) }, {} }, false);
+        const int pasos = e->getUndoManager().getNumActionsInCurrentTransaction();
+        juce::ignoreUnused (pasos);
+        const auto antes = e->state.createCopy();
+
+        Aaf::Document d;
+        d.name = "Prueba";
+        d.startTc = "00:00:00:00";
+        d.sources.resize (1);
+        d.sources[0].name = "mono.wav";
+        d.sources[0].file = mono;
+        auto clip = [] (const char* n, double a, double dur) { Aaf::Clip c; c.name = juce::String::fromUTF8 (n); c.start = a; c.length = dur; c.audio = { { 0, 1 } }; return c; };
+        // Escalonados: en el AAF, uno en cada pista
+        d.tracks.resize (4);
+        d.tracks[0].name = "A1"; d.tracks[0].gainDb = -6.0f; d.tracks[0].pan = -0.5f; d.tracks[0].clips = { clip ("LOC 1", 1.0, 3.0), clip ("Musica A", 10.0, 10.0) };
+        d.tracks[1].name = "A2"; d.tracks[1].clips = { clip ("LOC 2", 4.0, 3.0), clip ("Musica B", 20.0, 5.0) };
+        d.tracks[2].name = "A3"; d.tracks[2].muted = true; d.tracks[2].clips = { clip ("LOC 3", 7.0, 2.0), clip ("Musica C", 18.0, 5.0) };
+        // Un fundido cruzado que ya venia hecho: los dos van juntos
+        auto x1 = clip ("fx uno", 30.0, 5.0), x2 = clip ("fx dos", 34.0, 5.0);
+        x1.fadeOut = 1.0; x2.fadeIn = 1.0;
+        d.tracks[3].name = "A4"; d.tracks[3].clips = { x1, x2 };
+
+        Aaf::Prepared p;
+        ver (Aaf::prepare (engine, d, dir, false, p, siempre).wasOk(), "reparto: se prepara");
+        const auto oido = AafSort::listen (p, [] (double) { return true; });
+        ver (oido.size() == 8, "reparto: se escuchan todos", juce::String ((int) oido.size()));
+        auto r = AafSort::sort (*e, d, p, oido, WorkProfile::load ({}), {});
+        ver (r->document.tracks.size() == 4 && r->document.numClips() == 8, "reparto: cuatro pistas, y no se pierde ningun clip", AafSort::describe (*r));
+        Aaf::apply (*e, r->document, r->prepared, r->where);
+
+        auto pista = [&] (const char* n) { for (auto t : te::getAudioTracks (*e)) if (t->getName() == u (n)) return t; return (te::AudioTrack*) nullptr; };
+        auto cuantos = [&] (const char* n) { auto t = pista (n); return t != nullptr ? t->getClips().size() : -1; };
+        ver (cuantos ("Locución") == 1 && cuantos ("Locución 2") == 3, "reparto: si la pista esta ocupada, va a otra y no borra nada", juce::String (cuantos ("Locución")) + " " + juce::String (cuantos ("Locución 2")));
+        ver (cuantos ("Música") == 3 && cuantos ("Música 2") == 1, "reparto: si hay sitio, a la que ya existe; el que se pisa, a otra", juce::String (cuantos ("Música")) + " " + juce::String (cuantos ("Música 2")));
+        ver (cuantos ("Efectos") == 2 && te::getAudioTracks (*e).size() == 5, "reparto: un fundido cruzado no se separa", juce::String (cuantos ("Efectos")) + " " + juce::String (te::getAudioTracks (*e).size()));
+
+        if (auto l2 = pista ("Locución 2"); l2 != nullptr && l2->getClips().size() == 3)
+        {
+            auto w = [&] (int n) { return dynamic_cast<te::WaveAudioClip*> (l2->getClips()[n]); };
+            ver (std::abs (w (0)->getGainDB() + 6.0f) < 0.01f && std::abs (w (0)->getPan() + 0.5f) < 0.01f && w (1)->getGainDB() == 0.0f && w (2)->isMuted() && ! w (1)->isMuted(),
+                 "reparto: el nivel, el panorama y el mute de su pista van con el clip", juce::String (w (0)->getGainDB(), 2) + " " + juce::String (w (0)->getPan(), 2));
+
+            // Se aprende al guardar
+            auto propio = WorkProfile::load (AafSort::profileOf (*e));
+            ver (AafSort::learnFrom (*e, propio) == 0, "reparto: sin tocar nada no aprende nada");
+            l2->setName (u ("Voz de Ana"));
+            ver (AafSort::learnFrom (*e, propio) == 0, "reparto: cambiar de nombre la pista no es corregir");
+            te::Clip::Ptr m = pista ("Música 2")->getClips().getFirst();
+            m->moveTo (*pista ("Efectos"));
+            ver (AafSort::learnFrom (*e, propio) == 1 && propio.trackFor ("Musica C 4.wav", "A9", AudioKind::music) == "Efectos" && propio.trackFor ("Musica A", "A9", AudioKind::music) == u ("Música"), "reparto: mover un clip a otra pista, si");
+            ver (AafSort::learnFrom (*e, propio) == 0, "reparto: y solo una vez");
+        }
+        else ver (false, "reparto: tres locuciones");
+
+        // Todo, de una vez
+        auto otra = te::createEmptyEdit (engine, dir.getChildFile ("Deshacer.txstudio"));
+        for (auto t : te::getAudioTracks (*otra)) otra->deleteTrack (t);
+        TrackHelpers::addAudioTrack (*otra, false, "Mia");
+        otra->getUndoManager().clearUndoHistory();
+        auto r2 = AafSort::sort (*otra, d, p, oido, WorkProfile::load ({}), {});
+        Aaf::apply (*otra, r2->document, r2->prepared, r2->where);
+        const int con = te::getAudioTracks (*otra).size();
+        otra->getUndoManager().undo();
+        ver (con == 5 && te::getAudioTracks (*otra).size() == 1, "reparto: un solo deshacer lo quita todo", juce::String (con) + " -> " + juce::String (te::getAudioTracks (*otra).size()));
+        otra->getUndoManager().redo();
+        ver (te::getAudioTracks (*otra).size() == 5, "reparto: y rehacer lo devuelve");
+    }
+
+    // --- Los dos lados de un estereo, en dos pistas
+    {
+        Aaf::Document d;
+        d.sources.resize (1);
+        Aaf::Clip c;
+        c.name = "Musica"; c.start = 1.0; c.length = 2.0;
+        d.tracks.resize (3);
+        c.audio = { { 0, 1 } }; d.tracks[0].pan = -1.0f; d.tracks[0].clips = { c };
+        c.audio = { { 0, 2 } }; d.tracks[1].pan = 1.0f;  d.tracks[1].clips = { c };
+        d.tracks[2].clips = { c };
+        AafSort::joinPairs (d);
+        ver (d.numClips() == 2 && d.tracks[0].clips[0].audio.size() == 2 && d.tracks[0].clips[0].centred && d.tracks[2].clips.size() == 1, "reparto: izquierda y derecha se juntan en un clip estereo; lo que va al centro, no");
+    }
+
+    // --- Como suena: lo claro
+    {
+        auto tipo = [&] (const juce::File& f, double dur)
+        {
+            juce::AudioFormatManager m;
+            m.registerBasicFormats();
+            std::unique_ptr<juce::AudioFormatReader> l (m.createReaderFor (f));
+            return l != nullptr ? kindOf (listenTo (*l, 0.0, dur)) : AudioKind::unknown;
+        };
+        // Habla de mentira: un tono con armonicos que sube y baja, en silabas y con pausas
+        double fase = 0.0;
+        juce::Random aire (5);
+        const auto habla = escribir (dir.getChildFile ("habla.wav"), 10.0, [&] (double t)
+        {
+            const double hz = 130.0 + 30.0 * std::sin (t * 2.1) + 18.0 * std::sin (t * 5.3);
+            fase += hz / 48000.0;
+            double s = 0.0;
+            for (int k = 1; k < 14; ++k) s += std::sin (juce::MathConstants<double>::twoPi * fase * k) / k * (k > 3 && k < 9 ? 1.6 : 1.0);
+            const double silaba = std::pow (std::max (0.0, std::sin (t * juce::MathConstants<double>::pi * 4.3)), 0.7);
+            // Con el aire de una voz, y una vocal distinta en cada silaba
+            const int vocal = (int) (t * 4.3) % 3;
+            for (int k = 1; k < 14; ++k) s += std::sin (juce::MathConstants<double>::twoPi * fase * k) * (vocal == 0 ? (k < 4 ? 0.5 : 0.0) : vocal == 1 ? (k > 4 && k < 8 ? 0.6 : 0.0) : (k > 8 ? 0.4 : 0.0));
+            s += (aire.nextDouble() - 0.5) * 0.8;
+            return (float) (0.12 * s * silaba * (std::fmod (t, 2.6) < 2.0 ? 1.0 : 0.0));
+        });
+        ver (tipo (habla, 10.0) == AudioKind::voice, "suena: una voz");
+        const auto acordes = escribir (dir.getChildFile ("acordes.wav"), 16.0, [] (double t)
+        {
+            const double base[] { 110.0, 87.3, 130.8, 98.0 };
+            const double f = base[(int) (t / 2.0) % 4], golpe = std::fmod (t, 0.5);
+            double s = 0.0;
+            for (double k : { 1.0, 1.5, 2.0, 2.52, 3.0, 4.0 }) s += std::sin (juce::MathConstants<double>::twoPi * f * k * t) / (1.0 + k * 0.4);
+            return (float) (0.1 * s + 0.3 * std::sin (juce::MathConstants<double>::twoPi * 55.0 * t) * std::exp (-golpe * 14.0));
+        });
+        ver (tipo (acordes, 16.0) == AudioKind::music, "suena: una musica");
+        juce::Random azar (3);
+        const auto rafaga = escribir (dir.getChildFile ("rafaga.wav"), 1.5, [&] (double t) { return (azar.nextFloat() - 0.5f) * (float) (t < 1.0 ? t * t : std::exp (-(t - 1.0) * 9.0)); });
+        const auto ambiente = escribir (dir.getChildFile ("ambiente.wav"), 15.0, [&] (double) { return (azar.nextFloat() - 0.5f) * 0.1f; });
+        const auto golpe = escribir (dir.getChildFile ("golpe.wav"), 0.8, [] (double t) { return 0.8f * (float) (std::sin (400.0 * t) * std::exp (-t * 9.0)); });
+        ver (tipo (rafaga, 1.5) == AudioKind::effect && tipo (golpe, 0.8) == AudioKind::effect && tipo (ambiente, 15.0) == AudioKind::effect, "suena: una rafaga, un golpe y un ambiente son efectos");
+        const auto nada = escribir (dir.getChildFile ("nada.wav"), 2.0, [] (double) { return 0.0f; });
+        ver (tipo (nada, 2.0) == AudioKind::unknown, "suena: un silencio no se sabe");
+    }
+
+    WorkProfile::setRootForTests ({});
+    dir.deleteRecursively();
+}
+
+/** «TxStudioEngineTests oir <carpeta>»: que cree que es cada archivo, y por que. */
+int oirCarpeta (const juce::File& carpeta)
+{
+    juce::AudioFormatManager f;
+    f.registerBasicFormats();
+    for (auto& x : carpeta.findChildFiles (juce::File::findFiles, false, "*.wav"))
+        if (std::unique_ptr<juce::AudioFormatReader> r { f.createReaderFor (x) })
+        {
+            const auto a = listenTo (*r, 0.0, r->lengthInSamples / r->sampleRate);
+            const char* que[] { "?", "VOZ", "MUSICA", "EFECTO" };
+            std::printf ("%-7s %-42s s %5.1f activo %.2f pausas %.2f silabas %.2f tono %.2f mueve %5.1f graves %.2f sigue %.2f ruido %.2f\n", que[(int) kindOf (a)], x.getFileName().toRawUTF8(),
+                         a.seconds, a.active, a.pauses, a.syllables, a.voiced, a.glide, a.bass, a.steady, a.flat);
+        }
+    return 0;
 }
 
 /** Un AAF cualquiera: se lee, se importa en una sesion nueva junto a el temporal y se ensena el informe. */

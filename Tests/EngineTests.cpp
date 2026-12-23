@@ -662,6 +662,9 @@ static int pruebasBase()
 }
 
 // Sin argumentos se ejecutan todas; "base", "edicion", "grabacion", "automatizacion" o "mezcla", solo esas (se pueden lanzar a la vez)
+int oirCarpeta (const juce::File&);                       // AafTests.cpp (0.47)
+void pruebasReparto();
+
 int main (int argc, char** argv)
 {
     std::setvbuf (stdout, nullptr, _IONBF, 0);
@@ -681,8 +684,14 @@ int main (int argc, char** argv)
         return 0;
     }
 
+    if (que == "oir" && argc > 2)
+        return oirCarpeta (juce::File (juce::String::fromUTF8 (argv[2])));
+
     if (que.isEmpty() || que == "base")
         pruebasBase();
+
+    if (que.isEmpty() || que == "reparto")
+        pruebasReparto();
 
     if (que.isEmpty() || que == "exportar")
         pruebasExportar();

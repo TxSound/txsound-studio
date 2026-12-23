@@ -1,4 +1,5 @@
 #include "AafImportPanel.h"
+#include "engine/AafSort.h"
 #include "engine/Routing.h"
 #include "engine/TrackHelpers.h"
 #include "engine/VideoFile.h"
@@ -12,6 +13,8 @@ namespace
     {
         juce::AlertWindow::showMessageBoxAsync (icon, T ("Importar AAF"), text);
     }
+
+    const char* const sortingKey = "txAafProfile";          // «-»: pista a pista
 
     juce::String plural (int n, const char* one, const char* many)      { return juce::String (n) + " " + T (n == 1 ? one : many); }
 
@@ -42,6 +45,8 @@ namespace
             : ThreadWithProgressWindow (T ("Importar AAF"), true, true, 10000, T ("Cancelar")),
               ctx (c), doc (std::move (d)), options (o), onVideo (std::move (v)), session (c.studio.getSessionFile())
         {
+            if (options.profile.isNotEmpty())
+                AafSort::joinPairs (*doc);
         }
 
         void run() override
@@ -49,10 +54,16 @@ namespace
             result = Aaf::prepare (ctx.studio.getEngine(), *doc, session.getParentDirectory(), options.copy, prepared,
                                    [this] (double p, const juce::String& what)
                                    {
-                                       setProgress (p);
+                                       setProgress (options.profile.isNotEmpty() ? p * 0.8 : p);
                                        if (what.isNotEmpty()) setStatusMessage (what);
                                        return ! threadShouldExit();
                                    });
+
+            if (result.wasOk() && options.profile.isNotEmpty())
+            {
+                setStatusMessage (T ("Escuchando los clips para saber qué son…"));
+                kinds = AafSort::listen (prepared, [this] (double p) { setProgress (0.8 + 0.2 * p); return ! threadShouldExit(); });
+            }
         }
 
         void threadComplete (bool cancelled) override
@@ -69,10 +80,24 @@ namespace
             if (result.failed())
                 return tell (juce::MessageBoxIconType::WarningIcon, result.getErrorMessage());
 
-            Aaf::apply (*e, *doc, prepared, options.where);
+            juce::String text;
+
+            if (options.profile.isNotEmpty())
+            {
+                juce::String problem;
+                const auto sorted = AafSort::sort (*e, *doc, prepared, kinds, WorkProfile::load (options.profile, &problem), options.where);
+                Aaf::apply (*e, sorted->document, sorted->prepared, sorted->where);
+                text = T ("Reparto automático (perfil ") + sorted->where.profile + "): " + AafSort::describe (*sorted) + "\n\n" + Aaf::report (sorted->document, &sorted->prepared);
+                if (problem.isNotEmpty()) prepared.warnings.insert (0, problem);
+            }
+            else
+            {
+                Aaf::apply (*e, *doc, prepared, options.where);
+                text = Aaf::report (*doc, &prepared);
+            }
 
             const auto report = prepared.folder.getChildFile (T ("Informe del AAF.txt"));
-            report.replaceWithText (Aaf::report (*doc, &prepared), false, false, "\r\n");
+            report.replaceWithText (text, false, false, "\r\n");
 
             if (options.where.video && doc->video && doc->video->file.existsAsFile() && onVideo)
                 onVideo();
@@ -93,6 +118,7 @@ namespace
         std::function<void()> onVideo;
         const juce::File session;
         Aaf::Prepared prepared;
+        AafSort::Kinds kinds;
         juce::Result result { juce::Result::ok() };
     };
 
@@ -218,6 +244,30 @@ AafImportPanel::AafImportPanel (AppContext& c, std::shared_ptr<Aaf::Document> d)
 
     for (auto* x : std::initializer_list<juce::Component*> { &list, &search, &copy, &video, &markers, &position, &start, &fromAaf, &import, &cancel })
         addAndMakeVisible (x);
+
+    // --- Reparto: solo, con un perfil, o pista a pista
+    {
+        const auto names = WorkProfile::names();
+        for (int i = 0; i < names.size(); ++i) sorting.addItem (T ("Automático: cada clip a su pista  ·  perfil ") + names[i], 100 + i);
+        sorting.addSeparator();
+        sorting.addItem (T ("A mano: cada pista del AAF, a donde yo diga"), 1);
+        const auto last = ctx.studio.getEngine().getPropertyStorage().getPropertiesFile().getValue (sortingKey);
+        sorting.setSelectedId (last == "-" ? 1 : 100 + juce::jmax (0, names.indexOf (last, true)), juce::dontSendNotification);
+        sorting.onChange = [this, names]
+        {
+            const int id = sorting.getSelectedId();
+            ctx.studio.getEngine().getPropertyStorage().getPropertiesFile().setValue (sortingKey, id >= 100 ? names[id - 100] : juce::String ("-"));
+            refresh();
+        };
+        style (sortLabel, txui::text, 14.0f);
+        sortLabel.setText (T ("Reparto"), juce::dontSendNotification);
+        style (sortNote, txui::dim, 13.0f);
+        sortNote.setText (T ("Studio pone cada clip en su pista (locución, totales, efectos, música…) por su nombre y por cómo suena, y junta en una los que no se pisan. "
+                             "Si la sesión ya tiene esa pista y hay sitio, va ahí. No borra nada, y un solo Deshacer lo quita todo.\n\n"
+                             "Lo que esté mal, muévelo a mano: al guardar la sesión lo aprende para los siguientes AAF."), juce::dontSendNotification);
+        HelpCatalog::tag (sorting, "aaf.sort");
+        addAndMakeVisible (sorting);
+    }
 
     HelpCatalog::tag (*this, "aaf.import");
     buildRows();
@@ -360,6 +410,11 @@ void AafImportPanel::refresh()
 
     list.setText (t.trimEnd(), false);
     list.setVisible (lost > 0);
+    const bool automatic = sorting.getSelectedId() >= 100;
+    sortNote.setVisible (automatic);
+    rowView.setVisible (! automatic);
+    rowNote.setVisible (! automatic);
+    byName.setVisible (! automatic);
     resized();
     missing.setText (lost > 0 ? T ("Faltan ") + juce::String (lost) + T (" de ") + plural ((int) doc->sources.size(), "archivo de audio", "archivos de audio") + "."
                               : T ("Está todo su audio."), juce::dontSendNotification);
@@ -401,6 +456,12 @@ AafImportPanel::Options AafImportPanel::getOptions() const
             o.where.destinations[r.track].skip = true;
         else if (id >= 10)
             o.where.destinations[r.track].track = existing[(size_t) (id - 10)];
+
+    if (const int id = sorting.getSelectedId(); id >= 100)
+    {
+        o.profile = WorkProfile::names()[id - 100];
+        o.where.destinations.clear();
+    }
 
     o.copy = copy.getToggleState();
     o.where.video = video.getToggleState();
@@ -450,6 +511,12 @@ void AafImportPanel::resized()
         list.setBounds (r.removeFromBottom (juce::jmin (84, r.getHeight() / 3)));
         r.removeFromBottom (6);
     }
+
+    row = r.removeFromTop (28);
+    sortLabel.setBounds (row.removeFromLeft (92).withTrimmedTop (5));
+    sorting.setBounds (row);
+    r.removeFromTop (8);
+    sortNote.setBounds (r);
 
     row = r.removeFromBottom (26);
     byName.setBounds (row.removeFromRight (190));

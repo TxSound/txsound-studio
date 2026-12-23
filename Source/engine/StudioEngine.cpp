@@ -1,6 +1,7 @@
 #include "StudioEngine.h"
 #include "InputMonitor.h"
 #include "SessionGuard.h"
+#include "AafSort.h"
 #include "MeterTapPlugin.h"
 #include "Templates.h"
 #include "TrackHelpers.h"
@@ -411,6 +412,11 @@ void StudioEngine::saveSession()
 {
     if (edit == nullptr)
         return;
+
+    // Lo que se ha movido a mano tras repartir un AAF: la proxima vez ira alli
+    if (const auto name = AafSort::profileOf (*edit); name.isNotEmpty())
+        if (auto p = WorkProfile::load (name); AafSort::learnFrom (*edit, p) > 0)
+            p.saveLearned();
 
     te::EditFileOperations (*edit).save (true, true, false);
 

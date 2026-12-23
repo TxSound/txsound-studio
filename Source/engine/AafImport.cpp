@@ -889,6 +889,15 @@ static std::vector<ClipGain::Point> addCurves (const std::vector<ClipGain::Point
     return r;
 }
 
+const juce::Identifier sortedAsId ("txAafName"), sortedToId ("txAafTrack");
+
+void addTrackLevel (Clip& c, const Track& t)
+{
+    c.gainDb += t.automation.empty() ? t.gainDb : 0.0f;
+    c.automation = addCurves (c.automation, t.automation, c.start, c.length);
+    c.muted = c.muted || t.muted;
+}
+
 void apply (te::Edit& e, const Document& d, const Prepared& p, const Placement& where)
 {
     e.getUndoManager().beginNewTransaction (T ("Importar AAF"));
@@ -899,6 +908,9 @@ void apply (te::Edit& e, const Document& d, const Prepared& p, const Placement& 
 
     const double zero = where.sessionAtStart ? 0.0 : where.start;
     auto at = [] (double t) { return te::TimePosition::fromSeconds (t); };
+
+    if (where.profile.isNotEmpty())
+        e.state.setProperty ("txWorkProfile", where.profile, nullptr);
 
     juce::Array<te::EditItemID> filled;         // si dos pistas del AAF van a la misma, la segunda no borra a la primera
 
@@ -911,7 +923,7 @@ void apply (te::Edit& e, const Document& d, const Prepared& p, const Placement& 
         auto* track = to.track.isValid() ? dynamic_cast<te::AudioTrack*> (te::findTrackForID (e, to.track)) : nullptr;
         const bool existing = track != nullptr;
 
-        if (existing && ! filled.contains (to.track))
+        if (existing && ! to.keep && ! filled.contains (to.track))
         {
             double first = std::numeric_limits<double>::max(), last = 0.0;
 
@@ -929,19 +941,18 @@ void apply (te::Edit& e, const Document& d, const Prepared& p, const Placement& 
             filled.add (to.track);
         }
 
-        if (! existing) track = TrackHelpers::addAudioTrack (e, lane.stereo, lane.name);
+        if (! existing) track = TrackHelpers::addAudioTrack (e, lane.stereo, lane.name, lane.track->colour);
         if (track == nullptr) continue;
+
+        auto* um = &e.getUndoManager();
+        if (lane.track->sortedTo.isNotEmpty()) track->state.setProperty (sortedToId, lane.track->sortedTo, um);
 
         for (auto& item : lane.items)
         {
             auto c = *item.clip;
 
             if (existing)           // el fader de la pista no se toca: su nivel, al clip
-            {
-                c.gainDb += lane.track->automation.empty() ? lane.track->gainDb : 0.0f;
-                c.automation = addCurves (c.automation, lane.track->automation, c.start, c.length);
-                c.muted = c.muted || lane.track->muted;
-            }
+                addTrackLevel (c, *lane.track);
 
             const double start = zero + c.start, end = start + c.length;
             if (end <= 0.0) continue;
@@ -953,6 +964,13 @@ void apply (te::Edit& e, const Document& d, const Prepared& p, const Placement& 
             clip->setAutoCrossfade (true);
             clip->setGainDB (c.gainDb);
             clip->setMuted (c.muted);
+            if (c.pan != 0.0f) clip->setPan (c.pan);
+
+            if (c.sortedAs.isNotEmpty())
+            {
+                clip->state.setProperty (sortedAsId, c.sortedAs, um);
+                clip->state.setProperty (sortedToId, lane.track->sortedTo, um);
+            }
 
             if (from == start) clip->setFadeIn (te::TimeDuration::fromSeconds (c.fadeIn));
             clip->setFadeOut (te::TimeDuration::fromSeconds (c.fadeOut));

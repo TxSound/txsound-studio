@@ -42,6 +42,11 @@ struct Clip
     double fadeIn = 0.0, fadeOut = 0.0;     // tambien los de un fundido cruzado
     Curve curveIn = Curve::linear, curveOut = Curve::linear;
     std::vector<Channel> audio;
+
+    // Del reparto automatico (AafSort)
+    float pan = 0.0f;
+    bool centred = false;                   // junta los dos lados de un estereo: el panorama de su pista ya no cuenta
+    juce::String sortedAs;                  // el nombre con el que se decidio su pista
 };
 
 struct Track
@@ -52,6 +57,8 @@ struct Track
     std::vector<ClipGain::Point> automation;    // segundos desde el principio de la secuencia y dB
     bool muted = false, solo = false, panAutomation = false;
     std::vector<Clip> clips;
+    juce::Colour colour;                    // transparente: el siguiente de la paleta
+    juce::String sortedTo;                  // reparto automatico: la pista del perfil
 };
 
 struct Marker { double start = 0.0, length = 0.0; juce::String name, comment; juce::Colour colour; };
@@ -115,9 +122,16 @@ struct Placement
     /** A donde va cada pista del AAF, por su orden en Document::tracks. Sin decir nada, a una pista nueva. En una que ya existe se
         quita lo que haya entre el primer clip que llega y el ultimo; lo de antes y lo de despues se queda. Su fader, su pan y sus
         plugins no se tocan: el nivel que traiga la pista del AAF pasa a los clips, y suena igual. */
-    struct Destination { te::EditItemID track; bool skip = false; };
+    struct Destination { te::EditItemID track; bool skip = false; bool keep = false; };     // keep: hay sitio, no se quita nada
     std::vector<Destination> destinations;
+    juce::String profile;                   // reparto automatico: con que perfil
 };
+
+/** Pasa al clip el nivel, la automatizacion y el mute de su pista. */
+void addTrackLevel (Clip&, const Track&);
+
+/** En los clips y las pistas del reparto automatico: con que nombre y a que pista del perfil. */
+extern const juce::Identifier sortedAsId, sortedToId;
 
 /** Lo coloca en la sesion, en un solo paso de deshacer. */
 void apply (te::Edit&, const Document&, const Prepared&, const Placement&);

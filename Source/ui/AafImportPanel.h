@@ -14,6 +14,7 @@ public:
     {
         Aaf::Placement where;
         bool copy = true;                       // el audio de fuera, a la carpeta de la sesion
+        juce::String profile;                   // reparto automatico con este perfil; vacio: pista a pista
     };
 
     AafImportPanel (AppContext&, std::shared_ptr<Aaf::Document>);
@@ -54,7 +55,8 @@ private:
     juce::TextEditor list, start;
     juce::TextButton search, import, cancel, fromAaf;
     juce::ToggleButton copy, video, markers;
-    juce::ComboBox position;
+    juce::ComboBox position, sorting;
+    juce::Label sortLabel, sortNote;
 };
 
 namespace AafImport

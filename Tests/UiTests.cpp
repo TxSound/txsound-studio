@@ -2331,7 +2331,18 @@ int main (int argc, char** argv)
                 }
             }
             {
-                // A donde va cada pista
+                // De entrada, reparto automatico; a mano, a donde va cada pista
+                auto reparto = buscar<juce::ComboBox> (panel, [] (juce::ComboBox& c) { return HelpCatalog::findTag (&c) == "aaf.sort"; });
+                ver (reparto != nullptr && panel.getOptions().profile == "General" && panel.getOptions().where.destinations.empty(), "importar AAF: de entrada, reparto automatico", panel.getOptions().profile);
+                if (capturas != juce::File())
+                {
+                    auto g = capturas.getChildFile ("importar-aaf-auto.png");
+                    g.deleteFile();
+                    juce::FileOutputStream s (g);
+                    juce::PNGImageFormat().writeImageToStream (panel.createComponentSnapshot (panel.getLocalBounds()), s);
+                }
+                if (reparto != nullptr) { reparto->setSelectedId (1, juce::sendNotificationSync); r.esperar (60); }
+                ver (panel.getOptions().profile.isEmpty(), "importar AAF: tambien a mano");
                 const auto destinos = panel.getOptions().where.destinations;
                 ver (destinos.size() == doc->tracks.size() && std::none_of (destinos.begin(), destinos.end(), [] (auto& d) { return d.skip || d.track.isValid(); }), "importar AAF: de entrada, todas a pistas nuevas", juce::String ((int) destinos.size()));
                 auto combo = buscar<juce::ComboBox> (panel, [] (juce::ComboBox& c) { return HelpCatalog::findTag (&c) == "aaf.destination"; });

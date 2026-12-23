@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.46.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.47.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -128,6 +128,9 @@ set(TXSTUDIO_S2C_SOURCES
     Source/engine/Video.cpp
     Source/engine/VideoFile.cpp
     Source/engine/AafImport.cpp
+    Source/engine/AafSort.cpp
+    Source/engine/AudioKind.cpp
+    Source/engine/WorkProfile.cpp
     Source/engine/ConnectLink.cpp
     Source/engine/Talkback.cpp
     Source/engine/ClockLink.cpp
@@ -308,6 +311,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     target_link_libraries(TxStudioEngineTests PRIVATE txs_libaaf)
     add_test(NAME TxStudioEngineTests COMMAND TxStudioEngineTests base)
     add_test(NAME TxStudioEditTests COMMAND TxStudioEngineTests edicion)
+    add_test(NAME TxStudioSortTests COMMAND TxStudioEngineTests reparto)
     add_test(NAME TxStudioRecordTests COMMAND TxStudioEngineTests grabacion)
     add_test(NAME TxStudioAutomationTests COMMAND TxStudioEngineTests automatizacion)
     add_test(NAME TxStudioMixTests COMMAND TxStudioEngineTests mezcla)
