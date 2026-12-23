@@ -15,7 +15,7 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
 
 ## Tanda B: qué probar
 
-Los instaladores están en `W:\CLAUDE\TxSound\Instaladores`. Nada está instalado ni en `main`. Para dar licencias del EQ Cloner y del Masterizador hace falta la app «TxSound Licencias» nueva, que va junto a sus instaladores.
+Los instaladores están en `W:\CLAUDE\TxSound\Instaladores`. Nada está instalado ni en `main`. Para dar licencias del EQ Cloner y del Masterizador hace falta la app «TxSound Licencias» nueva. Está solo en `Instaladores\licencias`, nunca junto a instaladores que se puedan repartir.
 
 - **Asistente y Analizador en FX, Ducker, Trigger, Pitch y Medidor de Entrega (1.3.0).** Rama `asistente-analizador` en cada repositorio e instaladores en `asistente-analizador`. En cada uno: pestaña «Asistente», elegir fuente y objetivo, «Aprender» con la pista sonando y ver si lo que propone se parece a lo que harías tú. Probar «Aplicar todo», «Comparar con mi ajuste» y el modo alumno. Abrir una sesión de la 1.2.0: tiene que sonar igual.
 - **TxSound Rack 1.0.0 (nuevo, solo Pro).** Repositorio `txsound-rack`, instalador en `rack`. Añadir tres o cuatro módulos, arrastrarlos para cambiar el orden mientras suena, apagar uno y guardar la sesión. Carga los plugins TxSound Pro **instalados**, cada uno con su licencia; él no lleva ninguna. Probar que el Ducker recibe la llave desde Nuendo y desde Studio, y que la ventana crece y encoge bien al abrir el Asistente de un módulo. Automatiza 128 ajustes por módulo: a Channel Strip Pro, que tiene 240, no le llega.
