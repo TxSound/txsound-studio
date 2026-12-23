@@ -34,8 +34,12 @@ std::int64_t frameAt (const te::Edit&, double timelineSeconds);
 double timelineOf (const te::Edit&, std::int64_t absoluteFrame);
 
 /** Lo que escribe el usuario -> instante de la linea de tiempo. Falla si no es un TC valido para la
-    frecuencia de la sesion o si cae antes del inicio de la sesion; el error se explica en "error". */
+    frecuencia de la sesion o si cae antes del inicio de la sesion; el error se explica en "error".
+    Sin escribir la hora, es la de la sesion: si empieza en 10:00:00:00, "1:30" es 10:01:30:00. */
 std::optional<double> parse (const te::Edit&, const juce::String& text, juce::String& error);
+
+/** Lo mismo con el contador en minutos y segundos: "90", "1:30" o "1:30,5", desde el principio de la sesion. */
+std::optional<double> parseMinSec (const juce::String& text, juce::String& error);
 
 /**
     Cambia fps e inicio. Con keepClipsAtTimecode los clips, el cursor y el ciclo se desplazan para

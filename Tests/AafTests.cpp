@@ -412,6 +412,11 @@ int pruebasAaf (const juce::File& ejemplosDeLibAAF)
         Aaf::apply (*e, d, {}, { 5.0, false, true, true });
         const auto cv = Video::clips (*e);
         ver (cv.size() == 1 && Video::fileOf (*e, cv[0]) == v && std::abs (cv[0].start() - 7.0) < 1.0e-9, "el video se busca igual y va a su sitio");
+
+        auto otra = te::createEmptyEdit (engine, dir.getChildFile ("Otro TC.txstudio"));
+        d.startTc = "10:00:00:00";
+        Aaf::apply (*otra, d, {}, { 0.0, true, true, true, "00:59:30:00" });
+        ver (SessionTc::startText (*otra) == "00:59:30:00" && std::abs (Video::clips (*otra)[0].start() - 2.0) < 1.0e-9, "la sesion empieza en el TC elegido, no en el del AAF", SessionTc::startText (*otra));
     }
 
     dir.deleteRecursively();

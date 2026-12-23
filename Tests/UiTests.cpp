@@ -551,6 +551,39 @@ int main (int argc, char** argv)
             ci = inv->getClips().getFirst();
         }
 
+        // --- Escribir en el contador (0.38)
+        {
+            auto contador = buscar<juce::Label> (main, [] (juce::Label& l) { return HelpCatalog::findTag (&l) == "transport.counter" && l.isEditable(); });
+            ver (contador != nullptr, "el contador se puede escribir");
+            if (contador != nullptr)
+            {
+                auto donde = [&] { return e.getTransport().getPosition().inSeconds(); };
+                const auto p = main.getLocalPoint (contador, contador->getLocalBounds().getCentre()).toFloat();
+                auto escribir = [&] (const juce::String& s, bool intro)
+                {
+                    r.clic (p.x, p.y);
+                    auto ed = contador->getCurrentTextEditor();
+                    if (ed == nullptr) return false;
+                    ed->setText (s, false);
+                    ed->keyPressed (juce::KeyPress (intro ? juce::KeyPress::returnKey : juce::KeyPress::escapeKey));
+                    r.esperar (80);
+                    return true;
+                };
+                e.getTransport().setPosition ({});
+                r.esperar (80);
+                ver (escribir ("00:00:07:00", true) && cercano (donde(), 7.0), "un clic en el contador, escribir un TC e Intro", juce::String (donde()));
+                ver (escribir ("0:05", true) && cercano (donde(), 5.0), "solo minutos y segundos", juce::String (donde()));
+                ver (escribir ("0:09", false) && cercano (donde(), 5.0), "Esc: no se mueve");
+                const auto antes = SessionTc::display (e);
+                SessionTc::setDisplay (e, SessionTc::Display::minSec);
+                r.esperar (80);
+                ver (escribir ("0:03,5", true) && cercano (donde(), 3.5) && escribir ("8", true) && cercano (donde(), 8.0), "con el contador en minutos: 0:03,5 y 8", juce::String (donde()));
+                SessionTc::setDisplay (e, antes);
+                e.getTransport().setPosition ({});
+                r.esperar (80);
+            }
+        }
+
         // --- Ver y ocultar pistas; la pista de marcadores (0.37)
         {
             auto vista = buscar<EditView> (main);
@@ -853,7 +886,7 @@ int main (int argc, char** argv)
             ver (boton != nullptr && boton->getToggleState() && boton->getButtonText().endsWith ("4"), "el boton lo dice", boton != nullptr ? boton->getButtonText() : juce::String());
             foto ("46-onda.png");
             commands.invokeDirectly (Cmd::waveReset, false);
-            r.esperar (150);
+            for (int i = 0; i < 40 && std::abs (claros() - antes) >= 20; ++i) r.esperar (50);
             ver (EditView::waveZoom (e) == 1.0f && std::abs (claros() - antes) < 20 && ! boton->getToggleState(), "y vuelve a su tamano");
         }
 
@@ -1820,6 +1853,26 @@ int main (int argc, char** argv)
             ver (doc->numMissing() > 0 && o.copy && ! o.where.sessionAtStart && ! o.where.video && ! o.where.markers, "importar AAF: con clips en la sesion no propone cambiar su TC, ni lo que el AAF no trae");
             ver (AafImportPanel::describe (*doc).contains (T ("pistas")) && AafImportPanel::describe (*doc).contains ("29,97"), "importar AAF: resume lo que trae", AafImportPanel::describe (*doc));
             ver (ids.contains (HelpCatalog::findTag (&panel)), "importar AAF: tiene su ayuda");
+            {
+                // El TC de inicio se elige
+                auto campo = buscar<juce::TextEditor> (panel, [] (juce::TextEditor& t) { return ! t.isMultiLine() && ! t.isReadOnly(); });
+                auto sitio = buscar<juce::ComboBox> (panel);
+                auto boton = buscar<juce::TextButton> (panel, [] (juce::TextButton& b) { return b.getButtonText() == "Importar"; });
+                ver (campo != nullptr && sitio != nullptr && boton != nullptr, "importar AAF: tiene campo para el TC de inicio");
+                if (campo != nullptr && sitio != nullptr && boton != nullptr)
+                {
+                    sitio->setSelectedId (1, juce::sendNotificationSync);
+                    campo->setText ("0:20", true); r.esperar (60);
+                    ver (cercano (panel.getOptions().where.start, 20.0) && boton->isEnabled(), "importar AAF: en otro TC, solo con minutos y segundos", juce::String (panel.getOptions().where.start));
+                    campo->setText ("99:99", true); r.esperar (60);
+                    ver (! boton->isEnabled(), "importar AAF: con un TC que no vale no deja importar");
+                    campo->setText (doc->startTc, true); r.esperar (60);
+                    sitio->setSelectedId (2, juce::sendNotificationSync);
+                    ver (panel.getOptions().where.start == 0.0 && boton->isEnabled() && ! campo->isEnabled(), "importar AAF: al principio de la sesion no hace falta TC");
+                    sitio->setSelectedId (1, juce::sendNotificationSync);
+                    campo->setText ("0:20", true); r.esperar (60);
+                }
+            }
             if (capturas != juce::File())
             {
                 auto f = capturas.getChildFile ("importar-aaf.png");

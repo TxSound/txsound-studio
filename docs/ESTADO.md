@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 23 dic 2026 · Versión en curso: **0.37.0** (rama `a3-pistas`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 23 dic 2026 · Versión en curso: **0.38.0** (rama `a4-tc`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda A (notas de la prueba de Chema): qué probar
 
@@ -9,6 +9,7 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
 - **0.35.0, pista de vídeo.** Importar dos versiones de una pieza: la segunda se propone detrás de la primera y su audio va a la misma pista. Moverlas, recortarlas por los bordes y ponerlas una encima de otra (clic derecho > «Versiones aquí» elige cuál se ve). Ctrl + clic en el clip de vídeo y en el de su audio, y moverlos juntos. En la cabecera, botón «TC»: timecode sobre la imagen; con clic derecho se elige cuál, dónde y de qué tamaño. Abrir también una sesión antigua con vídeo: tiene que verse igual que antes.
 - **0.36.0, edición.** Copiar, cortar y pegar (Ctrl + C, X, V) uno o varios clips, un tramo de varias pistas y clips de vídeo; también de una sesión a otra. Pegar varias veces seguidas: cada copia va detrás de la anterior. Cortar hasta el cursor por el principio y por el final (teclas A y S con el perfil de Pro Tools; E y D con el de Nuendo): dime si son las que usas. Eliminar una pista con clips: tiene que preguntar.
 - **0.37.0, pistas.** Ocultar pistas (clic derecho en la cabecera) y volver a verlas con el botón «Pistas», arriba a la izquierda. La pista de marcadores está siempre a la vista: doble clic en ella crea uno. Importar un archivo con una pista elegida: va a esa pista, en el cursor. Con varios archivos, pregunta.
+- **0.38.0, TC.** Un clic en el contador, escribir a dónde ir e Intro: el TC entero o solo minutos y segundos (1:30). Importar un AAF cambiando el TC de inicio. Además, corrige un fallo raro que podía congelar Studio al parar una grabación: conviene no grabar ya con versiones anteriores.
 
 ## Tanda del 23 dic 2026: qué probar
 
@@ -136,6 +137,14 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.38.0 — Escribir el TC (rama `a4-tc`, 23 dic 2026)
+
+- **Contador:** un solo clic para escribir. Intro lleva el cursor; Esc o clic fuera lo deja donde estaba.
+- **Solo minutos y segundos:** «1:30». Si no se escribe la hora, es la de la sesión: en una que empieza en 10:00:00:00, va a 10:01:30:00. Con el contador en minutos valen también «90» y «1:30,5».
+- Vale en todos los sitios donde se escribe un TC: contador, barra de información, marcadores y «Colocar en TC».
+- **Importar AAF:** campo «TC de inicio», con el del AAF ya puesto. Sirve para colocar el montaje en otro TC o, en una sesión vacía, para que la sesión empiece en él. Debajo dice dónde empezará.
+- **Arreglado, un congelado al parar una grabación.** Muy de vez en cuando, pulsar Parar mientras se grababa dejaba Studio colgado para siempre (fallo del motor, presente en todas las versiones anteriores). Hay una prueba que lo provoca. Lo ya grabado estaba en la carpeta Audio.
 
 ### 0.37.0 — Ver y ocultar pistas (rama `a3-pistas`, 23 dic 2026)
 

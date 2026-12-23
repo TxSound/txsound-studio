@@ -41,9 +41,10 @@ std::int64_t fromFields (int hh, int mm, int ss, int ff, const Rate&);
 /**
     Lee lo que escribe el usuario. Admite separadores ':' ';' '.' ',' o espacios, o solo cifras,
     alineadas por la derecha como en Pro Tools: "10" = 00:00:00:10, "1000" = 00:00:10:00,
-    "10000000" = 10:00:00:00, "1:00:00" = 00:01:00:00. nullopt si no es un timecode valido.
+    "10000000" = 10:00:00:00, "1:00:00" = 00:01:00:00. Con un solo separador son minutos y segundos:
+    "1:30" = 00:01:30:00. nullopt si no es un timecode valido. withHours: si lleva escrita la hora.
 */
-std::optional<std::int64_t> parse (const std::string& text, const Rate&);
+std::optional<std::int64_t> parse (const std::string& text, const Rate&, bool* withHours = nullptr);
 
 /** Segundos reales desde 00:00:00:00 al inicio de ese cuadro. */
 double frameToSeconds (std::int64_t frame, const Rate&);

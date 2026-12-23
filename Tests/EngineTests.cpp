@@ -92,6 +92,17 @@ static int pruebasBase()
         ver (SessionTc::format (e, inicioDe (clip.get())) == "00:01:00:00" && cerca (inicioDe (clip.get()), 30.0),
              "mantener TC: el clip sigue en 00:01:00:00 (30 s desde el inicio)");
         ver (! SessionTc::parse (e, "00:00:29:24", err), "TC anterior al inicio: se rechaza");
+        ver (cerca (SessionTc::parse (e, "1:30", err).value_or (-1), 60.0), "minutos y segundos sin la hora: la de la sesion");
+        ver (! SessionTc::parse (e, "0:10", err) && err.isNotEmpty(), "minutos y segundos de antes del inicio: se rechaza");
+        {
+            auto otra = te::createEmptyEdit (engine, dir.getChildFile ("Hora.txstudio"));
+            SessionTc::change (*otra, tc::defaultRate(), *tc::parse ("09:59:50:00", tc::defaultRate()), false);
+            ver (cerca (SessionTc::parse (*otra, "0:05", err).value_or (-1), 15.0) && cerca (SessionTc::parse (*otra, "59:55", err).value_or (-1), 5.0), "sesion que empieza en 09:59:50:00: 0:05 es 10:00:05:00");
+        }
+        ver (cerca (SessionTc::parseMinSec ("1:30,5", err).value_or (-1), 90.5) && cerca (SessionTc::parseMinSec ("90", err).value_or (-1), 90.0)
+              && cerca (SessionTc::parseMinSec ("1:00:05", err).value_or (-1), 3605.0), "minutos y segundos: 1:30,5, 90 y 1:00:05");
+        ver (! SessionTc::parseMinSec ("1:75", err) && ! SessionTc::parseMinSec ("", err) && ! SessionTc::parseMinSec ("1.2.3", err) && ! SessionTc::parseMinSec ("hola", err) && err.isNotEmpty(),
+             "minutos y segundos no validos: error explicado");
 
         // --- Mantener en su sitio: cambia el TC del clip
         r = SessionTc::change (e, tc::defaultRate(), *tc::parse ("10:00:00:00", tc::defaultRate()), false);

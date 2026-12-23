@@ -1,4 +1,5 @@
 // Grabar justo despues de exportar, y que ninguna toma se pierda si cambian los dispositivos a media grabacion (0.18.1).
+#include <thread>
 #include "Tarjeta.h"
 #include "engine/Exporter.h"
 #include "engine/Recorder.h"
@@ -104,6 +105,42 @@ int pruebasTomasSeguras (int veces)
 
             ver (mal.isEmpty(), "exportar y grabar enseguida", juce::String (bien) + " de " + juce::String (veces));
             for (int i = 0; i < juce::jmin (5, mal.size()); ++i) std::printf ("       %s\n", mal[i].toRawUTF8());
+        }
+
+        // --- Parar mientras el hilo de audio mira si la pista esta grabando (0.38): se quedaba congelado para siempre
+        {
+            limpiar();
+            std::atomic<bool> seguir { true }, acabado { false };
+            std::atomic<juce::int64> consultas { 0 };
+            te::InputDeviceInstance* in = nullptr;
+            for (auto i : e.getAllInputDevices()) if (i->isRecordingActive (t->itemID)) in = i;
+            ver (in != nullptr, "la entrada de la pista armada");
+            std::vector<std::thread> hilos;
+            if (in != nullptr)
+                for (int i = 0; i < 3; ++i)
+                    hilos.emplace_back ([&] { while (seguir) { in->shouldTrackContentsBeMuted (*t); ++consultas; } });
+            std::thread vigia ([&]
+            {
+                for (int i = 0; i < 200 && ! acabado; ++i) juce::Thread::sleep (100);
+                if (acabado) return;
+                std::printf ("FALLO  parar la grabacion bloquea el programa\n");
+                std::fflush (stdout);
+                std::_Exit (1);
+            });
+            int hechas = 0;
+            for (int i = 0; i < 40; ++i)
+            {
+                rec.press();
+                esperar (15);
+                tr.stop (false, false);
+                ++hechas;
+                esperar (5);
+            }
+            seguir = false;
+            acabado = true;
+            for (auto& h : hilos) h.join();
+            vigia.join();
+            ver (hechas == 40, "grabar y parar muchas veces seguidas no bloquea el programa", juce::String (consultas.load()) + " consultas a la vez");
         }
 
         // --- Se conecta un aparato MIDI a media toma (Tracktion rehace los dispositivos)

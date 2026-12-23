@@ -279,6 +279,26 @@ function(txs_parche_tracktion_tomas_seguras TE_DIR)
     file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
 endfunction()
 
+# El hilo de audio miraba si una pista esta grabando con el cerrojo de las grabaciones ya cogido, y lo volvia a coger. Si
+# justo entre las dos veces se pulsaba Parar, los dos hilos se esperaban para siempre: Studio congelado a media toma.
+function(txs_parche_tracktion_cerrojo TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_cerrojo_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    foreach(tipo Wave Midi)
+        set(c "${TE_DIR}/playback/devices/tracktion_${tipo}InputDevice.cpp")
+        _txs_cambiar("${c}" "if (auto rc = getContextForID (targetID))" "if (auto rc = txsContextLocked (targetID))")
+        _txs_cambiar("${c}" "if (auto recContext = getContextForID (targetID))" "if (auto recContext = txsContextLocked (targetID))")
+        _txs_cambiar("${c}" "getContextForID (EditItemID targetID) const\n    {\n        const std::shared_lock sl (contextLock);\n\n"
+                     "getContextForID (EditItemID targetID) const\n    {\n        const std::shared_lock sl (contextLock);\n        return txsContextLocked (targetID);\n    }\n\n    /** TxSound: con contextLock ya cogido; cogerlo dos veces en el mismo hilo puede bloquear el programa. */\n    ${tipo}RecordingContext* txsContextLocked (EditItemID targetID) const\n    {\n")
+    endforeach()
+
+    _txs_cambiar("${TE_DIR}/playback/devices/tracktion_WaveInputDevice.cpp" "if (auto recContext = getContextForID (t.itemID))" "if (auto recContext = txsContextLocked (t.itemID))")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
 function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     set(te "${TRACKTION_MODULES_DIR}/tracktion_engine")
     txs_parche_tracktion_escucha("${te}")
@@ -291,6 +311,7 @@ function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     txs_parche_tracktion_retrospectiva("${te}")
     txs_parche_tracktion_puertos("${te}")
     txs_parche_tracktion_automatizacion("${te}")
+    txs_parche_tracktion_cerrojo("${te}")
     set(marca "${te}/txs_parche_studio_1.txt")
     if(EXISTS "${marca}")
         return()

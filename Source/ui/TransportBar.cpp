@@ -47,14 +47,17 @@ TransportBar::TransportBar (AppContext& c) : ctx (c)
     counter.setInterceptsMouseClicks (true, false);
     counter.addMouseListener (this, false);
 
-    // Doble clic: escribir un TC y llevar el cursor alli (como el contador principal de Pro Tools)
-    counter.setEditable (false, true, false);
+    // Clic: escribir un TC y llevar el cursor alli (como el contador principal de Pro Tools). Solo vale con Intro
+    counter.setEditable (true, true, true);
+    counter.setMouseCursor (juce::MouseCursor::IBeamCursor);
+    counter.setTooltip (T ("Clic para escribir a dónde ir"));
     counter.onEditorShow = [this]
     {
         if (auto ed = counter.getCurrentTextEditor())
             if (auto e = ctx.edit())
             {
-                ed->setText (SessionTc::format (*e, e->getTransport().getPosition().inSeconds()), false);
+                const double t = e->getTransport().getPosition().inSeconds();
+                ed->setText (SessionTc::display (*e) == SessionTc::Display::minSec ? Fmt::minSec (t) : SessionTc::format (*e, t), false);
                 ed->selectAll();
                 ed->setJustification (juce::Justification::centred);
             }
@@ -65,7 +68,8 @@ TransportBar::TransportBar (AppContext& c) : ctx (c)
         if (e == nullptr) return;
 
         juce::String error;
-        if (auto t = SessionTc::parse (*e, counter.getText(), error))
+        if (auto t = SessionTc::display (*e) == SessionTc::Display::minSec ? SessionTc::parseMinSec (counter.getText(), error)
+                                                                          : SessionTc::parse (*e, counter.getText(), error))
             e->getTransport().setPosition (te::TimePosition::fromSeconds (*t));
         else
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Ir a un TC"), error);
@@ -149,7 +153,7 @@ void TransportBar::showCounterMenu()
 
     const auto d = SessionTc::display (*e);
     juce::PopupMenu m;
-    m.addItem (T ("Ir a un TC…  (doble clic)"), [this] { editCounter(); });
+    m.addItem (T ("Ir a un TC…  (clic en el contador)"), [this] { editCounter(); });
     m.addSeparator();
     m.addItem (T ("Timecode (") + T (SessionTc::rate (*e).name) + ")", true, d == SessionTc::Display::timecode,
                [this] { if (auto ed = ctx.edit()) SessionTc::setDisplay (*ed, SessionTc::Display::timecode); });

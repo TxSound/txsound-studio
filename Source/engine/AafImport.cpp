@@ -877,7 +877,7 @@ void apply (te::Edit& e, const Document& d, const Prepared& p, const Placement& 
     e.getUndoManager().beginNewTransaction (T ("Importar AAF"));
 
     if (where.sessionAtStart)
-        if (const auto f = tc::parse (d.startTc.toStdString(), d.rate))
+        if (const auto f = tc::parse ((where.startTc.isNotEmpty() ? where.startTc : d.startTc).toStdString(), d.rate))
             SessionTc::change (e, *tc::findRate (d.rate.id), *f, false);
 
     const double zero = where.sessionAtStart ? 0.0 : where.start;

@@ -32,13 +32,15 @@ public:
 private:
     void refresh();
     void chooseFolder();
+    void updateStart();                         // donde empezara, o por que no vale lo escrito
 
     AppContext& ctx;
     std::shared_ptr<Aaf::Document> doc;
-    double origin = 0.0;
-    juce::Label name, details, missing, positionLabel, warning;
-    juce::TextEditor list;
-    juce::TextButton search, import, cancel;
+    std::optional<double> startTime;            // instante de la linea de tiempo
+    juce::String rateNote;                      // si los fps no son los de la sesion
+    juce::Label name, details, missing, positionLabel, startLabel, startNote, warning;
+    juce::TextEditor list, start;
+    juce::TextButton search, import, cancel, fromAaf;
     juce::ToggleButton copy, video, markers;
     juce::ComboBox position;
 };

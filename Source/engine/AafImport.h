@@ -108,8 +108,9 @@ juce::Result prepare (te::Engine&, const Document&, const juce::File& sessionFol
 struct Placement
 {
     double start = 0.0;                     // instante de la linea de tiempo del principio de la secuencia
-    bool sessionAtStart = false;            // la sesion pasa a empezar en el TC de la secuencia, y a sus fps
+    bool sessionAtStart = false;            // la sesion pasa a empezar en el TC de la secuencia (o en startTc), y a sus fps
     bool markers = true, video = true;
+    juce::String startTc;                   // con sessionAtStart: otro TC de inicio, a los fps de la secuencia
 };
 
 /** Lo coloca en la sesion, en un solo paso de deshacer. */

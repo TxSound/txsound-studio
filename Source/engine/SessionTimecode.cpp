@@ -54,13 +54,29 @@ juce::String format (const te::Edit& e, double t)
 std::optional<double> parse (const te::Edit& e, const juce::String& text, juce::String& error)
 {
     const auto& r = rate (e);
-    const auto f = tc::parse (text.trim().toStdString(), r);
+    bool withHours = true;
+    auto f = tc::parse (text.trim().toStdString(), r, &withHours);
 
     if (! f)
     {
         error = T ("«") + text.trim() + T ("» no es un timecode válido a ") + T (r.name)
-              + T (". Escribe HH:MM:SS:FF (por ejemplo 00:00:10:00) o solo las cifras (1000 = 10 segundos).");
+              + T (". Escribe HH:MM:SS:FF (por ejemplo 00:00:10:00), minutos y segundos (1:30) o solo las cifras (1000 = 10 segundos).");
         return std::nullopt;
+    }
+
+    // Sin hora escrita y antes del inicio: la hora a la que empieza la sesion. Si aun queda antes, la siguiente, pero
+    // solo si esta cerca: en una sesion que empieza en 09:59:50:00, "0:05" es 10:00:05:00
+    if (! withHours && *f < startFrame (e))
+    {
+        const auto label = tc::toString (*f, r);
+        const int hour = juce::String (tc::toString (startFrame (e), r)).substring (0, 2).getIntValue();
+        auto field = [&label] (int i) { return juce::String (label).substring (i * 3, i * 3 + 2).getIntValue(); };
+
+        const auto inHour = [&] (int h) { return tc::fromFields (h, field (1), field (2), field (3), r); };
+        f = inHour (hour);
+
+        if (*f < startFrame (e) && hour < 23 && inHour (hour + 1) - startFrame (e) < (std::int64_t) 1800 * r.nominal)
+            f = inHour (hour + 1);
     }
 
     if (*f < startFrame (e))
@@ -71,6 +87,28 @@ std::optional<double> parse (const te::Edit& e, const juce::String& text, juce::
     }
 
     return timelineOf (e, *f);
+}
+
+std::optional<double> parseMinSec (const juce::String& text, juce::String& error)
+{
+    const auto parts = juce::StringArray::fromTokens (text.trim().replaceCharacter (',', '.'), ":", {});
+    double t = 0.0;
+    bool ok = parts.size() >= 1 && parts.size() <= 3;
+
+    for (int i = 0; ok && i < parts.size(); ++i)
+    {
+        const auto& p = parts[i];
+        const bool last = i == parts.size() - 1;
+        ok = p.isNotEmpty() && p.containsOnly (last ? "0123456789." : "0123456789") && p.indexOfChar ('.') == p.lastIndexOfChar ('.') && p != "."
+              && (i == 0 || p.getDoubleValue() < 60.0);
+        t = t * 60.0 + p.getDoubleValue();
+    }
+
+    if (ok && t < 24.0 * 3600.0)
+        return t;
+
+    error = T ("«") + text.trim() + T ("» no es un tiempo válido. Escribe minutos y segundos (1:30 o 1:30,5) o solo segundos (90).");
+    return std::nullopt;
 }
 
 juce::Result change (te::Edit& e, const tc::Rate& newRate, std::int64_t newStart, bool keep)

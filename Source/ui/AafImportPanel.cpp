@@ -146,10 +146,13 @@ AafImportPanel::AafImportPanel (AppContext& c, std::shared_ptr<Aaf::Document> d)
     style (details, txui::dim, 13.0f);
     style (missing, txui::text, 13.0f);
     style (positionLabel, txui::text, 14.0f);
+    style (startLabel, txui::text, 14.0f);
+    style (startNote, txui::dim, 13.0f);
     style (warning, juce::Colour (0xffe0a040), 13.0f);
     name.setText (doc->name, juce::dontSendNotification);
     details.setText (describe (*doc), juce::dontSendNotification);
     positionLabel.setText (T ("Colocar"), juce::dontSendNotification);
+    startLabel.setText (T ("TC de inicio"), juce::dontSendNotification);
 
     list.setMultiLine (true, false);
     list.setReadOnly (true);
@@ -170,7 +173,6 @@ AafImportPanel::AafImportPanel (AppContext& c, std::shared_ptr<Aaf::Document> d)
     bool empty = true;
     if (auto* e = ctx.edit())
     {
-        origin = doc->timelineStart (*e);
         for (auto t : te::getAudioTracks (*e)) empty = empty && t->getClips().isEmpty();
 
         const auto& r = SessionTc::rate (*e);
@@ -180,15 +182,26 @@ AafImportPanel::AafImportPanel (AppContext& c, std::shared_ptr<Aaf::Document> d)
         else if (juce::String (r.id) != doc->rate.id)
             w = T ("La secuencia va a ") + juce::String::fromUTF8 (doc->rate.name) + T (" y la sesión a ") + juce::String::fromUTF8 (r.name)
                   + (empty ? T (". La primera opción cambia la sesión.") : T (": irán a la vez, pero sus timecodes no coincidirán."));
-        warning.setText (w, juce::dontSendNotification);
+        rateNote = w;
     }
 
-    if (empty)          position.addItem (T ("En su TC, y que la sesión empiece en ") + doc->startTc, 4);
-    if (origin >= 0.0)  position.addItem (T ("En su TC (") + doc->startTc + ")", 1);
+    const double origin = ctx.edit() != nullptr ? doc->timelineStart (*ctx.edit()) : 0.0;
+    if (empty) position.addItem (T ("Al principio, y que la sesión empiece en el TC de abajo"), 4);
+    position.addItem (T ("En el TC de abajo"), 1);
     position.addItem (T ("Al principio de la sesión"), 2);
     position.addItem (T ("En el cursor"), 3);
     // En su TC, si queda a mano; a horas del principio no se veria
     position.setSelectedId (empty ? 4 : origin >= 0.0 && origin <= 3600.0 ? 1 : 2, juce::dontSendNotification);
+    position.onChange = [this] { updateStart(); };
+
+    start.setJustification (juce::Justification::centredLeft);
+    start.setInputRestrictions (11, "0123456789:;., ");
+    start.setFont (juce::FontOptions (15.0f));
+    start.setSelectAllWhenFocused (true);
+    start.setText (doc->startTc, false);
+    start.onTextChange = [this] { updateStart(); };
+    fromAaf.setButtonText (T ("El del AAF"));
+    fromAaf.onClick = [this] { start.setText (doc->startTc, true); };
 
     import.setButtonText (T ("Importar"));
     import.onClick = [this]
@@ -201,12 +214,46 @@ AafImportPanel::AafImportPanel (AppContext& c, std::shared_ptr<Aaf::Document> d)
     cancel.setButtonText (T ("Cancelar"));
     cancel.onClick = [this] { if (auto* w = findParentComponentOfClass<juce::DialogWindow>()) w->exitModalState (0); };
 
-    for (auto* x : std::initializer_list<juce::Component*> { &list, &search, &copy, &video, &markers, &position, &import, &cancel })
+    for (auto* x : std::initializer_list<juce::Component*> { &list, &search, &copy, &video, &markers, &position, &start, &fromAaf, &import, &cancel })
         addAndMakeVisible (x);
 
     HelpCatalog::tag (*this, "aaf.import");
     refresh();
-    setSize (640, 500);
+    updateStart();
+    setSize (640, 536);
+}
+
+void AafImportPanel::updateStart()
+{
+    auto* e = ctx.edit();
+    const int where = position.getSelectedId();
+    const bool typed = where == 1 || where == 4;
+    juce::String note, problem;
+    startTime.reset();
+
+    start.setEnabled (typed);
+    start.setAlpha (typed ? 1.0f : 0.4f);
+
+    if (e != nullptr && where == 1)
+    {
+        startTime = SessionTc::parse (*e, start.getText(), problem);
+        if (startTime) note = SessionTc::format (*e, *startTime);
+    }
+    else if (e != nullptr && where == 4)
+    {
+        if (const auto f = tc::parse (start.getText().trim().toStdString(), doc->rate)) { startTime = 0.0; note = tc::toString (*f, doc->rate); }
+        else problem = T ("Escribe el TC de inicio: HH:MM:SS:FF, o solo minutos y segundos (1:30).");
+    }
+    else if (e != nullptr)
+    {
+        startTime = where == 3 ? e->getTransport().getPosition().inSeconds() : 0.0;
+        note = SessionTc::format (*e, *startTime);
+    }
+
+    fromAaf.setVisible (typed && start.getText() != doc->startTc);
+    startNote.setText (problem.isEmpty() ? T ("Empezará en ") + note + T ("  ·  en el AAF, ") + doc->startTc : juce::String(), juce::dontSendNotification);
+    warning.setText (problem.isNotEmpty() ? problem : rateNote, juce::dontSendNotification);
+    import.setEnabled (problem.isEmpty());
 }
 
 void AafImportPanel::refresh()
@@ -264,8 +311,8 @@ AafImportPanel::Options AafImportPanel::getOptions() const
     o.where.markers = markers.getToggleState();
     o.where.sessionAtStart = position.getSelectedId() == 4;
 
-    if (position.getSelectedId() == 1)      o.where.start = origin;
-    else if (position.getSelectedId() == 3) if (auto* e = ctx.edit()) o.where.start = e->getTransport().getPosition().inSeconds();
+    if (o.where.sessionAtStart) o.where.startTc = start.getText().trim();
+    else                        o.where.start = startTime.value_or (0.0);
 
     return o;
 }
@@ -285,7 +332,13 @@ void AafImportPanel::resized()
     warning.setBounds (r.removeFromBottom (38));
     r.removeFromBottom (2);
     auto row = r.removeFromBottom (28);
-    positionLabel.setBounds (row.removeFromLeft (76).withTrimmedTop (5));
+    startLabel.setBounds (row.removeFromLeft (92).withTrimmedTop (5));
+    start.setBounds (row.removeFromLeft (120));
+    fromAaf.setBounds (row.removeFromRight (100));
+    startNote.setBounds (row.withTrimmedLeft (12).withTrimmedRight (10).withTrimmedTop (6));
+    r.removeFromBottom (8);
+    row = r.removeFromBottom (28);
+    positionLabel.setBounds (row.removeFromLeft (92).withTrimmedTop (5));
     position.setBounds (row.removeFromLeft (400));
     r.removeFromBottom (8);
     markers.setBounds (r.removeFromBottom (26));

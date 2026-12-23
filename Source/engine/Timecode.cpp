@@ -75,7 +75,7 @@ std::int64_t fromFields (int hh, int mm, int ss, int ff, const Rate& r)
     return frames;
 }
 
-std::optional<std::int64_t> parse (const std::string& text, const Rate& r)
+std::optional<std::int64_t> parse (const std::string& text, const Rate& r, bool* withHours)
 {
     std::vector<int> fields;   // de izquierda a derecha
     std::string digits;
@@ -116,6 +116,8 @@ std::optional<std::int64_t> parse (const std::string& text, const Rate& r)
         return std::nullopt;
 
     if (fields.empty() || fields.size() > 4) return std::nullopt;
+    if (withHours != nullptr) *withHours = fields.size() == 4;
+    if (sawSeparator && fields.size() == 2) fields.push_back (0);      // minutos y segundos
     while (fields.size() < 4) fields.insert (fields.begin(), 0);
 
     const int hh = fields[0], mm = fields[1], ss = fields[2], ff = fields[3];

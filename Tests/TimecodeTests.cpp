@@ -49,6 +49,11 @@ int main()
     ver (parse ("1000", r25) == 250, "solo cifras, 4: segundos y cuadros");
     ver (parse ("10", r25) == 10, "solo cifras, 2: cuadros");
     ver (parse ("1:00:00", r25) == 25 * 60, "separadores, alineado a la derecha");
+    ver (parse ("1:30", r25) == 25 * 90 && parse ("0:05", r25) == 125 && parse ("1.30", r25) == 25 * 90 && ! parse ("1:60", r25), "un separador: minutos y segundos");
+    {
+        bool horas = false;
+        ver (parse ("1:30", r25, &horas) && ! horas && parse ("01:00:00:00", r25, &horas) && horas && parse ("130", r25, &horas) == std::nullopt, "dice si lleva la hora");
+    }
     ver (parse ("00.00.05.12", r25) == 137, "puntos");
     ver (parse (" 00:00:01:00 ", r25) == 25, "espacios alrededor");
     ver (! parse ("00:00:00:25", r25), "cuadro fuera de rango");
