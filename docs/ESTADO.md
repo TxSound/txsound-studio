@@ -2,6 +2,45 @@
 
 Última actualización: 22 dic 2026 · Versión en curso: **0.31.0** (rama `s5b-reparar-clics`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
+## Resumen del 22 dic 2026: qué hay y qué probar
+
+Nada de esto está en `main` ni instalado. Todo pasa sus pruebas automáticas; falta probarlo en real. Cada rama de Studio lleva dentro las anteriores: **basta con instalar la 0.31.0**. Conviene hacerlo aunque uses una anterior: la 0.30.0 y la 0.31.0 corrigen dos casos en los que el primer Ctrl+Z parecía no hacer nada (al mover un clip con el equipo cargado y al poco de poner uno nuevo).
+
+### Qué probar, por prioridad
+
+1. **Connect, ruido en la Locución (0.7.22).** La causa encontrada estaba en el plugin: la Locución y los Retornos competían por el mismo recurso. Con sesión real en Nuendo, abrir a la vez Locución y Dirección en el mismo PC y escuchar varios minutos. Es lo único que afecta a trabajos con clientes.
+2. **Connect, copia de seguridad de la Locución (0.7.22).** Grabar unos minutos, cortar la conexión a mitad, volver a entrar y pulsar «Traer grabaciones de Locución». Alinear un tramo en el DAW por su TC. Hace falta Chrome o Edge. El navegador guarda las copias por dirección: con el enlace fijo se conservan; con un enlace que cambia, hay que traerlas antes de cerrar.
+3. **Studio, tarjetas agregadas (0.22.0).** Solo se ha probado con tarjetas simuladas. Con dos tarjetas: comprobar entradas y salidas, medir el retardo con un cable y dejarlas sonando 20 o 30 minutos.
+4. **Studio, salidas de Master y Control Room (0.23.0).** Master a 1-2 y Control Room a 9-10, con el Big Knob. Si el Control Room tiene su propio par, la claqueta suena solo ahí.
+5. **Studio, vídeo (0.21.0).** Importar un vídeo de trabajo con TC, a pantalla completa en otro monitor, y comprobar la sincronía al reproducir y al mover el cursor. Probar la conversión a DNxHR.
+6. **Studio, Nivelar voz (0.30.0).** Una locución con frases flojas y fuertes, con Promo y con Cuña. Ver si se le escapa alguna respiración o si marca una «s» o una «f». Ojo: desde esta versión, «Normalizar» mide los clips mono como suenan en la mezcla, y los deja 3 dB más bajos que antes con el mismo objetivo.
+7. **Studio, De-click y De-mouth click (0.31.0).** Una locución con ruidos de boca. «Solo lo que se quita» enseña si se cuela alguna consonante.
+8. **Connect, guion (0.7.20 y 0.7.21).** Avanzar y retroceder desde el Estudio, y mirarlo en un móvil en vertical y en horizontal, con y sin vídeo.
+9. **Studio, edición (0.24.0 a 0.27.0).** Varias pistas a la vez, mover clips en sincronía, canal en mono y zoom de la onda.
+10. **Studio, medidores (0.28.0).** Comparar los LUFS y el K-14 con tu medidor habitual.
+11. **Studio, grabación retrospectiva (0.29.0).** Poner 5 minutos y recuperar algo dicho sin grabar.
+12. **Plugins, compensación de ganancia (1.1.0).** Con música y con voz, activarla y desactivarla: el volumen no debe saltar. En el Medidor de Entrega y el Ducker viene apagada; en los demás, encendida al insertarlos. Las sesiones ya guardadas se abren con ella apagada.
+13. **DeNoise, Asistente y Analizador (1.2.0).** Una toma con ruido y otra con sala. Ver si la propuesta se parece a lo que harías tú.
+
+### Todo lo hecho
+
+| Qué | Versión y rama | Instalador (en `W:\CLAUDE\TxSound\Instaladores`) |
+| --- | --- | --- |
+| Studio: vídeo | 0.21.0, `s3a-video` | `studio` |
+| Studio: tarjetas agregadas | 0.22.0, `s3b-tarjetas-agregadas` | `studio` |
+| Studio: salidas de Master y Control Room | 0.23.0, `s4a-salidas-master-cr` | `studio` |
+| Studio: varias pistas a la vez | 0.24.0, `s4b-varias-pistas` | `studio` |
+| Studio: mover clips en sincronía | 0.25.0, `s4c-mover-en-sincronia` | `studio` |
+| Studio: canal en mono | 0.26.0, `s4d-canal-en-mono` | `studio` |
+| Studio: zoom de la onda | 0.27.0, `s4e-zoom-de-onda` | `studio` |
+| Studio: unidades de los medidores | 0.28.0, `s4f-medidores` | `studio` |
+| Studio: grabación retrospectiva | 0.29.0, `s4g-retrospectiva` | `studio` |
+| Studio: Nivelar voz | 0.30.0, `s5a-nivelar-voz` | `studio` |
+| Studio: De-click y De-mouth click | 0.31.0, `s5b-reparar-clics` | `studio` |
+| Ocho plugins: compensación de ganancia | 1.1.0, `compensacion-ganancia` | `compensacion-ganancia` |
+| DeNoise: Asistente y Analizador | 1.2.0, `asistente-analizador` | `denoise-asistente` |
+| Connect: ruido, guion (Locución y Dirección) y copia de seguridad | 0.7.19 a 0.7.22, `copia-locucion` la última | `connect` |
+
 ## Producto
 
 | | |
