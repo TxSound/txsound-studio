@@ -1,5 +1,6 @@
 #include "InputMonitor.h"
 #include "TrackHelpers.h"
+#include "ConnectStation.h"
 #include <tracktion_graph/tracktion_graph.h>
 
 namespace txs::InputMonitor
@@ -14,8 +15,8 @@ bool hasInput (te::AudioTrack& t)       { return ! TrackHelpers::isInstrumentTra
 class Gate final : public te::graph::Node
 {
 public:
-    Gate (std::unique_ptr<Node> in, te::InputDeviceInstance& i, te::AudioTrack& t, te::graph::PlayHead& p)
-        : input (std::move (in)), instance (i), track (&t), playHead (p) {}
+    Gate (std::unique_ptr<Node> in, te::InputDeviceInstance& i, te::AudioTrack& t, te::graph::PlayHead& p, bool alwaysClosed)
+        : input (std::move (in)), instance (i), track (&t), playHead (p), closed (alwaysClosed) {}
 
     te::graph::NodeProperties getNodeProperties() override
     {
@@ -32,7 +33,7 @@ public:
     {
         auto from = input->getProcessedOutput();
         pc.buffers.midi.copyFrom (from.midi);
-        const float target = ! playHead.isPlaying() || instance.txsRecordingNow (*track) ? 1.0f : 0.0f;
+        const float target = ! closed && (! playHead.isPlaying() || instance.txsRecordingNow (*track)) ? 1.0f : 0.0f;
 
         if (gain < 0.0f)
             gain = target;              // grafo recien hecho: sin fundido de entrada
@@ -66,6 +67,7 @@ private:
     te::InputDeviceInstance& instance;
     te::AudioTrack::Ptr track;
     te::graph::PlayHead& playHead;
+    const bool closed;
     float gain = -1.0f, step = 0.004f;
 };
 } // namespace
@@ -99,7 +101,8 @@ bool isHeard (te::AudioTrack& t)
         case Mode::automatic:   break;
     }
 
-    if (! TrackHelpers::isArmed (t))
+    // La Locucion esta al otro lado de la linea: entre toma y toma se la oye aunque la pista no este armada
+    if (! TrackHelpers::isArmed (t) && ! ConnectStation::hasVoice (t))
         return false;
 
     if (! t.edit.getTransport().isPlaying())
@@ -134,8 +137,11 @@ void install()
 
     te::txsLiveInputTap = [] (te::InputDeviceInstance& in, te::AudioTrack& t, te::graph::PlayHead& p, std::unique_ptr<te::graph::Node> n)
     {
-        if (n != nullptr && mode (t) == Mode::automatic && ! TrackHelpers::isInstrumentTrack (t))
-            n = std::make_unique<Gate> (std::move (n), in, t, p);
+        // La voz de Connect no entra en la mezcla, que es lo que oye ella: ConnectStation la lleva directa a los monitores
+        const bool direct = ConnectStation::isVoice (in.getInputDevice());
+
+        if (n != nullptr && (direct || mode (t) == Mode::automatic) && ! TrackHelpers::isInstrumentTrack (t))
+            n = std::make_unique<Gate> (std::move (n), in, t, p, direct);
 
         return n;
     };

@@ -1,5 +1,6 @@
 #include "Monitor.h"
 #include "MeterDetector.h"
+#include "ConnectStation.h"
 #include "ui/Text.h"
 
 using tx::T;
@@ -20,6 +21,13 @@ namespace
     std::atomic<float> levelDb { 0.0f }, talkDb { 0.0f }, peaks[2] { 0.0f, 0.0f };
     MeterDetector& detector()       { static MeterDetector d; return d; }
     std::atomic<bool> dimOn { false }, monoOn { false }, muteOn { false };
+
+    /** Lo que pone Studio en la ruta: no se guarda ni se ve. */
+    bool isInternal (const juce::ValueTree& v)
+    {
+        const auto type = v[te::IDs::type].toString();
+        return type == MonitorControlPlugin::xmlTypeName || type == ConnectSendPlugin::xmlTypeName;
+    }
 
     float targetGain()
     {
@@ -64,7 +72,7 @@ Monitor::Monitor (te::Edit& e) : edit (e), state (te::IDs::MASTERPLUGINS), plugi
     }
 
     for (int i = state.getNumChildren(); --i >= 0;)
-        if (state.getChild (i)[te::IDs::type].toString() == MonitorControlPlugin::xmlTypeName)
+        if (isInternal (state.getChild (i)))
             state.removeChild (i, nullptr);
 
     const bool any = state.getNumChildren() > 0;
@@ -74,6 +82,12 @@ Monitor::Monitor (te::Edit& e) : edit (e), state (te::IDs::MASTERPLUGINS), plugi
     control.setProperty (te::IDs::type, MonitorControlPlugin::xmlTypeName, nullptr);
     te::EditItemID::readOrCreateNewID (edit, control);
     state.appendChild (control, nullptr);
+
+    // Lo que oyen por Connect sale de aqui, antes de la correccion de sala y del nivel de los monitores
+    juce::ValueTree send (te::IDs::PLUGIN);
+    send.setProperty (te::IDs::type, ConnectSendPlugin::xmlTypeName, nullptr);
+    te::EditItemID::readOrCreateNewID (edit, send);
+    state.addChild (send, 0, nullptr);
 
     if (any)
     {
@@ -119,7 +133,7 @@ void Monitor::save()
     {
         auto c = copy.getChild (i);
 
-        if (c[te::IDs::type].toString() == MonitorControlPlugin::xmlTypeName)
+        if (isInternal (c))
             copy.removeChild (i, nullptr);
         else
             for (int k = c.getNumChildren(); --k >= 0;)
@@ -187,6 +201,7 @@ void Monitor::load (te::Engine& engine)
 
 void Monitor::setTalkDim (float db)     { talkDb = juce::jmin (0.0f, db); }
 float Monitor::getTalkDim()             { return talkDb; }
+float Monitor::getGain()                { return targetGain(); }
 
 static te::WaveOutputDevice* savedOutput (te::Engine& engine)
 {

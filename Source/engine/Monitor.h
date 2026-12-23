@@ -59,6 +59,9 @@ public:
     static void setTalkDim (float db);
     static float getTalkDim();
 
+    /** Lo que multiplica ahora la escucha: nivel, Dim, talkback y silencio. Para lo que suena en los monitores sin pasar por ella. */
+    static float getGain();
+
     /** Salida propia. nullptr: la del master, porque no se ha elegido otra o porque la elegida no esta. */
     static te::WaveOutputDevice* getOutput (te::Engine&);
     static void setOutput (te::Engine&, te::WaveOutputDevice*);

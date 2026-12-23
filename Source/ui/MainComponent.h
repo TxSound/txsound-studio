@@ -78,6 +78,7 @@ private:
     void updateVideo();             // la ventana, segun la sesion abierta
     void addVideoItems (juce::PopupMenu&);
     const Connect::Api* videoTarget() const;    // a donde va la imagen ahora; nulo: a ningun sitio
+    bool isBetweenSessions() const;             // sin sesion, con la conexion abierta y el video enviandose
     bool sendsVideo() const;        // la imagen de la ventana de video, tambien por TxSound Connect
     void sendVideo();               // la ultima; si no toca enviar, deja de hacerlo
     void addTrack (bool stereo);
@@ -112,6 +113,7 @@ private:
     Video::Deck videoDeck;
     juce::Image videoPicture;                       // la ultima, por si Connect se inserta despues
     const Connect::Api* videoGoesTo = nullptr;
+    bool videoInBlack = false;
     std::unique_ptr<VideoWindow> videoWindow;      // despues de videoDeck
 };
 

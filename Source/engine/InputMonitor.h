@@ -12,6 +12,8 @@ namespace te = tracktion;
     - Entrada: siempre la entrada, en vez de los clips, este o no armada.
     - Sin escucha: nunca (cuando ya se oye por la propia tarjeta).
 
+    La voz de TxSound Connect suena directa en los monitores (ver ConnectStation), y en Auto no hace falta armar la pista.
+
     Solo en las pistas de audio: las de instrumento suenan mientras estan armadas, tambien sobre lo grabado. No cambia la exportacion.
 */
 namespace txs::InputMonitor

@@ -159,6 +159,8 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
                                            std::make_unique<StudioUIBehaviour> (*this),
                                            std::make_unique<StudioEngineBehaviour>());
 
+    ConnectStation::install (*engine);
+
     {
         auto& dm = engine->getDeviceManager();
         dm.deviceManager.getAvailableDeviceTypes();             // primero los del sistema: con uno puesto a mano, JUCE ya no los crea
@@ -173,6 +175,7 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
     Recorder::setRetrospectiveMinutes (*engine, Recorder::retrospectiveMinutes (*engine));
     engine->getPluginManager().createBuiltInType<MeterTapPlugin>();
     engine->getPluginManager().createBuiltInType<MonitorControlPlugin>();
+    engine->getPluginManager().createBuiltInType<ConnectSendPlugin>();
     Monitor::install();
     Monitor::load (*engine);
     engine->getPluginManager().createBuiltInType<ClipGainPlugin>();
@@ -184,6 +187,16 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
 
     talkback = std::make_unique<Talkback> (*engine);
     talkback->getEdit = [this] { return edit.get(); };
+    connect = std::make_unique<ConnectStation> (*engine);
+    connect->getEdit = [this] { return edit.get(); };
+    connect->onInputsChanged = [this]
+    {
+        if (edit != nullptr)
+        {
+            nameRecordings();
+            TrackHelpers::restoreInputs (*edit);
+        }
+    };
 
     TrackHelpers::applyDefaultInputLayout (*engine);
     Controllers::initialise (*engine);
@@ -215,6 +228,7 @@ StudioEngine::~StudioEngine()
     stopTimer();
     closeSession();
     talkback.reset();
+    connect.reset();
     selectionManager.reset();
     engine.reset();
 }
@@ -332,6 +346,14 @@ juce::Result StudioEngine::openSession (const juce::File& file)
     return juce::Result::ok();
 }
 
+void StudioEngine::nameRecordings()
+{
+    for (int i = 0; i < engine->getDeviceManager().getNumWaveInDevices(); ++i)
+        if (auto wi = engine->getDeviceManager().getWaveInDevice (i))
+            wi->setFilenameMask (juce::String ("%projectdir%") + juce::File::getSeparatorString() + "Audio"
+                                  + juce::File::getSeparatorString() + "%track%_%take%");
+}
+
 void StudioEngine::attachEdit (std::unique_ptr<te::Edit> newEdit)
 {
     edit = std::move (newEdit);
@@ -342,10 +364,7 @@ void StudioEngine::attachEdit (std::unique_ptr<te::Edit> newEdit)
     auto audioDir = edit->editFileRetriever().getParentDirectory().getChildFile ("Audio");
     audioDir.createDirectory();
 
-    for (int i = 0; i < engine->getDeviceManager().getNumWaveInDevices(); ++i)
-        if (auto wi = engine->getDeviceManager().getWaveInDevice (i))
-            wi->setFilenameMask (juce::String ("%projectdir%") + juce::File::getSeparatorString() + "Audio"
-                                  + juce::File::getSeparatorString() + "%track%_%take%");
+    nameRecordings();
 
     ClipGain::makeUnique (*edit);
     Video::upgrade (*edit, [] (const juce::File& f) -> std::optional<Video::Info>
@@ -364,6 +383,7 @@ void StudioEngine::attachEdit (std::unique_ptr<te::Edit> newEdit)
 
     edit->getTransport().ensureContextAllocated();
     TrackHelpers::restoreInputs (*edit);
+    connect->sessionOpened (*edit);
     midiIn = std::make_unique<MidiIn::Watcher> (*edit);
     Routing::restoreOutputs (*edit);
     soloWatcher = std::make_unique<Solo::Watcher> (*edit);

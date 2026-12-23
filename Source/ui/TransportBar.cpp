@@ -96,6 +96,7 @@ TransportBar::TransportBar (AppContext& c) : ctx (c)
     sigLabel.setColour (juce::Label::textColourId, txui::dim);
 
     addChildComponent (talkButton);
+    addChildComponent (connectButton);
 
     // Escucha: nivel y botones a mano (los inserts, en el mezclador)
     addAndMakeVisible (monitorLabel);
@@ -208,7 +209,7 @@ void TransportBar::resized()
     counterSub.setBounds (counterArea);
 
     // «Hablar» no puede quedarse sin sitio: en una ventana estrecha cede el tempo, que vuelve al ensancharla
-    const int needed = 940 + (talkButton.isVisible() ? TalkButton::width + 8 : 0);
+    const int needed = 940 + (talkButton.isVisible() ? TalkButton::width + 8 : 0) + (connectButton.isVisible() ? ConnectButton::width + 8 : 0);
     r.removeFromLeft (12);
     tempoLabel.setVisible (getWidth() >= needed + 60);
     tempoValue.setVisible (getWidth() >= needed);
@@ -223,7 +224,16 @@ void TransportBar::resized()
         sigLabel.setBounds (r.removeFromLeft (44));
     }
 
-    clickButton.setBounds (r.removeFromLeft (100).reduced (2, 8));
+    // Mas estrecha todavia, el metronomo: esta en el menu y tiene su tecla
+    clickButton.setVisible (r.getWidth() >= 100 + (talkButton.isVisible() ? TalkButton::width + 8 : 0) + (connectButton.isVisible() ? ConnectButton::width + 8 : 0));
+    if (clickButton.isVisible())
+        clickButton.setBounds (r.removeFromLeft (100).reduced (2, 8));
+
+    if (connectButton.isVisible())
+    {
+        r.removeFromLeft (8);
+        connectButton.setBounds (r.removeFromLeft (ConnectButton::width).reduced (0, 8));
+    }
 
     if (talkButton.isVisible())
     {
@@ -261,9 +271,10 @@ void TransportBar::timerCallback()
     if (! monitorLevel.isMouseButtonDown())
         monitorLevel.setValue (Monitor::get().levelDb, juce::dontSendNotification);
 
-    if (const bool show = talkButton.refresh(); show != talkButton.isVisible())
+    if (const bool talk = talkButton.refresh(), link = connectButton.refresh(); talk != talkButton.isVisible() || link != connectButton.isVisible())
     {
-        talkButton.setVisible (show);
+        talkButton.setVisible (talk);
+        connectButton.setVisible (link);
         resized();
     }
 

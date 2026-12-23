@@ -106,6 +106,7 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
     guideButton.onClick = [this] { if (onGuide) onGuide(); };
     HelpCatalog::tag (guideButton, "guide.panel");
     addAndMakeVisible (guideButton);
+    addChildComponent (connectButton);
     HelpCatalog::tag (*this, "start.new");
     HelpCatalog::tag (templateBox, "start.template");
     HelpCatalog::tag (templateInfo, "start.template");
@@ -193,6 +194,7 @@ void StartScreen::updateTemplateInfo()
 
 void StartScreen::refresh()
 {
+    connectButton.setVisible (connectButton.refresh());
     recent = ctx.studio.getRecentSessions();
     recentList.updateContent();
     recentList.repaint();
@@ -273,6 +275,7 @@ juce::Rectangle<int> StartScreen::rightPanel() const
 void StartScreen::resized()
 {
     guideButton.setBounds (getLocalBounds().reduced (40, 30).removeFromTop (90).removeFromRight (190).withSizeKeepingCentre (190, 36));
+    connectButton.setBounds (guideButton.getBounds().translated (-(ConnectButton::width + 12), 0).withWidth (ConnectButton::width));
     auto l = leftPanel().reduced (24, 20);
     const bool compact = l.getHeight() < 480;       // ventana pequena o proyector: que quepa la descripcion de la plantilla
     const int gap = compact ? 6 : 12;

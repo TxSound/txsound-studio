@@ -10,6 +10,7 @@
 #include "Autosave.h"
 #include "AggregateDevice.h"
 #include "Talkback.h"
+#include "ConnectStation.h"
 
 namespace te = tracktion;
 
@@ -89,6 +90,7 @@ public:
 
 private:
     void attachEdit (std::unique_ptr<te::Edit>);
+    void nameRecordings();                                      // donde graba cada entrada
     void addToRecent (const juce::File&);
     void closeSession (bool save);
     void handleAsyncUpdate() override               { saveSession(); }              // tras una grabacion
@@ -106,6 +108,7 @@ private:
     std::unique_ptr<Monitor> monitor;
     std::unique_ptr<Autosave> autosave;
     std::unique_ptr<Talkback> talkback;
+    std::unique_ptr<ConnectStation> connect;                   // no es de la sesion: vive tanto como Studio
     juce::File leftOpen;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioEngine)

@@ -5,7 +5,7 @@
 namespace te = tracktion;
 
 /**
-    Enlace con TxSound Connect cuando esta insertado en la sesion.
+    Enlace con TxSound Connect: el que tiene abierto Studio (ConnectStation) o el insertado en la sesion.
 
     Connect sigue siendo un plugin VST3 aparte, sin codigo comun con Studio. Desde la 0.8.0 exporta unas pocas funciones C
     («txConnectApi») para el programa que lo tiene cargado: hablar por el talkback y darle la imagen del video. Aqui solo
@@ -43,6 +43,9 @@ juce::String listenersText (int who);           // «Locución, Dirección y Dir
 /** La imagen, en BGRA y copiada. Imagen nula: negro (fuera del video). */
 void sendPicture (const Api&, const juce::Image&);
 void stopPicture (const Api&);
+
+/** El plugin que Studio tiene cargado por su cuenta (ver ConnectStation). Vacio: ninguno. */
+void setStation (const juce::String& path);
 
 /** Solo para pruebas: sustituye al plugin. nullptr: volver al de verdad. */
 void setTestApi (const Api*);

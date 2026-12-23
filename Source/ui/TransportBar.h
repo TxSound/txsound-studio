@@ -2,6 +2,7 @@
 
 #include "MonitorControls.h"
 #include "TalkbackPanel.h"
+#include "ConnectPanel.h"
 
 namespace txs
 {
@@ -37,6 +38,7 @@ private:
     juce::Slider monitorLevel;
     MonitorButtons monitorButtons { ctx };
     TalkButton talkButton { ctx };
+    ConnectButton connectButton { ctx };
 };
 
 } // namespace txs

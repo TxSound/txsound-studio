@@ -6,7 +6,7 @@
 namespace txs
 {
 
-/** «Hablar» en el transporte: solo se ve con TxSound Connect en la sesion. Al lado, sus ajustes. */
+/** «Hablar» en el transporte: solo se ve con la conexion de TxSound Connect abierta (o sus plugins en la sesion). Al lado, sus ajustes. */
 class TalkButton : public juce::Component,
                    private juce::ChangeListener
 {

@@ -8,6 +8,7 @@ namespace txs::Connect
 namespace
 {
     const Api* testApi = nullptr;
+    juce::String stationPath;           // el que tiene cargado Studio, fuera de la sesion
 
     bool isConnect (const te::ExternalPlugin& p)
     {
@@ -71,6 +72,9 @@ const Api* api (te::Edit* edit)
     if (testApi != nullptr)
         return testApi;
 
+    if (stationPath.isNotEmpty())
+        return load (stationPath);
+
     auto p = find (edit);
     return p != nullptr ? load (p->desc.fileOrIdentifier) : nullptr;
 }
@@ -80,7 +84,7 @@ State state (te::Edit* edit)
     if (auto a = api (edit))
         return a->listeners() < 0 ? State::noSender : State::ready;
 
-    return find (edit) != nullptr ? State::old : State::absent;
+    return stationPath.isNotEmpty() || find (edit) != nullptr ? State::old : State::absent;
 }
 
 int listeners (te::Edit* edit)
@@ -123,4 +127,5 @@ void sendPicture (const Api& a, const juce::Image& image)
 void stopPicture (const Api& a)             { a.video (nullptr, 0, 0, 0, nullptr); }
 
 void setTestApi (const Api* a)              { testApi = a; }
+void setStation (const juce::String& path)  { stationPath = path; }
 } // namespace txs::Connect

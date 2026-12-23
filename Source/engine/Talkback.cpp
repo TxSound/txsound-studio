@@ -101,9 +101,9 @@ juce::String Talkback::whyNot() const
 {
     switch (Connect::state (getEdit ? getEdit() : nullptr))
     {
-        case Connect::State::absent:    return T ("Para hablar con la locución hace falta TxSound Connect en la sesión: inserta «TxSound Connect Envio» en el master.");
+        case Connect::State::absent:    return T ("Para hablar con la locución, abre antes la conexión con el botón «Connect» del transporte.");
         case Connect::State::old:       return T ("Esta versión de TxSound Connect no admite el talkback de Studio. Instala la 0.8.0 o posterior.");
-        case Connect::State::noSender:  return T ("Falta «TxSound Connect Envio»: insértalo en el master para que te puedan oír.");
+        case Connect::State::noSender:  return T ("Abre la conexión con el botón «Connect» del transporte para que te puedan oír.");
         case Connect::State::ready:     break;
     }
 

@@ -215,7 +215,7 @@ void pruebasTalkback()
         esperar (100);
 
         // --- Lo que hace falta para hablar
-        ver (Connect::state (abierta) == Connect::State::absent && talk.press (Talkback::mouse).contains ("Envio") && ! talk.isOn(), "talkback: sin Connect en la sesion no se enciende, y dice que falta");
+        ver (Connect::state (abierta) == Connect::State::absent && talk.press (Talkback::mouse).contains ("Connect") && ! talk.isOn(), "talkback: sin Connect en la sesion no se enciende, y dice que falta");
         Connect::setTestApi (Falso::api());
         Falso::quienes = -1;
         ver (Connect::state (abierta) == Connect::State::noSender && talk.whyNot().isNotEmpty(), "talkback: avisa si falta el Envio");

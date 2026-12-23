@@ -56,6 +56,7 @@ void crearDemo (const juce::File&);
 int pruebasGuia (const juce::File& capturas);          // GuiaTests.cpp (Asistente guiado)
 int pruebasInstrumento (const juce::String& nombre, bool conFoco);     // InstrumentosTests.cpp
 int pruebasPistas (const juce::File& capturas);        // PistasTests.cpp (0.44)
+int pruebasConexion (const juce::File& capturas);      // ConexionTests.cpp (0.46)
 void ignorarRatonReal();                                // RatonReal.cpp
 
 namespace
@@ -123,12 +124,34 @@ int main (int argc, char** argv)
         std::fflush (stdout);
         std::_Exit (3);
     });
+   #if JUCE_WINDOWS
+    // TXS_PILA=20: si a los 20 s no ha acabado, dice donde esta el hilo principal y sale
+    if (const int espera = juce::SystemStats::getEnvironmentVariable ("TXS_PILA", "0").getIntValue(); espera > 0)
+    {
+        HANDLE principal = nullptr;
+        DuplicateHandle (GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &principal, 0, FALSE, DUPLICATE_SAME_ACCESS);
+        std::thread ([principal, espera]
+        {
+            Sleep ((DWORD) espera * 1000);
+            SuspendThread (principal);
+            CONTEXT c {};
+            c.ContextFlags = CONTEXT_FULL;
+            GetThreadContext (principal, &c);
+            EXCEPTION_RECORD r {};
+            EXCEPTION_POINTERS p { &r, &c };
+            imprimirPila (&p);
+            std::_Exit (4);
+        }).detach();
+    }
+   #endif
     juce::ScopedJuceInitialiser_GUI init;
     ignorarRatonReal();
     if (argc > 2 && juce::String (argv[1]) == "instrumento")
         return pruebasInstrumento (juce::String::fromUTF8 (argv[2]), argc > 3);
     if (argc > 1 && juce::String (argv[1]) == "pistas")
         return pruebasPistas (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
+    if (argc > 1 && juce::String (argv[1]) == "conexion")
+        return pruebasConexion (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
     if (argc > 1 && juce::String (argv[1]) == "guia")
         return pruebasGuia (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
     const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("txstudio-pruebas-interfaz-" + juce::Uuid().toString());
@@ -926,7 +949,13 @@ int main (int argc, char** argv)
             };
             te::Clip::Ptr c = loc->getClips().getFirst();
             const float db = dynamic_cast<te::AudioClipBase*> (c.get())->getGainDB();
-            const int antes = claros();
+            int antes = claros();
+            for (int i = 0, quieta = 0; i < 60 && quieta < 6; ++i)      // la onda se dibuja segun se lee el archivo
+            {
+                r.esperar (50);
+                quieta = claros() == antes && antes > 0 ? quieta + 1 : 0;
+                antes = claros();
+            }
             for (int i = 0; i < 4; ++i) commands.invokeDirectly (Cmd::waveTaller, false);
             r.esperar (150);
             const int despues = claros();
@@ -2248,6 +2277,21 @@ int main (int argc, char** argv)
             }
             panel.setLookAndFeel (nullptr);
             for (auto& id : Shortcuts::getProfileIds()) ver (Shortcuts::hasKey (id, Cmd::talkback) && Shortcuts::findClashes (id).isEmpty(), "talkback: tiene tecla propia en cada perfil", id);
+            {
+                ConnectPanel conexion (ct);
+                conexion.setLookAndFeel (&main.getLookAndFeel());
+                const auto f = sinAyuda (conexion);
+                ver (f.isEmpty(), "connect: todo el panel tiene ayuda", f.joinIntoString ("; "));
+                ver (conexion.statusText().contains ("Cerrada"), "connect: cerrada, lo dice", conexion.statusText());
+                if (capturas != juce::File())
+                {
+                    auto g = capturas.getChildFile ("connect.png");
+                    g.deleteFile();
+                    juce::FileOutputStream s (g);
+                    juce::PNGImageFormat().writeImageToStream (conexion.createComponentSnapshot (conexion.getLocalBounds()), s);
+                }
+                conexion.setLookAndFeel (nullptr);
+            }
             Connect::setTestApi (nullptr);
             r.esperar (800);
             ver (hablar() == nullptr && hablando == 0, "talkback: al quitar Connect, el boton se va");

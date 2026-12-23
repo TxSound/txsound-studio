@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.45.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.46.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -152,6 +152,7 @@ set(TXSTUDIO_S2C_SOURCES
     Source/engine/Recorder.cpp
     Source/engine/MidiIn.cpp
     Source/engine/InputMonitor.cpp
+    Source/engine/ConnectStation.cpp
     Source/engine/Takes.cpp)
 
 set(TXSTUDIO_APP_SOURCES
@@ -192,6 +193,7 @@ set(TXSTUDIO_APP_SOURCES
     Source/ui/InstrumentPanel.cpp
     Source/ui/AafImportPanel.cpp
     Source/ui/TalkbackPanel.cpp
+    Source/ui/ConnectPanel.cpp
     Source/ui/TrackColours.cpp
     Source/ui/LevelMeter.cpp
     Source/ui/MeterStyle.cpp
@@ -325,7 +327,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     # Interfaz completa con raton simulado dentro del programa (ventana fuera de la pantalla)
     juce_add_console_app(TxStudioUiTests PRODUCT_NAME "TxStudioUiTests")
     txs_recurso_al_dia(TxStudioUiTests)
-    target_sources(TxStudioUiTests PRIVATE Tests/UiTests.cpp Tests/GuiaTests.cpp Tests/InstrumentosTests.cpp Tests/RatonReal.cpp Tests/PistasTests.cpp Tests/EdicionTests.cpp ${TXSTUDIO_APP_SOURCES})
+    target_sources(TxStudioUiTests PRIVATE Tests/UiTests.cpp Tests/GuiaTests.cpp Tests/InstrumentosTests.cpp Tests/RatonReal.cpp Tests/PistasTests.cpp Tests/ConexionTests.cpp Tests/EdicionTests.cpp ${TXSTUDIO_APP_SOURCES})
     target_include_directories(TxStudioUiTests PRIVATE Source common/Source)
     target_compile_definitions(TxStudioUiTests PRIVATE ${_txdefs} JUCE_ASIO=0)
     if(MSVC)    # simbolos: si se cierra de golpe, la pila dice donde

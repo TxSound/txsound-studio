@@ -3,6 +3,7 @@
 #include "MeterTapPlugin.h"
 #include "Monitor.h"
 #include "Automation.h"
+#include "ConnectStation.h"
 
 namespace txs::TrackHelpers
 {
@@ -106,9 +107,9 @@ te::AudioTrack* addAudioTrack (te::Edit& edit, bool stereo, const juce::String& 
     te::WaveInputDevice* chosen = nullptr;
 
     for (auto in : inputs)
-        if (! used.contains (in)) { chosen = in; break; }
+        if (! used.contains (in) && ! ConnectStation::isVoice (*in)) { chosen = in; break; }       // la de Connect se elige, no toca
 
-    if (chosen == nullptr && ! inputs.isEmpty())
+    if (chosen == nullptr && ! inputs.isEmpty() && ! ConnectStation::isVoice (*inputs.getFirst()))
         chosen = inputs.getFirst();
 
     assignInput (*track, chosen);
@@ -144,8 +145,8 @@ juce::Array<te::WaveInputDevice*> getInputsFor (te::Engine& engine, bool stereo)
     for (int i = 0; i < dm.getNumWaveInDevices(); ++i)
         if (auto wi = dm.getWaveInDevice (i))
             if (wi->isEnabled() && wi->getDeviceType() == te::InputDevice::waveDevice
-                 && wi->isStereoPair() == stereo)
-                result.add (wi);
+                 && (wi->isStereoPair() == stereo || ConnectStation::isVoice (*wi)))
+                result.add (wi);        // su voz, mono, vale tambien en una pista estereo
 
     return result;
 }
@@ -198,7 +199,10 @@ void restoreInputs (te::Edit& edit)
         auto valid = getInputsFor (edit.engine, isStereo (*t));
 
         if (current == nullptr || ! valid.contains (current))
+        {
+            valid.removeIf ([] (auto w) { return ConnectStation::isVoice (*w); });      // la de Connect se elige, no toca
             assignInput (*t, valid.isEmpty() ? nullptr : valid.getFirst());
+        }
     }
 }
 
@@ -235,6 +239,7 @@ bool isUserInsert (te::Plugin& p)
         && dynamic_cast<te::LevelMeterPlugin*> (&p) == nullptr
         && dynamic_cast<MeterTapPlugin*> (&p) == nullptr
         && dynamic_cast<MonitorControlPlugin*> (&p) == nullptr
+        && dynamic_cast<ConnectSendPlugin*> (&p) == nullptr
         && dynamic_cast<AutoMutePlugin*> (&p) == nullptr
         && dynamic_cast<te::AuxSendPlugin*> (&p) == nullptr      // envios: van en su propia seccion
         && dynamic_cast<te::AuxReturnPlugin*> (&p) == nullptr    // retorno de una pista FX

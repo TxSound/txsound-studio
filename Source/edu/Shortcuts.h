@@ -68,8 +68,9 @@ namespace Cmd
         channelEditor,
         duplicate, duplicateTimes, saveSessionAs, removePlugins, midiKeyboard,
         inputMonitor,
+        connect,
 
-        lastCommand = inputMonitor                  // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        lastCommand = connect                  // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppContext.h"
+#include "ConnectPanel.h"
 
 namespace txs
 {
@@ -43,6 +44,7 @@ private:
     juce::TextButton locationButton { T ("Cambiar…") };
     std::shared_ptr<juce::FileChooser> locationChooser;
     juce::TextButton guideButton { T ("Guíame paso a paso") };
+    ConnectButton connectButton { ctx };                                    // entre un proyecto y otro, la conexion sigue
     juce::TextButton createButton { T ("Crear sesión") }, openButton { T ("Abrir otra sesión…") },
                      openRecentButton { T ("Abrir") };
     juce::ListBox recentList;

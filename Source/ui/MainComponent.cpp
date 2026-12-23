@@ -4,6 +4,7 @@
 #include "VideoImport.h"
 #include "AafImportPanel.h"
 #include "SaveAs.h"
+#include "ConnectPanel.h"
 #include "engine/Normalize.h"
 #include "engine/VideoFile.h"
 #include "MeterStyle.h"
@@ -91,11 +92,25 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
     updateVideo();
     showGuide (studio.getEngine().getPropertyStorage().getPropertiesFile().getBoolValue (guideShownKey, false));
     startTimerHz (15);
+
+    if (auto c = ConnectStation::current())
+        c->closeWindows = [] { ConnectPanel::closeWindows(); };
+
+    // Con la ventana ya a la vista: cargar los plugins tarda un momento
+    juce::Timer::callAfterDelay (400, [sp = juce::Component::SafePointer<MainComponent> (this)]
+    {
+        if (auto c = ConnectStation::current(); c != nullptr && sp != nullptr)
+            c->openAtStart();
+    });
 }
 
 MainComponent::~MainComponent()
 {
     stopTimer();
+    ConnectPanel::closeWindows();
+
+    if (auto c = ConnectStation::current())
+        c->closeWindows = nullptr;
 
     if (mixerWindow != nullptr)
         mixerWindow->saveState();
@@ -471,9 +486,26 @@ const Connect::Api* MainComponent::videoTarget() const
     return e != nullptr && videoWindow != nullptr && sendsVideo() && ! Video::clips (*e).isEmpty() ? Connect::api (e) : nullptr;
 }
 
+bool MainComponent::isBetweenSessions() const
+{
+    auto c = ConnectStation::current();
+    return studio.getEdit() == nullptr && videoGoesTo != nullptr && sendsVideo() && c != nullptr && c->isOpen();
+}
+
 void MainComponent::sendVideo()
 {
-    const auto api = videoTarget();
+    auto api = videoTarget();
+
+    // Entre un proyecto y otro la conexion sigue: en negro. Si se dejara de enviar, Connect capturaria otra ventana
+    if (api == nullptr && isBetweenSessions())
+    {
+        if (! std::exchange (videoInBlack, true))
+            Connect::sendPicture (*videoGoesTo, {});
+
+        return;
+    }
+
+    videoInBlack = false;
 
     if (videoGoesTo != nullptr && videoGoesTo != api)
         Connect::stopPicture (*videoGoesTo);
@@ -743,7 +775,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo, Cmd::importAaf, Cmd::talkback, Cmd::videoToConnect, Cmd::videoTrack,
                   Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd,
                   Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows, Cmd::guide, Cmd::channelEditor,
-                  Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor });
+                  Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -899,7 +931,10 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::monitorDim:       set (T ("Escucha: atenuar 20 dB (Dim)"), "Escucha", false); info.setTicked (Monitor::get().dim); break;
         case Cmd::monitorMono:      set (T ("Escucha: mono"), "Escucha", false); info.setTicked (Monitor::get().mono); break;
         case Cmd::monitorMute:      set (T ("Escucha: silencio"), "Escucha", false); info.setTicked (Monitor::get().mute); break;
-        case Cmd::talkback:         set (T ("Hablar con la locución (talkback de Connect)"), "Escucha");
+        case Cmd::connect:          set (T ("Conexión con Locución y Dirección (Connect)…"), "Escucha", false);
+            if (auto c = ConnectStation::current()) info.setTicked (c->isOpen());
+            break;
+        case Cmd::talkback:         set (T ("Hablar con la locución (talkback de Connect)"), "Escucha", false);
             info.flags |= juce::ApplicationCommandInfo::wantsKeyUpDownCallbacks;
             if (auto t = Talkback::current()) info.setTicked (t->isOn());
             break;
@@ -930,6 +965,32 @@ bool MainComponent::perform (const InvocationInfo& info)
             auto& b = info.commandID == Cmd::monitorDim ? s.dim : info.commandID == Cmd::monitorMono ? s.mono : s.mute;
             b = ! b;
             Monitor::set (studio.getEngine(), s);
+            commands.commandStatusChanged();
+            return true;
+        }
+
+        case Cmd::connect:          ConnectPanel::show (ctx); return true;
+        case Cmd::talkback:
+        {
+            // Con la tecla: al pulsarla y al soltarla. Desde el menu no hay soltar: lo enciende y lo apaga. Tambien sin sesion
+            using Method = juce::ApplicationCommandTarget::InvocationInfo::InvocationMethod;
+            auto t = Talkback::current();
+
+            if (t == nullptr)
+                return true;
+
+            if (info.invocationMethod == Method::fromKeyPress)
+            {
+                if (! info.isKeyDown)
+                    t->release (Talkback::key);
+                else if (info.millisecsSinceKeyPressed == 0)        // la repeticion de la tecla no cuenta
+                    TalkbackPanel::press (ctx, Talkback::key);
+            }
+            else if (t->isOn())
+                t->stop();
+            else
+                TalkbackPanel::press (ctx, Talkback::mouse);
+
             commands.commandStatusChanged();
             return true;
         }
@@ -1103,29 +1164,6 @@ bool MainComponent::perform (const InvocationInfo& info)
             break;
         }
         case Cmd::videoTrack:       Video::showTrack (*e, ! Video::isTrackShown (*e)); break;
-        case Cmd::talkback:
-        {
-            // Con la tecla: al pulsarla y al soltarla. Desde el menu no hay soltar: lo enciende y lo apaga
-            using Method = juce::ApplicationCommandTarget::InvocationInfo::InvocationMethod;
-            auto t = Talkback::current();
-
-            if (t == nullptr)
-                break;
-
-            if (info.invocationMethod == Method::fromKeyPress)
-            {
-                if (! info.isKeyDown)
-                    t->release (Talkback::key);
-                else if (info.millisecsSinceKeyPressed == 0)        // la repeticion de la tecla no cuenta
-                    TalkbackPanel::press (ctx, Talkback::key);
-            }
-            else if (t->isOn())
-                t->stop();
-            else
-                TalkbackPanel::press (ctx, Talkback::mouse);
-
-            break;
-        }
         case Cmd::videoToConnect:
             studio.getEngine().getPropertyStorage().getPropertiesFile().setValue (videoToConnectKey, ! sendsVideo());
             sendVideo();
@@ -1257,6 +1295,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             add (Cmd::monitorDim); add (Cmd::monitorMono); add (Cmd::monitorMute);
             m.addSeparator();
+            add (Cmd::connect);
             add (Cmd::talkback);
             m.addItem (T ("Ajustes del talkback…"), [this] { TalkbackPanel::show (ctx); });
             break;
