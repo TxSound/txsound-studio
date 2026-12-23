@@ -55,6 +55,10 @@ public:
     static void set (te::Engine&, Controls);
     static void load (te::Engine&);
 
+    /** Lo que baja la escucha mientras se habla por el talkback. Aparte del Dim del usuario; 0: nada. */
+    static void setTalkDim (float db);
+    static float getTalkDim();
+
     /** Salida propia. nullptr: la del master, porque no se ha elegido otra o porque la elegida no esta. */
     static te::WaveOutputDevice* getOutput (te::Engine&);
     static void setOutput (te::Engine&, te::WaveOutputDevice*);

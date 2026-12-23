@@ -62,7 +62,7 @@ private:
 
     SurfaceAutomation automation { *this };
     juce::uint32 lastPing = 0;
-    int shownMode = -1, autoMuted = 0;
+    int shownMode = -1, shownTalk = -1, autoMuted = 0;
     int currentZone = -1;
     int faderHi[8] {};
     bool online = false;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "MonitorControls.h"
+#include "TalkbackPanel.h"
 
 namespace txs
 {
@@ -35,6 +36,7 @@ private:
     juce::Label counter, counterSub, tempoLabel, tempoValue, sigLabel, monitorLabel;
     juce::Slider monitorLevel;
     MonitorButtons monitorButtons { ctx };
+    TalkButton talkButton { ctx };
 };
 
 } // namespace txs

@@ -125,6 +125,15 @@ AAF (Premiere, Media Composer, Resolve, Pro Tools)
 - El audio va a Audio\<nombre>, con un informe de lo que traía el AAF. Un deshacer lo quita todo.
 - Usa LibAAF, con licencia GPLv2 o posterior (LICENCIA-LIBAAF.txt).
 
+TxSound Connect: hablar y enviar el vídeo
+- Hace falta TxSound Connect 0.8.0 o posterior, con «TxSound Connect Envío» insertado en la sesión.
+- «Hablar» aparece en la barra de transporte. Habla a la vez a Locución, Dirección y Dirección 2.
+  También con F6 o con un botón de la controladora (se elige en los ajustes, en la flecha).
+- Puede ser momentáneo (mientras pulsas) o enclavado (una pulsación enciende y otra apaga).
+- Mientras hablas baja lo que oyen ellos y también tus monitores. Tu voz no se graba ni se exporta.
+- La imagen de la ventana de Vídeo les llega sola, aunque la tengas tapada o minimizada. Se quita
+  en Ventana > Enviar el vídeo por TxSound Connect.
+
 Master y Control Room por salidas distintas
 -------------------------------------------
 - Mezclador: la tira Master y la tira Control Room tienen cada una su salida. Por ejemplo, Master a

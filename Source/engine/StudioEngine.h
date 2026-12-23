@@ -8,6 +8,7 @@
 #include "Monitor.h"
 #include "Autosave.h"
 #include "AggregateDevice.h"
+#include "Talkback.h"
 
 namespace te = tracktion;
 
@@ -90,6 +91,7 @@ private:
     std::unique_ptr<Automation> automation;
     std::unique_ptr<Monitor> monitor;
     std::unique_ptr<Autosave> autosave;
+    std::unique_ptr<Talkback> talkback;
     juce::File leftOpen;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StudioEngine)

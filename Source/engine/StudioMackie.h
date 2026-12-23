@@ -98,7 +98,7 @@ private:
 
     SurfaceAutomation automation { *this };
     Lights lights { *this };
-    int shownMode = -1;
+    int shownMode = -1, shownTalk = -1;
     juce::uint32 autoMuted = 0;     // un bit por canal
 
     EditSync editSync;

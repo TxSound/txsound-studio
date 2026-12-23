@@ -1,4 +1,5 @@
 #include "StudioMackie.h"
+#include "Talkback.h"
 #include "Recorder.h"
 
 namespace txs
@@ -255,6 +256,16 @@ void StudioMackie::refreshAutomationLights (bool all)
         lightUpButton (deviceIdx, 0x51, false);
     }
 
+    int note = 0, unused = 0;
+
+    if (const int talk = Talkback::lightFor (Talkback::Button::mackie, note, unused); all || talk != shownTalk)
+    {
+        shownTalk = talk;
+
+        if (talk >= 0)
+            lightUpButton (deviceIdx, note, talk > 0);
+    }
+
     for (int i = 0; i < juce::jmin (32, (extenders.size() + 1) * 8); ++i)
     {
         const auto bit = (juce::uint32) 1 << i;
@@ -339,6 +350,9 @@ void StudioMackie::acceptMidiMessageInt (int devIdx, const juce::MidiMessage& m)
 
             return;
         }
+
+        if (devIdx == deviceIdx && Talkback::surfaceButton ({ Talkback::Button::mackie, note, 0 }, down))
+            return refreshAutomationLights();
 
         if (note >= 0x10 && note <= 0x17)
         {

@@ -73,10 +73,13 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
 
     updateLayout();
     updateVideo();
+    startTimerHz (15);
 }
 
 MainComponent::~MainComponent()
 {
+    stopTimer();
+
     if (mixerWindow != nullptr)
         mixerWindow->saveState();
 
@@ -359,6 +362,8 @@ void MainComponent::updateVideo()
     if (! show)
     {
         videoWindow.reset();
+        videoPicture = {};
+        sendVideo();
         syncVideo();
         return;
     }
@@ -373,8 +378,40 @@ void MainComponent::updateVideo()
                                                                      { if (sp != nullptr) sp->showVideo (false); }); };
     videoWindow->onMenu = [this] (juce::PopupMenu& m) { addVideoItems (m); };
     videoWindow->getView().onRefresh = [this] { syncVideo(); };
+    videoWindow->getView().onFrame = [this] (const juce::Image& image, const juce::String&) { videoPicture = image; sendVideo(); };
     videoWindow->getView().setMessage (videoMessage);
     videoWindow->setVisible (true);
+}
+
+static const char* videoToConnectKey = "txVideoToConnect";
+
+bool MainComponent::sendsVideo() const
+{
+    return studio.getEngine().getPropertyStorage().getPropertiesFile().getBoolValue (videoToConnectKey, true);
+}
+
+void MainComponent::sendVideo()
+{
+    const auto api = videoWindow != nullptr && videoPlayer.isOpen() && sendsVideo() ? Connect::api (studio.getEdit()) : nullptr;
+
+    if (videoGoesTo != nullptr && videoGoesTo != api)
+        Connect::stopPicture (*videoGoesTo);
+
+    videoGoesTo = api;
+
+    if (api != nullptr)
+        Connect::sendPicture (*api, videoPicture);
+}
+
+void MainComponent::timerCallback()
+{
+    // Minimizada, la ventana no se refresca sola, pero al otro lado tienen que seguir viendo la imagen
+    if (videoWindow != nullptr && videoWindow->isMinimised())
+        videoWindow->getView().update();
+
+    // Connect se puede insertar o quitar con la ventana ya abierta
+    if (const auto now = videoWindow != nullptr && videoPlayer.isOpen() && sendsVideo() ? Connect::api (studio.getEdit()) : nullptr; now != videoGoesTo)
+        sendVideo();
 }
 
 void MainComponent::syncVideo()
@@ -446,6 +483,8 @@ void MainComponent::addVideoItems (juce::PopupMenu& m)
                [this, e, place] { if (studio.getEdit() == e && e != nullptr) place ("Colocar vídeo", e->getTransport().getPosition().inSeconds()); });
     m.addItem (origin ? T ("Colocar en su TC de origen (") + videoPlayer.info().startTc + ")" : T ("Colocar en su TC de origen (no lleva)"),
                origin.has_value(), false, [place, origin] { place ("Colocar vídeo", *origin); });
+    m.addSeparator();
+    m.addCommandItem (&commands, Cmd::videoToConnect);
     m.addSeparator();
     m.addItem (T ("Importar vídeo…"), e != nullptr, false, [this] { importVideo(); });
     m.addItem (T ("Convertir a un formato cómodo para editar"), has && ! videoPlayer.info().intra, false,
@@ -523,7 +562,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::nextEdge, Cmd::prevEdge, Cmd::clipEndToCursor, Cmd::addTracks, Cmd::recoverLast,
                   Cmd::tracksTaller, Cmd::tracksShorter, Cmd::waveTaller, Cmd::waveShorter, Cmd::waveReset, Cmd::levelVoice, Cmd::declick, Cmd::demouth, Cmd::unrepair,
                   Cmd::monitorDim, Cmd::monitorMono, Cmd::monitorMute,
-                  Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo, Cmd::importAaf });
+                  Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo, Cmd::importAaf, Cmd::talkback, Cmd::videoToConnect });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -652,6 +691,11 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::monitorDim:       set (T ("Escucha: atenuar 20 dB (Dim)"), "Escucha", false); info.setTicked (Monitor::get().dim); break;
         case Cmd::monitorMono:      set (T ("Escucha: mono"), "Escucha", false); info.setTicked (Monitor::get().mono); break;
         case Cmd::monitorMute:      set (T ("Escucha: silencio"), "Escucha", false); info.setTicked (Monitor::get().mute); break;
+        case Cmd::talkback:         set (T ("Hablar con la locución (talkback de Connect)"), "Escucha");
+            info.flags |= juce::ApplicationCommandInfo::wantsKeyUpDownCallbacks;
+            if (auto t = Talkback::current()) info.setTicked (t->isOn());
+            break;
+        case Cmd::videoToConnect:   set (T ("Enviar el vídeo por TxSound Connect"), "Ventana"); info.setTicked (sendsVideo()); break;
         case Cmd::togglePunch:      set (T ("Pinchazo in/out"), "Transporte");
             if (auto e = studio.getEdit()) info.setTicked (Recorder::isPunchOn (*e));
             break;
@@ -817,6 +861,33 @@ bool MainComponent::perform (const InvocationInfo& info)
             if (videoWindow != nullptr)
                 videoWindow->getView().setTimecodeShown (! videoWindow->getView().isTimecodeShown());
             break;
+        case Cmd::talkback:
+        {
+            // Con la tecla: al pulsarla y al soltarla. Desde el menu no hay soltar: lo enciende y lo apaga
+            using Method = juce::ApplicationCommandTarget::InvocationInfo::InvocationMethod;
+            auto t = Talkback::current();
+
+            if (t == nullptr)
+                break;
+
+            if (info.invocationMethod == Method::fromKeyPress)
+            {
+                if (! info.isKeyDown)
+                    t->release (Talkback::key);
+                else if (info.millisecsSinceKeyPressed == 0)        // la repeticion de la tecla no cuenta
+                    TalkbackPanel::press (ctx, Talkback::key);
+            }
+            else if (t->isOn())
+                t->stop();
+            else
+                TalkbackPanel::press (ctx, Talkback::mouse);
+
+            break;
+        }
+        case Cmd::videoToConnect:
+            studio.getEngine().getPropertyStorage().getPropertiesFile().setValue (videoToConnectKey, ! sendsVideo());
+            sendVideo();
+            break;
         case Cmd::zoomIn:           editView.zoom (1.5); break;
         case Cmd::zoomOut:          editView.zoom (1.0 / 1.5); break;
         case Cmd::zoomToFit:        editView.zoomToFit(); break;
@@ -937,10 +1008,13 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::addMarker); add (Cmd::addCycleMarker); add (Cmd::prevMarker); add (Cmd::nextMarker);
             m.addSeparator();
             add (Cmd::monitorDim); add (Cmd::monitorMono); add (Cmd::monitorMute);
+            m.addSeparator();
+            add (Cmd::talkback);
+            m.addItem (T ("Ajustes del talkback…"), [this] { TalkbackPanel::show (ctx); });
             break;
         case 5:
             add (Cmd::toggleMixer); add (Cmd::mixerWindow);
-            add (Cmd::videoWindow); add (Cmd::videoTimecode);
+            add (Cmd::videoWindow); add (Cmd::videoTimecode); add (Cmd::videoToConnect);
             m.addSeparator();
             UiScale::addToMenu (m, ctx);
             m.addSeparator();

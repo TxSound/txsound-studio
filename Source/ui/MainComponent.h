@@ -21,7 +21,8 @@ namespace txs
 class MainComponent : public juce::Component,
                       public juce::ApplicationCommandTarget,
                       public juce::MenuBarModel,
-                      private juce::ChangeListener
+                      private juce::ChangeListener,
+                      private juce::Timer
 {
 public:
     MainComponent (StudioEngine&, juce::ApplicationCommandManager&);
@@ -54,6 +55,7 @@ public:
 
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void timerCallback() override;
     void showMixer (bool);
     void setMixerDetached (bool);   // Mezcla en su propia ventana (otro monitor)
     void updateMixerWindow();
@@ -63,6 +65,8 @@ private:
     void importAaf (const juce::File& = {});
     void updateVideo();             // la ventana, segun la sesion abierta
     void addVideoItems (juce::PopupMenu&);
+    bool sendsVideo() const;        // la imagen de la ventana de video, tambien por TxSound Connect
+    void sendVideo();               // la ultima; si no toca enviar, deja de hacerlo
     void addTrack (bool stereo);
     void applyShortcutProfile();
     void updateLayout();
@@ -89,6 +93,8 @@ private:
     Video::Player videoPlayer;
     juce::File videoFile;                           // el que tiene abierto videoPlayer
     juce::String videoMessage;                      // por que no se ve
+    juce::Image videoPicture;                       // la ultima, por si Connect se inserta despues
+    const Connect::Api* videoGoesTo = nullptr;
     std::unique_ptr<VideoWindow> videoWindow;      // despues de videoPlayer
 };
 

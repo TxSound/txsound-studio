@@ -175,6 +175,9 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
     Solo::install();
     selectionManager = std::make_unique<te::SelectionManager> (*engine);
 
+    talkback = std::make_unique<Talkback> (*engine);
+    talkback->getEdit = [this] { return edit.get(); };
+
     TrackHelpers::applyDefaultInputLayout (*engine);
     Controllers::initialise (*engine);
     startTimerHz (30);
@@ -204,6 +207,7 @@ StudioEngine::~StudioEngine()
 {
     stopTimer();
     closeSession();
+    talkback.reset();
     selectionManager.reset();
     engine.reset();
 }
@@ -389,6 +393,7 @@ void StudioEngine::closeSession()
     if (edit == nullptr)
         return;
 
+    talkback->stop();
     edit->getTransport().stop (false, true);
     cancelPendingUpdate();
     automation->finishAll();

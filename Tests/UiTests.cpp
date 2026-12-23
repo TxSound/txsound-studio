@@ -34,6 +34,7 @@
 #include "ui/VideoWindow.h"
 #include "ui/VideoImport.h"
 #include "ui/AafImportPanel.h"
+#include "ui/TalkbackPanel.h"
 #include "engine/VideoFile.h"
 #include "ui/Dialogs.h"
 #include "ui/AggregatePanel.h"
@@ -1482,6 +1483,43 @@ int main (int argc, char** argv)
             ver (cambia && enviada.getPixelAt (80, 45).getRed() == 150, "video: TC sobre la imagen, solo en pantalla");
             ver (ids.contains (HelpCatalog::findTag (&v)), "video: tiene su ayuda");
             Video::remove (e);
+        }
+
+        // --- Talkback y video por Connect (simulado)
+        {
+            static int hablando, imagenes, ancho;
+            hablando = imagenes = 0; ancho = -1;
+            static const Connect::Api falso { 1, (int) sizeof (Connect::Api), [] { return 5; }, [] (std::int32_t si, float) { hablando = si; }, [] (const float*, std::int32_t, double) {},
+                                              [] (const std::uint8_t*, std::int32_t w, std::int32_t, std::int32_t, const char*) { ++imagenes; ancho = w; } };
+            auto hablar = [&] { return buscar<TalkButton> (main); };
+            ver (hablar() == nullptr, "talkback: sin Connect en la sesion no hay boton");
+            Connect::setTestApi (&falso);
+            r.esperar (800);
+            auto b = hablar();
+            ver (b != nullptr && b->getWidth() >= TalkButton::width - 4, "talkback: con Connect aparece «Hablar» en el transporte");
+            auto medidas = buscar<MonitorButtons> (main);
+            ver (medidas != nullptr && b != nullptr && ! medidas->getBounds().intersects (b->getBounds()), "talkback: sin tapar los controles de la escucha");
+            foto ("talkback.png");
+
+            HelpCatalog ayuda;
+            AppContext ct { studio, commands, ayuda, main.getLookAndFeel() };
+            TalkbackPanel panel (ct);
+            panel.setLookAndFeel (&main.getLookAndFeel());
+            juce::StringArray textos;
+            for (auto h : panel.getChildren()) if (auto l = dynamic_cast<juce::Label*> (h)) textos.add (l->getText());
+            ver (textos.joinIntoString ("|").contains ("F6"), "talkback: los ajustes dicen la tecla", textos.joinIntoString (" | "));
+            if (capturas != juce::File())
+            {
+                auto f = capturas.getChildFile ("talkback-ajustes.png");
+                f.deleteFile();
+                juce::FileOutputStream s (f);
+                juce::PNGImageFormat().writeImageToStream (panel.createComponentSnapshot (panel.getLocalBounds()), s);
+            }
+            panel.setLookAndFeel (nullptr);
+            for (auto& id : Shortcuts::getProfileIds()) ver (Shortcuts::hasKey (id, Cmd::talkback) && Shortcuts::findClashes (id).isEmpty(), "talkback: tiene tecla propia en cada perfil", id);
+            Connect::setTestApi (nullptr);
+            r.esperar (800);
+            ver (hablar() == nullptr && hablando == 0, "talkback: al quitar Connect, el boton se va");
         }
 
         // --- Importar AAF: que trae, que falta y donde va

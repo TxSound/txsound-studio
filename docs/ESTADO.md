@@ -1,11 +1,25 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 23 dic 2026 · Versión en curso: **0.33.0** (rama `s4a-aaf`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 23 dic 2026 · Versión en curso: **0.34.0** (rama `s5c-talkback`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda del 23 dic 2026: qué probar
 
+- **Studio 0.34.0 y Connect 0.8.0, talkback y vídeo.** Hacen falta las dos versiones. Con «TxSound Connect Envío» en la sesión y alguien conectado: hablar con F6, con el botón y desde la controladora, y preguntar si te oyen y si baja lo demás. Abrir la ventana de vídeo y comprobar que la ven en Dirección y en Locución. Solo se ha probado con micros y páginas simulados.
 - **Studio 0.33.0, importar AAF.** Un AAF real de Premiere, siguiendo `docs/PROBAR-AAF.md`: comparar tres puntos (principio, mitad y final), los fundidos y las ganancias. Solo se ha probado con los AAF de ejemplo de LibAAF.
 - **Studio 0.32.0, LUFS de un clip mono.** Normalizar una locución mono a −23 en Studio y en Nuendo: el nivel del clip tiene que quedar igual. Con «Como suenan en la mezcla», 3 dB más bajo.
+- **Plugins, reparto EDU/Pro (1.2.0; DeNoise 1.3.0; rama `reparto-edu-pro` en cada repositorio).** Instaladores en `Instaladores\reparto-edu-pro`.
+  1. Abrir una sesión antigua con plugins TxSound: tiene que sonar igual que antes.
+  2. En el EDU: franja fija arriba, ayudas escritas, Asistente y Analizador en los plugins que ya los tenían. En el Pro: sin ayudas escritas, con A/B y «Nivel igualado».
+  3. Variantes del Channel Strip Pro: leer `docs/VARIANTES-PRO.md` del repositorio `txsound-channel-strip` y decidir nombres y cuáles sobran **antes de vender el Pro**.
+  4. Smooth, DeNoise, Ducker, Medidor, Pitch y Trigger se abrían siempre a la mitad de su tamaño. Ya recuerdan el que se les da; en una sesión antigua hay que agrandarlos una última vez.
+  5. El final de la demo solo se ha probado con licencias de prueba: el audio sale idéntico, bit a bit, antes y después, y la edición queda bloqueada.
+- **TxSound EQ Gráfica 1.0.0 (nuevo).** 32 bandas, con Asistente, modo alumno y Analizador. Falta crear en GitHub el repositorio `txsound-eq-grafica`: de momento está solo en este PC (`W:\CLAUDE\TxSound\txsound-eq-grafica`, rama `eq-grafica`). Probarla con música y con una locución, y ver si lo que propone el Asistente se parece a lo que harías tú.
+
+### Plugins: lo que el reparto pide y todavía no existe
+
+- **TxSound Rack** aparece como ventaja del Pro, pero aún no está hecho.
+- **FX, Ducker, Trigger, Pitch y Medidor** no tienen Asistente ni Analizador, que el reparto da por hechos en todos.
+- **Trigger MIDI** es un plugin aparte, y el instalador EDU de Trigger ya no lo incluye.
 
 ## Resumen del 22 dic 2026: qué hay y qué probar
 
@@ -114,6 +128,16 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.34.0 — Connect dentro de Studio: talkback y vídeo (rama `s5c-talkback`, 23 dic 2026)
+
+- **Hace falta TxSound Connect 0.8.0** (rama `talkback-studio`), insertado como VST3. No se mezcla su código: Studio llama a unas pocas funciones que el plugin ofrece (`src/api_studio.h` en Connect).
+- **Hablar:** habla a la vez a Locución, Dirección y Dirección 2. Botón en el transporte (solo se ve con Connect en la sesión), tecla **F6** y un botón de la controladora, que se aprende pulsándolo (Mackie Control o HUI, con su luz).
+- **Momentáneo o enclavado**, a elegir. Momentáneo: mientras se pulsa. Enclavado: una pulsación enciende y otra apaga.
+- **Atenuación:** mientras hablas baja lo que oyen ellos y también tus monitores (−12 dB, ajustable), y vuelve al soltar.
+- **El micro** es cualquier entrada de la tarjeta, con su ganancia y su medidor. No pasa por la sesión: ni se graba ni se exporta.
+- **Vídeo:** la imagen de la ventana de vídeo va directa a Connect, aunque esté tapada o minimizada. Se quita en Ventana > «Enviar el vídeo por TxSound Connect».
+- **Pruebas:** con un Connect simulado y con emuladores de controladora. En Connect, de extremo a extremo con páginas reales y micros simulados.
 
 ### 0.33.0 — Importar AAF (rama `s4a-aaf`, 23 dic 2026)
 

@@ -51,7 +51,10 @@ namespace Cmd
         // 0.33
         importAaf,
 
-        lastCommand = importAaf       // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        // 0.34
+        talkback, videoToConnect,
+
+        lastCommand = videoToConnect       // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

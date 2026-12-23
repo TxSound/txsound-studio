@@ -91,6 +91,8 @@ TransportBar::TransportBar (AppContext& c) : ctx (c)
     };
     sigLabel.setColour (juce::Label::textColourId, txui::dim);
 
+    addChildComponent (talkButton);
+
     // Escucha: nivel y botones a mano (los inserts, en el mezclador)
     addAndMakeVisible (monitorLabel);
     monitorLabel.setText (T ("Escucha"), juce::dontSendNotification);
@@ -201,17 +203,33 @@ void TransportBar::resized()
     counter.setBounds (counterArea.removeFromTop (34));
     counterSub.setBounds (counterArea);
 
+    // «Hablar» no puede quedarse sin sitio: en una ventana estrecha cede el tempo, que vuelve al ensancharla
+    const int needed = 940 + (talkButton.isVisible() ? TalkButton::width + 8 : 0);
     r.removeFromLeft (12);
-    tempoLabel.setVisible (getWidth() >= 1000);
+    tempoLabel.setVisible (getWidth() >= needed + 60);
+    tempoValue.setVisible (getWidth() >= needed);
+    sigLabel.setVisible (tempoValue.isVisible());
+
     if (tempoLabel.isVisible())
         tempoLabel.setBounds (r.removeFromLeft (54));
-    tempoValue.setBounds (r.removeFromLeft (70).reduced (0, 10));
-    sigLabel.setBounds (r.removeFromLeft (44));
+
+    if (tempoValue.isVisible())
+    {
+        tempoValue.setBounds (r.removeFromLeft (70).reduced (0, 10));
+        sigLabel.setBounds (r.removeFromLeft (44));
+    }
+
     clickButton.setBounds (r.removeFromLeft (100).reduced (2, 8));
 
+    if (talkButton.isVisible())
+    {
+        r.removeFromLeft (8);
+        talkButton.setBounds (r.removeFromLeft (TalkButton::width).reduced (0, 8));
+    }
+
     // En una ventana estrecha, los de la escucha se quedan solo en el mezclador
-    const bool room = r.getWidth() >= 320;
-    monitorLabel.setVisible (room);
+    const bool room = r.getWidth() >= 260;
+    monitorLabel.setVisible (room && r.getWidth() >= 320);
     monitorLevel.setVisible (room);
     monitorButtons.setVisible (room);
 
@@ -238,6 +256,12 @@ void TransportBar::timerCallback()
 
     if (! monitorLevel.isMouseButtonDown())
         monitorLevel.setValue (Monitor::get().levelDb, juce::dontSendNotification);
+
+    if (const bool show = talkButton.refresh(); show != talkButton.isVisible())
+    {
+        talkButton.setVisible (show);
+        resized();
+    }
 
     auto& tc = e->getTransport();
     const auto pos = tc.getPosition();

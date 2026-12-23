@@ -46,6 +46,7 @@ namespace
             { Cmd::tracksShorter,   KP (KP::upKey, ctrl, 0) },
             { Cmd::waveTaller,      KP (KP::upKey, ctrl | alt, 0) },
             { Cmd::waveShorter,     KP (KP::downKey, ctrl | alt, 0) },
+            { Cmd::talkback,        KP (KP::F6Key) },
         };
     }
 

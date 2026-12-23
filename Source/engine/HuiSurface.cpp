@@ -1,5 +1,6 @@
 #include "HuiSurface.h"
 #include "Recorder.h"
+#include "Talkback.h"
 
 namespace txs
 {
@@ -88,6 +89,16 @@ void HuiSurface::refreshAutomationLights (bool all)
         led (zoneAutoMode, autoTouch, now == (int) Mode::touch);
     }
 
+    int zone = 0, port = 0;
+
+    if (const int talk = Talkback::lightFor (Talkback::Button::hui, zone, port); all || talk != shownTalk)
+    {
+        shownTalk = talk;
+
+        if (talk >= 0)
+            led (zone, port, talk > 0);
+    }
+
     for (int i = 0; i < 8; ++i)
         if (const bool m = automation.isAutoMuted (i); all || m != ((autoMuted & (1 << i)) != 0))
         {
@@ -152,6 +163,9 @@ void HuiSurface::acceptMidiMessage (int, const juce::MidiMessage& m)
 
 void HuiSurface::button (int zone, int port, bool down)
 {
+    if (! (zone < 8 && port == portFader) && Talkback::surfaceButton ({ Talkback::Button::hui, zone, port }, down))
+        return refreshAutomationLights();
+
     if (zone < 8)
     {
         switch (port)

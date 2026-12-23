@@ -17,7 +17,7 @@ namespace
     std::map<te::Edit*, Monitor*>& instances()      { static std::map<te::Edit*, Monitor*> m; return m; }
 
     // Los lee el hilo de audio
-    std::atomic<float> levelDb { 0.0f }, peaks[2] { 0.0f, 0.0f };
+    std::atomic<float> levelDb { 0.0f }, talkDb { 0.0f }, peaks[2] { 0.0f, 0.0f };
     MeterDetector& detector()       { static MeterDetector d; return d; }
     std::atomic<bool> dimOn { false }, monoOn { false }, muteOn { false };
 
@@ -26,7 +26,7 @@ namespace
         if (muteOn || levelDb <= Monitor::minDb)
             return 0.0f;
 
-        return juce::Decibels::decibelsToGain (levelDb + (dimOn ? Monitor::dimDb : 0.0f));
+        return juce::Decibels::decibelsToGain (levelDb + talkDb + (dimOn ? Monitor::dimDb : 0.0f));
     }
 }
 
@@ -184,6 +184,9 @@ void Monitor::load (te::Engine& engine)
     monoOn = s.contains ("mono");
     muteOn = s.contains ("mute");
 }
+
+void Monitor::setTalkDim (float db)     { talkDb = juce::jmin (0.0f, db); }
+float Monitor::getTalkDim()             { return talkDb; }
 
 static te::WaveOutputDevice* savedOutput (te::Engine& engine)
 {
