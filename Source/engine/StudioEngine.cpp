@@ -1,4 +1,5 @@
 #include "StudioEngine.h"
+#include "SessionGuard.h"
 #include "MeterTapPlugin.h"
 #include "Templates.h"
 #include "TrackHelpers.h"
@@ -423,6 +424,7 @@ void StudioEngine::closeSession()
     // a su Edit falla al destruirse (fallo al cerrar Studio con una sesion abierta)
     auto old = std::move (edit);
     sendSynchronousChangeMessage();
+    SessionGuard::releaseAll();
     monitor.reset();
     old.reset();
 }

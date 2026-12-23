@@ -1,4 +1,5 @@
 #include "Shortcuts.h"
+#include "KeyboardLayout.h"
 #include "ui/SyncKey.h"
 #include "ui/Text.h"
 
@@ -130,8 +131,6 @@ namespace
             { Cmd::zoomIn,           KP (KP::pageUpKey) },
             { Cmd::zoomOut,          KP (KP::pageDownKey) },
             { Cmd::zoomToFit,        KP ('4', shift, 0) },
-            { Cmd::zoomToFit,        KP ('$', shift, 0) },       // Mayus+4 en teclado americano
-            { Cmd::zoomToFit,        KP (0xb7, shift, 0) },      // y en el espanol
             { Cmd::toggleGrid,       KP (KP::backspaceKey) },
             { Cmd::addMarker,        KP ('t', ctrl, 0) },
             { Cmd::addMarker,        KP ('t', alt, 0) },
@@ -358,12 +357,33 @@ namespace
         return nullptr;
     }
 
+    /** Sin el caracter que escribe: en un teclado espanol, Mayus + 7 escribe «/» y JUCE lo guardaria como esa tecla. */
+    KP bare (const KP& k)                           { return KP (k.getKeyCode(), k.getModifiers(), 0); }
+
+    /** Como se pulsan en el teclado que hay puesto. Si dos ordenes acaban en la misma tecla, se la queda la que ya la tenia. */
+    std::vector<Binding> forThisKeyboard (const std::vector<Binding>& in)
+    {
+        std::vector<Binding> out;
+        const auto taken = [&out] (const KP& k) { return std::any_of (out.begin(), out.end(), [&k] (auto& b) { return b.key == k; }); };
+
+        const auto direct = [&in] (const KP& k) { return std::any_of (in.begin(), in.end(), [&k] (auto& b) { return b.key == k; }); };
+
+        for (auto& b : in)
+        {
+            const auto k = KeyboardLayout::adapt (b.key);
+            if (k == b.key || (k.isValid() && ! taken (k) && ! direct (k)))
+                out.push_back ({ b.cmd, k });
+        }
+
+        return out;
+    }
+
     std::vector<Binding> bindingsOf (const juce::String& id)
     {
         if (auto o = findOwn (id))
-            return o->keys;
+            return forThisKeyboard (o->keys);
 
-        return find (id).bindings();
+        return forThisKeyboard (find (id).bindings());
     }
 
     const juce::Identifier profileTag ("PROFILE"), keyTag ("KEY");
@@ -380,7 +400,7 @@ namespace
         {
             auto k = x->createNewChildElement (keyTag);
             k->setAttribute ("command", b.cmd);
-            k->setAttribute ("key", b.key.getTextDescription());
+            k->setAttribute ("key", bare (b.key).getTextDescription());
         }
 
         return x;
@@ -522,18 +542,18 @@ void removeOwn (const juce::String& id)
     v.erase (std::remove_if (v.begin(), v.end(), [&id] (auto& o) { return o.id == id; }), v.end());
 }
 
-juce::String keyText (const KP& k)
-{
-    static const std::pair<const char*, const char*> names[] {
-        { "numpad separator", "Num separador" }, { "numpad", "Num" }, { "spacebar", "Espacio" }, { "return", "Intro" }, { "escape", "Esc" }, { "backspace", "Retroceso" },
-        { "delete", "Supr" }, { "insert", "Insert" }, { "cursor left", "Flecha izquierda" }, { "cursor right", "Flecha derecha" }, { "cursor up", "Flecha arriba" },
-        { "cursor down", "Flecha abajo" }, { "page up", "Re Pág" }, { "page down", "Av Pág" }, { "home", "Inicio" }, { "end", "Fin" }, { "tab", "Tab" },
-        { "shift", "Mayús" }, { "ctrl", "Ctrl" }, { "alt", "Alt" } };
+juce::String keyText (const KP& k)                { return KeyboardLayout::text (k); }
 
-    auto s = k.getTextDescription();
-    for (auto& [from, to] : names)
-        s = s.replace (from, tx::T (to));
-    return s;
+void nameKeys (const juce::PopupMenu& m, juce::ApplicationCommandManager& cm)
+{
+    for (juce::PopupMenu::MenuItemIterator i (m, true); i.next();)
+    {
+        auto& item = i.getItem();
+        if (item.commandManager == nullptr || item.itemID == 0) continue;
+        juce::StringArray keys;
+        for (auto& k : cm.getKeyMappings()->getKeyPressesAssignedToCommand (item.itemID)) keys.add (keyText (k));
+        item.shortcutKeyDescription = keys.joinIntoString (",  ");
+    }
 }
 
 juce::Array<KP> keysOf (const juce::String& id, juce::CommandID cmd)
@@ -558,8 +578,8 @@ void addKey (const juce::String& id, juce::CommandID cmd, const KP& key)
     if (auto o = findOwn (id); o != nullptr && key.isValid())
     {
         auto& k = o->keys;
-        k.erase (std::remove_if (k.begin(), k.end(), [&key] (auto& b) { return b.key == key; }), k.end());
-        k.push_back ({ cmd, KP::createFromDescription (key.getTextDescription()) });
+        k.erase (std::remove_if (k.begin(), k.end(), [&key] (auto& b) { return b.key == key || KeyboardLayout::adapt (b.key) == key; }), k.end());
+        k.push_back ({ cmd, bare (key) });
     }
 }
 

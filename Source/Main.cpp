@@ -7,6 +7,7 @@
 #include "ui/MainComponent.h"
 #include "ui/FloatingWindow.h"
 #include "ui/PluginWindow.h"
+#include "ui/PluginHosting.h"
 #include "ui/UiScale.h"
 
 namespace txs
@@ -33,12 +34,15 @@ public:
         // Monitor, posicion y tamano de la ultima vez (Edicion; Mezcla y Video tienen los suyos)
         FloatingWindow::restoreState (*this, props, "main", getBounds());
         restored = true;
+        PluginWindow::setMainWindow (this);
         setVisible (true);
         content->grabKeyboardFocus();
     }
 
     ~MainWindow() override
     {
+        PluginWindow::closeAll();                    // dependen de esta: Windows las destruiria con ella
+        PluginWindow::setMainWindow (nullptr);
         UiScale::changes().removeChangeListener (this);
         FloatingWindow::saveState (*this, props, "main");
         props.saveIfNeeded();
@@ -145,6 +149,9 @@ public:
         window.reset();
         commands.reset();
         studio.reset();
+
+        // Todo guardado y cerrado: sin descargar las DLL de los plugins (ver PluginHosting)
+        PluginHosting::finishProcess (getApplicationReturnValue());
     }
 
     void systemRequestedQuit() override

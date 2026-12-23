@@ -21,6 +21,9 @@ public:
     /** Las ventanas de plugins abiertas, delante de las de Studio: al hacer clic en el mezclador no se quedan detras.
         Lo llaman las ventanas de Studio al pasar a ser la activa. */
     static void bringAllToFront();
+
+    /** La ventana principal de Studio: las de los plugins dependen de ella y no se quedan nunca detras (en Windows). */
+    static void setMainWindow (juce::Component*);
     static int numOpen();
     static void closeAll();
 

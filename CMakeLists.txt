@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.41.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.42.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -53,6 +53,9 @@ else()
     # Emulador de controladora (pruebas) y solo encadenado por el enrutamiento
     include(herramientas/cmake/ParcheTracktionStudio.cmake)
     txs_parche_tracktion_studio("${tracktion_engine_SOURCE_DIR}/modules")
+    if(juce_SOURCE_DIR)
+        txs_parche_juce_vst3("${juce_SOURCE_DIR}")
+    endif()
 endif()
 
 # LibAAF (GPLv2 o posterior): leer AAF. Ver third_party/libaaf/CAMBIOS-TXSOUND.txt
@@ -171,6 +174,10 @@ set(TXSTUDIO_APP_SOURCES
     Source/ui/AutoLanes.cpp
     Source/ui/InfoBar.cpp
     Source/ui/SyncKey.cpp
+    Source/ui/WindowOwner.cpp
+    Source/ui/PluginHosting.cpp
+    Source/edu/KeyboardLayout.cpp
+    Source/engine/PluginTypes.cpp
     Source/ui/TransportBar.cpp
     Source/ui/EditView.cpp
     Source/ui/MixerView.cpp
@@ -312,7 +319,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     # Interfaz completa con raton simulado dentro del programa (ventana fuera de la pantalla)
     juce_add_console_app(TxStudioUiTests PRODUCT_NAME "TxStudioUiTests")
     txs_recurso_al_dia(TxStudioUiTests)
-    target_sources(TxStudioUiTests PRIVATE Tests/UiTests.cpp Tests/GuiaTests.cpp Tests/EdicionTests.cpp ${TXSTUDIO_APP_SOURCES})
+    target_sources(TxStudioUiTests PRIVATE Tests/UiTests.cpp Tests/GuiaTests.cpp Tests/InstrumentosTests.cpp Tests/EdicionTests.cpp ${TXSTUDIO_APP_SOURCES})
     target_include_directories(TxStudioUiTests PRIVATE Source common/Source)
     target_compile_definitions(TxStudioUiTests PRIVATE ${_txdefs} JUCE_ASIO=0)
     if(MSVC)    # simbolos: si se cierra de golpe, la pila dice donde

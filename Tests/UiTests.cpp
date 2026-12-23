@@ -26,6 +26,9 @@
 #include "ui/MeterStyle.h"
 #include "ui/PluginWindow.h"
 #include "ui/PluginPicker.h"
+#include "ui/WindowOwner.h"
+#include "edu/KeyboardLayout.h"
+#include "engine/PluginTypes.h"
 #include "engine/Basics.h"
 #include "ui/TrackList.h"
 #include "ui/KeyMenu.h"
@@ -48,6 +51,7 @@ using namespace txs;
 
 void crearDemo (const juce::File&);
 int pruebasGuia (const juce::File& capturas);          // GuiaTests.cpp (Asistente guiado)
+int pruebasInstrumento (const juce::String& nombre, bool conFoco);     // InstrumentosTests.cpp
 
 namespace
 {
@@ -115,6 +119,8 @@ int main (int argc, char** argv)
         std::_Exit (3);
     });
     juce::ScopedJuceInitialiser_GUI init;
+    if (argc > 2 && juce::String (argv[1]) == "instrumento")
+        return pruebasInstrumento (juce::String::fromUTF8 (argv[2]), argc > 3);
     if (argc > 1 && juce::String (argv[1]) == "guia")
         return pruebasGuia (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
     const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("txstudio-pruebas-interfaz-" + juce::Uuid().toString());
@@ -1488,25 +1494,138 @@ int main (int argc, char** argv)
             ver (te::getAudioTracks (e).size() == antes, "y un deshacer las quita");
         }
 
-        // --- Lista de plugins con buscador
+        // --- Lista de plugins: categorias, orden y buscador
         {
             juce::String elegido;
-            const auto uno = [&] (const char* nombre, const char* grupo) { return PluginPicker::Item { T (nombre), T (grupo), [&elegido, nombre] { elegido = T (nombre); }, {} }; };
-            PluginPicker lista ("Insert B", { uno ("TxSound DeNoise", "TxSound"), uno ("TxSound Ducker", "TxSound"), uno ("Compresor", "Básicos de Studio"), uno ("Ecualizador", "Básicos de Studio"),
-                                              uno ("Pro-C 2", "FabFilter"), uno ("Saturn 2", "FabFilter") }, [] {}, false);
-            ver (lista.shown().size() == 6, "lista de plugins: sin escribir nada salen todos", lista.shown().joinIntoString (", "));
-            lista.setFilter ("comp");
-            ver (lista.shown() == juce::StringArray ("Compresor"), "buscador: por parte del nombre", lista.shown().joinIntoString (", "));
+            using K = PluginPicker::Kind;
+            const auto uno = [&] (const char* nombre, const char* casa, const char* categoria, K clase)
+            { return PluginPicker::Item { T (nombre), T (casa), PluginTypes::of (categoria, T (nombre), clase == K::instrument), clase, [&elegido, nombre] { elegido = T (nombre); }, {} }; };
+            const std::vector<PluginPicker::Item> todos { uno ("Compresor", "TxSound", "Fx|Dynamics", K::basic), uno ("Reverb", "TxSound", "Fx|Reverb", K::basic), uno ("Saturn 2", "FabFilter", "Fx|Distortion", K::vst3),
+                uno ("TxSound Ducker", "TxSound", "Fx|Dynamics", K::txsound), uno ("Pro-C 2", "FabFilter", "Fx|Dynamics", K::vst3), uno ("TxSound DeNoise", "TxSound", "Fx|Restoration", K::txsound), uno ("Decapitator", "Soundtoys", "Fx|Distortion", K::vst3) };
+            auto& ajustes = studio.getEngine().getPropertyStorage().getPropertiesFile();
+            ajustes.removeValue ("txPluginKind");
+            ajustes.removeValue ("txPluginOrder");
+            PluginPicker lista ("Insert B", todos, [] {}, false, &ajustes);
+            const auto son = [&] (std::initializer_list<const char*> s) { juce::StringArray a; for (auto x : s) a.add (T (x)); return lista.shown() == a; };
+            const auto grupos = [&] (std::initializer_list<const char*> s) { juce::StringArray a; for (auto x : s) a.add (T (x)); return lista.groups() == a; };
+            const auto que = [&] { return lista.shown().joinIntoString (", ") + " | " + lista.groups().joinIntoString (", "); };
+            ver (son ({ "TxSound DeNoise", "TxSound Ducker", "Compresor", "Reverb", "Pro-C 2", "Saturn 2", "Decapitator" }) && grupos ({ "TxSound", "Básicos de Studio", "FabFilter", "Soundtoys" }), "plugins: todos, por fabricante", que());
+            lista.setKind (K::basic);
+            ver (son ({ "Compresor", "Reverb" }), "la categoria Basicos", que());
+            lista.setKind (K::vst3);
+            ver (son ({ "Pro-C 2", "Saturn 2", "Decapitator" }), "la categoria VST3", que());
+            lista.setKind (K::txsound);
+            ver (son ({ "TxSound DeNoise", "TxSound Ducker" }), "la categoria TxSound", que());
+            lista.setKind ({});
+            lista.setOrder (PluginPicker::Order::type);
+            ver (son ({ "Compresor", "Pro-C 2", "TxSound Ducker", "Reverb", "Decapitator", "Saturn 2", "TxSound DeNoise" })
+                  && grupos ({ "Dinámica", "Reverb", "Saturación y distorsión", "Restauración y ruido" }), "por tipo de efecto", que());
+            if (capturas != juce::File()) { auto f = capturas.getChildFile ("50-plugins.png"); f.deleteFile(); juce::FileOutputStream o (f); juce::PNGImageFormat().writeImageToStream (lista.createComponentSnapshot (lista.getLocalBounds(), true, 1.5f), o); }
+            lista.setOrder (PluginPicker::Order::name);
+            ver (lista.shown()[0] == "Compresor" && lista.shown()[6] == "TxSound Ducker" && lista.groups().isEmpty(), "por nombre, sin titulos", que());
+            lista.setKind (K::vst3);
+            {
+                PluginPicker otra ("Insert C", todos, [] {}, false, &ajustes);
+                ver (otra.shown() == lista.shown() && otra.groups().isEmpty(), "recuerda la categoria y el orden", otra.shown().joinIntoString (", "));
+                auto con = todos;
+                con.push_back (uno ("Kontakt", "Native Instruments", "Instrument|Sampler", K::instrument));
+                PluginPicker instr ("Elegir instrumento", con, [] {}, false, &ajustes);
+                ver (instr.shown() == juce::StringArray ("Kontakt"), "en una pista de instrumento, primero los instrumentos", instr.shown().joinIntoString (", "));
+            }
+            lista.setKind ({});
+            lista.setOrder (PluginPicker::Order::maker);
+            lista.setFilter ("compr");
+            ver (son ({ "Compresor" }), "buscador: por parte del nombre", que());
             lista.setFilter ("fabfil sat");
-            ver (lista.shown() == juce::StringArray ("Saturn 2"), "buscador: fabricante y nombre a la vez", lista.shown().joinIntoString (", "));
+            ver (son ({ "Saturn 2" }), "buscador: fabricante y nombre a la vez", que());
+            lista.setFilter ("dinamica");
+            ver (lista.shown().size() == 3, "buscador: por tipo de efecto, sin tildes", que());
             lista.setFilter ("BASICOS");
-            ver (lista.shown().size() == 2, "buscador: sin tildes ni mayusculas", lista.shown().joinIntoString (", "));
+            ver (lista.shown().size() == 2, "buscador: sin tildes ni mayusculas", que());
             lista.setFilter ("no existe");
             ver (lista.shown().isEmpty(), "buscador: si no hay nada, lista vacia");
             lista.setFilter ("duck");
             lista.chooseSelected();
             r.esperar (150);
             ver (elegido == "TxSound Ducker", "Intro pone el primero que coincide", elegido);
+            ajustes.removeValue ("txPluginKind");
+            ajustes.removeValue ("txPluginOrder");
+            ver (PluginTypes::of ("Fx", "ValhallaVintageVerb", false) == "Reverb" && PluginTypes::of ("Fx|EQ|Dynamics", "SSL", false) == "Tira de canal" && PluginTypes::of ("Fx", "Gullfoss", false) == "Otros"
+                  && PluginTypes::all().contains (PluginTypes::of ("Fx|Fx Pitch Shift", "TxSound Pitch", false)), "el tipo sale de la categoria o del nombre");
+        }
+
+        // --- Ventanas de plugins: al cerrar una, las demas siguen delante de Studio
+        {
+            juce::DocumentWindow estudio ("Studio", juce::Colours::black, juce::DocumentWindow::allButtons);
+            estudio.setUsingNativeTitleBar (true);
+            estudio.setBounds (-7000, 0, 900, 600);
+            estudio.setVisible (true);
+            PluginWindow::setMainWindow (&estudio);
+            std::vector<te::Plugin::Ptr> puestos;
+            std::vector<std::unique_ptr<PluginWindow>> v;
+            for (auto info : Basics::all())
+            {
+                if (v.size() == 3) break;
+                auto p = Basics::create (e, info->type);
+                TrackHelpers::insertPluginAt (mus->pluginList, p, (int) puestos.size(), false);
+                p->windowState->lastWindowBounds = juce::Rectangle<int> (-6900 + 100 * (int) v.size(), 50, 400, 300);
+                puestos.push_back (p);
+                v.push_back (std::make_unique<PluginWindow> (*p));
+                v.back()->show();
+            }
+            r.esperar (100);
+            ver (WindowOwner::get (*v[0]) == &estudio && WindowOwner::get (*v[2]) == &estudio, "las ventanas de plugins dependen de la de Studio");
+            v.erase (v.begin() + 1);
+            estudio.toFront (false);
+            r.esperar (300);
+            ver (WindowOwner::isAbove (*v[0], estudio) && WindowOwner::isAbove (*v[1], estudio) && v[0]->isVisible() && v[1]->isVisible(), "al cerrar una, las otras siguen a la vista, delante de Studio");
+            v.clear();
+            PluginWindow::setMainWindow (nullptr);
+            for (auto& p : puestos) p->removeFromParent();
+            r.esperar (100);
+        }
+
+        // --- Teclado: el nombre de las teclas espanolas y las americanas de los perfiles
+        {
+            using KP = juce::KeyPress;
+            const auto texto = [] (int codigo, int mods, juce::juce_wchar letra) { return Shortcuts::keyText (KP (codigo, mods, letra)); };
+            const int ctrl = juce::ModifierKeys::commandModifier, mayus = juce::ModifierKeys::shiftModifier;
+            ver (texto (0xf1, 0, 0xf1) == T ("Ñ") && texto (0xd1, ctrl, 0) == T ("Ctrl + Ñ") && texto (0xe7, mayus, 0xc7) == T ("Mayús + Ç") && texto (0xba, 0, 0xba) == T ("º") && texto (0xa1, 0, 0xa1) == T ("¡"),
+                 "la ñ, la ç, º y ¡ salen con su nombre", texto (0xf1, 0, 0xf1));
+            ver (texto ('7', mayus, '/') == T ("Mayús + 7"), "Mayus + 7 no se confunde con la barra", texto ('7', mayus, '/'));
+
+            const auto id = Shortcuts::createOwn ("Teclado", "protools");
+            Shortcuts::addKey (id, Cmd::split, KP (0xf1, 0, 0xf1));
+            Shortcuts::addKey (id, Cmd::normalize, KP ('7', mayus, '/'));
+            auto& ajustes = studio.getEngine().getPropertyStorage().getPropertiesFile();
+            Shortcuts::saveOwn (ajustes);
+            Shortcuts::loadOwn (ajustes);
+            Shortcuts::applyProfile (commands, id);
+            ver (commands.getKeyMappings()->findCommandForKeyPress (KP (0xf1, 0, 0xf1)) == Cmd::split && commands.getKeyMappings()->findCommandForKeyPress (KP ('7', mayus, '/')) == Cmd::normalize,
+                 "guardadas y recuperadas, funcionan");
+            juce::String enMenu;
+            for (int i = 0; i < main.getMenuBarNames().size() && enMenu.isEmpty(); ++i)
+            {
+                const auto m = main.getMenuForIndex (i, {});
+                for (juce::PopupMenu::MenuItemIterator x (m, true); x.next();) if (x.getItem().itemID == Cmd::split) enMenu = x.getItem().shortcutKeyDescription;
+            }
+            ver (enMenu.contains (T ("Ñ")) && ! enMenu.contains ("#"), "y el menu las ensena bien", enMenu);
+            Shortcuts::removeOwn (id);
+            Shortcuts::saveOwn (ajustes);
+            Shortcuts::applyProfile (commands, "protools");
+
+            if (KeyboardLayout::isSpanish())
+            {
+                juce::StringArray mal;
+                for (auto& p : Shortcuts::getProfileIds())
+                    for (int c = Cmd::newSession; c <= Cmd::lastCommand; ++c)
+                        for (auto& k : Shortcuts::keysOf (p, c))
+                            if (KeyboardLayout::adapt (k) != k || juce::String ("[];/=\\{}").containsChar ((juce::juce_wchar) k.getKeyCode())) mal.add (p + ": " + Shortcuts::keyText (k));
+                ver (mal.isEmpty(), "en un teclado espanol, todas las teclas de los perfiles se pueden pulsar", mal.joinIntoString (", "));
+                ver (Shortcuts::keysOf ("logic", Cmd::gotoTimecode).contains (KP ('7', mayus, 0)), "la barra de Logic es Mayus + 7");
+                std::printf ("      Pro Tools, ampliar: %s;  mesa: %s;  Logic, seguir: %s\n", Shortcuts::keyText (Shortcuts::keysOf ("protools", Cmd::zoomIn)[0]).toRawUTF8(),
+                             Shortcuts::keyText (Shortcuts::keysOf ("protools", Cmd::toggleMixer)[0]).toRawUTF8(), Shortcuts::keyText (Shortcuts::keysOf ("logic", Cmd::cycleScroll)[0]).toRawUTF8());
+            }
         }
 
         // --- Plugins basicos: ventanas propias, varias a la vez y sin taparse
@@ -1752,7 +1871,19 @@ int main (int argc, char** argv)
             };
 
             cl = ci = cm = nullptr;         // un clip no puede sobrevivir a su sesion
-            studio.closeSession();
+            {
+                // La lista de marcadores puede seguir abierta: suelta los suyos antes de que la sesion se destruya
+                HelpCatalog ayuda;
+                juce::LookAndFeel_V4 aspecto;
+                AppContext suelto { studio, commands, ayuda, aspecto };
+                auto marca = te::makeSafeRef (*Markers::add (*studio.getEdit(), 1.0, "Uno"));
+                MarkerList lista (suelto);
+                r.esperar (700);
+                auto tabla = buscar<juce::TableListBox> (lista);
+                const bool antes = tabla != nullptr && tabla->getTableListBoxModel()->getNumRows() > 0;
+                studio.closeSession();
+                ver (antes && ! marca && tabla->getTableListBoxModel()->getNumRows() == 0, "la lista de marcadores no retiene los de una sesion cerrada");
+            }
             ver (! props.containsKey ("txOpenSession"), "al cerrar bien, no");
 
             main.open (s);

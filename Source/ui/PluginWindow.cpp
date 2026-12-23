@@ -1,5 +1,6 @@
 #include "PluginWindow.h"
 #include "KeyMenu.h"
+#include "WindowOwner.h"
 #include "BasicEditor.h"
 
 namespace txs
@@ -125,6 +126,14 @@ PluginWindow::PluginWindow (te::Plugin& p)
 juce::Array<PluginWindow*>& PluginWindow::windows()     { static juce::Array<PluginWindow*> w; return w; }
 int PluginWindow::numOpen()                             { return windows().size(); }
 
+static juce::Component::SafePointer<juce::Component>& mainWindow()   { static juce::Component::SafePointer<juce::Component> w; return w; }
+
+void PluginWindow::setMainWindow (juce::Component* w)
+{
+    mainWindow() = w;
+    for (auto p : windows()) WindowOwner::set (*p, w);
+}
+
 void PluginWindow::bringAllToFront()
 {
     for (auto w : windows())
@@ -182,12 +191,19 @@ PluginWindow::~PluginWindow()
 {
     updateStoredBounds = false;
     windows().removeFirstMatchingValue (this);
+
+    // Al cerrar una, Windows pasa a la ventana de Studio de detras y la pone encima de las otras de plugins
+    if (! windows().isEmpty())
+        for (int ms : { 30, 200 })
+            juce::Timer::callAfterDelay (ms, [] { if (juce::Process::isForegroundProcess() && juce::ModalComponentManager::getInstance()->getNumModalComponents() == 0) bringAllToFront(); });
+
     plugin.edit.flushPluginStateIfNeeded (plugin);
     setEditor (nullptr);
 }
 
 void PluginWindow::show()
 {
+    WindowOwner::set (*this, mainWindow());
     setVisible (true);
     toFront (false);
     setBoundsConstrained (getBounds());

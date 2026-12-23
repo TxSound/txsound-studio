@@ -36,6 +36,7 @@ public:
         const char* type;
         const char* name;
         const char* help;
+        const char* category;           // como la de un VST3: PluginTypes la traduce
         std::vector<Param> params;
         std::vector<Preset> presets;
     };

@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "PluginHosting.h"
 #include "PluginWindow.h"
 #include "VideoImport.h"
 #include "AafImportPanel.h"
@@ -478,6 +479,8 @@ void MainComponent::sendVideo()
 
 void MainComponent::timerCallback()
 {
+    PluginHosting::raiseDialogs();
+
     // Minimizada, la ventana no se refresca sola, pero al otro lado tienen que seguir viendo la imagen
     if (videoWindow != nullptr && videoWindow->isMinimised())
         videoWindow->getView().update();
@@ -1145,6 +1148,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         default: break;
     }
 
+    Shortcuts::nameKeys (m, commands);
     return m;
 }
 

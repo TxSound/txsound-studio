@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppContext.h"
+#include "engine/SessionGuard.h"
 #include "engine/Folders.h"
 
 namespace txs
@@ -36,6 +37,7 @@ private:
     AppContext& ctx;
     te::Edit* edit = nullptr;
     juce::Array<te::AudioTrack::Ptr> tracks;
+    SessionGuard guard { [this] { timerCallback(); } };
     juce::String look;
     juce::ListBox list;
     juce::TextButton all { T ("Mostrar todas") }, only { T ("Solo las elegidas") }, hide { T ("Ocultar las elegidas") };

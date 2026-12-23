@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppContext.h"
+#include "engine/SessionGuard.h"
 #include "engine/Markers.h"
 
 namespace txs
@@ -40,6 +41,7 @@ private:
     juce::TableListBox table;
     juce::ReferenceCountedArray<te::MarkerClip> markers;
     juce::String signature = "-";
+    SessionGuard guard { [this] { timerCallback(); } };
     juce::TextButton addButton { T ("Nuevo") }, addCycleButton { T ("Nuevo de ciclo") }, gotoButton { T ("Ir") }, editButton { T ("Editar…") },
                      deleteButton { T ("Eliminar") }, exportButton { T ("Exportar…") };
 };

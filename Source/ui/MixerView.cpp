@@ -1,5 +1,7 @@
 #include "MixerView.h"
 #include "PluginPicker.h"
+#include "PluginHosting.h"
+#include "engine/PluginTypes.h"
 #include "engine/Basics.h"
 #include "LevelMeter.h"
 #include "MeterStyle.h"
@@ -480,12 +482,6 @@ void MixerView::showPluginMenu (AppContext& ctx, juce::Component& target, te::Pl
 
     auto& pm = e->engine.getPluginManager();
     auto types = pm.knownPluginList.getTypes();
-    std::sort (types.begin(), types.end(), [] (const auto& a, const auto& b)
-    {
-        return a.manufacturerName.compareIgnoreCase (b.manufacturerName) < 0
-            || (a.manufacturerName.equalsIgnoreCase (b.manufacturerName) && a.name.compareIgnoreCase (b.name) < 0);
-    });
-
     te::Track::Ptr instrTrack (instrumentTrack);
 
     // La lista de plugins es de la pista: mientras se elige, no puede desaparecer
@@ -510,7 +506,15 @@ void MixerView::showPluginMenu (AppContext& ctx, juce::Component& target, te::Pl
         p->showWindowExplicitly();
     };
 
-    std::vector<PluginPicker::Item> txsound, basics, others;
+    std::vector<PluginPicker::Item> items;
+
+    if (instrumentTrack == nullptr)
+        for (auto info : Basics::all())
+            items.push_back ({ juce::String::fromUTF8 (info->name), "TxSound", PluginTypes::of (info->category, {}, false), PluginPicker::Kind::basic, [info, insert, &ctx]
+            {
+                if (auto ed = ctx.edit())
+                    insert (Basics::create (*ed, info->type));
+            }, juce::String::fromUTF8 (info->help) });
 
     for (auto& d : types)
     {
@@ -518,34 +522,21 @@ void MixerView::showPluginMenu (AppContext& ctx, juce::Component& target, te::Pl
             continue;
 
         const bool own = d.manufacturerName.containsIgnoreCase ("TxSound") || d.name.startsWithIgnoreCase ("TxSound");
-        const auto maker = d.manufacturerName.isEmpty() ? T ("(Sin fabricante)") : d.manufacturerName;
+        const auto kind = instrumentTrack != nullptr && d.isInstrument ? PluginPicker::Kind::instrument : own ? PluginPicker::Kind::txsound : PluginPicker::Kind::vst3;
 
-        (own ? txsound : others).push_back ({ d.name, own ? juce::String ("TxSound") : instrumentTrack != nullptr && d.isInstrument ? maker + "  ·  instrumentos" : maker, [d, insert, &ctx]
+        items.push_back ({ d.name, d.manufacturerName.isEmpty() ? T ("(Sin fabricante)") : d.manufacturerName, PluginTypes::of (d), kind, [d, insert, &ctx]
         {
-            if (auto ed = ctx.edit())
-                insert (ed->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d));
+            PluginHosting::load (d.name, ctx.studio.getEdit() != nullptr ? juce::TopLevelWindow::getActiveTopLevelWindow() : nullptr, [d, insert, &ctx]
+            {
+                if (auto ed = ctx.edit())
+                    insert (ed->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d));
+            });
         }, d.descriptiveName });
     }
 
-    if (instrumentTrack == nullptr)
-        for (auto info : Basics::all())
-            basics.push_back ({ juce::String::fromUTF8 (info->name), T ("Básicos de Studio"), [info, insert, &ctx]
-            {
-                if (auto ed = ctx.edit())
-                    insert (Basics::create (*ed, info->type));
-            }, juce::String::fromUTF8 (info->help) });
-
-    // En una pista de instrumento, primero los instrumentos
-    if (instrumentTrack != nullptr)
-        std::stable_partition (others.begin(), others.end(), [] (const PluginPicker::Item& i) { return i.group.endsWith ("instrumentos"); });
-
-    auto all = std::move (txsound);
-    all.insert (all.end(), basics.begin(), basics.end());
-    all.insert (all.end(), others.begin(), others.end());
-
     PluginPicker::show (ctx, target, instrumentTrack != nullptr ? T ("Elegir instrumento")
                                                                 : T ("Insert ") + juce::String::charToString ((juce::juce_wchar) ('A' + slot)),
-                        std::move (all), std::move (onScanRequested), types.isEmpty());
+                        std::move (items), std::move (onScanRequested), types.isEmpty());
 }
 
 //==============================================================================

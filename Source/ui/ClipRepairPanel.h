@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppContext.h"
+#include "engine/SessionGuard.h"
 #include "engine/ClipGain.h"
 #include "engine/ClipRepair.h"
 
@@ -67,6 +68,7 @@ private:
     std::function<void()> onChange;
     std::vector<Source> sources;
     std::vector<Target> targets;
+    SessionGuard guard { [this] { targets.clear(); timerCallback(); } };
     ClickRepair::Settings settings;
     ClipFormat::Swaps swaps;                        // lo que hay puesto para escuchar, y lo que habia
     juce::Array<juce::File> made;                   // archivos de la escucha: se borran los que no se quedan

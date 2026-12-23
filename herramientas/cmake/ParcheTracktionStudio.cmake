@@ -483,3 +483,21 @@ function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
     message(STATUS "TxSound: enganches de Studio aplicados a Tracktion")
 endfunction()
+
+# JUCE: la DLL de un VST3 no se descarga al quitar el plugin, sino al salir. Algunos (los de Native Instruments) esperan
+# al descargarse a un hilo suyo que no acaba, y Studio se quedaba colgado al cambiar de instrumento o cerrar la sesion.
+function(txs_parche_juce_vst3 JUCE_DIR)
+    set(marca "${JUCE_DIR}/txs_parche_vst3_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    set(f "${JUCE_DIR}/modules/juce_audio_processors/format_types/juce_VST3PluginFormat.cpp")
+    _txs_cambiar("${f}" "    File getFile() const\n    {\n        return handle.getFile();\n    }\n\n    static Ptr getHandle"
+                 "    File getFile() const\n    {\n        return handle.getFile();\n    }\n\n    /** TxSound: cargada hasta salir. */\n    void txsKeep()\n    {\n        if (! std::exchange (txsKept, true))\n            incReferenceCount();\n    }\n\n    bool txsKept = false;\n\n    static Ptr getHandle")
+    _txs_cambiar("${f}" "    Steinberg::int32 getClassIndex() const\n"
+                 "    void txsKeep() const        { if (handle != nullptr) handle->txsKeep(); }\n\n    Steinberg::int32 getClassIndex() const\n")
+    _txs_cambiar("${f}" "    auto holder = std::make_unique<VST3ComponentHolder> (module);\n\n    if (! holder->initialise())\n        return nullptr;\n\n    auto instance"
+                 "    module.txsKeep();\n    auto holder = std::make_unique<VST3ComponentHolder> (module);\n\n    if (! holder->initialise())\n        return nullptr;\n\n    auto instance")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()

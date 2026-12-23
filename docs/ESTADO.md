@@ -1,5 +1,8 @@
 # TxSound Studio — Estado del proyecto
 
+> **0.42.0 en curso (rama `c1-fallos`), sin instalador todavía.** Hecho: ventanas de plugins, cuelgue de instrumentos, teclado español, categorías y orden en los inserts, y un cierre de golpe tras cambiar de sesión con la lista de marcadores abierta. Falta: las tandas de pruebas del motor y del Asistente guiado, ATAJOS y LEEME, el instalador y la prueba en real.
+> Después: 0.43.0 editor de canal, 0.44.0 edición y pistas, 0.45.0 grabación y escucha, 0.46.0 reparar.
+
 Última actualización: 23 dic 2026 · Versión en curso: **0.41.0** (rama `b5-asistente-guiado`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda A (notas de la prueba de Chema): qué probar

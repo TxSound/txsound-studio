@@ -102,6 +102,9 @@ namespace Shortcuts
     /** Nombre de la tecla para mostrarlo: «Ctrl + Mayús + Intro». */
     juce::String keyText (const juce::KeyPress&);
 
+    /** Las teclas de los menus, en espanol y con su letra (JUCE las pone en ingles, y la ñ como #f1). */
+    void nameKeys (const juce::PopupMenu&, juce::ApplicationCommandManager&);
+
     juce::Array<juce::KeyPress> keysOf (const juce::String& id, juce::CommandID);
     juce::CommandID commandFor (const juce::String& id, const juce::KeyPress&);         // 0: libre
     void addKey (const juce::String& id, juce::CommandID, const juce::KeyPress&);       // se la quita a quien la tenga

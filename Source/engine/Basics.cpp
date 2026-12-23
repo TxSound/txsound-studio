@@ -21,7 +21,7 @@ const char* BasicPhaser::xmlTypeName = "txphaser";
 const BasicPlugin::Info& BasicEq::description()
 {
     static const Info i { BasicEq::xmlTypeName, "Ecualizador",
-        "Corrige o da carácter al sonido por zonas de frecuencia. Arrastra los puntos de la curva: a los lados cambia la frecuencia y arriba o abajo, la ganancia. La rueda del ratón cambia la anchura.",
+        "Corrige o da carácter al sonido por zonas de frecuencia. Arrastra los puntos de la curva: a los lados cambia la frecuencia y arriba o abajo, la ganancia. La rueda del ratón cambia la anchura.", "Fx|EQ",
         {
             { "lowCut",       "Corte de graves",  20, 1000, 20, 120, "Hz", 0, nullptr, "Quita lo que queda por debajo: golpes, ruido de sala, popeo. En una voz, entre 70 y 120 Hz. A 20 Hz está apagado." },
             { "lowCutSlope",  "Pendiente",        0, 1, 0, 0, "", 0, "12 dB|24 dB", "Cuánto cae por octava el corte de graves. 24 dB quita más y se nota más." },
@@ -56,7 +56,7 @@ const BasicPlugin::Info& BasicEq::description()
 const BasicPlugin::Info& BasicCompressor::description()
 {
     static const Info i { BasicCompressor::xmlTypeName, "Compresor",
-        "Baja lo que pasa del umbral, para que lo fuerte y lo flojo queden más parejos. A la izquierda, la curva de entrada y salida; a la derecha, lo que está bajando ahora.",
+        "Baja lo que pasa del umbral, para que lo fuerte y lo flojo queden más parejos. A la izquierda, la curva de entrada y salida; a la derecha, lo que está bajando ahora.", "Fx|Dynamics",
         {
             { "threshold", "Umbral",       -60, 0, -18, 0, "dB", 1, nullptr, "A partir de qué nivel empieza a bajar. Bájalo hasta que la reducción marque de 3 a 6 dB en lo más fuerte." },
             { "ratio",     "Ratio",        1, 20, 3, 4, ":1", 1, nullptr, "Cuánto baja. A 3:1, de cada 3 dB que se pasa del umbral queda 1. De 2 a 4 para voz; 10 o más, casi un limitador." },
@@ -82,7 +82,7 @@ const BasicPlugin::Info& BasicCompressor::description()
 const BasicPlugin::Info& BasicReverb::description()
 {
     static const Info i { BasicReverb::xmlTypeName, "Reverb",
-        "Pone el sonido dentro de un espacio. En un insert, con poca mezcla; en una pista FX, a la que se llega por envío, con la mezcla al 100 %.",
+        "Pone el sonido dentro de un espacio. En un insert, con poca mezcla; en una pista FX, a la que se llega por envío, con la mezcla al 100 %.", "Fx|Reverb",
         {
             { "type",     "Espacio",          0, 2, 0, 0, "", 0, "Habitación|Sala|Placa", "Habitación: corta y cercana. Sala: grande, con más cola. Placa: densa y brillante desde el principio, sin paredes; muy usada en voz." },
             { "preDelay", "Predelay",         0, 200, 15, 40, "ms", 0, nullptr, "Lo que tarda en empezar. De 20 a 60 ms separa la voz de su reverb, y se entiende mejor." },
@@ -107,7 +107,7 @@ const BasicPlugin::Info& BasicReverb::description()
 const BasicPlugin::Info& BasicDelay::description()
 {
     static const Info i { BasicDelay::xmlTypeName, "Delay",
-        "Ecos: repite el sonido cada cierto tiempo. Puede ir al tempo de la sesión o a un tiempo fijo.",
+        "Ecos: repite el sonido cada cierto tiempo. Puede ir al tempo de la sesión o a un tiempo fijo.", "Fx|Delay",
         {
             { "sync",     "Tempo",            0, 7, 0, 0, "", 0, "Libre|1/2|1/4 con puntillo|1/4|1/8 con puntillo|1/8|1/8 tresillo|1/16", "Libre: el tiempo se pone en milisegundos. Las demás van al tempo de la sesión: 1/4 es un eco por negra." },
             { "time",     "Tiempo",           1, 2000, 350, 300, "ms", 0, nullptr, "Cada cuánto se repite, si el tempo está en «Libre». Hasta 40 ms engorda; de 80 a 140, eco corto; más, ecos sueltos." },
@@ -131,7 +131,7 @@ const BasicPlugin::Info& BasicDelay::description()
 const BasicPlugin::Info& BasicChorus::description()
 {
     static const Info i { BasicChorus::xmlTypeName, "Chorus",
-        "Suma copias que se desafinan y se retrasan un poco, como varias voces a la vez. Engorda y abre guitarras, teclados y coros.",
+        "Suma copias que se desafinan y se retrasan un poco, como varias voces a la vez. Engorda y abre guitarras, teclados y coros.", "Fx|Modulation",
         {
             { "rate",   "Velocidad",        0.05f, 6, 0.6f, 0.8f, "Hz", 2, nullptr, "Lo rápido que se mueven las copias. Lento: ancho y suave. Rápido: vibrato." },
             { "depth",  "Profundidad",      0, 100, 40, 0, "%", 0, nullptr, "Cuánto se desafinan las copias. Con la velocidad alta, bájala." },
@@ -154,7 +154,7 @@ const BasicPlugin::Info& BasicChorus::description()
 const BasicPlugin::Info& BasicPhaser::description()
 {
     static const Info i { BasicPhaser::xmlTypeName, "Phaser",
-        "Unos huecos que suben y bajan por el sonido: el barrido de las guitarras y los teclados de los 70.",
+        "Unos huecos que suben y bajan por el sonido: el barrido de las guitarras y los teclados de los 70.", "Fx|Modulation",
         {
             { "rate",     "Velocidad",       0.02f, 6, 0.3f, 0.5f, "Hz", 2, nullptr, "Lo rápido que se mueve el barrido." },
             { "depth",    "Profundidad",     0, 100, 70, 0, "%", 0, nullptr, "Cuánto recorre. A 0 se queda quieto en el centro." },

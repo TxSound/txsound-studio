@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppContext.h"
+#include "engine/SessionGuard.h"
 #include "engine/VoiceLevel.h"
 
 namespace txs
@@ -54,6 +55,7 @@ private:
     AppContext& ctx;
     std::function<void()> onChange;
     std::vector<Target> targets;
+    SessionGuard guard { [this] { targets.clear(); timerCallback(); } };
     VoiceLevel::Settings settings;
     VoiceLevel::Result last;
     std::shared_ptr<Job> job;
