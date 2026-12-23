@@ -72,6 +72,12 @@ const std::vector<Template>& getAll()
             { T ("Stem Voces"), group, col::voz }, { T ("Stem Efectos"), group, col::fx }, { T ("Stem Música"), group, col::musica } },
           120.0, false, -23.0f, -1.0f, T ("Emisión TV, EBU R128 (-23 LUFS, -1 dBTP)"), false,
           { T ("Música"), { T ("Locución"), T ("Totales") } } },
+
+        { T ("cuna"), T ("Cuña de radio"),
+          T ("Una voz, efectos y música para una cuña de 20 o 30 segundos. La música baja sola con la voz."),
+          { { T ("Locución"), mono, col::voz }, { T ("Efectos"), stereo, col::fx }, { T ("Música"), stereo, col::musica } },
+          120.0, false, -18.0f, -1.0f, T ("Cuña de radio (-18 LUFS)"), false,
+          { T ("Música"), { T ("Locución") } } },
     };
 
     return all;

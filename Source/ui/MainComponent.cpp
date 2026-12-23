@@ -16,6 +16,8 @@
 namespace txs
 {
 
+static const char* guideShownKey = "txGuideShown";
+
 MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& cm)
     : studio (s), commands (cm), videoDeck ([] (const juce::File& f, juce::String& error) { return VideoFile::open (f, error); })
 {
@@ -27,6 +29,8 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
     addChildComponent (mixerView);
     addAndMakeVisible (helpBar);
     addAndMakeVisible (startScreen);
+    addChildComponent (guide);
+    startScreen.onGuide = [this] { showGuide (true); };
 
     transport.onViewChange = [this] (bool mixer) { showMixer (mixer); };
     mixerView.onScanPluginsRequested = [this]
@@ -80,6 +84,7 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
 
     updateLayout();
     updateVideo();
+    showGuide (studio.getEngine().getPropertyStorage().getPropertiesFile().getBoolValue (guideShownKey, false));
     startTimerHz (15);
 }
 
@@ -262,6 +267,7 @@ void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
     startScreen.refresh();
     updateLayout();
     updateVideo();
+    guide.sessionChanged();
     commands.commandStatusChanged();
 
    #if JUCE_LINUX
@@ -349,6 +355,64 @@ void MainComponent::setMixerDetached (bool d)
 
     updateLayout();
     commands.commandStatusChanged();
+}
+
+//==============================================================================
+void MainComponent::showGuide (bool show)
+{
+    guideShown = show;
+    studio.getEngine().getPropertyStorage().getPropertiesFile().setValue (guideShownKey, show);
+    guide.setVisible (show);
+    resized();
+    guide.setActive (show);
+    commands.commandStatusChanged();
+}
+
+juce::Component* MainComponent::menuBar() const
+{
+    auto window = findParentComponentOfClass<juce::DocumentWindow>();
+    return window != nullptr ? window->getMenuBarComponent() : nullptr;
+}
+
+int MainComponent::menuOf (juce::CommandID id, juce::String* path)
+{
+    for (int i = 0; i < getMenuBarNames().size(); ++i)
+    {
+        const auto m = getMenuForIndex (i, {});
+
+        for (juce::PopupMenu::MenuItemIterator item (m); item.next();)
+            if (item.getItem().itemID == id)
+            {
+                if (path != nullptr) *path = getMenuBarNames()[i] + "  >  " + item.getItem().text;
+                return i;
+            }
+    }
+
+    return -1;
+}
+
+GuidePanel::Host MainComponent::guideHost()
+{
+    GuidePanel::Host h;
+    h.showView = [this] (bool mixer) { if (mixer != mixerShown || mixerDetached) showMixer (mixer); };
+    h.reveal = [this] (te::AudioTrack& t) { editView.revealTrack (t, false); };
+    h.prepareStart = [this] (const juce::String& id) { startScreen.chooseTemplate (id); };
+    h.close = [this] { showGuide (false); };
+    h.menuBar = [this] { return menuBar(); };
+    h.menuIndex = [this] (juce::CommandID id) { return menuOf (id); };
+    h.menuPath = [this] (juce::CommandID id) { juce::String s; menuOf (id, &s); return s; };
+    h.openMenu = [this] (juce::CommandID id)
+    {
+        const int index = menuOf (id);
+        if (index < 0) return;
+
+        auto bar = menuBar();
+        auto title = bar != nullptr ? bar->getChildComponent (index) : nullptr;
+        auto o = juce::PopupMenu::Options().withInitiallySelectedItem (id).withItemThatMustBeVisible (id);
+        o = title != nullptr ? o.withTargetComponent (title) : o.withTargetScreenArea (getScreenBounds().withHeight (1).withWidth (1));
+        getMenuForIndex (index, {}).showMenuAsync (o);
+    };
+    return h;
 }
 
 static const char* videoShownKey = "txVideoShown";
@@ -518,8 +582,12 @@ void MainComponent::resized()
 {
     auto r = getLocalBounds();
     helpBar.setBounds (r.removeFromBottom (HelpBar::preferredHeight()));
+    const bool hasEdit = studio.getEdit() != nullptr;
+    const auto bar = hasEdit ? r.removeFromTop (60) : r.withHeight (60);
+    if (guideShown)
+        guide.setBounds (r.removeFromRight (GuidePanel::width));
     startScreen.setBounds (r);
-    transport.setBounds (r.removeFromTop (60));
+    transport.setBounds (bar);
     editView.setBounds (r);
 
     if (! mixerDetached)
@@ -561,7 +629,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::monitorDim, Cmd::monitorMono, Cmd::monitorMute,
                   Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo, Cmd::importAaf, Cmd::talkback, Cmd::videoToConnect, Cmd::videoTrack,
                   Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd,
-                  Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows });
+                  Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows, Cmd::guide });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -652,6 +720,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::zoomIn:          set (T ("Acercar"), "Ventana"); break;
         case Cmd::zoomOut:         set (T ("Alejar"), "Ventana"); break;
         case Cmd::zoomToFit:       set (T ("Ver toda la sesión"), "Ventana"); break;
+        case Cmd::guide:           set (T ("Asistente guiado"), "Ayuda", false); info.setTicked (guideShown); break;
         case Cmd::helpShortcuts:   set (T ("Atajos de teclado…"), "Ayuda", false); break;
         case Cmd::about:           set (T ("Acerca de…"), "Ayuda", false); break;
         case Cmd::gotoTimecode:    set (T ("Ir a un TC…"), "Transporte"); break;
@@ -755,6 +824,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             return true;
         }
         case Cmd::settings:         Dialogs::showSettings (ctx, Dialogs::SettingsTab::audio, [this] { applyShortcutProfile(); }); return true;
+        case Cmd::guide:            showGuide (! guideShown); return true;
         case Cmd::helpShortcuts:    Dialogs::showShortcuts (ctx, Dialogs::getShortcutProfile (studio.getEngine())); return true;
         case Cmd::about:            Dialogs::showAbout (ctx); return true;
         case Cmd::scrollPage:       editView.setScrollMode (EditView::ScrollMode::page); return true;
@@ -1068,6 +1138,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::showMarkers);
             break;
         case 6:
+            add (Cmd::guide);
+            m.addSeparator();
             add (Cmd::helpShortcuts); add (Cmd::about);
             break;
         default: break;

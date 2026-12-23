@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 23 dic 2026 · Versión en curso: **0.40.0** (rama `a6-plugins`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 23 dic 2026 · Versión en curso: **0.41.0** (rama `b5-asistente-guiado`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda A (notas de la prueba de Chema): qué probar
 
@@ -13,6 +13,18 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
 - **0.39.0, lo que sonó antes de grabar.** Con la pista armada, hablar unos segundos, pulsar Grabar, seguir y parar. Después, tirar del borde izquierdo del clip: tiene que aparecer lo de antes, sin corte en la unión. Probarlo parado, reproduciendo y con pinchazo. Solo se ha probado con una tarjeta simulada. Además, al entrar a grabar mientras se reproduce, a veces se perdía el primer bloque de audio (unos 10 ms) y la toma quedaba adelantada eso mismo: corregido.
 - **0.40.0, plugins.** Pulsar un insert y escribir parte del nombre de un plugin. Abrir tres o cuatro ventanas de plugins y trabajar con ellas y con el mezclador a la vez. Probar los seis básicos nuevos (Ecualizador, Compresor, Reverb, Delay, Chorus y Phaser) con voz y con música: cómo suenan y si se entiende cada control. Abrir una sesión anterior con básicos: tiene que sonar igual que antes.
 
+## Tanda B: qué probar
+
+Los instaladores están en `W:\CLAUDE\TxSound\Instaladores`. Nada está instalado ni en `main`. Para dar licencias del EQ Cloner y del Masterizador hace falta la app «TxSound Licencias» nueva, que va junto a sus instaladores.
+
+- **Asistente y Analizador en FX, Ducker, Trigger, Pitch y Medidor de Entrega (1.3.0).** Rama `asistente-analizador` en cada repositorio e instaladores en `asistente-analizador`. En cada uno: pestaña «Asistente», elegir fuente y objetivo, «Aprender» con la pista sonando y ver si lo que propone se parece a lo que harías tú. Probar «Aplicar todo», «Comparar con mi ajuste» y el modo alumno. Abrir una sesión de la 1.2.0: tiene que sonar igual.
+- **TxSound Rack 1.0.0 (nuevo, solo Pro).** Repositorio `txsound-rack`, instalador en `rack`. Añadir tres o cuatro módulos, arrastrarlos para cambiar el orden mientras suena, apagar uno y guardar la sesión. Carga los plugins TxSound Pro **instalados**, cada uno con su licencia; él no lleva ninguna. Probar que el Ducker recibe la llave desde Nuendo y desde Studio, y que la ventana crece y encoge bien al abrir el Asistente de un módulo. Automatiza 128 ajustes por módulo: a Channel Strip Pro, que tiene 240, no le llega.
+- **TxSound EQ Cloner 1.0.0 (nuevo, EDU y Pro).** Repositorio `txsound-eq-cloner`, instaladores en `eq-cloner`. Dos tomas de la misma voz con micros distintos: medir una como referencia (archivo o entrada lateral), la otra como pista, y escuchar si se parecen sin sonar artificial.
+- **TxSound Masterizador 1.0.0 (nuevo, EDU y Pro).** Repositorio `txsound-masterizador`, instaladores en `masterizador`. Con una promo, una cuña y una canción: elegir destino, reproducir entera, «Ajustar al objetivo» y comparar el resultado con tu medidor. Poner el nivel al que escuchas de verdad (medido con un sonómetro) y ver si lo que dice de los graves coincide con lo que oyes. Decir también si los objetivos −23, −18 y −14 llevan el techo que te piden (ahora, −1 dBTP en los tres).
+- **Studio 0.41.0, Asistente guiado (S7).** Instalador en `studio`. En la pantalla de inicio, «Guíame paso a paso» (o F1). Hacer entera la ruta de spot de TV y la de grabar una canción. Mirar si los textos dicen lo que tú le dirías a un alumno, si el aro naranja señala siempre el sitio correcto y si los pasos se marcan solos al hacerlos. Hay plantilla nueva, «Cuña de radio», a −18 LUFS.
+
+Reparto EDU/Pro de EQ Gráfica, EQ Cloner y Masterizador: `REPARTO-EDU-PRO.md` no los menciona, así que la tabla de su README es una propuesta.
+
 ## Tanda del 23 dic 2026: qué probar
 
 - **Studio 0.34.0 y Connect 0.8.0, talkback y vídeo.** Hacen falta las dos versiones. Con «TxSound Connect Envío» en la sesión y alguien conectado: hablar con F6, con el botón y desde la controladora, y preguntar si te oyen y si baja lo demás. Abrir la ventana de vídeo y comprobar que la ven en Dirección y en Locución. Solo se ha probado con micros y páginas simulados.
@@ -24,12 +36,10 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   3. Variantes del Channel Strip Pro: leer `docs/VARIANTES-PRO.md` del repositorio `txsound-channel-strip` y decidir nombres y cuáles sobran **antes de vender el Pro**.
   4. Smooth, DeNoise, Ducker, Medidor, Pitch y Trigger se abrían siempre a la mitad de su tamaño. Ya recuerdan el que se les da; en una sesión antigua hay que agrandarlos una última vez.
   5. El final de la demo solo se ha probado con licencias de prueba: el audio sale idéntico, bit a bit, antes y después, y la edición queda bloqueada.
-- **TxSound EQ Gráfica 1.0.0 (nuevo).** 32 bandas, con Asistente, modo alumno y Analizador. Falta crear en GitHub el repositorio `txsound-eq-grafica`: de momento está solo en este PC (`W:\CLAUDE\TxSound\txsound-eq-grafica`, rama `eq-grafica`). Probarla con música y con una locución, y ver si lo que propone el Asistente se parece a lo que harías tú.
+- **TxSound EQ Gráfica 1.0.0 (nuevo).** 32 bandas, con Asistente, modo alumno y Analizador. Repositorio `TxSound-Spain/txsound-eq-grafica`, rama `eq-grafica`. Probarla con música y con una locución, y ver si lo que propone el Asistente se parece a lo que harías tú.
 
-### Plugins: lo que el reparto pide y todavía no existe
+### Plugins: un cambio que conviene recordar
 
-- **TxSound Rack** aparece como ventaja del Pro, pero aún no está hecho.
-- **FX, Ducker, Trigger, Pitch y Medidor** no tienen Asistente ni Analizador, que el reparto da por hechos en todos.
 - **Trigger MIDI** es un plugin aparte, y el instalador EDU de Trigger ya no lo incluye.
 
 ## Resumen del 22 dic 2026: qué hay y qué probar
@@ -139,6 +149,16 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.41.0 — Asistente guiado (rama `b5-asistente-guiado`, 23 dic 2026)
+
+- **Cinco rutas:** spot de TV, cuña de radio, pódcast, grabar una canción y mezclar una canción. Empieza preguntando (qué material hay, quién graba, dónde se emite) y elige los pasos que tocan. Todo dentro de Studio, sin internet.
+- **Cada paso** dice qué hacer y por qué, dónde está en el menú, su tecla en el perfil elegido y cómo se llama en Pro Tools y en Nuendo. Un aro naranja señala el control; «Enséñame dónde está en el menú» abre el menú con esa orden elegida. Cambia solo entre Edición y Mezcla, y encuentra la Mezcla aunque esté en otra ventana.
+- **Se marca solo** al hacerlo: sesión creada, entrada elegida, pista armada, toma grabada, fundidos, inserts, llave, exportación… Lo que no se puede saber mirando la sesión lo decide el alumno con «Siguiente». Nunca hace el trabajo por él.
+- **La plantilla y la sonoridad** salen de las respuestas: por ejemplo, un spot para internet se entrega a −14 LUFS.
+- **Se guarda con la sesión:** al volver a abrirla sigue por donde iba.
+- **Plantilla nueva,** «Cuña de radio»: locución, efectos y música que baja sola con la voz.
+- Los textos están en `Resources/help/rutas.json` y se cambian sin tocar el código. Motor en `engine/Guide`, ventana en `ui/GuidePanel`. Pruebas: `TxStudioUiTests guia`, que recorre todas las rutas con todas las respuestas.
 
 ### 0.40.0 — Plugins: buscador, varias ventanas y básicos nuevos (rama `a6-plugins`, 23 dic 2026)
 

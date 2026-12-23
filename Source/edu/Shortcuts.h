@@ -64,7 +64,9 @@ namespace Cmd
         trackList, hideTracks, showAllTracks, importToNewTracks,
         closePluginWindows,
 
-        lastCommand = closePluginWindows      // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        guide,
+
+        lastCommand = guide                   // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

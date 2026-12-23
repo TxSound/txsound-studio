@@ -557,6 +557,8 @@ class MixerView::ChannelStrip : public juce::Component,
 public:
     ChannelStrip (AppContext& c, te::AudioTrack& t, std::function<void()> scan) : ctx (c), track (&t)
     {
+        getProperties().set ("txTrack", t.itemID.toString());       // para que el Asistente la encuentre
+
         for (int i = 0; i < TrackHelpers::maxInserts; ++i)
         {
             auto s = slots.add (new InsertSlot (ctx, i, false));

@@ -37,6 +37,8 @@ void HelpCatalog::tag (juce::Component& c, const juce::String& id)
     c.getProperties().set (helpProp, id);
 }
 
+bool HelpCatalog::isTagged (const juce::Component& c, const juce::String& id)      { return c.getProperties()[helpProp].toString() == id; }
+
 juce::String HelpCatalog::findTag (juce::Component* c)
 {
     for (; c != nullptr; c = c->getParentComponent())

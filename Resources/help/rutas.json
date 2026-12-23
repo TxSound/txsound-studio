@@ -1,0 +1,301 @@
+{
+  "pasos": {
+    "crear": {
+      "titulo": "Crea la sesión", "senala": "start.template", "hecho": "sesion",
+      "texto": "Ya está elegida la plantilla «{plantilla}». Escribe el nombre del trabajo y pulsa «Crear sesión».",
+      "porque": "La plantilla trae las pistas, los buses y la sonoridad de destino. Cada sesión es una carpeta con sus audios: para llevarla a otro equipo, copia la carpeta entera.",
+      "yaEsta": "Hay una sesión abierta. Si no es la de este trabajo, elige Archivo > Nueva sesión."
+    },
+    "tarjeta": {
+      "titulo": "Comprueba la tarjeta de sonido", "orden": "settings",
+      "texto": "En la pestaña Audio, elige tu tarjeta en entrada y salida. Para grabar, pon un búfer de 128 o 256 muestras.",
+      "porque": "Con el búfer pequeño te oyes sin retraso al grabar. Para mezclar conviene subirlo: el ordenador trabaja más desahogado."
+    },
+    "entrada": {
+      "titulo": "Elige la entrada del micro", "vista": "mezcla", "senala": "mix.input", "pista": "{voz}", "hecho": "entrada",
+      "texto": "En la pista «{voz}», elige en el desplegable de arriba la entrada de la tarjeta donde está el micro.",
+      "porque": "Una voz es una sola señal: se graba en una pista mono, con una entrada mono."
+    },
+    "armar": {
+      "titulo": "Arma la pista", "vista": "edicion", "senala": "track.arm", "pista": "{voz}", "hecho": "armada",
+      "texto": "Pulsa la R de «{voz}». Se pone roja y el medidor empieza a moverse cuando hablas.",
+      "porque": "Solo graban las pistas armadas. Así no pisas por error lo que ya tienes."
+    },
+    "nivel": {
+      "titulo": "Ajusta el nivel de grabación", "vista": "mezcla", "senala": "mix.meter", "pista": "{voz}",
+      "texto": "Lee el texto como lo vas a leer de verdad y mueve la ganancia de la tarjeta, no el fader. La voz debe moverse entre −18 y −10 dB, y los picos no pasar de −6.",
+      "porque": "El fader cambia lo que oyes, no lo que se graba. Si la entrada satura, la distorsión se queda en la toma y no se puede quitar."
+    },
+    "grabar": {
+      "titulo": "Graba", "vista": "edicion", "senala": "transport.record", "hecho": "grabado",
+      "texto": "Pulsa Grabar, espera un par de segundos en silencio y lee. Para acabar, pulsa Parar. Si te equivocas, sigue: repite la frase y corta luego.",
+      "porque": "Esos segundos de silencio son el ruido de la sala. Sirven para limpiar la voz con TxSound DeNoise y para rellenar huecos."
+    },
+    "limpiar": {
+      "titulo": "Corta lo que sobra", "vista": "edicion", "orden": "split", "senala": "edit.lane", "pista": "{voz}",
+      "texto": "Pon el cursor donde quieras cortar y elige Dividir. Selecciona el trozo que sobra y bórralo. Los bordes del clip también se arrastran.",
+      "porque": "Nada se borra del disco: si te pasas, tira del borde del clip y el audio vuelve."
+    },
+    "fundidos": {
+      "titulo": "Pon fundidos en los cortes", "vista": "edicion", "senala": "edit.lane", "pista": "{voz}", "hecho": "fundidos",
+      "texto": "Lleva el ratón a la esquina superior de un clip y arrastra hacia dentro. Con unas centésimas basta.",
+      "porque": "Un corte en seco puede dar un chasquido. El fundido lo evita y disimula el cambio de ruido de fondo."
+    },
+    "nivelar": {
+      "titulo": "Iguala el nivel de la voz", "vista": "edicion", "orden": "levelVoice", "senala": "edit.lane", "pista": "{voz}", "hecho": "nivelada",
+      "texto": "Selecciona los clips de voz y abre «Nivelar voz». Escucha el resultado y acepta.",
+      "porque": "Sube las palabras que se pierden y baja las que saltan, sin comprimir. Después, el compresor trabaja menos y suena más natural."
+    },
+    "eqVoz": {
+      "titulo": "Ecualiza la voz", "vista": "mezcla", "senala": "mix.insert", "pista": "{voz}", "hecho": "insert:ecualizador|eq",
+      "texto": "En el primer insert de «{voz}», busca «ecualizador». Corta por debajo de 80 Hz y, si suena a caja, baja 2 o 3 dB entre 200 y 400 Hz.",
+      "porque": "Ahí abajo no hay voz, solo golpes y aire acondicionado. Quita primero lo que molesta: si lo haces al revés, acabas subiéndolo todo."
+    },
+    "compVoz": {
+      "titulo": "Comprime la voz", "vista": "mezcla", "senala": "mix.insert", "pista": "{voz}", "hecho": "insert:compresor|comp|channel strip",
+      "texto": "En el insert siguiente, pon un compresor. Empieza con ratio 3:1 y baja el umbral hasta que reduzca de 3 a 6 dB en lo más fuerte.",
+      "porque": "La voz queda delante de la música todo el tiempo. Si oyes que «respira», has comprimido demasiado: sube el umbral."
+    },
+    "musica": {
+      "titulo": "Trae la música", "vista": "edicion", "orden": "importAudio", "senala": "track.header", "pista": "{musica}", "hecho": "clips:{musica}",
+      "texto": "Selecciona la pista «{musica}» e importa el archivo. También puedes arrastrarlo desde la carpeta hasta la pista.",
+      "porque": "El archivo se copia dentro de la sesión. Comprueba que tienes los derechos de esa música para lo que vas a hacer."
+    },
+    "ducking": {
+      "titulo": "Haz que la música baje con la voz", "vista": "mezcla", "senala": "mix.insert", "pista": "{musica}", "hecho": "llave",
+      "texto": "La plantilla pone TxSound Ducker en «{musica}» y le manda la voz. Ábrelo, reproduce y ajusta cuánto baja: entre 8 y 14 dB suele bastar.",
+      "porque": "La voz hace de llave: el Ducker la escucha y baja la música solo mientras se habla. Si no lo tienes instalado, hazlo a mano con la automatización del volumen."
+    },
+    "faders": {
+      "titulo": "Equilibra los niveles", "vista": "mezcla", "senala": "mix.fader", "pista": "{voz}",
+      "texto": "Baja todos los faders. Sube primero «{voz}» hasta que se oiga cómoda y después lo demás, de lo más importante a lo menos.",
+      "porque": "Si empiezas por lo principal, todo lo demás se ajusta a ello. Si la mezcla funciona a volumen bajo, funcionará en cualquier sitio."
+    },
+    "mono": {
+      "titulo": "Escucha en mono", "orden": "monitorMono", "senala": "monitor.mono",
+      "texto": "Pulsa Mono y vuelve a escuchar. Nada importante debe desaparecer. Púlsalo otra vez para volver al estéreo.",
+      "porque": "Muchos móviles y altavoces suenan en mono. Lo que se cancela ahí es un problema de fase. Este botón solo cambia tu escucha, no la mezcla."
+    },
+    "sonoridad": {
+      "titulo": "Mide la sonoridad", "vista": "mezcla", "senala": "mix.lufs",
+      "texto": "Reproduce la pieza entera, desde el principio, y mira el valor integrado. El destino es {lufs} LUFS.",
+      "porque": "LUFS mide lo fuerte que se oye, no los picos. Hay que medir la pieza completa: un trozo suelto da otro número."
+    },
+    "exportar": {
+      "titulo": "Exporta", "orden": "exportMix", "hecho": "exportado",
+      "texto": "Elige WAV de 24 bits, marca «Normalizar a sonoridad» en {lufs} LUFS y comprueba que el pico real no pase de {pico} dBTP.",
+      "porque": "Studio mide el archivo terminado y te dice cómo ha quedado. Es el dato que te pedirán en la entrega."
+    },
+    "comprobar": {
+      "titulo": "Escucha el archivo entregado",
+      "texto": "Abre el archivo exportado con otro reproductor y escúchalo entero, sin tocar nada. Fíjate en el principio, el final y los cortes.",
+      "porque": "Es el último filtro, y el que más fallos caza. Si puedes, escúchalo también en unos auriculares normales."
+    }
+  },
+
+  "rutas": [
+    {
+      "id": "spot", "nombre": "Spot de TV", "resumen": "Con vídeo y timecode, y entrega para emisión.",
+      "plantilla": "spot", "voz": "Locución", "musica": "Música", "sonoridad": [-23, -1, "Emisión TV, EBU R128 (-23 LUFS, -1 dBTP)"],
+      "preguntas": [
+        { "id": "partida", "texto": "¿Qué te han dado?", "opciones": [
+          { "id": "aaf", "texto": "Un AAF del montador", "nota": "Trae los audios colocados en su sitio. Suele venir con un vídeo." },
+          { "id": "video", "texto": "Un vídeo y audios sueltos", "nota": "Los colocarás tú con la imagen delante." },
+          { "id": "nada", "texto": "Solo quiero practicar", "nota": "Sin vídeo: la voz, la música y la entrega." } ] },
+        { "id": "voz", "texto": "¿Quién pone la locución?", "opciones": [
+          { "id": "grabar", "texto": "La grabo aquí", "nota": "Con un micro conectado a la tarjeta." },
+          { "id": "archivo", "texto": "Ya está grabada", "nota": "La importarás desde un archivo o viene en el AAF." } ] },
+        { "id": "destino", "texto": "¿Dónde se va a ver?", "opciones": [
+          { "id": "tv", "texto": "En televisión", "nota": "−23 LUFS, la norma europea EBU R128.", "sonoridad": [-23, -1, "Emisión TV, EBU R128 (-23 LUFS, -1 dBTP)"] },
+          { "id": "web", "texto": "En internet", "nota": "−14 LUFS, como las plataformas de vídeo.", "sonoridad": [-14, -1, "Internet (-14 LUFS)"] } ] }
+      ],
+      "pasos": [
+        "crear",
+        { "id": "tc", "titulo": "Comprueba el timecode", "orden": "sessionTimecode",
+          "texto": "Pregunta al montador a cuántos cuadros por segundo está la pieza y en qué TC empieza. En España, casi siempre a 25.",
+          "porque": "Si los cuadros por segundo no coinciden, el sonido se va separando de la imagen a lo largo de la pieza." },
+        { "id": "aaf", "titulo": "Importa el AAF", "orden": "importAaf", "hecho": "clips", "si": { "partida": "aaf" },
+          "texto": "Elige el archivo .aaf. Studio te enseña las pistas que trae y te deja elegir en qué TC empieza.",
+          "porque": "El AAF guarda la posición de cada clip, sus cortes y sus fundidos. Lo que el montador colocó sigue en su sitio." },
+        { "id": "video", "titulo": "Importa el vídeo", "orden": "importVideo", "hecho": "video", "si": { "partida": "aaf|video" },
+          "texto": "Elige el vídeo de referencia. Aparece en la pista de vídeo y en su ventana, que puedes llevar a otro monitor.",
+          "porque": "Mezclar viendo la imagen es la única forma de comprobar la sincronía. Si el archivo trae TC, se coloca solo." },
+        { "id": "sincro", "titulo": "Comprueba la sincronía", "vista": "edicion", "orden": "videoTimecode", "senala": "video.track", "si": { "partida": "aaf|video" },
+          "texto": "Activa el timecode sobre el vídeo y ve a un golpe claro: una puerta, una palmada, un labio que se cierra. El sonido debe caer en ese cuadro.",
+          "porque": "Un error de dos cuadros ya se nota en los labios. Es mejor verlo ahora que después de mezclar." },
+        { "id": "marcas", "titulo": "Marca los puntos importantes", "vista": "edicion", "orden": "addMarker", "senala": "marker.track", "hecho": "marcadores",
+          "texto": "Lleva el cursor al principio de la pieza, a la entrada de la voz y al cierre con el logotipo, y pon un marcador en cada uno.",
+          "porque": "Vas a volver a esos sitios muchas veces. Con marcadores, cada uno queda a una tecla." },
+        { "id": "tarjeta", "usa": "tarjeta", "si": { "voz": "grabar" } },
+        { "id": "entrada", "usa": "entrada", "si": { "voz": "grabar" } },
+        { "id": "armar", "usa": "armar", "si": { "voz": "grabar" } },
+        { "id": "nivel", "usa": "nivel", "si": { "voz": "grabar" } },
+        { "id": "grabar", "usa": "grabar", "si": { "voz": "grabar" } },
+        { "id": "traerVoz", "titulo": "Coloca la locución", "vista": "edicion", "orden": "importAudio", "senala": "track.header", "pista": "{voz}", "hecho": "clips:{voz}", "si": { "voz": "archivo", "partida": "video|nada" },
+          "texto": "Selecciona la pista «{voz}», pon el cursor donde debe entrar e importa el archivo.",
+          "porque": "El clip cae donde está el cursor. Para ajustarlo al cuadro, muévelo o escribe su TC en la barra de arriba." },
+        "limpiar", "fundidos", "nivelar", "eqVoz", "compVoz",
+        { "id": "musica", "usa": "musica", "si": { "partida": "video|nada" } },
+        "ducking", "faders", "mono", "sonoridad",
+        { "id": "stems", "titulo": "Prepara los stems", "vista": "mezcla", "senala": "mix.output", "pista": "{voz}",
+          "texto": "Comprueba que cada pista sale por su bus: la voz por «Stem Voces», la música por «Stem Música» y los efectos por «Stem Efectos».",
+          "porque": "Con los stems se puede hacer otra versión, por ejemplo en otro idioma, sin volver a mezclar. Muchas agencias los piden." },
+        "exportar", "comprobar"
+      ]
+    },
+
+    {
+      "id": "cuna", "nombre": "Cuña de radio", "resumen": "Voz, música y efectos en 20 o 30 segundos.",
+      "plantilla": "cuna", "voz": "Locución", "musica": "Música", "sonoridad": [-18, -1, "Cuña de radio (-18 LUFS)"],
+      "preguntas": [
+        { "id": "voz", "texto": "¿Quién pone la voz?", "opciones": [
+          { "id": "grabar", "texto": "La grabo aquí", "nota": "Con un micro conectado a la tarjeta." },
+          { "id": "archivo", "texto": "Ya está grabada", "nota": "La importarás desde un archivo." } ] },
+        { "id": "efectos", "texto": "¿Lleva efectos de sonido?", "opciones": [
+          { "id": "si", "texto": "Sí", "nota": "Una puerta, un coche, un golpe de cierre." },
+          { "id": "no", "texto": "No, solo voz y música" } ] }
+      ],
+      "pasos": [
+        "crear",
+        { "id": "duracion", "titulo": "Marca la duración", "vista": "edicion", "orden": "displayMinSec", "senala": "transport.counter",
+          "texto": "Pon el contador en minutos y segundos. Haz clic en él, escribe la duración que te han pedido y deja ahí un marcador.",
+          "porque": "En radio se paga por segundos. Una cuña de 20 que dura 21 no se emite." },
+        { "id": "tarjeta", "usa": "tarjeta", "si": { "voz": "grabar" } },
+        { "id": "entrada", "usa": "entrada", "si": { "voz": "grabar" } },
+        { "id": "armar", "usa": "armar", "si": { "voz": "grabar" } },
+        { "id": "nivel", "usa": "nivel", "si": { "voz": "grabar" } },
+        { "id": "grabar", "usa": "grabar", "si": { "voz": "grabar" } },
+        { "id": "traerVoz", "titulo": "Trae la voz", "vista": "edicion", "orden": "importAudio", "senala": "track.header", "pista": "{voz}", "hecho": "clips:{voz}", "si": { "voz": "archivo" },
+          "texto": "Selecciona la pista «{voz}» e importa el archivo.",
+          "porque": "Si el archivo es estéreo y la pista mono, Studio lo convierte: no hace falta prepararlo antes." },
+        "limpiar",
+        { "id": "ritmo", "titulo": "Ajusta el ritmo", "vista": "edicion", "orden": "nudgeLeft", "senala": "edit.nudge",
+          "texto": "Acerca las frases hasta que el texto quepa en su tiempo. Selecciona un clip y muévelo a pequeños pasos.",
+          "porque": "Quitar silencios suena más natural que acelerar la voz. Deja un respiro antes del nombre de la marca." },
+        "fundidos", "nivelar", "eqVoz", "compVoz", "musica",
+        { "id": "efectos", "titulo": "Coloca los efectos", "vista": "edicion", "orden": "importAudio", "senala": "track.header", "pista": "Efectos", "hecho": "clips:Efectos", "si": { "efectos": "si" },
+          "texto": "Selecciona la pista «Efectos», pon el cursor donde quieras el sonido e importa el archivo.",
+          "porque": "En radio no hay imagen: el efecto cuenta dónde estamos. Con uno o dos bien puestos basta." },
+        "ducking", "faders", "mono", "sonoridad", "exportar", "comprobar"
+      ]
+    },
+
+    {
+      "id": "podcast", "nombre": "Pódcast", "resumen": "Una o dos voces, con sintonía.",
+      "plantilla": "podcast", "voz": "Locutor 1", "musica": "Música", "sonoridad": [-16, -1, "Podcast (-16 LUFS)"],
+      "preguntas": [
+        { "id": "voz", "texto": "¿Cómo vas a grabar?", "opciones": [
+          { "id": "grabar", "texto": "Lo grabo aquí", "nota": "Cada persona con su micro y en su pista." },
+          { "id": "archivo", "texto": "Ya está grabado", "nota": "Importarás un archivo por persona." } ] },
+        { "id": "gente", "texto": "¿Cuántas personas hablan?", "opciones": [
+          { "id": "una", "texto": "Una" },
+          { "id": "dos", "texto": "Dos", "nota": "Lo mejor es un micro por persona." } ] }
+      ],
+      "pasos": [
+        "crear",
+        { "id": "tarjeta", "usa": "tarjeta", "si": { "voz": "grabar" } },
+        { "id": "entrada", "usa": "entrada", "si": { "voz": "grabar" } },
+        { "id": "entrada2", "titulo": "Y la del segundo micro", "vista": "mezcla", "senala": "mix.input", "pista": "Locutor 2", "si": { "voz": "grabar", "gente": "dos" },
+          "texto": "En «Locutor 2», elige la otra entrada. Cada persona debe mover solo su medidor.",
+          "porque": "Con cada voz en su pista podrás quitar una tos sin tocar lo que dice el otro." },
+        { "id": "armar", "usa": "armar", "si": { "voz": "grabar" } },
+        { "id": "nivel", "usa": "nivel", "si": { "voz": "grabar" } },
+        { "id": "grabar", "usa": "grabar", "si": { "voz": "grabar" } },
+        { "id": "traerVoz", "titulo": "Trae las voces", "vista": "edicion", "orden": "importAudio", "senala": "track.header", "pista": "{voz}", "hecho": "clips:{voz}", "si": { "voz": "archivo" },
+          "texto": "Selecciona «{voz}» e importa su archivo. Haz lo mismo con cada persona, todos desde el principio de la sesión.",
+          "porque": "Si los archivos empezaron a grabarse a la vez, al colocarlos en el mismo punto quedan sincronizados." },
+        { "id": "marcas", "titulo": "Marca lo que hay que quitar", "vista": "edicion", "orden": "addMarker", "senala": "marker.track", "hecho": "marcadores",
+          "texto": "Escúchalo entero una vez y pon un marcador en cada fallo, repetición o parte aburrida. No cortes todavía.",
+          "porque": "Primero se decide qué se cuenta y después se corta. Si lo haces a la vez, tardas el doble." },
+        "limpiar", "fundidos", "nivelar", "eqVoz", "compVoz", "musica", "ducking", "faders", "sonoridad", "exportar", "comprobar"
+      ]
+    },
+
+    {
+      "id": "cancion", "nombre": "Grabar una canción", "resumen": "Con claqueta o sobre una base, por tomas.",
+      "plantilla": "banda", "voz": "Voz", "musica": "Guitarra 1", "sonoridad": [-14, -1, "Música en plataformas (-14 LUFS)"],
+      "preguntas": [
+        { "id": "base", "texto": "¿Qué vas a grabar?", "opciones": [
+          { "id": "banda", "texto": "Los instrumentos y la voz", "nota": "Con metrónomo, pista a pista.", "plantilla": "banda" },
+          { "id": "base", "texto": "Mi voz sobre una base", "nota": "Ya tienes la música en un archivo.", "plantilla": "voz" } ] },
+        { "id": "tomas", "texto": "¿Cómo quieres grabar la voz?", "opciones": [
+          { "id": "ciclo", "texto": "Varias tomas seguidas del mismo trozo", "nota": "Luego eliges lo mejor de cada una." },
+          { "id": "entera", "texto": "De una vez, de principio a fin" } ] }
+      ],
+      "pasos": [
+        "crear", "tarjeta",
+        { "id": "tempo", "titulo": "Pon el tempo", "senala": "transport.tempo", "vista": "edicion", "si": { "base": "banda" },
+          "texto": "Haz clic en el tempo y escribe los pulsos por minuto de la canción.",
+          "porque": "Con el tempo puesto, los compases de la regla coinciden con la música y cortar o repetir partes es fácil." },
+        { "id": "click", "titulo": "Enciende el metrónomo", "senala": "transport.click", "vista": "edicion", "orden": "toggleClick", "hecho": "claqueta", "si": { "base": "banda" },
+          "texto": "Actívalo y reproduce para oírlo. Quien toque debe llevar auriculares cerrados.",
+          "porque": "Si el metrónomo se cuela en el micro, no se puede quitar después." },
+        { "id": "base", "titulo": "Trae la base", "vista": "edicion", "orden": "importToNewTracks", "hecho": "clips", "si": { "base": "base" },
+          "texto": "Importa la base: se crea una pista para ella. Colócala al principio de la sesión.",
+          "porque": "Grabarás encima sin tocarla. Baja su fader si necesitas oírte mejor." },
+        { "id": "instrumentos", "titulo": "Graba los instrumentos", "vista": "edicion", "senala": "track.arm", "pista": "Bajo", "hecho": "grabado", "si": { "base": "banda" },
+          "texto": "De uno en uno: elige su entrada en el Mezclador, arma su pista con la R, ajusta el nivel y graba. Empieza por la batería o por una guitarra de guía.",
+          "porque": "El ritmo es la base: si los demás tocan encima de algo firme, todo encaja." },
+        "entrada", "armar",
+        { "id": "auriculares", "titulo": "Prepara la escucha del cantante", "vista": "mezcla", "senala": "mix.send", "pista": "{voz}",
+          "texto": "Dale un poco de reverb a la voz por el envío y equilibra la base. Pregúntale si se oye bien.",
+          "porque": "Quien se oye a gusto canta mejor. La reverb está solo en la escucha: la toma se graba limpia." },
+        "nivel",
+        { "id": "ciclo", "titulo": "Marca el trozo y enciende el ciclo", "vista": "edicion", "senala": "transport.loop", "orden": "toggleLoop", "hecho": "ciclo", "si": { "tomas": "ciclo" },
+          "texto": "Arrastra en la regla para marcar la estrofa, con un par de compases de margen, y enciende el ciclo.",
+          "porque": "En cada vuelta se graba una toma nueva, sin parar. El cantante repite sin perder la concentración." },
+        "grabar",
+        { "id": "elegir", "titulo": "Elige lo mejor de cada toma", "vista": "edicion", "senala": "edit.lane", "pista": "{voz}", "si": { "tomas": "ciclo" },
+          "texto": "Clic derecho en el clip y muestra las tomas. Escucha cada una y arrastra sobre el trozo que prefieras: pasa a sonar.",
+          "porque": "La toma perfecta casi no existe. Se construye con las mejores frases, y nadie nota las uniones." },
+        "limpiar", "fundidos", "nivelar", "eqVoz", "compVoz", "faders", "sonoridad", "exportar", "comprobar"
+      ]
+    },
+
+    {
+      "id": "mezcla", "nombre": "Mezclar una canción", "resumen": "Ya tienes las pistas grabadas.",
+      "plantilla": "mezcla", "voz": "Voz", "musica": "Teclados", "sonoridad": [-14, -1, "Música en plataformas (-14 LUFS)"],
+      "preguntas": [
+        { "id": "partida", "texto": "¿Cómo tienes las pistas?", "opciones": [
+          { "id": "sueltas", "texto": "Un archivo por instrumento", "nota": "Un multipista exportado de otro programa." },
+          { "id": "sesion", "texto": "Grabadas en Studio", "nota": "Abre esa sesión antes de seguir." } ] }
+      ],
+      "pasos": [
+        { "id": "crear", "usa": "crear", "si": { "partida": "sueltas" } },
+        { "id": "abrir", "titulo": "Abre tu sesión", "senala": "start.recent", "hecho": "sesion", "si": { "partida": "sesion" },
+          "texto": "Elígela en «Sesiones recientes» o búscala con «Abrir otra sesión…».",
+          "porque": "Antes de mezclar, guarda una copia de la carpeta de la sesión. Así siempre podrás volver a la grabación.",
+          "yaEsta": "Hay una sesión abierta. Si es la que quieres mezclar, sigue." },
+        { "id": "importar", "titulo": "Importa las pistas", "vista": "edicion", "orden": "importToNewTracks", "hecho": "clips", "si": { "partida": "sueltas" },
+          "texto": "Lleva el cursor al principio y elige todos los archivos a la vez: se crea una pista para cada uno. También puedes arrastrar cada archivo a la pista de la plantilla que le toca.",
+          "porque": "Los archivos de un multipista duran lo mismo y empiezan en el mismo punto. Juntos al principio, quedan sincronizados." },
+        { "id": "orden", "titulo": "Ordena la sesión", "vista": "edicion", "senala": "track.header",
+          "texto": "Pon nombre y color a cada pista y agrúpalas: batería, bajo, guitarras, teclados y voces. Arrastra las cabeceras para moverlas.",
+          "porque": "Mezclar es decidir rápido. Si buscas una pista cada vez, pierdes el hilo de lo que estabas oyendo." },
+        { "id": "ganancia", "titulo": "Iguala los niveles de partida", "vista": "edicion", "senala": "info.gain",
+          "texto": "Con los faders a 0, selecciona cada clip y ajusta su ganancia hasta que el medidor se mueva alrededor de −18 dB.",
+          "porque": "Con todas las pistas a un nivel parecido, los faders quedan cerca del 0, donde son más precisos, y el master no satura." },
+        { "id": "faders", "titulo": "Mezcla solo con los faders", "vista": "mezcla", "senala": "mix.fader", "pista": "{voz}",
+          "texto": "Sin plugins. Baja todo y sube por orden: bombo y bajo, voz, y el resto alrededor. Dedícale tiempo.",
+          "porque": "La mayor parte de una mezcla son los niveles. Los plugins arreglan lo que los faders no pueden." },
+        { "id": "pan", "titulo": "Reparte a izquierda y derecha", "vista": "mezcla", "senala": "mix.pan", "pista": "Guitarras",
+          "texto": "Deja en el centro bombo, caja, bajo y voz. Abre a los lados guitarras, teclados y coros.",
+          "porque": "Dos instrumentos en la misma zona se tapan. Si los separas, se oyen los dos sin subirlos." },
+        "mono",
+        { "id": "eq", "titulo": "Haz sitio con el ecualizador", "vista": "mezcla", "senala": "mix.insert", "pista": "Guitarras", "hecho": "insert:ecualizador|eq",
+          "texto": "Pon un ecualizador donde dos cosas se tapen. Quita graves de guitarras y teclados por debajo de 100 Hz para dejárselos al bajo.",
+          "porque": "Ecualiza con toda la mezcla sonando. En solo, una pista puede sonar bien y no encajar." },
+        { "id": "comp", "titulo": "Controla la dinámica", "vista": "mezcla", "senala": "mix.insert", "pista": "{voz}", "hecho": "insert:compresor|comp|channel strip",
+          "texto": "Pon un compresor en la voz y en el bajo. Con 3 a 6 dB de reducción en lo más fuerte suele bastar.",
+          "porque": "Son las dos pistas que deben oírse siempre. Compara con y sin él al mismo volumen: lo más fuerte siempre parece mejor." },
+        { "id": "reverb", "titulo": "Pon espacio con la reverb", "vista": "mezcla", "senala": "mix.send", "pista": "{voz}", "hecho": "envio",
+          "texto": "Envía a la pista «Reverb» la voz, la caja y los coros. Sube el envío hasta oírla y bájalo un poco.",
+          "porque": "Una sola reverb para todos los pone en la misma sala. En la pista FX va al 100 %: la cantidad la decide el envío." },
+        { "id": "auto", "titulo": "Automatiza los cambios", "vista": "edicion", "senala": "auto.show", "pista": "{voz}", "orden": "toggleAutoLanes",
+          "texto": "Muestra el carril de volumen de la voz y sube las palabras que se pierdan. Sube un poco los estribillos.",
+          "porque": "Una mezcla quieta cansa. Con cambios de 1 o 2 dB, la canción se mueve sin que nadie sepa por qué." },
+        "sonoridad", "exportar", "comprobar"
+      ]
+    }
+  ]
+}

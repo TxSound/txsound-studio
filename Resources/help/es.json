@@ -2,6 +2,7 @@
   "modules": {},
   "params": {},
   "studio": {
+    "guide.panel":      { "t": "Asistente guiado", "x": "Dime qué quieres hacer y te llevo paso a paso: qué botón pulsar, dónde está y por qué. Funciona sin internet. Con F1 se abre y se cierra, y cada sesión recuerda por dónde ibas.", "pt": "No tiene equivalente", "nu": "No tiene equivalente" },
     "start.new":        { "t": "Nueva sesión", "x": "Cada sesión tiene su carpeta, con el archivo de la sesión, las grabaciones (Audio), las exportaciones y las copias automáticas.", "pt": "Dashboard (File > Create New)", "nu": "Hub / Asistente de proyecto" },
     "start.template":   { "t": "Plantilla", "x": "Con qué pistas y enrutamiento empieza la sesión, y a qué sonoridad exporta. Spot de TV trae grupos de stems y la música baja sola con la voz (TxSound Ducker). Después puedes cambiarlo todo.", "pt": "Session Template", "nu": "Plantilla de proyecto" },
     "start.folder":     { "t": "Guardar en", "x": "Carpeta donde se crean las sesiones nuevas. Studio la recuerda.", "pt": "Location (Dashboard)", "nu": "Carpeta de proyecto" },

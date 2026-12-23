@@ -102,6 +102,9 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
         }
     }
     addAndMakeVisible (rateBox);
+    guideButton.onClick = [this] { if (onGuide) onGuide(); };
+    HelpCatalog::tag (guideButton, "guide.panel");
+    addAndMakeVisible (guideButton);
     HelpCatalog::tag (*this, "start.new");
     HelpCatalog::tag (templateBox, "start.template");
     HelpCatalog::tag (templateInfo, "start.template");
@@ -164,6 +167,13 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
     addAndMakeVisible (recentList);
 
     refresh();
+}
+
+void StartScreen::chooseTemplate (const juce::String& templateId)
+{
+    for (size_t i = 0; i < Templates::getAll().size(); ++i)
+        if (Templates::getAll()[i].id == templateId)
+            templateBox.setSelectedId ((int) i + 1, juce::sendNotificationSync);
 }
 
 void StartScreen::updateTemplateInfo()
@@ -261,6 +271,7 @@ juce::Rectangle<int> StartScreen::rightPanel() const
 
 void StartScreen::resized()
 {
+    guideButton.setBounds (getLocalBounds().reduced (40, 30).removeFromTop (90).removeFromRight (190).withSizeKeepingCentre (190, 36));
     auto l = leftPanel().reduced (24, 20);
     const bool compact = l.getHeight() < 480;       // ventana pequena o proyector: que quepa la descripcion de la plantilla
     const int gap = compact ? 6 : 12;

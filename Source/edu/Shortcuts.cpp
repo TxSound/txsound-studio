@@ -47,6 +47,7 @@ namespace
             { Cmd::waveTaller,      KP (KP::upKey, ctrl | alt, 0) },
             { Cmd::waveShorter,     KP (KP::downKey, ctrl | alt, 0) },
             { Cmd::talkback,        KP (KP::F6Key) },
+            { Cmd::guide,           KP (KP::F1Key) },
             { Cmd::copy,            KP ('c', ctrl, 0) },
             { Cmd::cut,             KP ('x', ctrl, 0) },
             { Cmd::paste,           KP ('v', ctrl, 0) },

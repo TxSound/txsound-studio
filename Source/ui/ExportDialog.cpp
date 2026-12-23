@@ -1,4 +1,5 @@
 #include "ExportDialog.h"
+#include "engine/Guide.h"
 #include "engine/Markers.h"
 #include "engine/Routing.h"
 #include "engine/Templates.h"
@@ -463,6 +464,9 @@ bool ExportComponent::runJob (const Exporter::Job& j)
 
     if (! r.files.empty())
         reveal = r.files.front().file;
+
+    if (r.ok)
+        Guide::exported (*e);
 
     if (j.id.isNotEmpty())
         status[j.id] = r.ok ? T ("Hecho") : r.cancelled ? T ("Cancelado") : T ("Error");

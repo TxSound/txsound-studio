@@ -410,6 +410,7 @@ public:
     TrackHeader (EditView& o, te::AudioTrack& t) : owner (o), track (&t)
     {
         HelpCatalog::tag (*this, "track.header");
+        getProperties().set ("txTrack", t.itemID.toString());       // para que el Asistente la encuentre
 
         name.setText (t.getName(), juce::dontSendNotification);
         name.setEditable (false, true, false);

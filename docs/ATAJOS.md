@@ -24,6 +24,8 @@ En `Source/edu/Shortcuts.cpp`, la primera parte de cada perfil es lo que sale en
   Ctrl+Inicio y Ctrl+Fin. Además, con el perfil de Pro Tools A y S (Trim Start / End to Insertion, con Keyboard Focus) y con el de Cubase / Nuendo
   E, D y L. Las de estos dos perfiles las confirma Chema con los programas delante.
 
+- **Todos (0.41):** F1 abre y cierra el Asistente guiado.
+
 ## Corregido al revisar (respecto a la 0.10.0)
 
 - Reaper: Inicio vuelve al principio (era Ctrl+Inicio); Re Pág y Av Pág cambian la altura de las pistas; Ctrl+Av Pág ve toda la sesión;

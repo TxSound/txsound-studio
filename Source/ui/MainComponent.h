@@ -8,6 +8,7 @@
 #include "Dialogs.h"
 #include "FloatingWindow.h"
 #include "VideoWindow.h"
+#include "GuidePanel.h"
 
 namespace txs
 {
@@ -57,6 +58,10 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void timerCallback() override;
     void showMixer (bool);
+    void showGuide (bool);          // Asistente guiado; se recuerda si estaba abierto
+    GuidePanel::Host guideHost();
+    int menuOf (juce::CommandID, juce::String* path = nullptr);     // en que menu esta; -1: en ninguno
+    juce::Component* menuBar() const;
     void setMixerDetached (bool);   // Mezcla en su propia ventana (otro monitor)
     void updateMixerWindow();
     void showVideo (bool);          // se recuerda si estaba abierta
@@ -85,6 +90,8 @@ private:
     MixerView mixerView { ctx };
     HelpBar helpBar { ctx };
     StartScreen startScreen { ctx };
+    GuidePanel guide { ctx, *this, guideHost() };
+    bool guideShown = false;
     juce::TooltipWindow tooltips { this, 600 };
 
     bool mixerShown = false;

@@ -20,6 +20,9 @@ public:
     std::function<void (const juce::String& name, const juce::String& templateId,
                         const juce::String& rateId, const juce::String& startTc)> onCreate;
     std::function<void (const juce::File&)> onOpen;
+    std::function<void()> onGuide;
+
+    void chooseTemplate (const juce::String& templateId);       // desde el Asistente guiado
 
 private:
     int getNumRows() override;
@@ -39,6 +42,7 @@ private:
     juce::ComboBox templateBox;
     juce::TextButton locationButton { T ("Cambiar…") };
     std::shared_ptr<juce::FileChooser> locationChooser;
+    juce::TextButton guideButton { T ("Guíame paso a paso") };
     juce::TextButton createButton { T ("Crear sesión") }, openButton { T ("Abrir otra sesión…") },
                      openRecentButton { T ("Abrir") };
     juce::ListBox recentList;

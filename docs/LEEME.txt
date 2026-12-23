@@ -11,7 +11,8 @@ Primeros pasos
    En la misma pestaña decides qué entradas son pares estéreo.
 3. Archivo > Ajustes > Plugins: pulsa "Options > Scan for new or updated VST3 plug-ins"
    para encontrar tus plugins (incluidos los de TxSound).
-4. Crea una sesión desde una plantilla y graba.
+4. Crea una sesión desde una plantilla y graba. Si es tu primera vez, pulsa "Guíame paso a paso"
+   (o F1): te pregunta qué quieres hacer y te lleva botón a botón.
 
 Las sesiones se guardan en Documentos\TxSound Studio\Sesiones\<nombre>\ (se puede cambiar en
 la pantalla de inicio), con las grabaciones en Audio, las exportaciones en Exportaciones y las
@@ -22,6 +23,7 @@ Plantillas
 - Spot de TV: Totales, Locución, Efectos y Música, cada uno con su stem. La Música lleva
   TxSound Ducker y baja sola cuando suenan la Locución o los Totales. Exporta a -23 LUFS.
 - Podcast: dos locutores y música, que también baja sola.
+- Cuña de radio: Locución, Efectos y Música, que baja sola. Exporta a -18 LUFS.
 - Banda y Mezcla musical: carpetas de pistas y reverb y delay por envío.
 - Voz y Sesión vacía.
 Para el ducking hace falta TxSound Ducker instalado y encontrado en Ajustes > Plugins.

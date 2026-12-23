@@ -27,6 +27,7 @@ public:
 
     static void tag (juce::Component&, const juce::String& id);
     static juce::String findTag (juce::Component*);
+    static bool isTagged (const juce::Component&, const juce::String& id);      // el mismo, no el de quien lo contiene
 
 private:
     juce::var root;

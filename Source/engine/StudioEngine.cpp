@@ -105,7 +105,8 @@ namespace
 
         void showInfoMessage (const juce::String& message) override
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, TXSTUDIO_PRODUCT_NAME, message);
+            // Con respuesta, aunque no haga nada: sin ella JUCE se queda aqui esperando a que se cierre
+            juce::AlertWindow::showAsync (juce::MessageBoxOptions::makeOptionsOk (juce::MessageBoxIconType::InfoIcon, TXSTUDIO_PRODUCT_NAME, message), [] (int) {});
         }
 
     private:

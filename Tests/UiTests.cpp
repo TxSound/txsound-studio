@@ -47,6 +47,7 @@
 using namespace txs;
 
 void crearDemo (const juce::File&);
+int pruebasGuia (const juce::File& capturas);          // GuiaTests.cpp (Asistente guiado)
 
 namespace
 {
@@ -114,6 +115,8 @@ int main (int argc, char** argv)
         std::_Exit (3);
     });
     juce::ScopedJuceInitialiser_GUI init;
+    if (argc > 1 && juce::String (argv[1]) == "guia")
+        return pruebasGuia (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
     const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("txstudio-pruebas-interfaz-" + juce::Uuid().toString());
     crearDemo (dir);
     const juce::File capturas (argc > 1 ? juce::File (juce::String::fromUTF8 (argv[1])) : juce::File());

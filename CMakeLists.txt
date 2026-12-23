@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.40.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.41.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -112,7 +112,8 @@ txs_recurso_al_dia(TxStudio)
 
 juce_add_binary_data(TxStudioData
     SOURCES
-        Resources/help/es.json)
+        Resources/help/es.json
+        Resources/help/rutas.json)
 
 # Edicion y grabacion (S2c): sin interfaz, tambien en las pruebas del motor
 set(TXSTUDIO_S2C_SOURCES
@@ -149,6 +150,7 @@ set(TXSTUDIO_S2C_SOURCES
     Source/engine/Takes.cpp)
 
 set(TXSTUDIO_APP_SOURCES
+    Source/engine/Guide.cpp
     Source/engine/StudioEngine.cpp
     Source/engine/MeterTapPlugin.cpp
     Source/engine/TrackHelpers.cpp
@@ -185,6 +187,7 @@ set(TXSTUDIO_APP_SOURCES
     Source/ui/PluginWindow.cpp
     Source/ui/PluginPicker.cpp
     Source/ui/BasicEditor.cpp
+    Source/ui/GuidePanel.cpp
     Source/ui/Dialogs.cpp
     Source/ui/AggregatePanel.cpp
     Source/ui/VoiceLevelPanel.cpp
@@ -309,7 +312,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     # Interfaz completa con raton simulado dentro del programa (ventana fuera de la pantalla)
     juce_add_console_app(TxStudioUiTests PRODUCT_NAME "TxStudioUiTests")
     txs_recurso_al_dia(TxStudioUiTests)
-    target_sources(TxStudioUiTests PRIVATE Tests/UiTests.cpp Tests/EdicionTests.cpp ${TXSTUDIO_APP_SOURCES})
+    target_sources(TxStudioUiTests PRIVATE Tests/UiTests.cpp Tests/GuiaTests.cpp Tests/EdicionTests.cpp ${TXSTUDIO_APP_SOURCES})
     target_include_directories(TxStudioUiTests PRIVATE Source common/Source)
     target_compile_definitions(TxStudioUiTests PRIVATE ${_txdefs} JUCE_ASIO=0)
     if(MSVC)    # simbolos: si se cierra de golpe, la pila dice donde
@@ -325,5 +328,6 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     txs_ffmpeg(TxStudioUiTests)
     target_link_libraries(TxStudioUiTests PRIVATE txs_libaaf)
     add_test(NAME TxStudioUiTests COMMAND TxStudioUiTests)
+    add_test(NAME TxStudioGuideTests COMMAND TxStudioUiTests guia)
     set_tests_properties(TxStudioUiTests PROPERTIES RUN_SERIAL TRUE)
 endif()
