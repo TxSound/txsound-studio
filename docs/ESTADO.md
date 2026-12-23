@@ -15,9 +15,9 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
 
 ## Tanda B: qué probar
 
-Los instaladores están en `W:\CLAUDE\TxSound\Instaladores`. Nada está instalado ni en `main`. Para dar licencias del EQ Cloner y del Masterizador hace falta la app «TxSound Licencias» nueva. Está solo en `Instaladores\licencias`, nunca junto a instaladores que se puedan repartir.
+Los instaladores están en `W:\CLAUDE\TxSound\Instaladores`: una carpeta por producto con su última versión, y las demás en su subcarpeta `anteriores`. Lo mantiene `herramientas\ordenar-instaladores.ps1`. Nada está en `main`. Para dar licencias del EQ Cloner y del Masterizador hace falta la app «TxSound Licencias» nueva. Está solo en `Instaladores\licencias`, nunca junto a instaladores que se puedan repartir.
 
-- **Asistente y Analizador en FX, Ducker, Trigger, Pitch y Medidor de Entrega (1.3.0).** Rama `asistente-analizador` en cada repositorio e instaladores en `asistente-analizador`. En cada uno: pestaña «Asistente», elegir fuente y objetivo, «Aprender» con la pista sonando y ver si lo que propone se parece a lo que harías tú. Probar «Aplicar todo», «Comparar con mi ajuste» y el modo alumno. Abrir una sesión de la 1.2.0: tiene que sonar igual.
+- **Asistente y Analizador en FX, Ducker, Trigger, Pitch y Medidor de Entrega (1.3.0).** Rama `asistente-analizador` en cada repositorio e instaladores en `fx`, `ducker`, `trigger`, `pitch` y `medidor-entrega`. En cada uno: pestaña «Asistente», elegir fuente y objetivo, «Aprender» con la pista sonando y ver si lo que propone se parece a lo que harías tú. Probar «Aplicar todo», «Comparar con mi ajuste» y el modo alumno. Abrir una sesión de la 1.2.0: tiene que sonar igual.
 - **TxSound Rack 1.0.0 (nuevo, solo Pro).** Repositorio `txsound-rack`, instalador en `rack`. Añadir tres o cuatro módulos, arrastrarlos para cambiar el orden mientras suena, apagar uno y guardar la sesión. Carga los plugins TxSound Pro **instalados**, cada uno con su licencia; él no lleva ninguna. Probar que el Ducker recibe la llave desde Nuendo y desde Studio, y que la ventana crece y encoge bien al abrir el Asistente de un módulo. Automatiza 128 ajustes por módulo: a Channel Strip Pro, que tiene 240, no le llega.
 - **TxSound EQ Cloner 1.0.0 (nuevo, EDU y Pro).** Repositorio `txsound-eq-cloner`, instaladores en `eq-cloner`. Dos tomas de la misma voz con micros distintos: medir una como referencia (archivo o entrada lateral), la otra como pista, y escuchar si se parecen sin sonar artificial.
 - **TxSound Masterizador 1.0.0 (nuevo, EDU y Pro).** Repositorio `txsound-masterizador`, instaladores en `masterizador`. Con una promo, una cuña y una canción: elegir destino, reproducir entera, «Ajustar al objetivo» y comparar el resultado con tu medidor. Poner el nivel al que escuchas de verdad (medido con un sonómetro) y ver si lo que dice de los graves coincide con lo que oyes. Decir también si los objetivos −23, −18 y −14 llevan el techo que te piden (ahora, −1 dBTP en los tres).
@@ -30,7 +30,7 @@ Reparto EDU/Pro de EQ Gráfica, EQ Cloner y Masterizador: `REPARTO-EDU-PRO.md` n
 - **Studio 0.34.0 y Connect 0.8.0, talkback y vídeo.** Hacen falta las dos versiones. Con «TxSound Connect Envío» en la sesión y alguien conectado: hablar con F6, con el botón y desde la controladora, y preguntar si te oyen y si baja lo demás. Abrir la ventana de vídeo y comprobar que la ven en Dirección y en Locución. Solo se ha probado con micros y páginas simulados.
 - **Studio 0.33.0, importar AAF.** Un AAF real de Premiere, siguiendo `docs/PROBAR-AAF.md`: comparar tres puntos (principio, mitad y final), los fundidos y las ganancias. Solo se ha probado con los AAF de ejemplo de LibAAF.
 - **Studio 0.32.0, LUFS de un clip mono.** Normalizar una locución mono a −23 en Studio y en Nuendo: el nivel del clip tiene que quedar igual. Con «Como suenan en la mezcla», 3 dB más bajo.
-- **Plugins, reparto EDU/Pro (1.2.0; DeNoise 1.3.0; rama `reparto-edu-pro` en cada repositorio).** Instaladores en `Instaladores\reparto-edu-pro`.
+- **Plugins, reparto EDU/Pro (1.2.0; DeNoise 1.3.0; rama `reparto-edu-pro` en cada repositorio).** Instaladores en la carpeta de cada plugin.
   1. Abrir una sesión antigua con plugins TxSound: tiene que sonar igual que antes.
   2. En el EDU: franja fija arriba, ayudas escritas, Asistente y Analizador en los plugins que ya los tenían. En el Pro: sin ayudas escritas, con A/B y «Nivel igualado».
   3. Variantes del Channel Strip Pro: leer `docs/VARIANTES-PRO.md` del repositorio `txsound-channel-strip` y decidir nombres y cuáles sobran **antes de vender el Pro**.
@@ -77,8 +77,8 @@ Nada de esto está en `main` ni instalado. Todo pasa sus pruebas automáticas; f
 | Studio: grabación retrospectiva | 0.29.0, `s4g-retrospectiva` | `studio` |
 | Studio: Nivelar voz | 0.30.0, `s5a-nivelar-voz` | `studio` |
 | Studio: De-click y De-mouth click | 0.31.0, `s5b-reparar-clics` | `studio` |
-| Ocho plugins: compensación de ganancia | 1.1.0, `compensacion-ganancia` | `compensacion-ganancia` |
-| DeNoise: Asistente y Analizador | 1.2.0, `asistente-analizador` | `denoise-asistente` |
+| Ocho plugins: compensación de ganancia | 1.1.0, `compensacion-ganancia` | `anteriores` de cada plugin |
+| DeNoise: Asistente y Analizador | 1.2.0, `asistente-analizador` | `denoise\anteriores` |
 | Connect: ruido, guion (Locución y Dirección) y copia de seguridad | 0.7.19 a 0.7.22, `copia-locucion` la última | `connect` |
 
 ## Producto

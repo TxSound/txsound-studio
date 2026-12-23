@@ -69,3 +69,6 @@ $iss = Join-Path $repo "installer\TxSoundStudio.iss"
     Tee-Object -FilePath (Join-Path $Logs "txsound-studio-iscc.log")
 if ($LASTEXITCODE -ne 0) { throw "Fallo al crear el instalador" }
 Get-Item (Join-Path $Instaladores "TxSound-Studio-Setup-$version.exe") | Select-Object FullName, @{n = "MB"; e = { [math]::Round($_.Length / 1MB, 1) } }
+
+# Las versiones anteriores, a su subcarpeta
+if ($Instaladores -eq "W:\CLAUDE\TxSound\Instaladores\studio") { & (Join-Path $PSScriptRoot "ordenar-instaladores.ps1") }
