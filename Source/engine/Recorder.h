@@ -84,7 +84,10 @@ private:
     void recordingStopped (te::SyncPoint, bool) override;
     void timerCallback() override;
     void stackTakes (te::WaveAudioClip&);
+    static void beforeRecorded (te::Edit&, const juce::File&, const juce::AudioBuffer<float>&, int overlap, double sampleRate);
 
+    struct Before { juce::File recorded; juce::AudioBuffer<float> audio; int overlap = 0; double sampleRate = 0.0; };
+    std::vector<Before> before;     // lo que sono antes de lo que se acaba de grabar, hasta que se crea su clip
     te::Edit& edit;
     bool recorded = false;          // hay clips nuevos desde el ultimo aviso
     double entry = 0.0;             // donde se ha empezado a grabar, contando las vueltas del ciclo

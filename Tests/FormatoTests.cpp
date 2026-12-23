@@ -68,7 +68,7 @@ int pruebasFormato()
 {
     te::Engine engine ("TxSound Studio Pruebas Formato", std::make_unique<UiPruebas>(), std::make_unique<MotorPruebas>());
     engine.getPluginManager().createBuiltInType<ClipGainPlugin>();
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas-formato", {});
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (juce::String ("txstudio-pruebas-formato") + "-" + juce::Uuid().toString());
     dir.createDirectory();
     const auto render = dir.getChildFile ("render.wav"), audio = dir.getChildFile ("Audio");
     int n = 0;

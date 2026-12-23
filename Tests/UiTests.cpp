@@ -38,6 +38,7 @@
 #include "ui/TalkbackPanel.h"
 #include "engine/VideoFile.h"
 #include "engine/Clipboard.h"
+#include "engine/PreRecord.h"
 #include "ui/Dialogs.h"
 #include "ui/AggregatePanel.h"
 
@@ -221,6 +222,34 @@ int main (int argc, char** argv)
         r.arrastrar (x (3), fila (1) + 10, x (3) + 47, fila (1) + 10, juce::ModifierKeys::ctrlModifier);
         ver (std::abs (inicio (cl) - 2.175) < 0.002, "pulsar Ctrl ya arrastrando ignora la rejilla", juce::String (inicio (cl)));
         e.getUndoManager().undo();
+
+        // Tirar del borde izquierdo: hasta el principio del archivo, y si se grabo aqui, mas alla (lo que sono antes)
+        if (auto w = dynamic_cast<te::WaveAudioClip*> (cl.get()))
+        {
+            const float y = fila (1) + 58;
+            const auto archivo = w->state[te::IDs::source].toString();
+            r.arrastrar (x (1) + 3, y, x (0.5) + 3, y);
+            ver (std::abs (inicio (cl) - 1.0) < 1.0e-6, "borde izquierdo: sin nada antes, no pasa del principio", juce::String (inicio (cl)));
+            e.getUndoManager().beginNewTransaction();
+            std::unique_ptr<juce::AudioFormatReader> lee (te::AudioFileUtils::createReaderFor (e.engine, w->getAudioFile().getFile()));
+            juce::AudioBuffer<float> antes ((int) lee->numChannels, (int) (0.7 * lee->sampleRate));
+            for (int c = 0; c < antes.getNumChannels(); ++c)
+                for (int i = 0; i < antes.getNumSamples(); ++i)
+                    antes.setSample (c, i, 0.3f * std::sin ((float) i * 0.05f));
+            ver (PreRecord::keep (*w, antes, 0, lee->sampleRate) && std::abs (PreRecord::seconds (*w) - 0.7) < 0.001, "borde izquierdo: hay 0,7 s de antes de grabar");
+            const double fin = cl->getPosition().getEnd().inSeconds();
+            r.arrastrar (x (1) + 3, y, x (0.5) + 3, y);
+            ver (std::abs (inicio (cl) - 0.5) < 0.05 && std::abs (cl->getPosition().getEnd().inSeconds() - fin) < 1.0e-6 && std::abs (cl->getPosition().getOffset().inSeconds() - (inicio (cl) - 0.3)) < 0.001,
+                 "borde izquierdo: tirando aparece lo que sono antes", juce::String (inicio (cl)) + " " + juce::String (cl->getPosition().getOffset().inSeconds()));
+            r.esperar (400);
+            foto ("1b-antes-de-grabar.png");
+            r.arrastrar (x (inicio (cl)) + 3, y, x (0.1) + 3, y);
+            ver (std::abs (inicio (cl) - 0.3) < 0.001, "borde izquierdo: y ahi se acaba", juce::String (inicio (cl)));
+            e.getUndoManager().undo();
+            e.getUndoManager().undo();
+            ver (std::abs (inicio (cl) - 1.0) < 1.0e-6 && w->state[te::IDs::source].toString() == archivo && PreRecord::seconds (*w) > 0.6, "borde izquierdo: deshacer lo deja como estaba", juce::String (inicio (cl)));
+            e.getUndoManager().undo();
+        }
 
         // Varios a la vez
         studio.getSelectionManager().selectOnly (cl.get());

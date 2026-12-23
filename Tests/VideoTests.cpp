@@ -55,7 +55,7 @@ Video::Player::Frame esperar (Video::Player& p, std::int64_t n, bool sonando = f
 int pruebasVideo()
 {
     te::Engine engine ("TxSound Studio Pruebas Video", std::make_unique<UiPruebas>(), std::make_unique<MotorPruebas>());
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas-video", {});
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (juce::String ("txstudio-pruebas-video") + "-" + juce::Uuid().toString());
     dir.createDirectory();
 
     // --- Que cuadro toca

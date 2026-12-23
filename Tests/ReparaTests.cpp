@@ -50,7 +50,7 @@ void pruebasRepara()
 {
     te::Engine engine ("TxSound Studio Pruebas Repara", std::make_unique<UiPruebas>(), std::make_unique<MotorPruebas>());
     engine.getPluginManager().createBuiltInType<ClipGainPlugin>();
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas-repara", {});
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (juce::String ("txstudio-pruebas-repara") + "-" + juce::Uuid().toString());
     dir.createDirectory();
 
     for (double sr : { 44100.0, 48000.0, 96000.0 })

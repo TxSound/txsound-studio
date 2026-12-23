@@ -18,6 +18,7 @@
 #include "engine/Grid.h"
 #include "engine/SpeechSegments.h"
 #include "engine/Takes.h"
+#include "engine/PreRecord.h"
 #include "SoloButton.h"
 #include "TrackColours.h"
 
@@ -1902,8 +1903,19 @@ public:
             }
             case Mode::trimStart:
             {
+                const double wanted = snapped (origStart + dt);
+
+                // Mas alla del principio del archivo: lo que sono antes de grabar
+                if (wanted < origStart - origOffset - 0.001 && origStart - origOffset > 0.0)
+                    if (auto w = dynamic_cast<te::WaveAudioClip*> (dragClip.get()); w != nullptr && PreRecord::seconds (*w) > 0.0)
+                    {
+                        juce::MouseCursor::showWaitCursor();
+                        const juce::ScopeGuard cursor { [] { juce::MouseCursor::hideWaitCursor(); } };
+                        origOffset += PreRecord::reveal (*w);
+                    }
+
                 const double minStart = juce::jmax (0.0, origStart - origOffset);
-                const double ns = juce::jlimit (minStart, origEnd - 0.01, snapped (origStart + dt));
+                const double ns = juce::jlimit (minStart, origEnd - 0.01, wanted);
                 dragClip->setStart (te::TimePosition::fromSeconds (ns), true, false);
                 break;
             }
@@ -2132,6 +2144,24 @@ public:
         menu.addItem (T ("Cortar"), [this] { owner.cutSelection(); });
         menu.addItem (T ("Pegar en el cursor"), ! Clipboard::isEmpty(), false, [this] { owner.paste(); });
         menu.addSeparator();
+        if (const double s = PreRecord::seconds (clip); s > 0.0)
+        {
+            te::Clip::Ptr c (&clip);
+            menu.addItem (T ("Mostrar lo que sonó antes (") + juce::String (juce::roundToInt (s)) + " s)", [this, c]
+            {
+                auto w = dynamic_cast<te::WaveAudioClip*> (c.get());
+                if (w == nullptr) return;
+                c->edit.getUndoManager().beginNewTransaction (T ("Lo que sonó antes"));
+                juce::MouseCursor::showWaitCursor();
+                const juce::ScopeGuard cursor { [] { juce::MouseCursor::hideWaitCursor(); } };
+                if (PreRecord::reveal (*w) > 0.0)
+                    c->setStart (te::TimePosition::fromSeconds (juce::jmax (0.0, (c->getPosition().getStart() - c->getPosition().getOffset()).inSeconds())), true, false);
+                else
+                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Lo que sonó antes"), T ("No se encuentra o no se puede escribir en la carpeta Audio de la sesión."));
+                repaint();
+            });
+        }
+
         menu.addItem (T ("Dividir en el cursor"), [this] { owner.splitAtCursor(); });
         menu.addItem (T ("Cortar desde el inicio del clip hasta el cursor"), [this] { owner.trimToCursor (true); });
         menu.addItem (T ("Cortar desde el cursor hasta el final del clip"), [this] { owner.trimToCursor (false); });

@@ -1,4 +1,5 @@
 #include "Recorder.h"
+#include "PreRecord.h"
 #include "Takes.h"
 #include "ClipGain.h"
 #include "TrackHelpers.h"
@@ -22,6 +23,8 @@ Recorder::Recorder (te::Edit& e) : edit (e)
     muteWhileRecording = mode (edit) == Mode::replace;
     edit.getTransport().addListener (this);
     active().add (this);
+    te::txsBeforeRecorded = beforeRecorded;
+    te::txsBeforeMaxSeconds = PreRecord::maxSeconds;
 }
 
 Recorder::~Recorder()
@@ -264,12 +267,29 @@ double Recorder::drawnFrom() const
     return tr.looping ? in + std::fmod (juce::jmax (0.0, entry - in), juce::jmax (0.001, zoneLength (edit))) : entry;
 }
 
+/** Lo que entro antes, a la espera de que Tracktion cree el clip (enseguida). */
+void Recorder::beforeRecorded (te::Edit& e, const juce::File& recorded, const juce::AudioBuffer<float>& audio, int overlap, double sampleRate)
+{
+    for (auto r : active())
+        if (&r->edit == &e)
+            return r->before.push_back ({ recorded, audio, overlap, sampleRate });
+}
+
 void Recorder::timerCallback()
 {
     auto& tr = edit.getTransport();
+    bool waiting = false;
+
+    // Cuanto antes: lo de antes se pisa segun va entrando audio nuevo
+    if (tr.isRecording())
+        for (auto in : edit.getAllInputDevices())
+            waiting = in->txsKeepBefore (PreRecord::maxSeconds) || waiting;
 
     if (! tr.isRecording() || ! isPunchOn (edit))
     {
+        if (waiting)
+            return;
+
         stopTimer();
         return;
     }
@@ -294,6 +314,9 @@ void Recorder::recordingAboutToStart (te::InputDeviceInstance& in, te::EditItemI
 
     if (auto pc = tr.getCurrentPlaybackContext())
         entry = pc->getUnloopedPosition().inSeconds() + edit.engine.getDeviceManager().getBlockLength().inSeconds();
+
+    before.clear();
+    startTimer (100);
 }
 
 void Recorder::recordingFinished (te::InputDeviceInstance&, te::EditItemID, const juce::ReferenceCountedArray<te::Clip>& clips)
@@ -304,8 +327,18 @@ void Recorder::recordingFinished (te::InputDeviceInstance&, te::EditItemID, cons
             c->state.setProperty (txLayered, true, &edit.getUndoManager());
 
         if (auto wc = dynamic_cast<te::WaveAudioClip*> (c))
+        {
+            const auto file = te::SourceFileReference::findFileFromString (edit, c->state[te::IDs::source].toString());
+
+            for (auto& b : before)
+                if (b.recorded == file)
+                    PreRecord::keep (*wc, b.audio, b.overlap, b.sampleRate);
+
+            std::erase_if (before, [&] (const Before& b) { return b.recorded == file; });     // las demas pistas llegan aparte
+
             if (wc->hasAnyTakes())
                 stackTakes (*wc);
+        }
     }
 
     recorded = recorded || ! clips.isEmpty();

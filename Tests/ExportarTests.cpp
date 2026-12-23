@@ -87,7 +87,7 @@ int pruebasExportar()
     te::Engine engine ("TxSound Studio Pruebas Exportar", std::move (uiPropia), std::make_unique<MotorPruebas>());
     engine.getPluginManager().createBuiltInType<RetrasoPlugin>();
     Solo::install();
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas-exportar", {});
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (juce::String ("txstudio-pruebas-exportar") + "-" + juce::Uuid().toString());
     dir.createDirectory();
     const auto archivo = dir.getChildFile ("Cuñas de radio.txstudio");
     const auto u8 = [] (const char* s) { return juce::String::fromUTF8 (s); };

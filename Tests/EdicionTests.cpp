@@ -10,6 +10,7 @@
 #include "engine/ClipGain.h"
 #include "engine/SpeechSegments.h"
 #include "engine/Recorder.h"
+#include "engine/PreRecord.h"
 #include "engine/Takes.h"
 #include "engine/TrackHelpers.h"
 
@@ -706,6 +707,97 @@ void pruebasGrabacion (te::Engine& engine, const juce::File& dir)
         ver (grabados().isEmpty(), "retrospectiva: un solo deshacer");
     }
 
+    // --- Lo que sono antes de grabar (0.39). La entrada es una rampa por muestras: si faltara o sobrara una, se veria
+    const auto rampa = [] (juce::int64 n) { return (float) (n % 40000) * 2.0e-5f; };
+    tarjeta.ponerMuestra (rampa);           // encendida de un caso a otro: lo de antes tambien es rampa
+    for (int caso = 0; caso < 4; ++caso)
+    {
+        static const char* casos[] { "parado y grabar", "reproduciendo, entrar al vuelo", "pinchazo in/out con pre-roll", "grabar y parar enseguida" };
+        limpiar (caso == 0 ? 6.0 : 4.0);
+        Recorder::setMode (e, Recorder::Mode::mix);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (1200);
+
+        if (caso == 1) { tr.setPosition (seg (1.0)); tr.play (false); tarjeta.hasta (3.0); }
+
+        if (caso == 2)
+        {
+            tr.setLoopRange ({ seg (4.0), seg (5.5) });
+            Recorder::setPunch (e, true);
+        }
+
+        const auto msg = rec.press();
+        const double entrar = caso == 0 ? 6.0 : caso == 1 ? 3.0 : 4.0;
+        tarjeta.hasta (caso == 3 ? 4.06 : caso == 2 ? 7.0 : entrar + 1.5);
+        tr.stop (false, false);
+        g = grabados();
+        auto w = g.isEmpty() ? nullptr : dynamic_cast<te::WaveAudioClip*> (g[0]);
+        ver (w != nullptr && msg.isEmpty(), "antes de grabar: se ha grabado", juce::String (casos[caso]) + " " + msg);
+        if (w == nullptr) continue;
+        const double s = PreRecord::seconds (*w), a = ini (w), b = fin (w), off = w->getPosition().getOffset().inSeconds();
+        ver (s > 2.0 && s <= PreRecord::maxSeconds, "antes de grabar: hay algo que recuperar", juce::String (casos[caso]) + ": " + juce::String (s, 2) + " s");
+        const auto original = w->getAudioFile().getFile();
+        const auto pesaba = original.getSize();
+
+        e.getUndoManager().beginNewTransaction();
+        ClipGain::setRange (*w, off + 0.02, off + 0.04, -6.0f);
+        e.getUndoManager().beginNewTransaction();
+        const double mas = PreRecord::reveal (*w);
+        const auto r = ClipGain::ranges (*w);
+        ver (std::abs (mas - s) < 1.0e-6 && casi (ini (w), a, 1.0e-6) && casi (fin (w), b, 1.0e-6) && casi (w->getPosition().getOffset().inSeconds(), off + s, 1.0e-6), "antes de grabar: el clip no se mueve", casos[caso]);
+        ver (r.size() == 1 && casi (r[0].start, off + 0.02 + s, 1.0e-6), "antes de grabar: su linea de ganancia, tampoco", casos[caso]);
+        ver (PreRecord::seconds (*w) == 0.0 && original.existsAsFile() && original.getSize() == pesaba, "antes de grabar: el archivo original sigue intacto", casos[caso]);
+
+        std::unique_ptr<juce::AudioFormatReader> lector (te::AudioFileUtils::createReaderFor (engine, w->getAudioFile().getFile()));
+        int saltos = 0, distintos = 0, primera = 0;
+        bool cruza = false;
+        juce::String donde;
+        if (lector != nullptr)
+        {
+            juce::AudioBuffer<float> x (1, (int) lector->lengthInSamples);
+            lector->read (&x, 0, x.getNumSamples(), 0, true, false);
+            // Al reves que la costura: hasta 0,2 s despues de lo grabado, y todo lo de antes
+            const int hasta = juce::jmin (x.getNumSamples() - 1, (int) ((off + s + 0.2) * 48000.0));
+            const auto sigue = [&x] (int i)
+            {
+                const float d = x.getSample (0, i + 1) - x.getSample (0, i);
+                return std::abs (d - 2.0e-5f) <= 2.0e-6f || std::abs (d + 39999 * 2.0e-5f) <= 1.0e-4f;
+            };
+
+            // Lo de antes de encender la rampa no cuenta: se empieza en su primer tramo seguido
+            for (int seguidas = 0, i = 0; i < hasta && seguidas < 500; ++i)
+            {
+                seguidas = sigue (i) ? seguidas + 1 : 0;
+                if (seguidas == 0) primera = i + 1;
+            }
+            cruza = primera < (int) ((s - 1.0) * 48000.0) && hasta > (int) (s * 48000.0);
+            for (int i = primera; i < hasta; ++i)
+                if (! sigue (i))
+                {
+                    ++saltos;
+                    donde << " " << juce::String (i - (int) std::llround (s * 48000.0)) << ":" << juce::roundToInt ((x.getSample (0, i + 1) - x.getSample (0, i)) / 2.0e-5f);
+                }
+            // Y lo grabado es, muestra a muestra, lo del archivo original (salvo el silencio del primer bloque, que ahora suena)
+            std::unique_ptr<juce::AudioFormatReader> viejoLector (te::AudioFileUtils::createReaderFor (engine, original));
+            juce::AudioBuffer<float> y (1, (int) viejoLector->lengthInSamples);
+            viejoLector->read (&y, 0, y.getNumSamples(), 0, true, false);
+            const int desde = (int) std::llround (s * 48000.0);
+            for (int i = 0; i < y.getNumSamples() && desde + i < x.getNumSamples(); ++i)
+                if (x.getSample (0, desde + i) != y.getSample (0, i) && y.getSample (0, i) != 0.0f) ++distintos;
+            ver (lector->lengthInSamples == desde + y.getNumSamples(), "antes de grabar: el archivo nuevo es uno detras de otro", casos[caso]);
+        }
+        ver (lector != nullptr && cruza && saltos == 0 && distintos == 0, "antes de grabar: sin que falte ni sobre una muestra en la union", juce::String (casos[caso]) + ": desde " + juce::String (primera / 48000.0 - s, 2) + " s de la union, " + juce::String (saltos) + " saltos" + donde + ", " + juce::String (distintos) + " distintas");
+
+        // Alargar por la izquierda, como en Nuendo
+        const double nuevo = juce::jmax (0.0, a - 1.0);
+        w->setStart (seg (nuevo), true, false);
+        ver (casi (ini (w), nuevo, 1.0e-6) && casi (fin (w), b, 1.0e-6), "antes de grabar: el clip se alarga por la izquierda", casos[caso]);
+        e.getUndoManager().undo();
+        ver (casi (ini (w), a, 1.0e-6) && w->getAudioFile().getFile() == original && casi (PreRecord::seconds (*w), s, 1.0e-6), "antes de grabar: deshacer vuelve al original", casos[caso]);
+        const double otraVez = PreRecord::reveal (*w);
+        ver (casi (otraVez, s, 1.0e-6), "antes de grabar: y se puede volver a pedir", casos[caso]);
+    }
+    tarjeta.ponerMuestra ({});
+
     // --- Mas de un minuto (0.29)
     {
         Recorder::setRetrospectiveMinutes (engine, 3);
@@ -749,7 +841,7 @@ int pruebasEdicion (bool edicion, bool grabacion)
     te::Engine engine (edicion ? "TxSound Studio Pruebas Edicion" : "TxSound Studio Pruebas Grabacion", std::make_unique<UiPruebas>(), std::make_unique<Motor>());
     engine.getPluginManager().createBuiltInType<ClipGainPlugin>();
     Solo::install();
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile (edicion ? "txstudio-pruebas-edicion" : "txstudio-pruebas-grabacion", {});
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (juce::String (edicion ? "txstudio-pruebas-edicion" : "txstudio-pruebas-grabacion") + "-" + juce::Uuid().toString());
     dir.createDirectory();
 
     if (edicion)

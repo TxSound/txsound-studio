@@ -49,7 +49,7 @@ void pruebasVoz (const juce::String& archivo)
 
     te::Engine engine ("TxSound Studio Pruebas Voz", std::make_unique<UiPruebas>(), std::make_unique<MotorPruebas>());
     engine.getPluginManager().createBuiltInType<ClipGainPlugin>();
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas-voz", {});
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (juce::String ("txstudio-pruebas-voz") + "-" + juce::Uuid().toString());
     dir.createDirectory();
 
     // --- Puntos de la linea

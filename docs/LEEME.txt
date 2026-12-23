@@ -56,6 +56,8 @@ Editar
 ------
 - Arrastra un clip para moverlo, sus bordes para recortarlo y sus esquinas superiores para los
   fundidos. Arrastra en vacío (o con Alt sobre un clip) para seleccionar un tramo.
+- Tras grabar, tira del borde izquierdo del clip: aparece lo que sonó antes de pulsar Grabar.
+- Corregido: al grabar sobre la marcha, a veces se perdían los primeros 10 ms y la toma quedaba adelantada.
 - Clic en el contador: escribe a dónde ir y pulsa Intro. Vale 00:01:30:00 o solo 1:30.
 - Botón «Pistas», arriba a la izquierda: ver y ocultar pistas. Una pista oculta sigue sonando.
 - Importar audio lo pone en la pista elegida, donde esté el cursor. Para una pista nueva: «Importar audio en

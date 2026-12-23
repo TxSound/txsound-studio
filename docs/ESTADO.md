@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 23 dic 2026 · Versión en curso: **0.38.0** (rama `a4-tc`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 23 dic 2026 · Versión en curso: **0.39.0** (rama `a5-antes-de-grabar`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda A (notas de la prueba de Chema): qué probar
 
@@ -10,6 +10,7 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
 - **0.36.0, edición.** Copiar, cortar y pegar (Ctrl + C, X, V) uno o varios clips, un tramo de varias pistas y clips de vídeo; también de una sesión a otra. Pegar varias veces seguidas: cada copia va detrás de la anterior. Cortar hasta el cursor por el principio y por el final (teclas A y S con el perfil de Pro Tools; E y D con el de Nuendo): dime si son las que usas. Eliminar una pista con clips: tiene que preguntar.
 - **0.37.0, pistas.** Ocultar pistas (clic derecho en la cabecera) y volver a verlas con el botón «Pistas», arriba a la izquierda. La pista de marcadores está siempre a la vista: doble clic en ella crea uno. Importar un archivo con una pista elegida: va a esa pista, en el cursor. Con varios archivos, pregunta.
 - **0.38.0, TC.** Un clic en el contador, escribir a dónde ir e Intro: el TC entero o solo minutos y segundos (1:30). Importar un AAF cambiando el TC de inicio. Además, corrige un fallo raro que podía congelar Studio al parar una grabación: conviene no grabar ya con versiones anteriores.
+- **0.39.0, lo que sonó antes de grabar.** Con la pista armada, hablar unos segundos, pulsar Grabar, seguir y parar. Después, tirar del borde izquierdo del clip: tiene que aparecer lo de antes, sin corte en la unión. Probarlo parado, reproduciendo y con pinchazo. Solo se ha probado con una tarjeta simulada. Además, al entrar a grabar mientras se reproduce, a veces se perdía el primer bloque de audio (unos 10 ms) y la toma quedaba adelantada eso mismo: corregido.
 
 ## Tanda del 23 dic 2026: qué probar
 
@@ -137,6 +138,14 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.39.0 — Lo que sonó antes de grabar (rama `a5-antes-de-grabar`, 23 dic 2026)
+
+- **Como en Nuendo:** tras grabar, se tira del borde izquierdo del clip y aparece lo que entraba por esa pista antes de pulsar Grabar. También con clic derecho > «Mostrar lo que sonó antes».
+- **Cuánto:** lo que diga la grabación retrospectiva en Ajustes > Audio (de fábrica, 1 minuto), menos un par de segundos, y como mucho 2 minutos.
+- **La toma original no se toca.** Lo de antes se guarda al lado, en «(antes).wav» (unos 9 MB por minuto en mono). Solo si se pide se crea un archivo con las dos partes, y el clip pasa a usarlo. Un deshacer vuelve al original.
+- **No está** al grabar en ciclo, ni después de reparar el clip o cambiarle la velocidad.
+- **Corregido, de paso:** al pulsar Grabar mientras se reproduce, según el momento, el motor tiraba el primer bloque y dejaba la toma adelantada un bloque (10 ms con 480 muestras). Pasaba en versiones anteriores, más o menos la mitad de las veces. Comprobado muestra a muestra con la tarjeta simulada.
 
 ### 0.38.0 — Escribir el TC (rama `a4-tc`, 23 dic 2026)
 

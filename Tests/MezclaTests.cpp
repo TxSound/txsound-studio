@@ -58,7 +58,7 @@ static void pruebasEscucha()
     for (auto k : { "txMonitorPlugins", "txMonitorLoading", "txMonitorControls" }) ajustes.removeValue (k);
     Monitor::install();
     Monitor::load (engine);
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas-escucha", {});
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (juce::String ("txstudio-pruebas-escucha") + "-" + juce::Uuid().toString());
     dir.createDirectory();
     auto vivir = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
     auto onda = escribir (dir.getChildFile ("tono.wav"), 60.0, [] (double t) { return 0.25f * (float) std::sin (t * 2764.6); });
@@ -158,7 +158,7 @@ static void pruebasControlRoom()
     for (auto k : { "txMonitorPlugins", "txMonitorLoading", "txMonitorControls", "txMonitorOutput" }) ajustes.removeValue (k);
     Monitor::install();
     Monitor::load (engine);
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas-cr", {});
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (juce::String ("txstudio-pruebas-cr") + "-" + juce::Uuid().toString());
     dir.createDirectory();
     auto vivir = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
     auto onda = escribir (dir.getChildFile ("tono.wav"), 60.0, [] (double t) { return 0.25f * (float) std::sin (t * 2764.6); });
@@ -460,7 +460,7 @@ int pruebasMezcla()
     engine.getPluginManager().createBuiltInType<ClipGainPlugin>();
     engine.getPluginManager().createBuiltInType<LlavePlugin>();
     Solo::install();
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas-mezcla", {});
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (juce::String ("txstudio-pruebas-mezcla") + "-" + juce::Uuid().toString());
     dir.createDirectory();
 
     {

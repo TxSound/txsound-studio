@@ -40,7 +40,7 @@ int pruebasAutoguardado()
     te::Engine engine ("TxSound Studio Pruebas Autoguardado", std::make_unique<UiPruebas>(), std::make_unique<MotorPruebas>());
     engine.getPluginManager().createBuiltInType<EstadoPlugin>();
     Autosave::setMinutes (engine, 0.0);
-    auto raiz = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas-autoguardado", {});
+    auto raiz = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (juce::String ("txstudio-pruebas-autoguardado") + "-" + juce::Uuid().toString());
     auto dir = raiz.getChildFile (juce::String::fromUTF8 ("Cuña 1"));
     dir.getChildFile ("Audio").createDirectory();
     const auto sesion = dir.getChildFile (juce::String::fromUTF8 ("Cuña 1.txstudio"));

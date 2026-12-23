@@ -49,7 +49,7 @@ static int pruebasBase()
    #endif
     te::Engine engine ("TxSound Studio Pruebas", std::move (uiPropia), std::make_unique<MotorPruebas>());
 
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas", {});
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("txstudio-pruebas-" + juce::Uuid().toString());
     dir.createDirectory();
     auto sesion = dir.getChildFile ("Prueba.txstudio");
 

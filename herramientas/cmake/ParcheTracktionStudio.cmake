@@ -111,6 +111,146 @@ function(txs_parche_tracktion_retrospectiva TE_DIR)
     file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
 endfunction()
 
+# Lo que sono antes de grabar (0.39): el bufer retrospectivo sigue llenandose mientras se graba. Aqui se apunta en que
+# muestra de lo que ha entrado empieza el archivo grabado, y se guarda lo anterior antes de que se pise.
+#   - txsKeepBefore: lo llama Studio nada mas empezar a grabar, desde el hilo de mensajes. true: aun no ha empezado.
+#   - txsBeforeRecorded: al terminar, justo antes de crear el clip. No en ciclo (el archivo se parte en tomas).
+function(txs_parche_tracktion_antes TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_antes_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    set(d "${TE_DIR}/playback/devices")
+    set(f "${d}/tracktion_WaveInputDevice.cpp")
+    _txs_cambiar("${TE_DIR}/audio_files/tracktion_AudioFifo.h" "    bool write (const juce::AudioBuffer<float>& src)\n"
+                 "    /** TxSound: copia muestras ya escritas, sin gastarlas (posicion dentro del bufer circular). */\n    void txsPeek (juce::AudioBuffer<float>& dest, int position, int numSamples) const\n    {\n        const int size = buffer.getNumSamples(), first = std::min (numSamples, size - position);\n\n        for (int i = std::min (buffer.getNumChannels(), dest.getNumChannels()); --i >= 0;)\n        {\n            dest.copyFrom (i, 0, buffer, i, position, first);\n\n            if (first < numSamples)\n                dest.copyFrom (i, first, buffer, i, 0, numSamples - first);\n        }\n    }\n\n    bool write (const juce::AudioBuffer<float>& src)\n")
+    _txs_cambiar("${d}/tracktion_InputDevice.h" "    virtual juce::Array<Clip*> applyRetrospectiveRecord (bool armedOnly) = 0;"
+                 "    virtual juce::Array<Clip*> applyRetrospectiveRecord (bool armedOnly) = 0;\n\n    /** TxSound: guarda lo que entro antes de lo que se esta grabando. true: aun no ha empezado a escribirse. */\n    virtual bool txsKeepBefore (double /*maxSeconds*/)      { return false; }")
+    _txs_cambiar("${d}/tracktion_InputDevice.h" "class InputDeviceInstance "
+                 "/** TxSound: lo que entro antes de una grabacion recien terminada. overlap: muestras del final que ya son del archivo. */\ninline std::function<void (Edit&, const juce::File& recorded, const juce::AudioBuffer<float>&, int overlap, double sampleRate)> txsBeforeRecorded;\ninline double txsBeforeMaxSeconds = 0.0;\n\nclass InputDeviceInstance ")
+
+    # El bufer: cuantas muestras han entrado, y desde cual son seguidas
+    _txs_cambiar("${f}" [=[    void updateSizeIfNeeded (int newNumChannels, double newSampleRate)
+    {
+        int newNumSamples]=] [=[    // TxSound: muestras que han entrado en total, desde cual hay seguidas y donde empezo a contar el bufer circular
+    std::atomic<juce::int64> txsWritten { 0 }, txsFrom { 0 };
+    juce::int64 txsOrigin = 0;
+    juce::SpinLock txsLock;                     // contra cambiar el tamano mientras se copia
+
+    /** Copia [.., end) del bufer; vacio si ya se ha pisado. Desde el hilo de mensajes. */
+    juce::AudioBuffer<float> txsCopyBefore (juce::int64 end, double maxSeconds)
+    {
+        const juce::SpinLock::ScopedLockType sl (txsLock);
+        const auto margin = (juce::int64) (2.0 * sampleRate);       // lo que puede entrar mientras se copia
+        const auto start = std::max ({ txsFrom.load(), txsWritten.load() - fifo.txsSize() + margin, end - (juce::int64) (maxSeconds * sampleRate) });
+
+        if (start >= end || end > txsWritten.load())
+            return {};
+
+        juce::AudioBuffer<float> result (numChannels, (int) (end - start));
+        fifo.txsPeek (result, (int) ((start - txsOrigin) % fifo.txsSize()), result.getNumSamples());
+        return result;
+    }
+
+    void updateSizeIfNeeded (int newNumChannels, double newSampleRate)
+    {
+        const juce::SpinLock::ScopedTryLockType sl (txsLock);
+
+        if (! sl.isLocked())
+            return;
+
+        int newNumSamples]=])
+    _txs_cambiar("${f}" "            fifo.reset();\n        }\n    }\n\n    void processBuffer (double streamTime, const juce::AudioBuffer<float>& inputBuffer, int numSamplesIn)\n    {\n        if (numSamplesIn < numSamples)"
+                 "            fifo.reset();\n            txsOrigin = txsWritten.load();\n            txsFrom = txsOrigin;\n        }\n    }\n\n    void processBuffer (double streamTime, const juce::AudioBuffer<float>& inputBuffer, int numSamplesIn)\n    {\n        if (numSamplesIn < numSamples && inputBuffer.getNumChannels() == numChannels)")
+    _txs_cambiar("${f}" "            fifo.write (inputBuffer);\n        }" "            fifo.write (inputBuffer);\n            txsWritten += numSamplesIn;\n        }")
+    _txs_cambiar("${TE_DIR}/audio_files/tracktion_AudioFifo.h" "    void reset() noexcept                   { fifo.reset(); }"
+                 "    void reset() noexcept                   { fifo.reset(); }\n    int txsSize() const noexcept            { return buffer.getNumSamples(); }")
+
+    # Tras recuperar lo ultimo, lo de antes ya esta en su clip (y entre medias se han perdido bloques)
+    _txs_cambiar("${f}" "            auto clipName = getNameForNewClip (*dstTrack);\n            TimePosition start;"
+                 "            recordBuffer->txsFrom = recordBuffer->txsWritten.load();\n\n            auto clipName = getNameForNewClip (*dstTrack);\n            TimePosition start;")
+
+    # La grabacion: donde empieza su archivo dentro de lo que ha entrado
+    _txs_cambiar("${f}" "        DiskSpaceCheckTask diskSpaceChecker { engine, file };"
+                 [=[        // TxSound: lo que entro antes de la primera muestra del archivo
+        std::atomic<bool> txsStarted { false };
+        juce::int64 txsEnd = 0;                 // hasta donde llega, contando txsOverlap
+        int txsOverlap = 0;                     // muestras de silencio del principio del archivo, que si entraron
+        bool txsKept = false;
+        juce::AudioBuffer<float> txsBefore;
+
+        DiskSpaceCheckTask diskSpaceChecker { engine, file };]=])
+    _txs_cambiar("${f}" "                        recordingContext->adjustSamples -= (int) tracktion::toSamples (timeDiff, recordingContext->sampleRate);\n"
+                 [=[                        recordingContext->adjustSamples -= (int) tracktion::toSamples (timeDiff, recordingContext->sampleRate);
+
+                        if (retrospectiveBuffer != nullptr && retrospectiveBuffer->sampleRate == recordingContext->sampleRate)
+                        {
+                            const int adjust = recordingContext->adjustSamples;
+                            recordingContext->txsOverlap = std::max (0, -adjust);
+                            recordingContext->txsEnd = retrospectiveBuffer->txsWritten.load() - numSamples + std::max (0, adjust);
+                            recordingContext->txsStarted.store (true, std::memory_order_release);
+                        }
+]=])
+    # Al entrar un bloque tarde, Tracktion escribia el silencio que falta y tiraba el bloque: se perdian esas muestras y
+    # todo lo grabado quedaba adelantado un bloque
+    _txs_cambiar("${f}" "                        recordingContext->addBlockToRecord (silence.buffer, 0, silence.buffer.getNumSamples());\n                        recordingContext->adjustSamples = 0;"
+                 "                        recordingContext->addBlockToRecord (silence.buffer, 0, silence.buffer.getNumSamples());\n                        recordingContext->addBlockToRecord (inputBuffer, 0, numSamples);       // TxSound: tambien lo que acaba de entrar\n                        recordingContext->adjustSamples = 0;")
+    _txs_cambiar("${f}" "    juce::File getRecordingFile (EditItemID targetID) const override"
+                 [=[    struct WaveRecordingContext;
+
+    /** TxSound: true si aun no ha empezado a escribirse, o si falta por entrar algo de lo de antes. */
+    bool txsKeep (WaveRecordingContext& rc, double maxSeconds)
+    {
+        auto buffer = getWaveInput().getRetrospectiveRecordBuffer();
+
+        if (rc.txsKept || buffer == nullptr)
+            return false;
+
+        if (! rc.txsStarted.load (std::memory_order_acquire) || rc.txsEnd > buffer->txsWritten.load())
+            return true;
+
+        rc.txsBefore = buffer->txsCopyBefore (rc.txsEnd, maxSeconds);
+        rc.txsKept = true;
+        return false;
+    }
+
+    bool txsKeepBefore (double maxSeconds) override
+    {
+        TRACKTION_ASSERT_MESSAGE_THREAD
+        std::vector<WaveRecordingContext*> all;         // solo este hilo los crea y los quita
+
+        {
+            const std::shared_lock sl (contextLock);
+
+            for (auto& rc : recordingContexts)
+                all.push_back (rc.get());
+        }
+
+        bool waiting = false;
+
+        for (auto rc : all)
+            waiting = txsKeep (*rc, maxSeconds) || waiting;
+
+        return waiting;
+    }
+
+    juce::File getRecordingFile (EditItemID targetID) const override]=])
+    _txs_cambiar("${f}" "        const bool wasLoopRecording = isClipSlot ? false : isLooping;\n"
+                 [=[        const bool wasLoopRecording = isClipSlot ? false : isLooping;
+
+        if (txsBeforeRecorded && ! wasLoopRecording && ! isClipSlot)
+        {
+            txsKeep (*rc, txsBeforeMaxSeconds);
+
+            if (rc->txsBefore.getNumSamples() > rc->txsOverlap)
+                txsBeforeRecorded (edit, rc->file, rc->txsBefore, rc->txsOverlap, rc->sampleRate);
+        }
+]=])
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+    message(STATUS "TxSound: Tracktion guarda lo que sono antes de grabar")
+endfunction()
+
 # txsRenderTap: al exportar, Studio toma la senal de cada pista (tras su fader) en el mismo pase que la mezcla.
 function(txs_parche_tracktion_tomas TE_DIR)
     set(marca "${TE_DIR}/txs_parche_tomas_1.txt")
@@ -309,6 +449,7 @@ function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     txs_parche_tracktion_orden("${te}")
     txs_parche_tracktion_muestra("${te}")
     txs_parche_tracktion_retrospectiva("${te}")
+    txs_parche_tracktion_antes("${te}")
     txs_parche_tracktion_puertos("${te}")
     txs_parche_tracktion_automatizacion("${te}")
     txs_parche_tracktion_cerrojo("${te}")

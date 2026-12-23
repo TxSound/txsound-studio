@@ -17,7 +17,7 @@ int pruebasTomasSeguras (int veces)
     engine.getPluginManager().createBuiltInType<ClipGainPlugin>();
     auto& dm = engine.getDeviceManager();
     auto esperar = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas-tomas", {});
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (juce::String ("txstudio-pruebas-tomas") + "-" + juce::Uuid().toString());
     const auto audio = dir.getChildFile ("Audio");
     audio.createDirectory();
 

@@ -69,7 +69,7 @@ int pruebasAutomatizacion()
     engine.getPluginManager().createBuiltInType<ClipGainPlugin>();
     engine.getPluginManager().createBuiltInType<AutoMutePlugin>();
     Solo::install();
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas-automatizacion", {});
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (juce::String ("txstudio-pruebas-automatizacion") + "-" + juce::Uuid().toString());
     dir.createDirectory();
 
     {

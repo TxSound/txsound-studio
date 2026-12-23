@@ -93,6 +93,10 @@ struct Tarjeta : juce::Thread
                 const juce::ScopedLock sl (lock);
                 const float v = entrada != nullptr && ctx->isPlaying() ? entrada (ctx->getUnloopedPosition().inSeconds() + 1.0e-4) : fijo.load();
                 for (int c = 0; c < salidas; ++c) juce::FloatVectorOperations::fill (b.getWritePointer (c), v, bloque);
+
+                if (porMuestra)
+                    for (int i = 0; i < bloque; ++i)
+                        for (int c = 0; c < salidas; ++c) b.setSample (c, i, porMuestra (n * bloque + i));
             }
 
             {
@@ -108,6 +112,7 @@ struct Tarjeta : juce::Thread
     }
 
     void conectar (te::EditPlaybackContext* c)                  { ctx = c; startThread(); }
+    void ponerMuestra (std::function<float (juce::int64)> f)    { const juce::ScopedLock sl (lock); porMuestra = std::move (f); }
     void poner (std::function<float (double)> f)                { const juce::ScopedLock sl (lock); entrada = std::move (f); }
 
     /** Espera (con la interfaz viva) a que la reproduccion llegue a u segundos, contando las vueltas del ciclo. */
@@ -125,6 +130,7 @@ struct Tarjeta : juce::Thread
     te::EditPlaybackContext* ctx = nullptr;
     juce::CriticalSection lock;
     std::function<float (double)> entrada;
+    std::function<float (juce::int64)> porMuestra;      // cuenta desde que se encendio la tarjeta, suene o no: para comprobar que no falta ni una muestra
     std::atomic<float> fijo { 0.0f };           // sin funcion: esto. No mira ctx, que al exportar se rehace
     std::atomic<float> pico { 0.0f }, picos[4] {};
     std::function<void (const juce::AudioBuffer<float>&)> alBloque;     // en su hilo; se pone antes de conectar

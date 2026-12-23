@@ -198,7 +198,7 @@ void pruebasTalkback()
 
     te::Engine engine ("TxSound Studio Pruebas Talkback", std::make_unique<UiPruebas>(), std::make_unique<MotorPruebas>());
     engine.getPropertyStorage().getPropertiesFile().clear();
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-talkback", {});
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (juce::String ("txstudio-talkback") + "-" + juce::Uuid().toString());
     dir.createDirectory();
 
     {

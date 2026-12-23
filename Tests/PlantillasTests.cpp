@@ -20,7 +20,7 @@ int pruebasPlantillas()
     engine.getPluginManager().createBuiltInType<MeterTapPlugin>();
     auto& conocidos = engine.getPluginManager().knownPluginList;
     conocidos.clear();
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("txstudio-pruebas-plantillas", {});
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (juce::String ("txstudio-pruebas-plantillas") + "-" + juce::Uuid().toString());
     dir.createDirectory();
     auto T8 = [] (const char* s) { return juce::String::fromUTF8 (s); };
     auto pista = [&] (te::Edit& e, const char* n) -> te::AudioTrack*
