@@ -1,6 +1,7 @@
 #include "EditView.h"
 #include "TrackList.h"
 #include "InstrumentPanel.h"
+#include "InputMonitorButton.h"
 #include "VoiceLevelPanel.h"
 #include "ClipRepairPanel.h"
 #include "SyncKey.h"
@@ -468,6 +469,13 @@ public:
         // FX y grupos no graban; un instrumento graba lo que se toca
         arm.setVisible (Routing::isSourceTrack (t));
 
+        if (InputMonitorButton::canMonitor (t))
+        {
+            monitor = std::make_unique<InputMonitorButton> (t);
+            monitor->peers = [this] { return peers(); };
+            addAndMakeVisible (*monitor);
+        }
+
         if (TrackHelpers::isInstrumentTrack (t))
         {
             midi = std::make_unique<MidiButton> (owner.ctx, t);
@@ -558,8 +566,11 @@ public:
         if (format.isVisible()) format.setBounds (r.removeFromTop (16));
         auto buttons = r.removeFromTop (26);
 
-        for (juce::TextButton* b : { &arm, static_cast<juce::TextButton*> (&solo), &mute })
-            b->setBounds (buttons.removeFromLeft (31).reduced (2, 1));
+        arm.setBounds (buttons.removeFromLeft (monitor != nullptr ? 28 : 31).reduced (2, 1));
+        if (monitor != nullptr) monitor->setBounds (buttons.removeFromLeft (28).reduced (2, 1));
+
+        for (juce::TextButton* b : { static_cast<juce::TextButton*> (&solo), &mute })
+            b->setBounds (buttons.removeFromLeft (monitor != nullptr ? 28 : 31).reduced (2, 1));
 
         autoShow.setBounds (buttons.removeFromRight (24).reduced (1));
         autoMode.setBounds (buttons.reduced (1));
@@ -762,6 +773,7 @@ private:
             return;
 
         arm.setToggleState (TrackHelpers::isArmed (*track), juce::dontSendNotification);
+        if (monitor != nullptr) monitor->update();
         solo.update();
         mute.setToggleState (track->isMuted (false), juce::dontSendNotification);
         autoMode.update();
@@ -798,6 +810,7 @@ private:
     te::AudioTrack::Ptr track;
     juce::Label name, format;
     std::unique_ptr<MidiButton> midi;       // solo en las de instrumento
+    std::unique_ptr<InputMonitorButton> monitor;    // solo en las de audio
     static constexpr int indent = 9;
     juce::TextButton arm { "R" }, mute { "M" }, fold, autoShow { "A" };
     SoloButton solo { *track };
@@ -2870,6 +2883,26 @@ void EditView::updateAutoLanes()
 juce::Point<int> EditView::toLanes (const juce::Component& from, juce::Point<int> p) const       { return lanes->getLocalPoint (&from, p); }
 
 int EditView::lanesHeight() const          { return lanes->getHeight(); }
+
+bool EditView::isMonitoringInput() const
+{
+    auto t = getSelectedTrack();
+    return t != nullptr && InputMonitorButton::canMonitor (*t) && InputMonitor::mode (*t) == InputMonitor::Mode::input;
+}
+
+void EditView::toggleInputMonitor()
+{
+    auto t = getSelectedTrack();
+
+    if (t == nullptr)
+        return showNotice (T ("Elige antes una pista de audio."));
+
+    const auto m = isMonitoringInput() ? InputMonitor::Mode::automatic : InputMonitor::Mode::input;
+
+    for (auto p : tracksFor (*t))
+        if (InputMonitorButton::canMonitor (*p))
+            InputMonitor::setMode (*p, m);
+}
 
 bool EditView::scrollForDrag (juce::Point<int> at, juce::Point<int> from, bool sideways, bool upDown)
 {

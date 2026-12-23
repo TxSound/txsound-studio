@@ -1,6 +1,8 @@
 // Pruebas del talkback (S5): la entrada de la tarjeta llega a TxSound Connect (simulado) y a nadie mas.
 #include "Tarjeta.h"
+#include "engine/Recorder.h"
 #include "engine/Talkback.h"
+#include "engine/TrackHelpers.h"
 #include "engine/Monitor.h"
 #include "engine/Controllers.h"
 #include "engine/HuiSurface.h"
@@ -276,6 +278,54 @@ void pruebasTalkback()
         s.input = entradas[0];
         s.latched = false;
         talk.setSettings (s);
+
+        // --- Automatico: abierto en parada y reproduciendo, cerrado al grabar
+        {
+            s.automatic = true;
+            talk.setSettings (s);
+            esperar (150);
+            ver (talk.isOn() && talk.isOpenByItself() && Falso::encendido == 1 && Falso::baja == 0.0f && Monitor::getTalkDim() == 0.0f, "talkback automatico: en parada, abierto y sin bajar nada");
+            auto& tr = edit->getTransport();
+            tr.play (false);
+            esperar (250);
+            ver (talk.isOpenByItself(), "talkback automatico: reproduciendo, abierto");
+            talk.press (Talkback::mouse);
+            ver (talk.isOn() && ! talk.isOpenByItself() && Falso::baja == -15.0f, "talkback automatico: al pulsar, ademas baja lo demas");
+            talk.release (Talkback::mouse);
+            ver (talk.isOpenByItself() && Falso::baja == 0.0f, "talkback automatico: al soltar, sigue abierto");
+            tr.stop (false, false);
+
+            auto pista = TrackHelpers::addAudioTrack (*edit, false, "Voz");
+            for (auto in : engine.getDeviceManager().getWaveInputDevices())
+            {
+                in->setFilenameMask (dir.getFullPathName() + juce::File::getSeparatorString() + "%track%_%take%");
+                TrackHelpers::assignInput (*pista, in);
+                break;
+            }
+            TrackHelpers::setArmed (*pista, true);
+            te::EditFileOperations (*edit).save (true, true, false);
+            Recorder rec (*edit);
+            esperar (200);
+            const auto error = rec.press();
+            ver (error.isEmpty() && tr.isRecording() && ! talk.isOn() && Falso::encendido == 0, "talkback automatico: al grabar se cierra en el acto", error);
+            esperar (300);
+            Falso::limpiar();
+            esperar (150);
+            ver (! talk.isOn() && Falso::muestras == 0, "talkback automatico: y sigue cerrado mientras se graba");
+            talk.press (Talkback::mouse);
+            ver (talk.isOn(), "talkback automatico: grabando se puede hablar pulsando");
+            talk.release (Talkback::mouse);
+            ver (! talk.isOn(), "talkback automatico: y al soltar se vuelve a cerrar");
+            tr.stop (false, false);
+            esperar (300);
+            ver (talk.isOpenByItself(), "talkback automatico: al parar se abre solo");
+            s.automaticDim = true;
+            talk.setSettings (s);
+            ver (Falso::baja == -15.0f, "talkback automatico: si se pide, baja lo demas tambien solo");
+            s.automatic = s.automaticDim = false;
+            talk.setSettings (s);
+            ver (! talk.isOn() && Falso::encendido == 0 && Monitor::getTalkDim() == 0.0f, "talkback automatico: al quitarlo se cierra");
+        }
 
         // --- Controladora
         engine.getPropertyStorage().setProperty (te::SettingID::xtCount, 0);

@@ -51,6 +51,7 @@ namespace
             { Cmd::guide,           KP (KP::F1Key) },
             { Cmd::channelEditor,   KP ('e', alt | shift, 0) },
             { Cmd::midiKeyboard,    KP ('k', alt | shift, 0) },
+            { Cmd::inputMonitor,    KP ('i', shift, 0) },
             { Cmd::saveSessionAs,   KP ('s', ctrl | shift, 0) },
             { Cmd::duplicate,       KP ('d', ctrl, 0) },
             { Cmd::duplicateTimes,  KP ('k', ctrl, 0) },

@@ -13,8 +13,10 @@ namespace te = tracktion;
 */
 namespace txs::PreRecord
 {
-/** Cuanto se guarda como mucho (y nunca mas que la grabacion retrospectiva de Ajustes). */
-static constexpr double maxSeconds = 120.0;
+/** Cuantos segundos se guardan de antes de pulsar Grabar, de 1 a 5 (Ajustes > Audio), como la pregrabacion de Nuendo. Del equipo. */
+static constexpr int maxSeconds = 5;
+int seconds (te::Engine&);
+void setSeconds (te::Engine&, int);
 
 /** Guarda «audio» como lo que sono antes de este clip recien grabado. «overlap»: las muestras del final que ya son del
     principio del archivo grabado, donde Tracktion ha escrito silencio porque se entro a mitad de un bloque. */

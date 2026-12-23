@@ -34,6 +34,8 @@ public:
         float gainDb = 0.0f;
         bool latched = false;           // enclavado: pulsar enciende y pulsar otra vez apaga. Si no, solo mientras se pulsa
         float dimDb = -12.0f;           // lo que baja lo demas. 0: nada
+        bool automatic = false;         // abierto solo en parada y reproduciendo; cerrado mientras se graba
+        bool automaticDim = false;      // bajar lo demas tambien entonces. Si no, solo al pulsar
     };
 
     static constexpr float minDim = -40.0f, minGain = -12.0f, maxGain = 40.0f;
@@ -53,6 +55,8 @@ public:
     void release (Source);
     void stop();
     bool isOn() const                                   { return on; }
+    bool isOpenByItself() const                         { return on && held == 0; }     // por el automatico, no porque se pulse
+    void recordingStarts();                             // lo llama el grabador justo antes de empezar
     juce::String whyNot() const;                        // vacio: se puede hablar
 
     //==============================================================================
@@ -86,7 +90,9 @@ private:
     void audioDeviceStopped() override                  { rate = 0.0; }
     void timerCallback() override;
     void findChannel();
-    void turn (bool);
+    void turn (bool, float dim);
+    void apply();                                       // lo que toca segun lo que se pulsa y el automatico
+    bool isRecording() const;
 
     te::Engine& engine;
     juce::AudioDeviceManager& devices;
@@ -94,6 +100,7 @@ private:
     Button button;
     int held = 0;                                       // quien lo tiene pulsado (Source)
     bool on = false, learning = false;
+    float dimNow = 0.0f;
     const Connect::Api* talkingTo = nullptr;
 
     std::atomic<const Connect::Api*> sink { nullptr };  // con quien se habla ahora

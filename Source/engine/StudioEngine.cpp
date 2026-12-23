@@ -1,4 +1,5 @@
 #include "StudioEngine.h"
+#include "InputMonitor.h"
 #include "SessionGuard.h"
 #include "MeterTapPlugin.h"
 #include "Templates.h"
@@ -178,6 +179,7 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
     engine->getPluginManager().createBuiltInType<AutoMutePlugin>();
     Basics::install (engine->getPluginManager());
     Solo::install();
+    InputMonitor::install();
     selectionManager = std::make_unique<te::SelectionManager> (*engine);
 
     talkback = std::make_unique<Talkback> (*engine);

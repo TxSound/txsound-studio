@@ -317,7 +317,7 @@ int main (int argc, char** argv)
         ver (Takes::current (*ci) == 2, "clic en el carril: suena la toma 3");
 
         // Solo
-        auto solo = [&] (int n, int mods) { const float sx = n == 1 ? 72.0f : n == 2 ? 72.0f : 63.0f; r.clic (sx, fila (n) + 59, mods); };
+        auto solo = [&] (int n, int mods) { const float sx = n == 3 ? 82.0f : 91.0f; r.clic (sx, fila (n) + 59, mods); };
         solo (1, 0);
         solo (3, juce::ModifierKeys::shiftModifier);
         ver (loc->isSolo (false) && mus->isSolo (false), "Mayus + clic: los solos se suman");
@@ -360,16 +360,16 @@ int main (int argc, char** argv)
             cab (3, juce::ModifierKeys::ctrlModifier);
             ver (vista->getSelectedTracks().size() == 2 && vista->isTrackSelected (*loc) && vista->isTrackSelected (*mus) && vista->getSelectedTrack() == mus, "Ctrl + clic en una cabecera la suma", elegidas());
             foto ("44-varias-pistas.png");
-            r.clic (103, fila (1) + 59);
+            r.clic (119, fila (1) + 59);
             ver (loc->isMuted (false) && mus->isMuted (false) && ! inv->isMuted (false), "M en una de las elegidas: todas");
-            r.clic (103, fila (1) + 59, juce::ModifierKeys::altModifier);
+            r.clic (119, fila (1) + 59, juce::ModifierKeys::altModifier);
             ver (! loc->isMuted (false) && mus->isMuted (false), "Alt + clic en M: solo esa");
-            r.clic (103, fila (1) + 59);
-            r.clic (103, fila (1) + 59);
+            r.clic (119, fila (1) + 59);
+            r.clic (119, fila (1) + 59);
             ver (! loc->isMuted (false) && ! mus->isMuted (false), "y otra vez: ninguna callada");
-            r.clic (72, fila (1) + 59);
+            r.clic (91, fila (1) + 59);
             ver (loc->isSolo (false) && mus->isSolo (false) && ! inv->isSolo (false), "S en una de las elegidas: solo las elegidas");
-            r.clic (72, fila (1) + 59);
+            r.clic (91, fila (1) + 59);
             ver (Solo::count (e) == 0, "y otra vez: ningun solo");
 
             const int alto = EditView::trackH (*loc);

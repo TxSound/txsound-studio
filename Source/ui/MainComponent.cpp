@@ -743,7 +743,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo, Cmd::importAaf, Cmd::talkback, Cmd::videoToConnect, Cmd::videoTrack,
                   Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd,
                   Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows, Cmd::guide, Cmd::channelEditor,
-                  Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::removePlugins, Cmd::midiKeyboard });
+                  Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -764,6 +764,10 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::duplicate:       set (T ("Duplicar"), "Edición"); break;
         case Cmd::duplicateTimes:  set (T ("Duplicar varias veces…"), "Edición"); break;
         case Cmd::midiKeyboard:    set (T ("Teclado MIDI en pantalla"), "Ventana"); info.setTicked (keyboardWindow != nullptr); break;
+        case Cmd::inputMonitor:
+            set (T ("Escuchar siempre la entrada de las pistas elegidas"), "Pista");
+            info.setTicked (editView.isMonitoringInput());
+            break;
         case Cmd::removePlugins:   set (T ("Quitar todos los plugins de las pistas elegidas"), "Pista"); break;
         case Cmd::closeSession:    set (T ("Cerrar sesión"), "Archivo"); break;
         case Cmd::importAudio:     set (T ("Importar audio en la pista elegida…"), "Archivo"); break;
@@ -1060,6 +1064,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::duplicate:        editView.duplicateSelection (1); break;
         case Cmd::duplicateTimes:   editView.askDuplicate(); break;
         case Cmd::removePlugins:    editView.removePlugins(); break;
+        case Cmd::inputMonitor:     editView.toggleInputMonitor(); break;
         case Cmd::midiKeyboard:     showKeyboard (keyboardWindow == nullptr); break;
         case Cmd::saveSessionAs:    SaveAs::ask (ctx, [this] { updateTitle(); }); break;
         case Cmd::trimStart:        editView.trimToCursor (true); break;
@@ -1201,6 +1206,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::trackList); add (Cmd::hideTracks); add (Cmd::showAllTracks);
             m.addSeparator();
             add (Cmd::clearSolos);
+            add (Cmd::inputMonitor);
             add (Cmd::removePlugins);
             m.addSeparator();
             add (Cmd::deleteTrack);

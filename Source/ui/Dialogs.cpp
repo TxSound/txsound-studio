@@ -1,4 +1,5 @@
 #include "Dialogs.h"
+#include "engine/PreRecord.h"
 #include "engine/VideoFile.h"
 #include "AggregatePanel.h"
 #include "engine/NewTracks.h"
@@ -441,6 +442,15 @@ namespace
             for (int m = 1; m <= Recorder::maxRetrospectiveMinutes; ++m) retro.addItem (juce::String (m) + (m == 1 ? " minuto" : " minutos"), m);
             retro.setSelectedId (Recorder::retrospectiveMinutes (c.studio.getEngine()), juce::dontSendNotification);
             retro.onChange = [this, &c] { Recorder::setRetrospectiveMinutes (c.studio.getEngine(), retro.getSelectedId()); showMemory (c); };
+            beforeLabel.setText (T ("Al grabar, guardar también lo de antes:"), juce::dontSendNotification);
+            for (int s = 1; s <= PreRecord::maxSeconds; ++s) before.addItem (juce::String (s) + (s == 1 ? " segundo" : " segundos"), s);
+            before.setSelectedId (PreRecord::seconds (c.studio.getEngine()), juce::dontSendNotification);
+            before.onChange = [this, &c] { PreRecord::setSeconds (c.studio.getEngine(), before.getSelectedId()); };
+            beforeInfo.setText (T ("Aparece al tirar del borde izquierdo del clip grabado."), juce::dontSendNotification);
+            beforeInfo.setColour (juce::Label::textColourId, txui::dim);
+            beforeInfo.setFont (juce::FontOptions (12.0f));
+            HelpCatalog::tag (before, "settings.before");
+            for (juce::Component* k : { (juce::Component*) &beforeLabel, (juce::Component*) &before, (juce::Component*) &beforeInfo }) addAndMakeVisible (k);
             retroInfo.setColour (juce::Label::textColourId, txui::dim);
             retroInfo.setFont (juce::FontOptions (12.0f));
             HelpCatalog::tag (retro, "edit.recover");
@@ -465,6 +475,12 @@ namespace
             retro.setBounds (row.removeFromLeft (110));
             row.removeFromLeft (10);
             retroInfo.setBounds (row);
+            r.removeFromBottom (4);
+            row = r.removeFromBottom (26);
+            beforeLabel.setBounds (row.removeFromLeft (290));
+            before.setBounds (row.removeFromLeft (110));
+            row.removeFromLeft (10);
+            beforeInfo.setBounds (row);
             selector.setBounds (r);
         }
 
@@ -476,8 +492,8 @@ namespace
 
         juce::AudioDeviceSelectorComponent selector;
         InputLayoutPanel inputs;
-        juce::Label bufferTip, retroLabel, retroInfo;
-        juce::ComboBox retro;
+        juce::Label bufferTip, retroLabel, retroInfo, beforeLabel, beforeInfo;
+        juce::ComboBox retro, before;
         juce::TextButton aggregate;
     };
 

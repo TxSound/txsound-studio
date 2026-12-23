@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppContext.h"
+#include "StudioLook.h"
 #include "TransportBar.h"
 #include "EditView.h"
 #include "MixerView.h"
@@ -89,7 +90,7 @@ private:
     StudioEngine& studio;
     juce::ApplicationCommandManager& commands;
     HelpCatalog help;
-    TXLookAndFeel lnf;
+    StudioLook lnf;
     AppContext ctx { studio, commands, help, lnf };
 
     TransportBar transport { ctx };

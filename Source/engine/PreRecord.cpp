@@ -57,6 +57,19 @@ void forget (te::Clip& c)
     for (auto& id : { fileId, sourceId, overlapId, secondsId })
         c.state.removeProperty (id, &c.edit.getUndoManager());
 }
+
+const char* const settingKey = "txSecondsBefore";
+}
+
+int seconds (te::Engine& e)
+{
+    return juce::jlimit (1, maxSeconds, e.getPropertyStorage().getPropertiesFile().getIntValue (settingKey, maxSeconds));
+}
+
+void setSeconds (te::Engine& e, int s)
+{
+    e.getPropertyStorage().getPropertiesFile().setValue (settingKey, juce::jlimit (1, maxSeconds, s));
+    te::txsBeforeMaxSeconds = seconds (e);
 }
 
 bool keep (te::WaveAudioClip& c, const juce::AudioBuffer<float>& audio, int overlap, double rate)

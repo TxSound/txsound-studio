@@ -14,6 +14,8 @@ namespace
     const char* latchKey  = "txTalkLatched";
     const char* dimKey    = "txTalkDim";
     const char* buttonKey = "txTalkButton";
+    const char* autoKey   = "txTalkAutomatic";
+    const char* autoDimKey = "txTalkAutomaticDim";
 
     Talkback* instance = nullptr;
     constexpr int maxBlock = 8192;
@@ -28,6 +30,8 @@ Talkback::Talkback (te::Engine& e) : engine (e), devices (e.getDeviceManager().d
     settings.gainDb = juce::jlimit (minGain, maxGain, (float) p.getDoubleValue (gainKey, 0.0));
     settings.latched = p.getBoolValue (latchKey, false);
     settings.dimDb = juce::jlimit (minDim, 0.0f, (float) p.getDoubleValue (dimKey, -12.0));
+    settings.automatic = p.getBoolValue (autoKey, false);
+    settings.automaticDim = p.getBoolValue (autoDimKey, false);
     button = Button::fromString (p.getValue (buttonKey));
     gain = juce::Decibels::decibelsToGain (settings.gainDb);
 
@@ -39,7 +43,7 @@ Talkback::Talkback (te::Engine& e) : engine (e), devices (e.getDeviceManager().d
 Talkback::~Talkback()
 {
     stopTimer();
-    turn (false);
+    turn (false, 0.0f);
     devices.removeAudioCallback (this);
     instance = nullptr;
 }
@@ -48,7 +52,7 @@ void Talkback::setSettings (Settings s)
 {
     s.gainDb = juce::jlimit (minGain, maxGain, s.gainDb);
     s.dimDb = juce::jlimit (minDim, 0.0f, s.dimDb);
-    const bool modeChanged = s.latched != settings.latched, dimChanged = s.dimDb != settings.dimDb;
+    const bool modeChanged = s.latched != settings.latched;
     settings = s;
     gain = juce::Decibels::decibelsToGain (s.gainDb);
 
@@ -57,12 +61,14 @@ void Talkback::setSettings (Settings s)
     p.setValue (gainKey, s.gainDb);
     p.setValue (latchKey, s.latched);
     p.setValue (dimKey, s.dimDb);
+    p.setValue (autoKey, s.automatic);
+    p.setValue (autoDimKey, s.automaticDim);
     findChannel();
 
-    if (on && (modeChanged || channel < 0))
-        stop();
-    else if (on && dimChanged)
-        turn (true);
+    if (modeChanged || channel < 0)
+        held = 0;
+
+    apply();
 
     sendChangeMessage();
 }
@@ -116,7 +122,7 @@ juce::String Talkback::whyNot() const
 //==============================================================================
 juce::String Talkback::press (Source s)
 {
-    if (settings.latched && on)
+    if (settings.latched && held != 0)
     {
         stop();
         return {};
@@ -128,25 +134,50 @@ juce::String Talkback::press (Source s)
         return why;
 
     held |= s;
-    turn (true);
+    apply();
     return {};
 }
 
 void Talkback::release (Source s)
 {
+    if (settings.latched)
+        return;                 // enclavado: lo apaga la siguiente pulsacion
+
     held &= ~s;
 
-    if (! settings.latched && held == 0)
-        turn (false);
+    if (held == 0)
+        apply();
 }
 
 void Talkback::stop()
 {
     held = 0;
-    turn (false);
+    apply();
 }
 
-void Talkback::turn (bool b)
+bool Talkback::isRecording() const
+{
+    auto e = getEdit ? getEdit() : nullptr;
+    return e != nullptr && e->getTransport().isRecording();
+}
+
+void Talkback::apply()
+{
+    const bool byItself = held == 0 && settings.automatic && ! isRecording() && whyNot().isEmpty();
+    const float dim = held != 0 || settings.automaticDim ? settings.dimDb : 0.0f;
+    const bool want = held != 0 || byItself;
+
+    if (want != on || (want && (dim != dimNow || Connect::api (getEdit ? getEdit() : nullptr) != talkingTo)))
+        turn (want, dim);
+}
+
+void Talkback::recordingStarts()
+{
+    if (isOpenByItself())
+        turn (false, 0.0f);
+}
+
+void Talkback::turn (bool b, float dim)
 {
     auto a = b ? Connect::api (getEdit ? getEdit() : nullptr) : nullptr;
     b = a != nullptr;
@@ -158,9 +189,10 @@ void Talkback::turn (bool b)
     sink = a;
 
     if (a != nullptr)
-        a->talk (1, settings.dimDb);
+        a->talk (1, dim);
 
-    Monitor::setTalkDim (b ? settings.dimDb : 0.0f);
+    dimNow = b ? dim : 0.0f;
+    Monitor::setTalkDim (dimNow);
 
     if (std::exchange (on, b) != b)
         sendChangeMessage();
@@ -170,8 +202,13 @@ void Talkback::timerCallback()
 {
     findChannel();
 
-    if (! on)
+    if (held == 0)
+    {
+        if (on || settings.automatic)       // el automatico: se abre y se cierra solo, y si se quita la entrada o el plugin
+            apply();
+
         return;
+    }
 
     // Se ha quitado el plugin, se ha cerrado la sesion o la tarjeta ya no tiene esa entrada
     if (Connect::api (getEdit ? getEdit() : nullptr) != talkingTo || whyNot().isNotEmpty())

@@ -70,6 +70,7 @@ private:
     juce::ComboBox input, mode;
     juce::Slider gain, dim;
     juce::TextButton learn, clear;
+    juce::ToggleButton automatic, automaticDim;
     juce::Rectangle<int> meter;
     float level = -100.0f;
     bool loading = false;

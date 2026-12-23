@@ -85,6 +85,13 @@ bool TalkButton::refresh()
     const float level = t->isOn() ? juce::jmap (juce::jlimit (-50.0f, 0.0f, t->getAndResetPeakDb()), -50.0f, 0.0f, 0.0f, 1.0f) : 0.0f;
     talk.setToggleState (t->isOn(), juce::dontSendNotification);
 
+    // Abierto por el automatico: en verde y con otra palabra, para no confundirlo con estar pulsando
+    if (const bool open = t->isOpenByItself(); talk.getButtonText() != (open ? T ("Te oyen") : T ("Hablar")))
+    {
+        talk.setButtonText (open ? T ("Te oyen") : T ("Hablar"));
+        talk.setColour (juce::TextButton::buttonOnColourId, open ? juce::Colour (0xff4caf6a) : txui::hot);
+    }
+
     if (std::abs (level - talk.level) > 0.01f)
     {
         talk.level = level;
@@ -172,6 +179,17 @@ TalkbackPanel::TalkbackPanel (AppContext& c) : ctx (c)
         addAndMakeVisible (b);
     }
 
+    automatic.setButtonText (T ("Talkback automático: abierto en parada y reproduciendo, cerrado al grabar"));
+    automaticDim.setButtonText (T ("Bajar lo demás también mientras está abierto solo"));
+    automatic.setTooltip (T ("Con los altavoces del estudio abiertos, tu micro los recogería y les llegaría eco: usa cascos o baja la escucha."));
+
+    for (auto* b : { &automatic, &automaticDim })
+    {
+        b->onClick = [this] { store(); };
+        addAndMakeVisible (b);
+        HelpCatalog::tag (*b, "talkback.auto");
+    }
+
     learn.onClick = [] { if (auto t = Talkback::current()) { if (t->isLearning()) t->cancelLearning(); else t->learnButton(); } };
     clear.setButtonText ("Quitar");
     clear.onClick = [] { if (auto t = Talkback::current()) t->setButton ({}); };
@@ -188,7 +206,7 @@ TalkbackPanel::TalkbackPanel (AppContext& c) : ctx (c)
 
     load();
     startTimerHz (20);
-    setSize (580, 330);
+    setSize (580, 410);
 }
 
 TalkbackPanel::~TalkbackPanel()
@@ -242,6 +260,10 @@ void TalkbackPanel::load()
     if (! gain.isMouseButtonDown()) gain.setValue (s.gainDb, juce::dontSendNotification);
     if (! dim.isMouseButtonDown())  dim.setValue (s.dimDb, juce::dontSendNotification);
 
+    automatic.setToggleState (s.automatic, juce::dontSendNotification);
+    automaticDim.setToggleState (s.automaticDim, juce::dontSendNotification);
+    automaticDim.setEnabled (s.automatic);
+
     const auto b = t->getButton();
     learn.setButtonText (t->isLearning() ? T ("Pulsa el botón en la controladora…") : b.kind == Talkback::Button::none ? T ("Asignar…") : b.name());
     clear.setEnabled (b.kind != Talkback::Button::none);
@@ -263,6 +285,8 @@ void TalkbackPanel::store()
     s.gainDb = (float) gain.getValue();
     s.dimDb = (float) dim.getValue();
     s.latched = mode.getSelectedId() == 2;
+    s.automatic = automatic.getToggleState();
+    s.automaticDim = automaticDim.getToggleState();
     t->setSettings (s);
 }
 
@@ -318,6 +342,10 @@ void TalkbackPanel::resized()
     r.removeFromTop (12);
     line (modeLabel, { { &mode, 350 } });
     line (dimLabel, { { &dim, 350 } });
+    automatic.setBounds (r.removeFromTop (28));
+    r.removeFromTop (4);
+    automaticDim.setBounds (r.removeFromTop (28).withTrimmedLeft (24));
+    r.removeFromTop (10);
     line (buttonLabel, { { &learn, 262 }, { &clear, 80 } });
     line (keyLabel, { { &keyValue, 358 } });
     status.setBounds (r);

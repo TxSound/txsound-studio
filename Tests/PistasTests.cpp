@@ -4,10 +4,14 @@
 #include "engine/Basics.h"
 #include "engine/ClipOps.h"
 #include "engine/Clipboard.h"
+#include "engine/InputMonitor.h"
 #include "engine/MidiIn.h"
+#include "engine/PreRecord.h"
+#include "engine/Recorder.h"
 #include "engine/Routing.h"
 #include "engine/TrackHelpers.h"
 #include "engine/Video.h"
+#include "ui/InputMonitorButton.h"
 #include "ui/InstrumentPanel.h"
 #include "ui/MainComponent.h"
 
@@ -268,6 +272,89 @@ int pruebasPistas (const juce::File& capturas)
             TrackHelpers::setArmed (*voz, false);
             const float despues = oido();
             ver (con > 0.05f && rehecho > 0.05f && despues < 0.001f, "audio: al desarmar deja de oirse la entrada", juce::String (con, 3) + " / " + juce::String (rehecho, 3) + " / " + juce::String (despues, 3));
+
+            // --- Escuchar la entrada (0.45): la entrada vale 0,25 y lo grabado, 0,1
+            {
+                using M = InputMonitor::Mode;
+                const auto cinta = escribir (dir.getChildFile ("cinta.wav"), 60.0, [] (double) { return 0.1f; });
+                voz->insertWaveClip ("cinta", cinta, { zona (0.0, 60.0), {} }, false);
+                auto& tr = e.getTransport();
+                auto parado = [&] { if (tr.isPlaying()) tr.stop (false, false); tr.setPosition (seg (1.0)); return oido(); };
+                auto sonando = [&] { if (! tr.isPlaying()) tr.play (false); return oido(); };
+                auto igual = [] (float a, float b) { return std::abs (a - b) < 0.012f; };
+                auto di = [] (std::initializer_list<float> v) { juce::String s; for (auto x : v) s << juce::String (x, 3) << " "; return s; };
+                for (auto t : te::getAudioTracks (e)) if (t != voz) t->setMute (true);      // que no se mezcle lo de las pruebas de antes
+                const float cl = sonando();
+                ver (cl > 0.05f && cl < 0.15f, "escucha: sin armar suena solo lo grabado", di ({ cl }));
+
+                TrackHelpers::setArmed (*voz, true);
+                const float a1 = parado(), a2 = sonando();
+                ver (igual (a1, 0.25f) && igual (a2, cl), "escucha Auto: armada, la entrada en parada y lo grabado al reproducir", di ({ a1, a2 }));
+                parado();
+                const auto error = studio.getRecorder()->press();
+                const float a3 = oido();
+                ver (error.isEmpty() && igual (a3, 0.25f) && InputMonitor::isHeard (*voz), "escucha Auto: grabando, solo la entrada", error + di ({ a3 }));
+                studio.getRecorder()->press();          // sale; sigue reproduciendo
+                const float a4 = oido();
+                tr.stop (false, false);
+                const float a5 = oido();
+                ver (a4 < 0.26f && igual (a5, 0.25f) && InputMonitor::isHeard (*voz), "escucha Auto: al parar se vuelve a oir la entrada", di ({ a4, a5 }));
+
+                // Pinchazo: lo grabado, la entrada entre in y out, y lo grabado
+                tr.setLoopRange (zona (31.0, 34.0));
+                Recorder::setPunch (e, true);
+                Recorder::setPreRoll (e, 2.0);
+                studio.getRecorder()->press();
+                auto en = [&] (double s) { while (tr.isPlaying() && e.getCurrentPlaybackContext()->getPosition().inSeconds() < s) esperar (5); tarjeta.pico = 0.0f; esperar (100); return tarjeta.pico.load(); };
+                const float p1 = en (29.7), p2 = en (31.8), p3 = en (34.3);
+                ver (igual (p1, cl) && igual (p2, 0.25f) && igual (p3, cl), "escucha Auto con pinchazo: lo grabado, la entrada y lo grabado", di ({ p1, p2, p3 }));
+                tr.stop (false, false);
+                Recorder::setPunch (e, false);
+                esperar (200);
+
+                TrackHelpers::setArmed (*voz, false);
+                InputMonitor::setMode (*voz, M::input);
+                tr.setPosition (seg (40.0));
+                const float b1 = parado(), b2 = sonando();
+                ver (igual (b1, 0.25f) && igual (b2, 0.25f), "escucha Entrada: siempre la entrada, sin armar y sin los clips", di ({ b1, b2 }));
+                parado();
+                tarjeta.fijo = 0.0f;
+                const float x = nivel (mezcla (e, dir.getChildFile ("escucha.wav"), 40.0, 42.0), 0.5, 1.5);
+                ver (igual (x, cl), "escucha Entrada: al exportar suenan los clips", di ({ x }));
+                tarjeta.ctx = e.getCurrentPlaybackContext();
+                tarjeta.fijo = 0.25f;
+
+                TrackHelpers::setArmed (*voz, true);
+                InputMonitor::setMode (*voz, M::off);
+                const float c1 = parado();
+                tr.setPosition (seg (40.0));
+                const float c2 = sonando();
+                ver (c1 < 0.001f && igual (c2, cl) && ! InputMonitor::isHeard (*voz), "sin escucha: ni armada", di ({ c1, c2 }));
+                parado();
+                InputMonitor::setMode (*voz, M::automatic);
+                for (auto t : te::getAudioTracks (e)) t->setMute (false);
+
+                // El boton y la orden
+                vista->rebuildIfNeeded();
+                vista->selectTrack (voz);
+                auto altavoz = dentro<InputMonitorButton> (*vista);
+                ver (altavoz != nullptr && altavoz->getWidth() >= 22, "escucha: boton en la cabecera de la pista de audio");
+                commands.invokeDirectly (Cmd::inputMonitor, false);
+                ver (InputMonitor::mode (*voz) == M::input && vista->isMonitoringInput(), "escucha: la orden la pone en Entrada");
+                foto (main, "75-escucha.png");
+                commands.invokeDirectly (Cmd::inputMonitor, false);
+                ver (InputMonitor::mode (*voz) == M::automatic, "y la devuelve a Auto");
+                ver (altavoz == nullptr || altavoz->buildMenu().getNumItems() == 4, "escucha: el menu lleva los tres modos");
+                for (auto& id : Shortcuts::getProfileIds()) ver (Shortcuts::hasKey (id, Cmd::inputMonitor) && Shortcuts::findClashes (id).isEmpty(), "escucha: tecla propia en cada perfil", id + " " + Shortcuts::findClashes (id).joinIntoString (", "));
+                TrackHelpers::setArmed (*voz, false);
+            }
+
+            // --- Segundos de antes de grabar
+            ver (PreRecord::seconds (studio.getEngine()) == 5, "antes de grabar: de fabrica, 5 segundos");
+            PreRecord::setSeconds (studio.getEngine(), 2);
+            ver (PreRecord::seconds (studio.getEngine()) == 2 && te::txsBeforeMaxSeconds == 2.0, "antes de grabar: se elige");
+            PreRecord::setSeconds (studio.getEngine(), 40);
+            ver (PreRecord::seconds (studio.getEngine()) == 5, "antes de grabar: no pasa de 5");
             tarjeta.fijo = 0.0f;
             tarjeta.stopThread (2000);
             studio.getSelectionManager().deselectAll();

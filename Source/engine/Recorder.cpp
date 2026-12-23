@@ -3,6 +3,7 @@
 #include "Takes.h"
 #include "ClipGain.h"
 #include "TrackHelpers.h"
+#include "Talkback.h"
 #include "ui/Text.h"
 
 using tx::T;
@@ -24,7 +25,7 @@ Recorder::Recorder (te::Edit& e) : edit (e)
     edit.getTransport().addListener (this);
     active().add (this);
     te::txsBeforeRecorded = beforeRecorded;
-    te::txsBeforeMaxSeconds = PreRecord::maxSeconds;
+    te::txsBeforeMaxSeconds = PreRecord::seconds (edit.engine);
 }
 
 Recorder::~Recorder()
@@ -283,7 +284,7 @@ void Recorder::timerCallback()
     // Cuanto antes: lo de antes se pisa segun va entrando audio nuevo
     if (tr.isRecording())
         for (auto in : edit.getAllInputDevices())
-            waiting = in->txsKeepBefore (PreRecord::maxSeconds) || waiting;
+            waiting = in->txsKeepBefore (PreRecord::seconds (edit.engine)) || waiting;
 
     if (! tr.isRecording() || ! isPunchOn (edit))
     {
@@ -314,6 +315,9 @@ void Recorder::recordingAboutToStart (te::InputDeviceInstance& in, te::EditItemI
 
     if (auto pc = tr.getCurrentPlaybackContext())
         entry = pc->getUnloopedPosition().inSeconds() + edit.engine.getDeviceManager().getBlockLength().inSeconds();
+
+    if (auto t = Talkback::current())
+        t->recordingStarts();       // el automatico se cierra ya, sin esperar a su reloj
 
     before.clear();
     startTimer (100);

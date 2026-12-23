@@ -734,7 +734,7 @@ void pruebasGrabacion (te::Engine& engine, const juce::File& dir)
         ver (w != nullptr && msg.isEmpty(), "antes de grabar: se ha grabado", juce::String (casos[caso]) + " " + msg);
         if (w == nullptr) continue;
         const double s = PreRecord::seconds (*w), a = ini (w), b = fin (w), off = w->getPosition().getOffset().inSeconds();
-        ver (s > 2.0 && s <= PreRecord::maxSeconds, "antes de grabar: hay algo que recuperar", juce::String (casos[caso]) + ": " + juce::String (s, 2) + " s");
+        ver (s > 2.0 && s <= PreRecord::maxSeconds + 0.05, "antes de grabar: hay algo que recuperar", juce::String (casos[caso]) + ": " + juce::String (s, 2) + " s");
         const auto original = w->getAudioFile().getFile();
         const auto pesaba = original.getSize();
 

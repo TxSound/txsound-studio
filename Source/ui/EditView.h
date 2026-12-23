@@ -97,6 +97,8 @@ public:
 
     // Ver y ocultar pistas (suenan igual)
     void showTrackList();
+    void toggleInputMonitor();                  // las elegidas: escuchar siempre la entrada, o Auto
+    bool isMonitoringInput() const;
     void hideSelectedTracks();
     void showOnlySelectedTracks();              // las elegidas y las carpetas en las que estan
     void showAllTracks();

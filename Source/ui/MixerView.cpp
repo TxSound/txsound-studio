@@ -1,6 +1,7 @@
 #include "MixerView.h"
 #include "PluginPicker.h"
 #include "InstrumentPanel.h"
+#include "InputMonitorButton.h"
 #include "PluginHosting.h"
 #include "engine/PluginTypes.h"
 #include "engine/Basics.h"
@@ -687,6 +688,13 @@ public:
         addAndMakeVisible (autoMode);
         arm.setVisible (kind == Routing::Kind::audio || kind == Routing::Kind::instrument);   // FX y grupos no graban
 
+        if (kind == Routing::Kind::audio)
+        {
+            monitor = std::make_unique<InputMonitorButton> (*track);
+            addAndMakeVisible (*monitor);
+        }
+
+
         addAndMakeVisible (name);
         name.setJustificationType (juce::Justification::centred);
         name.setFont (juce::FontOptions (12.0f, juce::Font::bold));
@@ -771,8 +779,9 @@ public:
         r.removeFromBottom (2);
 
         auto buttons = r.removeFromBottom (24);
-        const int bw = buttons.getWidth() / 3;
+        const int bw = buttons.getWidth() / (monitor != nullptr ? 4 : 3);
         arm.setBounds (buttons.removeFromLeft (bw).reduced (1));
+        if (monitor != nullptr) monitor->setBounds (buttons.removeFromLeft (bw).reduced (1));
         solo.setBounds (buttons.removeFromLeft (bw).reduced (1));
         mute.setBounds (buttons.reduced (1));
         auto modes = r.removeFromBottom (20);
@@ -925,6 +934,7 @@ private:
         }
 
         arm.setToggleState (TrackHelpers::isArmed (*track), juce::dontSendNotification);
+        if (monitor != nullptr) monitor->update();
         solo.update();
         mute.setToggleState (track->isMuted (false), juce::dontSendNotification);
 
@@ -990,6 +1000,7 @@ private:
     DbFader fader;
     LevelMeter meter;
     juce::TextButton arm { "R" }, mute { "M" };
+    std::unique_ptr<InputMonitorButton> monitor;        // solo en las de audio
     SoloButton solo { *track };
     juce::Colour lastColour;
 };

@@ -454,6 +454,34 @@ function(txs_parche_tracktion_desarmar TE_DIR)
     file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
 endfunction()
 
+# Escuchar la entrada pista a pista (0.45): Tracktion lo decide por dispositivo. txsInputMonitor lo decide por pista, y txsLiveInputTap
+# envuelve la entrada para cerrarla mientras se reproduce. txsRecordingNow: si en este bloque se graba en esa pista (con pinchazo, entre in y out).
+function(txs_parche_tracktion_entrada TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_entrada_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    set(h "${TE_DIR}/playback/devices/tracktion_InputDevice.h")
+    _txs_cambiar("${h}" "namespace tracktion { inline namespace engine\n{\n"
+                 "namespace tracktion { inline namespace graph { class Node; class PlayHead; } }\n\nnamespace tracktion { inline namespace engine\n{\n\nclass InputDeviceInstance;\n\n/** TxSound: que se oye de la entrada en una pista. 0: lo que diga el dispositivo; 1: armada; 2: siempre, sin sus clips; 3: nunca. */\ninline std::function<int (const Track&)> txsInputMonitor;\n\n/** TxSound: puede envolver el nodo de una entrada que suena en una pista. */\ninline std::function<std::unique_ptr<tracktion::graph::Node> (InputDeviceInstance&, AudioTrack&, tracktion::graph::PlayHead&, std::unique_ptr<tracktion::graph::Node>)> txsLiveInputTap;\n")
+    _txs_cambiar("${h}" "    virtual bool shouldTrackContentsBeMuted (const Track&)   { return false; }"
+                 "    virtual bool shouldTrackContentsBeMuted (const Track&)   { return false; }\n\n    /** TxSound: se esta grabando en esa pista en este bloque. */\n    virtual bool txsRecordingNow (const Track&)              { return false; }")
+    _txs_cambiar("${TE_DIR}/playback/devices/tracktion_InputDevice.cpp" "        switch (owner.getMonitorMode())\n"
+                 "        if (txsInputMonitor && owner.getMonitorMode() != InputDevice::MonitorMode::off)\n        {\n            if (const int txsMode = txsInputMonitor (t); txsMode != 0)\n                return txsMode == 2 || (txsMode == 1 && isRecordingEnabled (t.itemID));\n        }\n\n        switch (owner.getMonitorMode())\n")
+    _txs_cambiar("${TE_DIR}/playback/devices/tracktion_WaveInputDevice.cpp" "    bool shouldTrackContentsBeMuted (const Track& t) override\n"
+                 "    bool txsRecordingNow (const Track& t) override\n    {\n        const std::shared_lock sl (contextLock);\n        auto rc = txsContextLocked (t.itemID);\n        return rc != nullptr && (! rc->recordingWithPunch || rc->muteTargetNow);\n    }\n\n    bool shouldTrackContentsBeMuted (const Track& t) override\n")
+    # Con pinchazo, lo grabado solo calla entre el in y el out: si no, el pre-roll de la propia pista no se oye
+    _txs_cambiar("${TE_DIR}/playback/devices/tracktion_WaveInputDevice.cpp" "        if (muteTrackContentsWhilstRecording && isActivelyRecording)"
+                 "        if (muteTrackContentsWhilstRecording && isActivelyRecording && ! isTrackRecordingWithPunch)")
+    set(b "${TE_DIR}/playback/graph/tracktion_EditNodeBuilder.cpp")
+    _txs_cambiar("${b}" "                    if (auto node = createLiveInputNodeForDevice (*in, playHeadState, params, track.itemID))\n                        nodes.push_back (std::move (node));"
+                 "                    if (auto node = createLiveInputNodeForDevice (*in, playHeadState, params, track.itemID))\n                        nodes.push_back (txsLiveInputTap ? txsLiveInputTap (*in, track, playHeadState.playHead, std::move (node)) : std::move (node));")
+    _txs_cambiar("${b}" "    std::unique_ptr<Node> node = createClipsNode (at, *clipsMuteState, params);"
+                 "    const bool txsOnlyInput = ! params.forRendering && txsInputMonitor && txsInputMonitor (at) == 2;\n    std::unique_ptr<Node> node = txsOnlyInput ? std::unique_ptr<Node>() : createClipsNode (at, *clipsMuteState, params);")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
 function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     set(te "${TRACKTION_MODULES_DIR}/tracktion_engine")
     txs_parche_tracktion_escucha("${te}")
@@ -469,6 +497,7 @@ function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     txs_parche_tracktion_automatizacion("${te}")
     txs_parche_tracktion_cerrojo("${te}")
     txs_parche_tracktion_desarmar("${te}")
+    txs_parche_tracktion_entrada("${te}")
     set(marca "${te}/txs_parche_studio_1.txt")
     if(EXISTS "${marca}")
         return()
