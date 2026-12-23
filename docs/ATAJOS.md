@@ -26,6 +26,15 @@ En `Source/edu/Shortcuts.cpp`, la primera parte de cada perfil es lo que sale en
 
 - **Todos (0.41):** F1 abre y cierra el Asistente guiado.
 
+## Teclado español (0.42)
+
+Los manuales dan teclas del teclado americano. Studio mira qué teclado hay puesto en Windows y las adapta:
+
+1. Si el teclado tiene esa tecla, igual. Si el carácter va con Mayús, se añade: la `/` de Logic es Mayús + 7.
+2. Si va con AltGr, o no está, se usa la tecla que ocupa el mismo sitio: Ctrl + `]` de Pro Tools es Ctrl + `+`.
+3. Un acento suelto (´ `) espera a la letra siguiente y no sirve sin Ctrl o Alt: esa tecla se quita, y queda la otra que tenga la orden.
+4. Si la tecla resultante ya la usa otra orden, manda la que ya estaba.
+
 ## Corregido al revisar (respecto a la 0.10.0)
 
 - Reaper: Inicio vuelve al principio (era Ctrl+Inicio); Re Pág y Av Pág cambian la altura de las pistas; Ctrl+Av Pág ve toda la sesión;

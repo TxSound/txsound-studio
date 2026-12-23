@@ -27,6 +27,7 @@
 #include "ui/PluginWindow.h"
 #include "ui/PluginPicker.h"
 #include "ui/WindowOwner.h"
+#include "ui/PluginHosting.h"
 #include "edu/KeyboardLayout.h"
 #include "engine/PluginTypes.h"
 #include "engine/Basics.h"
@@ -1583,6 +1584,17 @@ int main (int argc, char** argv)
             PluginWindow::setMainWindow (nullptr);
             for (auto& p : puestos) p->removeFromParent();
             r.esperar (100);
+        }
+
+        // --- Cargar un plugin lento: el aviso esta puesto mientras trabaja, y se va
+        {
+            bool hecho = false, avisaba = false;
+            const int ventanas = juce::Desktop::getInstance().getNumComponents();
+            int durante = 0;
+            PluginHosting::load ("Kontakt", nullptr, [&] { hecho = true; avisaba = PluginHosting::isLoading(); durante = juce::Desktop::getInstance().getNumComponents(); });
+            ver (PluginHosting::isLoading() && ! hecho, "cargar un instrumento: primero se pone el aviso");
+            r.esperar (300);
+            ver (hecho && avisaba && durante == ventanas + 1 && ! PluginHosting::isLoading() && juce::Desktop::getInstance().getNumComponents() == ventanas, "y al acabar desaparece");
         }
 
         // --- Teclado: el nombre de las teclas espanolas y las americanas de los perfiles

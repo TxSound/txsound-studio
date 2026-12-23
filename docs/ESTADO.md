@@ -1,9 +1,12 @@
 # TxSound Studio — Estado del proyecto
 
-> **0.42.0 en curso (rama `c1-fallos`), sin instalador todavía.** Hecho: ventanas de plugins, cuelgue de instrumentos, teclado español, categorías y orden en los inserts, y un cierre de golpe tras cambiar de sesión con la lista de marcadores abierta. Falta: las tandas de pruebas del motor y del Asistente guiado, ATAJOS y LEEME, el instalador y la prueba en real.
-> Después: 0.43.0 editor de canal, 0.44.0 edición y pistas, 0.45.0 grabación y escucha, 0.46.0 reparar.
+Última actualización: 23 dic 2026 · Versión en curso: **0.42.0** (rama `c1-fallos`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
-Última actualización: 23 dic 2026 · Versión en curso: **0.41.0** (rama `b5-asistente-guiado`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+## Tanda C (notas de la prueba de la 0.40.0): qué probar
+
+Cada rama lleva dentro las anteriores: basta con instalar la última.
+
+- **0.42.0, fallos.** Abrir tres ventanas de plugins, cerrar una y seguir trabajando en Edición y en el mezclador: las otras dos no se esconden. Cargar tus instrumentos habituales, cambiarlos por otro y cerrar la sesión; sobre todo FM8, Kontakt y Omnisphere. Asignar una orden a la ñ, a la ç y a Mayús + 7. En un insert: Básicos, VST3 y TxSound, y ordenar por tipo de efecto.
 
 ## Tanda A (notas de la prueba de Chema): qué probar
 
@@ -152,6 +155,17 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.42.0 — Ventanas de plugins, instrumentos, teclado español e inserts (rama `c1-fallos`, 23 dic 2026)
+
+- **Ventanas de plugins.** Al cerrar una, Windows pasaba a la de Edición y la ponía encima de las demás. Ahora dependen de la ventana principal: van siempre delante de ella, no de otros programas, y se minimizan con ella.
+- **Instrumentos VST.** Probados con 18 de este PC (`TxStudioUiTests instrumento "Nombre"`). Tres causas:
+  - FM8 espera, al descargarse, a un hilo suyo que no acaba. La DLL de un VST3 ya no se descarga hasta salir de Studio (parche de JUCE en `herramientas/cmake`), y al salir el proceso se termina sin descargarlas, con todo ya guardado. Consecuencia: para actualizar un plugin que se haya usado hay que cerrar Studio, no basta con cerrar la sesión.
+  - Kontakt 7 y Reaktor pueden tardar unos 20 s o más en cargar, y Studio no responde mientras tanto. Sale «Cargando…», y Windows ya no tapa la ventana con «No responde».
+  - Omnisphere pregunta por su carpeta STEAM con un aviso de Windows que podía quedar detrás. Los avisos de los plugins pasan delante.
+- **Cierre inesperado al cambiar de sesión.** La lista de marcadores (y las de pistas, Reparar y Nivelar voz) seguía guardando los clips de la sesión cerrada y los liberaba tarde, cuando ya no había sesión: memoria estropeada y cierre de golpe más tarde, en cualquier sitio. Es el del 23 de diciembre a las 17:57 con la 0.40.0. Ahora los sueltan antes (`SessionGuard`).
+- **Teclado.** Las teclas de fuera del teclado americano salen con su nombre (Ñ, Ç, º, ¡), también en los menús, que además están ya en español. Las teclas americanas de los perfiles se adaptan al teclado puesto (`KeyboardLayout`); ver `docs/ATAJOS.md`. Mayús + 7 se guardaba como «/» y no funcionaba.
+- **Inserts.** Categorías Todos, TxSound, VST3 y Básicos; orden por fabricante, tipo de efecto o nombre. Se recuerdan. El tipo sale de la categoría que declara cada plugin y, si solo dice «Fx», de su nombre. Los básicos no se habían quitado: quedaban debajo de todos los TxSound.
 
 ### 0.41.0 — Asistente guiado (rama `b5-asistente-guiado`, 23 dic 2026)
 
