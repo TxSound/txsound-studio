@@ -25,6 +25,7 @@
 #include "ui/MarkerWindow.h"
 #include "ui/MeterStyle.h"
 #include "ui/PluginWindow.h"
+#include "ui/TrackList.h"
 #include "ui/KeyMenu.h"
 #include "ui/ShortcutEditor.h"
 #include "ui/UiScale.h"
@@ -550,6 +551,66 @@ int main (int argc, char** argv)
             ci = inv->getClips().getFirst();
         }
 
+        // --- Ver y ocultar pistas; la pista de marcadores (0.37)
+        {
+            auto vista = buscar<EditView> (main);
+            auto& sel = studio.getSelectionManager();
+            auto orden = [&] (juce::CommandID c) { commands.invokeDirectly (c, false); r.esperar (200); };
+            const int antes = Folders::visibleTracks (e).size();
+            auto cabecera = buscar<MarkerHeader> (main);
+            ver (cabecera != nullptr && cabecera->isShowing() && cabecera->tracksButton().getButtonText() == "Pistas", "la pista de marcadores esta a la vista desde el principio");
+
+            sel.selectOnly (inv->getClips().getFirst());
+            vista->selectTrack (inv);
+            orden (Cmd::hideTracks);
+            ver (Folders::visibleTracks (e).size() == antes - 1 && ! sel.isSelected (inv->getClips().getFirst()) && ! vista->isTrackSelected (*inv), "ocultar la pista elegida: ni ella ni sus clips siguen elegidos");
+            ver (cabecera->tracksButton().getButtonText() == "Pistas (1 oculta)", "el boton dice cuantas hay ocultas", cabecera->tracksButton().getButtonText());
+
+            orden (Cmd::trackList);
+            auto lista = [&]() -> TrackList* { for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;) if (auto t = buscar<TrackList> (*juce::Desktop::getInstance().getComponent (i))) return t; return nullptr; };
+            auto l = lista();
+            ver (l != nullptr, "se abre la lista de pistas");
+            if (l != nullptr)
+            {
+                ver (ids.contains (HelpCatalog::findTag (l)), "la lista de pistas tiene su ayuda");
+                if (capturas != juce::File())
+                {
+                    auto f = capturas.getChildFile ("53-lista-de-pistas.png");
+                    f.deleteFile();
+                    juce::FileOutputStream o (f);
+                    juce::PNGImageFormat().writeImageToStream (l->createComponentSnapshot (l->getLocalBounds()), o);
+                }
+                foto ("54-pista-oculta.png");
+                if (auto box = l->findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();
+                r.esperar (300);
+            }
+
+            vista->revealTrack (*inv, false);
+            r.esperar (150);
+            ver (Folders::visibleTracks (e).size() == antes && vista->getSelectedTrack() == inv, "volver a verla desde la lista la elige");
+            vista->selectTrack (loc);
+            vista->showOnlySelectedTracks();
+            r.esperar (150);
+            ver (Folders::isVisible (*loc) && ! Folders::isVisible (*inv) && ! Folders::isVisible (*mus), "solo las elegidas");
+            orden (Cmd::showAllTracks);
+            ver (Folders::visibleTracks (e).size() == antes && Folders::numHidden (e) == 0, "mostrar todas");
+            vista->selectTrack (loc);
+            sel.deselectAll();
+
+            // Doble clic en la franja de marcadores
+            const int marcas = Markers::getAll (e).size();
+            const float franja = filas - EditView::rulerHeight + 10;
+            r.ahora += juce::RelativeTime::seconds (1.0);
+            r.clic (x (17), franja, 0, 2);
+            r.esperar (150);
+            ver (Markers::getAll (e).size() == marcas + 1, "doble clic en la franja de marcadores: uno nuevo ahi", juce::String (Markers::getAll (e).size()));
+            e.getUndoManager().undo();
+            e.getTransport().setPosition ({});
+            r.esperar (150);
+            cl = loc->getClips().getFirst();
+            ci = inv->getClips().getFirst();
+        }
+
         // --- De-click y De-mouth click (0.31)
         {
             const auto sucio = escribirVoz (dir.getChildFile ("clics.wav"), 48000.0);
@@ -917,9 +978,30 @@ int main (int argc, char** argv)
                 vista->filesDropped ({ st.getFullPathName() }, en.x, en.y);
                 ver (loc->getClips().size() == 2 && te::getAudioTracks (e).size() == pistas && ClipFormat::channels (*loc->getClips().getLast()) == 1, "un archivo estereo soltado en una mono: a esa pista, en mono");
                 e.getUndoManager().undo();
-                vista->importFiles ({ st.getFullPathName() }, loc, 12.0);
-                ver (loc->getClips().size() == 1 && te::getAudioTracks (e).size() == pistas + 1, "importado desde el menu: pista nueva de su formato");
+                vista->importFiles ({ st.getFullPathName() }, loc, 12.0, EditView::Import::newTracks);
+                ver (loc->getClips().size() == 1 && te::getAudioTracks (e).size() == pistas + 1 && TrackHelpers::isStereo (*te::getAudioTracks (e).getLast()), "importar en pistas nuevas: una de su formato");
                 e.getUndoManager().undo();
+                r.esperar (200);
+
+                // Desde el menu, a la pista elegida
+                auto& tr2 = e.getTransport();
+                vista->selectTrack (loc);
+                tr2.setPosition (te::TimePosition::fromSeconds (30.0));
+                vista->importFrom ({ st.getFullPathName() }, false);
+                r.esperar (150);
+                ver (te::getAudioTracks (e).size() == pistas && loc->getClips().size() == 2 && cercano (inicio (loc->getClips().getLast()), 30.0) && ClipFormat::channels (*loc->getClips().getLast()) == 1,
+                     "importar un estereo en la mono elegida: a esa pista, en el cursor");
+                e.getUndoManager().undo();
+                r.esperar (200);
+                vista->importFrom ({ f1.getFullPathName(), f2.getFullPathName() }, false);
+                r.esperar (200);
+                auto pregunta = dynamic_cast<juce::AlertWindow*> (juce::ModalComponentManager::getInstance()->getModalComponent (0));
+                ver (pregunta != nullptr && te::getAudioTracks (e).size() == pistas, "varios archivos: pregunta donde");
+                if (pregunta != nullptr) pregunta->triggerButtonClick (T ("En «") + loc->getName() + T ("», uno detrás de otro"));
+                r.esperar (300);
+                ver (te::getAudioTracks (e).size() == pistas && loc->getClips().size() == 3 && cercano (inicio (loc->getClips().getLast()), 31.0), "en la elegida: uno detras de otro", juce::String (loc->getClips().size()));
+                e.getUndoManager().undo();
+                tr2.setPosition ({});
                 r.esperar (200);
                 ver (te::getAudioTracks (e).size() == pistas && loc->getClips().size() == 1 && mus->getClips().size() == 1, "y todo se deshace");
 

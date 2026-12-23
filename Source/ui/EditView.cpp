@@ -1,4 +1,5 @@
 #include "EditView.h"
+#include "TrackList.h"
 #include "VoiceLevelPanel.h"
 #include "ClipRepairPanel.h"
 #include "SyncKey.h"
@@ -32,7 +33,7 @@ public:
     explicit Ruler (EditView& o) : owner (o) { HelpCatalog::tag (*this, "edit.ruler"); }
 
     // Franjas de arriba abajo: marcadores, marcadores de ciclo, zona de ciclo, rejilla
-    static constexpr int markerH = 17, cycleH = 16, loopY = markerH + cycleH, loopH = 9, gridY = loopY + loopH + 1;
+    static constexpr int markerH = 20, cycleH = 18, loopY = markerH + cycleH, loopH = 9, gridY = loopY + loopH + 1;
 
     void paint (juce::Graphics& g) override
     {
@@ -47,10 +48,18 @@ public:
         g.fillRect (0, 0, getWidth(), loopY);
         g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
 
-        for (auto m : Markers::getCycles (*e))
+        // Vacias, dicen para que son
+        const auto all = Markers::getAll (*e), cycles = Markers::getCycles (*e);
+        g.setColour (txui::dim.withAlpha (0.55f));
+        if (all.size() == cycles.size()) g.drawText (T ("Doble clic para poner un marcador"), 10, 0, 300, markerH, juce::Justification::centredLeft);
+        if (cycles.isEmpty())            g.drawText (T ("Arrastra para poner un marcador de ciclo"), 10, markerH, 300, cycleH, juce::Justification::centredLeft);
+        g.setColour (txui::border.withAlpha (0.7f));
+        g.drawHorizontalLine (markerH, 0.0f, (float) getWidth());
+
+        for (auto m : cycles)
             paintCycle (g, *e, *m);
 
-        for (auto m : Markers::getAll (*e))
+        for (auto m : all)
         {
             if (Markers::isCycle (*m)) continue;
 
@@ -372,8 +381,12 @@ public:
     void mouseDoubleClick (const juce::MouseEvent& m) override
     {
         if (auto e = owner.ctx.edit())
+        {
             if (auto mk = anyMarkerAt (*e, m.getPosition()))
                 owner.editMarker (*mk);
+            else if (m.y < markerH)
+                owner.addMarkerAtCursor();      // el primer clic ya ha llevado el cursor ahi
+        }
     }
 
 private:
@@ -644,6 +657,8 @@ public:
             for (auto& s : set) if (shown == ! Automation::lanes (*s).isEmpty()) Automation::toggleLanes (*s);
         });
         menu.addSeparator();
+        menu.addItem (several ? T ("Ocultar las ") + juce::String (set.size()) + T (" pistas") : T ("Ocultar la pista"), [o = juce::Component::SafePointer<EditView> (&owner)] { if (o != nullptr) o->hideSelectedTracks(); });
+        menu.addItem (T ("Lista de pistas…"), [o = juce::Component::SafePointer<EditView> (&owner)] { if (o != nullptr) o->showTrackList(); });
         menu.addItem (T ("Seleccionar todas las pistas"), [o = juce::Component::SafePointer<EditView> (&owner)] { if (o != nullptr) o->selectAllTracks(); });
         menu.addItem (several ? T ("Eliminar las ") + juce::String (set.size()) + T (" pistas") : T ("Eliminar la pista"), [o = juce::Component::SafePointer<EditView> (&owner)] { if (o != nullptr) o->deleteSelectedTrack(); });
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&name));
@@ -2245,6 +2260,8 @@ EditView::EditView (AppContext& c) : ctx (c)
     };
     gainTool.syllables = ctx.studio.getEngine().getPropertyStorage().getPropertiesFile().getBoolValue ("txGainSyllables", false);
     addAndMakeVisible (*ruler);
+    markerHeader = std::make_unique<MarkerHeader> (ctx, Ruler::markerH, Ruler::cycleH);
+    addAndMakeVisible (*markerHeader);
     addAndMakeVisible (*lanes);
     addAndMakeVisible (headerHolder);
     addAndMakeVisible (hScroll);
@@ -2285,12 +2302,6 @@ void EditView::editChanged()
 void EditView::paint (juce::Graphics& g)
 {
     g.fillAll (juce::Colour (0xff121417));
-    auto corner = getLocalBounds().withTrimmedTop (infoHeight + toolbarHeight).removeFromTop (rulerHeight).removeFromLeft (headerWidth);
-    g.setColour (juce::Colour (0xff15181c));
-    g.fillRect (corner);
-    g.setColour (txui::dim);
-    g.setFont (juce::FontOptions (11.0f));
-    g.drawText ("Pistas", corner.reduced (10, 0), juce::Justification::centredLeft);
     g.setColour (txui::border);
     g.drawVerticalLine (headerWidth - 1, 0.0f, (float) getHeight());
 }
@@ -2307,7 +2318,7 @@ void EditView::resized()
     vScroll.setBounds (r.removeFromRight (scrollSize).withTrimmedTop (rulerHeight + videoHeight));
 
     auto top = r.removeFromTop (rulerHeight);
-    top.removeFromLeft (headerWidth);
+    markerHeader->setBounds (top.removeFromLeft (headerWidth).withTrimmedRight (1));
     ruler->setBounds (top);
     video->setVisible (videoHeight > 0);
     video->setBounds (r.removeFromTop (videoHeight));
@@ -2470,6 +2481,8 @@ void EditView::rebuildIfNeeded()
         takeCounts.add (takes);
         tops.add (tops.getLast() + trackH (*t) + takes * takeHeight + Automation::lanes (*t).size() * autoHeight);
     }
+
+    markerHeader->setHiddenTracks (e != nullptr ? Folders::numHidden (*e) : 0);
 
     if (sig == trackSignature)
     {
@@ -3141,7 +3154,7 @@ void EditView::deleteSelectedTrack()
                                            : juce::String (withClips.size()) + T (" de las pistas elegidas tienen ");
 
     juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, all.size() > 1 ? T ("Eliminar pistas") : T ("Eliminar pista"),
-                                        who + what + T (".\nSe quitan con la pista. Los archivos siguen en la carpeta Audio, y se puede deshacer."),
+                                        who + what + T (". Los archivos de audio se conservan, y se puede deshacer."),
                                         "Eliminar", "Cancelar", this,
                                         juce::ModalCallbackFunction::create ([o = juce::Component::SafePointer<EditView> (this), e, all] (int ok)
                                         {
@@ -3286,10 +3299,100 @@ void EditView::filesDropped (const juce::StringArray& files, int x, int y)
     auto p = lanes->getLocalPoint (this, juce::Point<int> (x, y));
     const int idx = lanes->trackIndexAt (p.y);
     importFiles (files, juce::isPositiveAndBelow (idx, tracks.size()) ? tracks[idx] : nullptr,
-                 juce::jmax (0.0, xToTime ((float) p.x)), true);
+                 juce::jmax (0.0, xToTime ((float) p.x)), Import::dropped);
 }
 
-void EditView::importAudio()
+//==============================================================================
+//  Ver y ocultar pistas
+//==============================================================================
+void EditView::showTrackList()                  { if (ctx.edit() != nullptr) TrackList::show (*this, ctx, markerHeader->tracksButton()); }
+
+void EditView::visibilityChanged()
+{
+    // Lo que no se ve no puede estar elegido: borrar o mover no debe tocarlo
+    for (auto c : ctx.selection().getItemsOfType<te::Clip>())
+        if (auto t = dynamic_cast<te::AudioTrack*> (c->getTrack()); t != nullptr && ! Folders::isVisible (*t))
+            ctx.selection().deselect (c);
+
+    rangeTracks.removeIf ([this] (te::EditItemID id) { auto t = ctx.edit() != nullptr ? dynamic_cast<te::AudioTrack*> (te::findTrackForID (*ctx.edit(), id)) : nullptr;
+                                                       return t == nullptr || ! Folders::isVisible (*t); });
+    if (rangeTracks.isEmpty())
+        clearTimeSelection();
+
+    rebuildIfNeeded();
+    ctx.commands.commandStatusChanged();
+    lanes->repaint();
+}
+
+void EditView::setTrackHidden (te::AudioTrack& t, bool hidden)
+{
+    Folders::setHidden (t, hidden);
+    visibilityChanged();
+}
+
+void EditView::hideSelectedTracks()
+{
+    const auto set = getSelectedTracks();
+
+    if (set.isEmpty())
+        return;
+
+    for (auto t : set)
+        Folders::setHidden (*t, true);
+
+    visibilityChanged();
+    showNotice (T ("Ocultas, pero siguen sonando"));
+}
+
+void EditView::showOnlySelectedTracks()
+{
+    const auto set = getSelectedTracks();
+    auto e = ctx.edit();
+
+    if (e == nullptr || set.isEmpty())
+        return;
+
+    for (auto t : te::getAudioTracks (*e))
+        Folders::setHidden (*t, ! set.contains (t) && std::none_of (set.begin(), set.end(), [t] (auto s) { return Folders::isInside (*t, *s); }));
+
+    for (auto t : set)                          // y las carpetas en las que estan
+        Folders::setHidden (*t, false);
+
+    visibilityChanged();
+}
+
+void EditView::showAllTracks()
+{
+    if (auto e = ctx.edit())
+        for (auto t : te::getAudioTracks (*e))
+            Folders::setHidden (*t, false);
+
+    visibilityChanged();
+}
+
+void EditView::revealTrack (te::AudioTrack& t, bool add)
+{
+    Folders::setHidden (t, false);
+
+    int d = 0;
+    for (auto p = Folders::parentOf (t); p != nullptr && d < 16; p = Folders::parentOf (*p), ++d)
+        Folders::setCollapsed (*p, false);
+
+    visibilityChanged();
+
+    if (add) toggleTrackSelection (t);
+    else     selectTrack (&t);
+
+    if (const int row = tracks.indexOf (&t); row >= 0)
+    {
+        if (rowTop (row) < scrollY)                                         scrollY = rowTop (row);
+        else if (rowTop (row + 1) > scrollY + lanes->getHeight())           scrollY = juce::jmax (0, rowTop (row + 1) - lanes->getHeight());
+
+        resized();
+    }
+}
+
+void EditView::importAudio (bool toNewTracks)
 {
     auto e = ctx.edit();
 
@@ -3302,19 +3405,45 @@ void EditView::importAudio()
 
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
                             | juce::FileBrowserComponent::canSelectMultipleItems,
-                          [this, chooser] (const juce::FileChooser& fc)
+                          [safe = juce::Component::SafePointer<EditView> (this), toNewTracks, chooser] (const juce::FileChooser& fc)
                           {
                               juce::StringArray paths;
 
                               for (auto& f : fc.getResults())
                                   paths.add (f.getFullPathName());
 
-                              if (auto edit = ctx.edit())
-                                  importFiles (paths, getSelectedTrack(), edit->getTransport().getPosition().inSeconds());
+                              if (safe != nullptr)
+                                  safe->importFrom (paths, toNewTracks);
                           });
 }
 
-void EditView::importFiles (const juce::StringArray& files, te::AudioTrack* target, double time, bool dropped)
+void EditView::importFrom (const juce::StringArray& paths, bool toNewTracks)
+{
+    auto e = ctx.edit();
+
+    if (e == nullptr || paths.isEmpty())
+        return;
+
+    const double at = e->getTransport().getPosition().inSeconds();
+    te::AudioTrack::Ptr target = toNewTracks ? nullptr : getSelectedTrack();
+
+    if (target == nullptr || ! Routing::isSourceTrack (*target))        // las FX y los grupos no tienen clips
+        return importFiles (paths, nullptr, at, Import::newTracks);
+
+    if (paths.size() == 1)
+        return importFiles (paths, target.get(), at, Import::onTrack);
+
+    juce::AlertWindow::showYesNoCancelBox (juce::MessageBoxIconType::QuestionIcon, T ("Importar audio"),
+                                           juce::String (paths.size()) + T (" archivos. ¿Dónde los pongo?"),
+                                           T ("En «") + target->getName() + T ("», uno detrás de otro"), T ("Cada uno en una pista nueva"), "Cancelar", this,
+                                           juce::ModalCallbackFunction::create ([o = juce::Component::SafePointer<EditView> (this), e, target, paths, at] (int r)
+                                           {
+                                               if (r != 0 && o != nullptr && o->ctx.edit() == e)
+                                                   o->importFiles (paths, target.get(), at, r == 1 ? Import::onTrack : Import::newTracks);
+                                           }));
+}
+
+void EditView::importFiles (const juce::StringArray& files, te::AudioTrack* target, double time, Import how)
 {
     auto e = ctx.edit();
 
@@ -3361,7 +3490,7 @@ void EditView::importFiles (const juce::StringArray& files, te::AudioTrack* targ
     auto failed = [] (const juce::Result& r) { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Importar audio"), r.getErrorMessage()); };
 
     // Dos archivos mono soltados en una pista estereo: uno en L y otro en R
-    if (dropped && ready.size() == 2 && target != nullptr && Routing::isSourceTrack (*target) && TrackHelpers::isStereo (*target)
+    if (how == Import::dropped && ready.size() == 2 && target != nullptr && Routing::isSourceTrack (*target) && TrackHelpers::isStereo (*target)
          && channelsOf (ready[0]) == 1 && channelsOf (ready[1]) == 1)
     {
         if (auto r = ClipFormat::joinFiles (ready[0], ready[1], *target, time); r.failed())
@@ -3377,10 +3506,10 @@ void EditView::importFiles (const juce::StringArray& files, te::AudioTrack* targ
         te::AudioFile af (e->engine, dest);
         const auto name = dest.getFileNameWithoutExtension();
         const bool stereo = af.getNumChannels() > 1;
-        te::AudioTrack* track = first ? target : nullptr;
+        te::AudioTrack* track = how == Import::onTrack || (how == Import::dropped && first) ? target : nullptr;
 
-        // Soltado sobre una pista, va a esa aunque sea de otro formato; desde el menu, a una nueva del suyo
-        if (track == nullptr || ! Routing::isSourceTrack (*track) || (! dropped && TrackHelpers::isStereo (*track) != stereo))
+        // En una pista dada, aunque sea de otro formato. En una nueva, del suyo
+        if (track == nullptr || ! Routing::isSourceTrack (*track))
             track = TrackHelpers::addAudioTrack (*e, stereo, name);
 
         if (track == nullptr)
@@ -3409,6 +3538,9 @@ void EditView::importFiles (const juce::StringArray& files, te::AudioTrack* targ
         }
 
         first = false;
+
+        if (how == Import::onTrack)
+            time += af.getLength();
     }
 }
 

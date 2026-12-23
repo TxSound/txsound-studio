@@ -24,7 +24,13 @@ juce::Array<te::AudioTrack*> contents (te::AudioTrack& folder);        // a cual
 bool isCollapsed (const te::AudioTrack&);
 void setCollapsed (te::AudioTrack&, bool);
 
-/** false si alguna carpeta que la contiene esta plegada. */
+/** Ocultar una pista: deja de verse en Edicion y en Mezcla, con lo que lleve dentro si es una carpeta. Suena igual. Se guarda
+    con la sesion, sin deshacer. Al volver a ver una pista se ven tambien las carpetas en las que esta. */
+bool isHidden (const te::AudioTrack&);
+void setHidden (te::AudioTrack&, bool);
+int numHidden (te::Edit&);              // las que no se ven por esto (las de una carpeta plegada no cuentan)
+
+/** false si esta oculta o si alguna carpeta que la contiene esta plegada u oculta. */
 bool isVisible (const te::AudioTrack&);
 juce::Array<te::AudioTrack*> visibleTracks (te::Edit&);
 

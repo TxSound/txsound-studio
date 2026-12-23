@@ -56,6 +56,9 @@ Editar
 ------
 - Arrastra un clip para moverlo, sus bordes para recortarlo y sus esquinas superiores para los
   fundidos. Arrastra en vacío (o con Alt sobre un clip) para seleccionar un tramo.
+- Botón «Pistas», arriba a la izquierda: ver y ocultar pistas. Una pista oculta sigue sonando.
+- Importar audio lo pone en la pista elegida, donde esté el cursor. Para una pista nueva: «Importar audio en
+  pistas nuevas» en el menú.
 - Copiar, cortar y pegar (Ctrl + C, X y V): clips de audio o de vídeo, o el tramo seleccionado. Se pega
   en el cursor, en la pista elegida, y sustituye a lo que hubiera debajo. Sirve de una sesión a otra.
 - Cortar desde el inicio del clip hasta el cursor, o desde el cursor hasta el final: menú Edición.

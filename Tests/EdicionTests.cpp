@@ -219,9 +219,18 @@ void pruebasCarpetas (te::Engine& engine, const juce::File& dir)
     ver (Folders::move (*d, nullptr, nullptr) && orden (e) == "dcba", "reordenar: a la primera");
     ver (Folders::move (*b, b, nullptr) && orden (e) == "dcba", "reordenar: soltarla en su sitio no cambia nada");
 
+    Folders::setHidden (*b, true);
+    ver (! Folders::isVisible (*b) && Folders::visibleTracks (e).size() == 3 && Folders::numHidden (e) == 1, "ocultar una pista");
+    Folders::setHidden (*b, false);
+    ver (Folders::isVisible (*b) && Folders::numHidden (e) == 0, "y volver a verla");
+
     auto F = Folders::add (e, "F");
     ver (Folders::isFolder (*F) && Routing::isGroup (*F), "una carpeta es un grupo que agrupa pistas");
     ver (Folders::moveInto (*c, F) && Folders::moveInto (*b, F) && orden (e) == "daFcb", "meter pistas en la carpeta");
+    Folders::setHidden (*F, true);
+    ver (! Folders::isVisible (*b) && ! Folders::isHidden (*b) && Folders::numHidden (e) == 3, "ocultar una carpeta oculta lo que lleva dentro");
+    Folders::setHidden (*b, false);
+    ver (Folders::isVisible (*b) && Folders::isVisible (*F), "ver una pista de dentro muestra tambien su carpeta");
     ver (Folders::parentOf (*b) == F && b->getOutput().getDestinationTrack() == F, "lo que entra en la carpeta sale por ella");
     ver (Folders::move (*F, nullptr, nullptr) && orden (e) == "Fcbda", "la carpeta se mueve con su contenido");
     ver (Folders::move (*d, F, nullptr) && orden (e) == "Fcbda", "soltar fuera justo bajo la cabecera no parte la carpeta");

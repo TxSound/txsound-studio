@@ -7,6 +7,7 @@
 #include "InfoBar.h"
 #include "VideoLane.h"
 #include "engine/ClipFormat.h"
+#include "MarkerHeader.h"
 
 namespace txs
 {
@@ -78,12 +79,24 @@ public:
     void fadeToCursor (bool fadeIn);
     void zoom (double factor);
     void zoomToFit();
-    void importAudio();
+    /** En la pista elegida (convertido si es de otro formato) o en pistas nuevas. */
+    void importAudio (bool toNewTracks = false);
+    void importFrom (const juce::StringArray&, bool toNewTracks);      // en el cursor; varios archivos en una pista: pregunta
     std::function<void (const juce::File&, std::optional<double> time)> onVideoDropped;    // time: soltado en la pista de video
     VideoLane& getVideoLane()                   { return *video; }
     std::function<void (const juce::File&)> onAafDropped;
-    /** dropped: soltados sobre una pista; van a esa, convertidos si es de otro formato. */
-    void importFiles (const juce::StringArray&, te::AudioTrack* target, double time, bool dropped = false);
+    /** dropped: soltados sobre una pista; el primero va a esa y los demas a pistas nuevas. onTrack: todos en esa, uno detras de
+        otro. En cualquier caso, convertidos si la pista es de otro formato. */
+    enum class Import { dropped, onTrack, newTracks };
+    void importFiles (const juce::StringArray&, te::AudioTrack* target, double time, Import);
+
+    // Ver y ocultar pistas (suenan igual)
+    void showTrackList();
+    void hideSelectedTracks();
+    void showOnlySelectedTracks();              // las elegidas y las carpetas en las que estan
+    void showAllTracks();
+    void setTrackHidden (te::AudioTrack&, bool);
+    void revealTrack (te::AudioTrack&, bool add);       // la muestra si esta oculta o en una carpeta plegada, la elige y va a ella
     void deleteSelectedTrack();                 // pregunta antes si alguna tiene clips
 
     /** Mover los clips seleccionados, en bloque (S2c). */
@@ -156,7 +169,7 @@ public:
     float timeToX (double seconds) const        { return (float) ((seconds - viewStart) * pixelsPerSecond); }
     double xToTime (float x) const              { return viewStart + x / pixelsPerSecond; }
 
-    static constexpr int headerWidth = 210, infoHeight = 28, toolbarHeight = 30, rulerHeight = 64, defaultTrackHeight = 86, minTrackHeight = 54, maxTrackHeight = 360, takeHeight = 38, autoHeight = 58, scrollSize = 14;
+    static constexpr int headerWidth = 210, infoHeight = 28, toolbarHeight = 30, rulerHeight = 70, defaultTrackHeight = 86, minTrackHeight = 54, maxTrackHeight = 360, takeHeight = 38, autoHeight = 58, scrollSize = 14;
 
     /** Altura de la pista (sin sus carriles); se guarda con la sesion. */
     static int trackH (const te::AudioTrack&);
@@ -209,6 +222,7 @@ private:
     void updateAutoLanes();
     int takesHeight (int row) const             { return juce::isPositiveAndBelow (row, rowTakes.size()) ? rowTakes[row] * takeHeight : 0; }
     void updateScrollBars();
+    void visibilityChanged();
     void showNotice (const juce::String&);
     void moveBlockTo (te::Edit&, const ClipOps::Clips&, double time);       // con los clips de video elegidos; time: el inicio del conjunto
     void zoomTo (double pxPerSecond, double anchorTime, float x);     // anchorTime queda en x
@@ -230,6 +244,7 @@ private:
     void removeTracks (const juce::Array<te::AudioTrack::Ptr>&);
     InfoBar info { ctx, *this };
     std::unique_ptr<Ruler> ruler;
+    std::unique_ptr<MarkerHeader> markerHeader;
     std::unique_ptr<Lanes> lanes;
     std::unique_ptr<VideoLane> video;
     juce::Component headerHolder;

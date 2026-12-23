@@ -268,7 +268,7 @@ void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
     if (auto testFiles = juce::SystemStats::getEnvironmentVariable ("TXSTUDIO_TEST_IMPORT", {}); testFiles.isNotEmpty())
         if (auto e = studio.getEdit(); e != nullptr && te::getAudioTracks (*e).size() > 0
                                        && te::getAudioTracks (*e).getFirst()->getClips().isEmpty())
-            editView.importFiles (juce::StringArray::fromTokens (testFiles, ";", {}), te::getAudioTracks (*e).getFirst(), 1.0);
+            editView.importFiles (juce::StringArray::fromTokens (testFiles, ";", {}), te::getAudioTracks (*e).getFirst(), 1.0, EditView::Import::dropped);
    #endif
 }
 
@@ -559,7 +559,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::tracksTaller, Cmd::tracksShorter, Cmd::waveTaller, Cmd::waveShorter, Cmd::waveReset, Cmd::levelVoice, Cmd::declick, Cmd::demouth, Cmd::unrepair,
                   Cmd::monitorDim, Cmd::monitorMono, Cmd::monitorMute,
                   Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo, Cmd::importAaf, Cmd::talkback, Cmd::videoToConnect, Cmd::videoTrack,
-                  Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd });
+                  Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd,
+                  Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -577,7 +578,13 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::openSession:     set (T ("Abrir sesión…"), "Archivo", false); break;
         case Cmd::saveSession:     set (T ("Guardar sesión"), "Archivo"); break;
         case Cmd::closeSession:    set (T ("Cerrar sesión"), "Archivo"); break;
-        case Cmd::importAudio:     set (T ("Importar audio…"), "Archivo"); break;
+        case Cmd::importAudio:     set (T ("Importar audio en la pista elegida…"), "Archivo"); break;
+        case Cmd::importToNewTracks: set (T ("Importar audio en pistas nuevas…"), "Archivo"); break;
+        case Cmd::trackList:       set (T ("Lista de pistas (ver y ocultar)…"), "Pista"); break;
+        case Cmd::hideTracks:      set (T ("Ocultar las pistas elegidas"), "Pista"); break;
+        case Cmd::showAllTracks:   set (T ("Mostrar todas las pistas"), "Pista");
+            info.setActive (hasEdit && Folders::numHidden (*studio.getEdit()) > 0);
+            break;
         case Cmd::importVideo:     set (T ("Importar vídeo…"), "Archivo"); break;
         case Cmd::importAaf:       set (T ("Importar AAF…"), "Archivo"); break;
         case Cmd::exportMix:       set (T ("Exportar…"), "Archivo"); break;
@@ -735,6 +742,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::saveSession:      studio.saveSession(); return true;
         case Cmd::closeSession:     studio.closeSession(); return true;
         case Cmd::importAudio:      editView.importAudio(); return true;
+        case Cmd::importToNewTracks: editView.importAudio (true); return true;
         case Cmd::importVideo:      importVideo(); return true;
         case Cmd::importAaf:        importAaf(); return true;
         case Cmd::exportMix:
@@ -848,6 +856,9 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::clipToEnd:        editView.moveClipsTo (EditView::Place::end); break;
         case Cmd::toggleGainLine:   editView.toggleGainLine(); break;
         case Cmd::deleteTrack:      editView.deleteSelectedTrack(); break;
+        case Cmd::trackList:        showMixer (false); editView.showTrackList(); break;
+        case Cmd::hideTracks:       editView.hideSelectedTracks(); break;
+        case Cmd::showAllTracks:    editView.showAllTracks(); break;
         case Cmd::split:            editView.splitAtCursor(); break;
         case Cmd::deleteSelection:  editView.deleteSelection(); break;
         case Cmd::copy:             editView.copySelection(); break;
@@ -952,7 +963,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::newSession); add (Cmd::openSession); add (Cmd::saveSession); add (Cmd::closeSession);
             m.addSubMenu (T ("Copias automáticas"), copiesMenu());
             m.addSeparator();
-            add (Cmd::importAudio); add (Cmd::importVideo); add (Cmd::importAaf); add (Cmd::exportMix);
+            add (Cmd::importAudio); add (Cmd::importToNewTracks); add (Cmd::importVideo); add (Cmd::importAaf); add (Cmd::exportMix);
             m.addSeparator();
             add (Cmd::sessionTimecode);
             m.addSeparator();
@@ -981,6 +992,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             add (Cmd::addMonoTrack); add (Cmd::addStereoTrack); add (Cmd::addInstrumentTrack);
             add (Cmd::addFxTrack); add (Cmd::addGroupTrack); add (Cmd::addFolderTrack);
+            m.addSeparator();
+            add (Cmd::trackList); add (Cmd::hideTracks); add (Cmd::showAllTracks);
             m.addSeparator();
             add (Cmd::clearSolos);
             m.addSeparator();

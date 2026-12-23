@@ -60,7 +60,10 @@ namespace Cmd
         // 0.36
         copy, cut, paste, trimStart, trimEnd, clipStart, clipEnd,
 
-        lastCommand = clipEnd       // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        // 0.37
+        trackList, hideTracks, showAllTracks, importToNewTracks,
+
+        lastCommand = importToNewTracks       // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

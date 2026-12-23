@@ -3,7 +3,7 @@
 namespace txs::Folders
 {
 
-static const juce::Identifier txFolder ("txFolder"), txParent ("txParent"), txCollapsed ("txCollapsed");
+static const juce::Identifier txFolder ("txFolder"), txParent ("txParent"), txCollapsed ("txCollapsed"), txHidden ("txHidden");
 
 static juce::UndoManager* um (te::AudioTrack& t)    { return &t.edit.getUndoManager(); }
 
@@ -65,11 +65,46 @@ juce::Array<te::AudioTrack*> contents (te::AudioTrack& folder)
 bool isCollapsed (const te::AudioTrack& t)  { return isFolder (t) && (bool) t.state.getProperty (txCollapsed, false); }
 void setCollapsed (te::AudioTrack& t, bool c)   { t.state.setProperty (txCollapsed, c, nullptr); }
 
-bool isVisible (const te::AudioTrack& t)
+bool isHidden (const te::AudioTrack& t)     { return (bool) t.state.getProperty (txHidden, false); }
+
+void setHidden (te::AudioTrack& t, bool hidden)
 {
+    if (hidden)
+    {
+        t.state.setProperty (txHidden, true, nullptr);
+        return;
+    }
+
+    t.state.removeProperty (txHidden, nullptr);
+
     int d = 0;
     for (auto p = parentOf (t); p != nullptr && d < 16; p = parentOf (*p), ++d)
-        if (isCollapsed (*p))
+        p->state.removeProperty (txHidden, nullptr);
+}
+
+int numHidden (te::Edit& edit)
+{
+    int n = 0;
+
+    for (auto t : te::getAudioTracks (edit))
+    {
+        bool hidden = isHidden (*t);
+        int d = 0;
+        for (auto p = parentOf (*t); ! hidden && p != nullptr && d < 16; p = parentOf (*p), ++d) hidden = isHidden (*p);
+        n += hidden ? 1 : 0;
+    }
+
+    return n;
+}
+
+bool isVisible (const te::AudioTrack& t)
+{
+    if (isHidden (t))
+        return false;
+
+    int d = 0;
+    for (auto p = parentOf (t); p != nullptr && d < 16; p = parentOf (*p), ++d)
+        if (isCollapsed (*p) || isHidden (*p))
             return false;
 
     return true;

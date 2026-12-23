@@ -197,6 +197,7 @@ static void pruebasControlRoom()
     ver (m > 0.2f && c == 0.0f && Monitor::getOutput (engine) == nullptr, "sin elegir otra, la escucha va por el par del master", texto());
     const float normal = m;
     Monitor::setOutput (engine, outs[1]);
+    for (int i = 0; i < 50 && tarjeta.picos[2] == 0.0f; ++i) vivir (100);       // con el equipo cargado, el cambio tarda mas en llegar a la tarjeta
     medir();
     ver (casi (m, normal, 0.001) && casi (c, normal, 0.001) && tr.isPlaying(), "con par propio suenan los dos a la vez, sin parar", texto());
     ver (distinto < 1.0e-6f, "y a la misma muestra", juce::String (distinto.load(), 9));

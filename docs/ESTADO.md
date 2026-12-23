@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 23 dic 2026 · Versión en curso: **0.36.0** (rama `a2-edicion`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 23 dic 2026 · Versión en curso: **0.37.0** (rama `a3-pistas`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda A (notas de la prueba de Chema): qué probar
 
@@ -8,6 +8,7 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
 
 - **0.35.0, pista de vídeo.** Importar dos versiones de una pieza: la segunda se propone detrás de la primera y su audio va a la misma pista. Moverlas, recortarlas por los bordes y ponerlas una encima de otra (clic derecho > «Versiones aquí» elige cuál se ve). Ctrl + clic en el clip de vídeo y en el de su audio, y moverlos juntos. En la cabecera, botón «TC»: timecode sobre la imagen; con clic derecho se elige cuál, dónde y de qué tamaño. Abrir también una sesión antigua con vídeo: tiene que verse igual que antes.
 - **0.36.0, edición.** Copiar, cortar y pegar (Ctrl + C, X, V) uno o varios clips, un tramo de varias pistas y clips de vídeo; también de una sesión a otra. Pegar varias veces seguidas: cada copia va detrás de la anterior. Cortar hasta el cursor por el principio y por el final (teclas A y S con el perfil de Pro Tools; E y D con el de Nuendo): dime si son las que usas. Eliminar una pista con clips: tiene que preguntar.
+- **0.37.0, pistas.** Ocultar pistas (clic derecho en la cabecera) y volver a verlas con el botón «Pistas», arriba a la izquierda. La pista de marcadores está siempre a la vista: doble clic en ella crea uno. Importar un archivo con una pista elegida: va a esa pista, en el cursor. Con varios archivos, pregunta.
 
 ## Tanda del 23 dic 2026: qué probar
 
@@ -135,6 +136,14 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.37.0 — Ver y ocultar pistas (rama `a3-pistas`, 23 dic 2026)
+
+- **Botón «Pistas»**, arriba a la izquierda: lista de todas las pistas, para verlas, ocultarlas o buscarlas. Si hay alguna oculta, lo dice.
+- **Una pista oculta sigue sonando** y se exporta. Tampoco se ve en el mezclador, como en Pro Tools. Se guarda en la sesión. Ocultar una carpeta oculta lo que lleva dentro.
+- **Ocultar las elegidas, ver solo las elegidas o verlas todas:** clic derecho en la cabecera de una pista.
+- **Pista de marcadores** siempre abierta, con su cabecera, aunque no haya ninguno. Doble clic en ella: un marcador ahí.
+- **Importar audio** lo pone en la pista elegida, en el cursor, y lo adapta a su formato (mono o estéreo). Con varios archivos pregunta: uno detrás de otro en esa pista, o cada uno en una nueva. «Importar audio en pistas nuevas» sigue en el menú. Arrastrar desde Windows funciona como antes.
 
 ### 0.36.0 — Copiar, cortar y pegar (rama `a2-edicion`, 23 dic 2026)
 
