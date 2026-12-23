@@ -26,6 +26,8 @@ En `Source/edu/Shortcuts.cpp`, la primera parte de cada perfil es lo que sale en
 
 - **Todos (0.41):** F1 abre y cierra el Asistente guiado.
 
+- **Todos (0.43):** Alt + Mayús + E abre y cierra el editor de canal.
+
 ## Teclado español (0.42)
 
 Los manuales dan teclas del teclado americano. Studio mira qué teclado hay puesto en Windows y las adapta:

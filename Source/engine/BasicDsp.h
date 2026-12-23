@@ -155,6 +155,78 @@ private:
 };
 
 //==============================================================================
+/** Filtro de variables de estado (Simper): aguanta que le cambien la frecuencia y la ganancia en marcha. */
+struct StateFilter
+{
+    struct Shape { float a1 = 1, a2 = 0, a3 = 0, m1 = 0; };
+
+    static Shape bell (double f, double db, double q, double rate);     // la misma campana que Coeffs::bell
+    static Shape bandPass (double f, double q, double rate);            // 0 dB en el centro
+
+    void reset()        { s1 = s2 = 0; }
+    float middle (float x, const Shape& c)                              // la parte de banda, con su ganancia m1
+    {
+        const float v3 = x - s2, v1 = c.a1 * s1 + c.a2 * v3, v2 = s2 + c.a2 * s1 + c.a3 * v3;
+        s1 = 2.0f * v1 - s1;
+        s2 = 2.0f * v2 - s2;
+        return c.m1 * v1;
+    }
+
+    float s1 = 0, s2 = 0;
+};
+
+/** Ecualizador dinamico: tres campanas que solo actuan cuando su zona pasa del umbral. Con llave, manda la otra pista. */
+class DynamicEq
+{
+public:
+    static constexpr int bands = 3, step = 32;          // la ganancia de cada campana se recalcula cada 32 muestras
+
+    struct Settings
+    {
+        std::array<float, bands> freq { 250, 1800, 6000 }, q { 1, 1, 1 }, threshold { -30, -30, -30 }, amount { 0, 0, 0 };
+        float attack = 15, release = 180, output = 0;
+        bool listen = false;                            // oir lo que mide (la llave, o la propia senal), solo en sus bandas
+    };
+
+    void prepare (double rate);
+    void reset();
+    void process (float* const* ch, int channels, int n, const float* const* key, int keyChannels, const Settings&);
+
+    static float gainFor (float levelDb, float threshold, float amount);
+    std::array<float, bands> gain {}, level {};         // dB de ahora: lo que hace cada campana y lo que mide
+
+private:
+    double sampleRate = 48000;
+    std::array<float, bands> hold {}, octave {}, width {};             // frecuencia (log2) y Q, suavizadas
+    std::array<std::array<StateFilter, bands>, 2> detector, second, bell;
+    bool first = true;
+    Smooth out;
+    int left = 0;
+    std::array<StateFilter::Shape, bands> pass, shape;
+    std::array<bool, bands> active {};
+};
+
+//==============================================================================
+/** Baja esta pista mientras suena la llave. Sin llave no hace nada. */
+class Ducker
+{
+public:
+    struct Settings { float threshold = -36, amount = 9, attack = 60, hold = 250, release = 500, keyLowCut = 80; };
+
+    void prepare (double rate);
+    void reset();
+    float process (float* const* ch, int channels, int n, const float* const* key, int keyChannels, const Settings&);     // dB que baja
+    static float target (float levelDb, const Settings&);
+    float keyLevel = -100.0f;
+
+private:
+    double sampleRate = 48000;
+    float gr = 0.0f, follow = 0.0f, held = 0.0f;
+    int waiting = 0;
+    std::array<Biquad, 2> filter;
+};
+
+//==============================================================================
 /** Reverberacion: difusores y ocho lineas cruzadas (FDN), con las primeras reflexiones aparte. */
 class Reverb
 {

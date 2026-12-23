@@ -34,6 +34,9 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
     startScreen.onGuide = [this] { showGuide (true); };
 
     transport.onViewChange = [this] (bool mixer) { showMixer (mixer); };
+    mixerView.onEditChannel = [this] (te::AudioTrack& t) { showChannel (&t); };
+    channelEditor.onScanPluginsRequested = [this] { if (mixerView.onScanPluginsRequested) mixerView.onScanPluginsRequested(); };
+    channelEditor.onTrackChange = [this] { updateChannelWindow(); };
     mixerView.onScanPluginsRequested = [this]
     {
         Dialogs::showSettings (ctx, Dialogs::SettingsTab::plugins, [this] { applyShortcutProfile(); });
@@ -97,6 +100,9 @@ MainComponent::~MainComponent()
         mixerWindow->saveState();
 
     mixerWindow.reset();
+    if (channelWindow != nullptr) channelWindow->saveState();
+    channelEditor.onTrackChange = nullptr;
+    channelWindow.reset();
     videoWindow.reset();
     commands.setFirstCommandTarget (nullptr);
     studio.removeChangeListener (this);
@@ -265,6 +271,7 @@ void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
 
     editView.editChanged();
     mixerView.editChanged();
+    showChannel (nullptr);
     startScreen.refresh();
     updateLayout();
     updateVideo();
@@ -563,6 +570,45 @@ void MainComponent::addVideoItems (juce::PopupMenu& m)
     });
 }
 
+void MainComponent::showChannel (te::AudioTrack* t)
+{
+    if (t == nullptr)
+    {
+        channelEditor.setTrack (nullptr);
+
+        if (channelWindow != nullptr)
+        {
+            channelWindow->saveState();
+            channelWindow->setView (nullptr);
+            channelWindow.reset();
+            commands.commandStatusChanged();
+        }
+
+        return;
+    }
+
+    channelEditor.setTrack (t);
+
+    if (channelWindow == nullptr)
+    {
+        channelWindow = std::make_unique<FloatingWindow> (T ("Canal"), "channel", studio.getEngine().getPropertyStorage().getPropertiesFile(), commands, juce::Rectangle<int> (1100, 720));
+        channelWindow->setView (&channelEditor);
+        channelWindow->onClose = [this] { juce::MessageManager::callAsync ([sp = juce::Component::SafePointer<MainComponent> (this)] { if (sp != nullptr) sp->showChannel (nullptr); }); };
+    }
+
+    updateChannelWindow();
+    channelWindow->setVisible (true);
+    channelWindow->toFront (true);
+    commands.commandStatusChanged();
+}
+
+void MainComponent::updateChannelWindow()
+{
+    if (channelWindow != nullptr)
+        if (auto t = channelEditor.getTrack())
+            channelWindow->setName (T ("Canal: ") + t->getName() + "  —  " + TXSTUDIO_PRODUCT_NAME);
+}
+
 void MainComponent::updateMixerWindow()
 {
     if (mixerWindow == nullptr)
@@ -632,7 +678,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::monitorDim, Cmd::monitorMono, Cmd::monitorMute,
                   Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo, Cmd::importAaf, Cmd::talkback, Cmd::videoToConnect, Cmd::videoTrack,
                   Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd,
-                  Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows, Cmd::guide });
+                  Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows, Cmd::guide, Cmd::channelEditor });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -713,6 +759,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::deleteTrack:     set (T ("Eliminar las pistas seleccionadas"), "Pista"); break;
         case Cmd::toggleMixer:     set (T ("Alternar edición / mezcla"), "Ventana"); info.setTicked (mixerShown); break;
         case Cmd::mixerWindow:     set (T ("Mezcla en ventana aparte"), "Ventana"); info.setTicked (mixerDetached); break;
+        case Cmd::channelEditor:   set (T ("Editor de canal"), "Ventana"); info.setTicked (channelWindow != nullptr); break;
         case Cmd::videoWindow:     set (T ("Ventana de vídeo"), "Ventana"); info.setTicked (videoWindow != nullptr); break;
         case Cmd::videoTimecode:   set (T ("Timecode sobre el vídeo"), "Ventana");
             info.setTicked (VideoTc::load (studio.getEngine().getPropertyStorage().getPropertiesFile()).on);
@@ -956,6 +1003,13 @@ bool MainComponent::perform (const InvocationInfo& info)
                 showMixer (! mixerShown);
             break;
         case Cmd::mixerWindow:      setMixerDetached (! mixerDetached); break;
+        case Cmd::channelEditor:
+        {
+            auto chosen = editView.getSelectedTrack();
+            if (chosen == nullptr) chosen = te::getAudioTracks (*studio.getEdit()).getFirst();
+            showChannel (channelWindow != nullptr && (channelEditor.getTrack() == chosen || channelWindow->isActiveWindow()) ? nullptr : chosen);
+            break;
+        }
         case Cmd::videoWindow:      showVideo (videoWindow == nullptr); break;
         case Cmd::videoTimecode:
         {
@@ -1125,7 +1179,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addItem (T ("Ajustes del talkback…"), [this] { TalkbackPanel::show (ctx); });
             break;
         case 5:
-            add (Cmd::toggleMixer); add (Cmd::mixerWindow); add (Cmd::closePluginWindows);
+            add (Cmd::toggleMixer); add (Cmd::mixerWindow); add (Cmd::channelEditor); add (Cmd::closePluginWindows);
             add (Cmd::videoTrack); add (Cmd::videoWindow); add (Cmd::videoTimecode); add (Cmd::videoToConnect);
             m.addSeparator();
             UiScale::addToMenu (m, ctx);

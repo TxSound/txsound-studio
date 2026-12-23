@@ -282,6 +282,153 @@ float Compressor::process (float* const* ch, int channels, int n, const float* c
 }
 
 //==============================================================================
+void DynamicEq::prepare (double rate)
+{
+    sampleRate = rate;
+    out.prepare (rate);
+    reset();
+}
+
+void DynamicEq::reset()
+{
+    gain.fill (0.0f);
+    level.fill (-100.0f);
+    hold.fill (0.0f);
+    for (auto* set : { &detector, &second, &bell }) for (auto& c : *set) for (auto& b : c) b.reset();
+    left = 0;
+    first = true;
+}
+
+StateFilter::Shape StateFilter::bell (double f, double db, double q, double rate)
+{
+    const double A = std::pow (10.0, db / 40.0), g = std::tan (pi * std::min (f, 0.45 * rate) / rate), k = 1.0 / (q * A), a1 = 1.0 / (1.0 + g * (g + k));
+    return { (float) a1, (float) (g * a1), (float) (g * g * a1), (float) (k * (A * A - 1.0)) };
+}
+
+StateFilter::Shape StateFilter::bandPass (double f, double q, double rate)
+{
+    const double g = std::tan (pi * std::min (f, 0.45 * rate) / rate), k = 1.0 / q, a1 = 1.0 / (1.0 + g * (g + k));
+    return { (float) a1, (float) (g * a1), (float) (g * g * a1), (float) k };
+}
+
+/** Entra poco a poco: con 12 dB por encima del umbral ya hace todo lo que se le ha pedido. */
+float DynamicEq::gainFor (float levelDb, float threshold, float amount)
+{
+    const float x = std::min (1.0f, std::max (0.0f, (levelDb - threshold) / 12.0f));
+    return amount * x * (2.0f - x);
+}
+
+void DynamicEq::process (float* const* ch, int channels, int n, const float* const* key, int keyChannels, const Settings& s)
+{
+    const bool keyed = key != nullptr && keyChannels > 0;
+    const float* const* side = keyed ? key : ch;
+    const int sides = std::min (2, keyed ? keyChannels : channels);
+    const float fall = (float) std::exp (-1.0 / (0.010 * sampleRate));
+    const float attack = 1.0f - (float) std::exp (-(double) step / (0.001 * std::max (0.5f, s.attack) * sampleRate));
+    const float release = 1.0f - (float) std::exp (-(double) step / (0.001 * std::max (5.0f, s.release) * sampleRate));
+    const float glide = first ? 1.0f : 1.0f - (float) std::exp (-(double) step / (0.015 * sampleRate));
+    out.set (toGain (s.output), first);
+    first = false;
+
+    for (int i = 0; i < n; ++i)
+    {
+        if (left-- <= 0)
+        {
+            left = step - 1;
+
+            for (size_t b = 0; b < (size_t) bands; ++b)
+            {
+                level[b] = toDb (hold[b]);
+                const float wanted = gainFor (level[b], s.threshold[b], s.amount[b]);
+                gain[b] += (wanted - gain[b]) * (std::abs (wanted) > std::abs (gain[b]) ? attack : release);
+                octave[b] += (std::log2 (s.freq[b]) - octave[b]) * glide;
+                width[b] += (s.q[b] - width[b]) * glide;
+                const double f = std::exp2 (octave[b]);
+                const bool now = std::abs (gain[b]) >= 0.005f;
+                if (now) shape[b] = StateFilter::bell (f, gain[b], width[b], sampleRate);
+                else if (active[b]) for (auto& c : bell) c[b].reset();
+                active[b] = now;
+                pass[b] = StateFilter::bandPass (f, width[b], sampleRate);
+            }
+        }
+
+        float heard[2] { 0.0f, 0.0f };
+
+        for (size_t b = 0; b < (size_t) bands; ++b)
+        {
+            float most = 0.0f;
+
+            for (int c = 0; c < sides; ++c)
+            {
+                const float y = second[(size_t) c][b].middle (detector[(size_t) c][b].middle (side[c][i], pass[b]), pass[b]);       // dos veces: 12 dB por octava a cada lado
+                most = std::max (most, std::abs (y));
+                if (std::abs (s.amount[b]) >= 0.05f) heard[c] += y;
+            }
+
+            hold[b] = std::max (most, hold[b] * fall);
+        }
+
+        const float g = out.next();
+
+        for (int c = 0; c < channels; ++c)
+        {
+            float x = ch[c][i];
+            for (size_t b = 0; b < (size_t) bands; ++b) if (active[b]) x += bell[(size_t) c][b].middle (x, shape[b]);
+            ch[c][i] = (s.listen ? heard[std::min (c, sides - 1)] : x) * g;
+        }
+    }
+}
+
+//==============================================================================
+void Ducker::prepare (double rate)      { sampleRate = rate; reset(); }
+
+void Ducker::reset()
+{
+    gr = follow = held = 0.0f;
+    waiting = 0;
+    keyLevel = -100.0f;
+    for (auto& f : filter) f.reset();
+}
+
+float Ducker::target (float levelDb, const Settings& s)            // de no bajar nada a bajarlo todo, en 6 dB
+{
+    return s.amount * std::min (1.0f, std::max (0.0f, (levelDb - s.threshold) / 6.0f + 0.5f));
+}
+
+float Ducker::process (float* const* ch, int channels, int n, const float* const* key, int keyChannels, const Settings& s)
+{
+    const auto k = [this] (float ms) { return 1.0f - (float) std::exp (-1.0 / (0.001 * std::max (1.0f, ms) * sampleRate)); };
+    const float attack = k (s.attack / 3.0f), release = k (s.release / 3.0f), rise = k (2.0f), fall = k (40.0f);    // en ese tiempo hace el 95 %
+    const bool cut = s.keyLowCut > 20.5f;
+    const auto hp = cut ? Coeffs::highPass (s.keyLowCut, 0.7071068, sampleRate) : Coeffs();
+    const int sides = key != nullptr ? std::min (2, keyChannels) : 0, holdSamples = (int) (0.001 * s.hold * sampleRate);
+    float most = 0.0f, loudest = 0.0f;
+
+    for (int i = 0; i < n; ++i)
+    {
+        float x = 0.0f;
+        for (int c = 0; c < sides; ++c)
+            x = std::max (x, std::abs (cut ? filter[(size_t) c].process (key[c][i], hp) : key[c][i]));
+
+        follow += (x - follow) * (x > follow ? rise : fall);
+        loudest = std::max (loudest, follow);
+        const float now = sides > 0 ? target (toDb (follow), s) : 0.0f;
+
+        if (now >= held)            { held = now; waiting = holdSamples; }
+        else if (waiting > 0)       --waiting;
+        else                        held = now;
+
+        gr += (held - gr) * (held > gr ? attack : release);
+        most = std::max (most, gr);
+        const float g = gr > 0.001f ? toGain (-gr) : 1.0f;
+        for (int c = 0; c < channels; ++c) ch[c][i] *= g;
+    }
+
+    keyLevel = toDb (loudest);
+    return most;
+}
+
+//==============================================================================
 namespace
 {
 // Milisegundos, sin divisores comunes a 48 kHz

@@ -25,9 +25,14 @@ public:
         solo se quita al elegir otro. */
     static void showPluginMenu (AppContext&, juce::Component& target, te::PluginList&, int slot, bool isMaster,
                                 std::function<void()> onScanRequested,
-                                te::AudioTrack* instrumentTrack = nullptr, te::Plugin::Ptr replace = {});
+                                te::AudioTrack* instrumentTrack = nullptr, te::Plugin::Ptr replace = {},
+                                std::function<bool (te::Plugin&)> show = {});       // devuelve true si ya lo ensena: no se abre su ventana
+
+    /** Una tira de canal suelta, para el editor de canal. onInsert: al pulsar un insert (true: ya se ve, sin ventana). */
+    static std::unique_ptr<juce::Component> createStrip (AppContext&, te::AudioTrack&, std::function<void()> scan, std::function<bool (te::Plugin&)> onInsert);
 
     std::function<void()> onScanPluginsRequested;
+    std::function<void (te::AudioTrack&)> onEditChannel;        // boton «e» de una tira
 
 private:
     class ChannelStrip;

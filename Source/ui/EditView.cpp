@@ -596,6 +596,13 @@ public:
             menu.addSectionHeader (juce::String (set.size()) + T (" pistas elegidas"));
 
         TrackColours::addToMenu (menu, *track, this, all);
+        menu.addItem (T ("Editor de canal…"), ! several, false, [safe = juce::Component::SafePointer<TrackHeader> (this)]
+        {
+            if (safe == nullptr) return;
+            safe->owner.selectTrack (safe->track.get());
+            safe->owner.ctx.commands.invokeDirectly (Cmd::channelEditor, true);
+        });
+
         menu.addItem (T ("Renombrar…"), ! several, false, [safe = juce::Component::SafePointer<TrackHeader> (this)]
         {
             if (safe != nullptr)

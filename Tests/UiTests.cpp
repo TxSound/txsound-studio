@@ -25,6 +25,8 @@
 #include "ui/MarkerWindow.h"
 #include "ui/MeterStyle.h"
 #include "ui/PluginWindow.h"
+#include "ui/ChannelEditor.h"
+#include "ui/Spectrum.h"
 #include "ui/PluginPicker.h"
 #include "ui/WindowOwner.h"
 #include "ui/PluginHosting.h"
@@ -53,6 +55,7 @@ using namespace txs;
 void crearDemo (const juce::File&);
 int pruebasGuia (const juce::File& capturas);          // GuiaTests.cpp (Asistente guiado)
 int pruebasInstrumento (const juce::String& nombre, bool conFoco);     // InstrumentosTests.cpp
+void ignorarRatonReal();                                // RatonReal.cpp
 
 namespace
 {
@@ -120,6 +123,7 @@ int main (int argc, char** argv)
         std::_Exit (3);
     });
     juce::ScopedJuceInitialiser_GUI init;
+    ignorarRatonReal();
     if (argc > 2 && juce::String (argv[1]) == "instrumento")
         return pruebasInstrumento (juce::String::fromUTF8 (argv[2]), argc > 3);
     if (argc > 1 && juce::String (argv[1]) == "guia")
@@ -1640,6 +1644,144 @@ int main (int argc, char** argv)
             }
         }
 
+        // --- Donde se tapan dos sonidos
+        {
+            auto a = std::make_unique<BasicPlugin::Scope>(), b = std::make_unique<BasicPlugin::Scope>();
+            SpectrumTrace ta, tb;
+            ClashFinder choque;
+            const auto llenar = [] (BasicPlugin::Scope& s, std::initializer_list<double> tonos)
+            {
+                juce::AudioBuffer<float> x (1, 4800);
+                for (int i = 0; i < 4800; ++i) { float v = 0; for (auto f : tonos) v += 0.2f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * f * i / 48000.0); x.setSample (0, i, v); }
+                s.push (x, 0, 4800, 1);
+            };
+            for (int i = 0; i < 40; ++i) { llenar (*a, { 200, 2000 }); llenar (*b, { 2000, 7000 }); ta.tick (*a); tb.tick (*b); choque.tick (ta, tb, 48000.0); }
+            ver (std::abs (choque.worst() - 2000.0f) < 300.0f, "dos sonidos se tapan donde coinciden", juce::String (choque.worst(), 0) + " Hz");
+            for (int i = 0; i < 200; ++i) { llenar (*a, { 200 }); llenar (*b, { 7000 }); ta.tick (*a); tb.tick (*b); choque.tick (ta, tb, 48000.0); }
+            ver (choque.worst() == 0.0f, "y donde no coinciden, no", juce::String (choque.worst(), 0));
+        }
+
+        // --- Editor de canal
+        {
+            auto editorDe = []() -> ChannelEditor*
+            {
+                for (int i = 0; i < juce::TopLevelWindow::getNumTopLevelWindows(); ++i)
+                    if (auto w = juce::TopLevelWindow::getTopLevelWindow (i); w != nullptr && w->isVisible())
+                        if (auto c = buscar<ChannelEditor> (*w)) return c;
+                return nullptr;
+            };
+            auto guardar = [&] (juce::Component& c, const char* nombre)
+            {
+                if (capturas == juce::File()) return;
+                auto f = capturas.getChildFile (nombre);
+                f.deleteFile();
+                juce::FileOutputStream o (f);
+                juce::PNGImageFormat().writeImageToStream (c.createComponentSnapshot (c.getLocalBounds()), o);
+            };
+            ver (editorDe() == nullptr, "el editor de canal empieza cerrado");
+            for (auto h : main.getChildren()) if (auto v = dynamic_cast<EditView*> (h)) v->selectTrack (mus);       // debajo de la mesa, que es lo que se ve
+            commands.invokeDirectly (Cmd::channelEditor, false);
+            r.esperar (300);
+            auto ed = editorDe();
+            ver (ed != nullptr && ed->getTrack() == mus && ed->getPlugin() == nullptr, "se abre con la pista elegida; sin inserts, ofrece los basicos");
+
+            if (ed != nullptr)
+            {
+                guardar (*ed, "60-canal-vacio.png");
+                const auto f = sinAyuda (*ed);
+                ver (f.isEmpty(), "ayuda: todo el editor de canal", f.joinIntoString ("; "));
+                auto pulsar = [&] (const juce::String& nombre)
+                {
+                    auto b = buscar<juce::Button> (*ed, [&] (juce::Button& c) { return c.getName() == nombre; });
+                    if (b != nullptr) b->triggerClick();
+                    r.esperar (300);
+                    return b != nullptr;
+                };
+                const int ventanas = PluginWindow::numOpen();
+                ver (pulsar (T ("Ecualizador dinámico")) && dynamic_cast<BasicDynamicEq*> (ed->getPlugin()) != nullptr && TrackHelpers::getInserts (mus->pluginList).size() == 1 && PluginWindow::numOpen() == ventanas,
+                     "un clic pone el basico y se edita ahi mismo, sin otra ventana");
+
+                if (auto p = dynamic_cast<BasicDynamicEq*> (ed->getPlugin()))
+                {
+                    Sidechain::setSource (*p, loc);
+                    p->apply (p->info().presets[1]);
+                    juce::Random az (3);
+                    float z1[3] {}, z2[3] {};
+                    for (int k = 0; k < 30; ++k)
+                    {
+                        juce::AudioBuffer<float> x (3, 1600);       // musica: ruido que cae; voz: ruido centrado en 1,5 kHz
+                        for (int i = 0; i < 1600; ++i)
+                        {
+                            const float n = az.nextFloat() - 0.5f, m = az.nextFloat() - 0.5f;
+                            z1[0] += (n - z1[0]) * 0.12f; z2[0] += (m - z2[0]) * 0.25f; z2[1] += (z2[0] - z2[1]) * 0.12f;
+                            x.setSample (0, i, z1[0] * 0.8f);
+                            x.setSample (1, i, (z2[0] - z2[1]) * 0.9f);
+                        }
+                        p->after.push (x, 0, 1600, 1);
+                        p->keyed.push (x, 0, 1600, 1, 1);
+                        for (int b = 0; b < 3; ++b) { p->bandLevel[(size_t) b] = -34.0f + 4.0f * (float) b; p->bandGain[(size_t) b] = p->get (4 * b + 3) * 0.7f; }
+                        r.esperar (33);
+                    }
+                    guardar (*ed, "61-canal-eq-dinamica.png");
+                }
+
+                if (auto mas = buscar<juce::TextButton> (*ed, [] (juce::TextButton& b) { return b.getButtonText() == "+"; })) { mas->triggerClick(); r.esperar (200); }
+                ver (ed->getPlugin() == nullptr && pulsar ("Ducker") && dynamic_cast<BasicDucker*> (ed->getPlugin()) != nullptr && TrackHelpers::getInserts (mus->pluginList).size() == 2, "«+» anade otro detras");
+                r.esperar (200);
+                guardar (*ed, "62-canal-ducker.png");
+
+                // Quitarlo por fuera y pasar de pista
+                te::Plugin::Ptr quitado (ed->getPlugin());
+                quitado->removeFromParent();
+                r.esperar (300);
+                ver (ed->getPlugin() == TrackHelpers::getInserts (mus->pluginList).getLast(), "si se quita el que se ve, ensena otro");
+                const auto antes = ed->getTrack();
+                if (auto sig = buscar<juce::TextButton> (*ed, [] (juce::TextButton& b) { return b.getButtonText() == T ("▶"); })) { sig->triggerClick(); r.esperar (250); }
+                const auto orden = te::getAudioTracks (e);
+                ver (orden.indexOf (antes) + 1 == orden.indexOf (ed->getTrack()) || antes == orden.getLast(), "la flecha pasa a la pista siguiente");
+
+                // Comparar en el ecualizador con otra pista
+                pulsar ("Ecualizador");
+                auto lista = buscar<juce::ComboBox> (*ed, [] (juce::ComboBox& c) { return c.getNumItems() > 0 && c.getItemText (0) == T ("Comparar con…"); });
+                ver (lista != nullptr && lista->getNumItems() == orden.size(), "el ecualizador se puede comparar con las demas pistas");
+                if (lista != nullptr)
+                {
+                    lista->setSelectedItemIndex (1, juce::sendNotificationSync);
+                    r.esperar (200);
+                    ver (ed->getPlugin()->state["txCompare"].toString().isNotEmpty(), "y lo recuerda en la sesion");
+                }
+                if (te::Plugin::Ptr q = ed->getPlugin()) q->removeFromParent();
+                r.esperar (200);
+            }
+
+            commands.invokeDirectly (Cmd::channelEditor, false);
+            r.esperar (100);
+            if (editorDe() != nullptr) { commands.invokeDirectly (Cmd::channelEditor, false); r.esperar (100); }
+            ver (editorDe() == nullptr, "la misma orden lo cierra");
+            for (auto p : TrackHelpers::getInserts (mus->pluginList)) p->removeFromParent();
+
+            // Desde la mesa, con el boton «e»; y el pan ancho
+            auto boton = buscar<juce::TextButton> (main, [] (juce::TextButton& b) { return b.getButtonText() == "e"; });
+            auto pan = buscar<juce::Slider> (main, [] (juce::Slider& s) { return HelpCatalog::findTag (&s) == "mix.pan"; });
+            ver (pan != nullptr && pan->getWidth() > 80 && pan->getHeight() >= 24, "el pan ocupa todo el ancho del canal", pan != nullptr ? pan->getBounds().toString() : juce::String());
+            if (pan != nullptr)
+            {
+                const double era = pan->getValue();
+                const auto p = main.getLocalPoint (pan, pan->getLocalBounds().getCentre()).toFloat();
+                r.arrastrar (p.x, p.y, p.x - 25, p.y);
+                ver (pan->getValue() < era - 0.3, "y se arrastra a los lados", juce::String (pan->getValue(), 2));
+                foto ("63-mesa-pan.png");
+                r.clic (p.x, p.y, 0, 2);
+                ver (std::abs (pan->getValue()) < 0.001, "doble clic: centro", juce::String (pan->getValue(), 2));
+            }
+            if (boton != nullptr) boton->triggerClick();
+            r.esperar (300);
+            ver (boton != nullptr && editorDe() != nullptr, "el boton «e» de un canal lo abre");
+            commands.invokeDirectly (Cmd::channelEditor, false);
+            r.esperar (100);
+            if (editorDe() != nullptr) { commands.invokeDirectly (Cmd::channelEditor, false); r.esperar (100); }
+        }
+
         // --- Plugins basicos: ventanas propias, varias a la vez y sin taparse
         {
             std::vector<te::Plugin::Ptr> puestos;
@@ -1666,7 +1808,7 @@ int main (int argc, char** argv)
                     const auto foto = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
                     std::set<int> columnas;
                     for (int x = 14; x < foto.getWidth() - 14; ++x)
-                        for (int y = 62; y < 236; ++y)
+                        for (int y = 62; y < 256; ++y)
                             if (const auto c = foto.getPixelAt (x, y); c.getBrightness() > 0.45f && c.getSaturation() > 0.35f) { columnas.insert (x); break; }
                     vivas.add (T (info->name) + " " + juce::String ((int) columnas.size()));
                     if (columnas.size() < 12) sinCurva.add (T (info->name));
@@ -1688,9 +1830,9 @@ int main (int argc, char** argv)
                 for (size_t k = 0; k < i; ++k)
                     if (ventanas[i]->getPosition().getDistanceFrom (ventanas[k]->getPosition()) < 24) tapadas.add (juce::String (k) + "-" + juce::String (i));
             }
-            ver (ventanas.size() == 6 && sinEditor.isEmpty(), "los seis plugins basicos tienen ventana propia", sinEditor.joinIntoString (", "));
+            ver (ventanas.size() == 8 && sinEditor.isEmpty(), "los ocho plugins basicos tienen ventana propia", sinEditor.joinIntoString (", "));
             ver (sinCurva.isEmpty(), "y cada uno ensena su curva", vivas.joinIntoString (", "));
-            ver (PluginWindow::numOpen() == abiertas + 6, "seis ventanas de plugins abiertas a la vez", juce::String (PluginWindow::numOpen()));
+            ver (PluginWindow::numOpen() == abiertas + 8, "ocho ventanas de plugins abiertas a la vez", juce::String (PluginWindow::numOpen()));
             ver (tapadas.isEmpty() && fuera.isEmpty(), "ninguna sale justo encima de otra ni fuera de la pantalla", tapadas.joinIntoString (" ") + " | " + fuera.joinIntoString (" "));
             PluginWindow::bringAllToFront();
             r.esperar (100);

@@ -1,12 +1,13 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 23 dic 2026 · Versión en curso: **0.42.0** (rama `c1-fallos`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 23 dic 2026 · Versión en curso: **0.43.0** (rama `c2-editor-de-canal`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
 Cada rama lleva dentro las anteriores: basta con instalar la última.
 
 - **0.42.0, fallos.** Abrir tres ventanas de plugins, cerrar una y seguir trabajando en Edición y en el mezclador: las otras dos no se esconden. Cargar tus instrumentos habituales, cambiarlos por otro y cerrar la sesión; sobre todo FM8, Kontakt y Omnisphere. Asignar una orden a la ñ, a la ç y a Mayús + 7. En un insert: Básicos, VST3 y TxSound, y ordenar por tipo de efecto.
+- **0.43.0, editor de canal.** En el mezclador, botón «e» de una tira (o Alt + Mayús + E). Añadir un Ecualizador a la música y, en «Comparar con…», elegir la Locución: se ven los dos espectros y, en rojo, dónde se tapan. Después, Ecualizador dinámico o Ducker con la Locución de llave: ver si se entiende quién baja a quién y cómo suena. Mover el pan nuevo, que ocupa todo el ancho de la tira. Con plugins VST en la pista, abrir su ventana desde el editor.
 
 ## Tanda A (notas de la prueba de Chema): qué probar
 
@@ -155,6 +156,15 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.43.0 — Editor de canal, Ecualizador dinámico y Ducker (rama `c2-editor-de-canal`, 23 dic 2026)
+
+- **Editor de canal.** Una ventana con la tira de la pista a la izquierda y sus inserts en pestañas, cada una con su bypass. Se abre con el botón «e» de la tira, con Alt + Mayús + E, en el menú Ventana o con clic derecho en la cabecera de la pista. Con las flechas se pasa de pista. «+» enseña los básicos en tarjetas; los plugins VST se abren en su ventana.
+- **Ecualizador.** Espectro en tiempo real detrás de la curva. «Comparar con…» pone encima el de otra pista y marca en rojo las zonas donde se tapan. Solo es para mirar: no cambia el sonido.
+- **Ecualizador dinámico (nuevo básico).** Tres campanas que solo actúan cuando hace falta: por la llave de otra pista o, sin llave, por la propia señal. «Lo que mide» deja oír lo que lo dispara.
+- **Ducker (nuevo básico).** Baja la pista mientras suena la llave, con espera y subida. Sin llave no hace nada, y lo dice. Los básicos pasan de seis a ocho.
+- **Con llave,** el Ecualizador dinámico enseña los dos espectros, y el Compresor y el Ducker, el nivel de la llave junto a lo que bajan.
+- **Pan** a todo el ancho de la tira, con el valor dentro.
 
 ### 0.42.0 — Ventanas de plugins, instrumentos, teclado español e inserts (rama `c1-fallos`, 23 dic 2026)
 

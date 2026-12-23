@@ -65,8 +65,9 @@ namespace Cmd
         closePluginWindows,
 
         guide,
+        channelEditor,
 
-        lastCommand = guide                   // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        lastCommand = channelEditor                 // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

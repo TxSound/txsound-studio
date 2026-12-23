@@ -277,6 +277,96 @@ void modulacion()
     }
 }
 
+/** Pasa un proceso con llave (o sin ella, si es nula) y devuelve lo que sale. */
+template <typename Dsp, typename S> Buffer conLlave (Dsp& d, Buffer b, const Buffer* k, const S& s, int bloque = 480)
+{
+    for (int at = 0; at + bloque <= (int) b[0].size(); at += bloque)
+    {
+        float* ch[] { b[0].data() + at, b.back().data() + at };
+        const float* key[] { k != nullptr ? (*k)[0].data() + at : nullptr, k != nullptr ? k->back().data() + at : nullptr };
+        d.process (ch, (int) b.size(), bloque, k != nullptr ? key : nullptr, k != nullptr ? (int) k->size() : 0, s);
+    }
+    return b;
+}
+
+void dinamico()
+{
+    using D = basics::DynamicEq;
+    D::Settings s;
+    D d;
+    d.prepare (sr);
+    const auto musica = tono (1800, 0.1f, 1.0), grave = tono (100, 0.1f, 1.0), voz = tono (1800, 0.5f, 1.0), otra = tono (150, 0.5f, 1.0);
+    auto sale = conLlave (d, musica, &voz, s);
+    ver (sale == musica, "eq dinamica con todo a 0: no toca nada", {});
+
+    s.amount[1] = -8; s.threshold[1] = -30; s.attack = 10; s.release = 100;
+    d.reset();
+    sale = conLlave (d, musica, &voz, s);
+    const double baja = basics::toDb (rms (sale[0], 0.7, 1.0) / rms (musica[0], 0.7, 1.0));
+    ver (std::abs (baja + 8.0) < 0.4, "con llave: baja 8 dB su zona cuando suena la otra", db (baja));
+    d.reset();
+    sale = conLlave (d, grave, &voz, s);
+    ver (std::abs (basics::toDb (rms (sale[0], 0.7, 1.0) / rms (grave[0], 0.7, 1.0))) < 0.3, "y los graves de la musica se quedan como estaban", {});
+    d.reset();
+    sale = conLlave (d, musica, &otra, s);
+    ver (std::abs (basics::toDb (rms (sale[0], 0.7, 1.0) / rms (musica[0], 0.7, 1.0))) < 0.5, "una llave que suena en otra zona no la mueve", {});
+
+    d.reset();
+    auto flojo = tono (1800, basics::toGain (-45), 1.0), fuerte = tono (1800, basics::toGain (-10), 1.0);
+    const auto a = conLlave (d, flojo, nullptr, s);
+    d.reset();
+    const auto b = conLlave (d, fuerte, nullptr, s);
+    ver (std::abs (rms (a[0], 0.7, 1.0) / rms (flojo[0], 0.7, 1.0) - 1.0f) < 0.01f && basics::toDb (rms (b[0], 0.7, 1.0) / rms (fuerte[0], 0.7, 1.0)) < -7.5f, "sin llave se fija en su propia senal: lo flojo no, lo fuerte si", {});
+    ver (D::gainFor (-31, -30, -8) == 0.0f && D::gainFor (-10, -30, -8) == -8.0f && D::gainFor (-24, -30, 6) > 3.0f, "entra poco a poco y no pasa de lo pedido", {});
+
+    // Movido a lo bruto
+    d.reset();
+    juce::Random az (5);
+    auto m = tono (900, 0.5f, 3.0);
+    for (int at = 0; at + 256 <= (int) m[0].size(); at += 256)
+    {
+        for (size_t i = 0; i < 3; ++i) { s.freq[i] = 40.0f + 15000.0f * az.nextFloat(); s.q[i] = 0.3f + 11.0f * az.nextFloat(); s.amount[i] = 24.0f * az.nextFloat() - 18.0f; s.threshold[i] = -70.0f * az.nextFloat(); }
+        s.attack = 1;
+        float* ch[] { m[0].data() + at, m[1].data() + at };
+        d.process (ch, 2, 256, nullptr, 0, s);
+    }
+    ver (pico (m[0]) < 4.5f, "eq dinamica movida a lo bruto: no se dispara", juce::String (pico (m[0]), 2));
+
+    s = {};
+    s.amount[1] = -6; s.listen = true;
+    d.reset();
+    sale = conLlave (d, grave, &voz, s);
+    ver (rms (sale[0], 0.7, 1.0) > 0.3f, "«Lo que mide»: se oye la llave, no la musica", {});
+}
+
+void agachador()
+{
+    basics::Ducker::Settings s;
+    s.threshold = -30; s.amount = 10; s.attack = 50; s.hold = 200; s.release = 300; s.keyLowCut = 20;
+    basics::Ducker d;
+    d.prepare (sr);
+    auto musica = tono (500, 0.2f, 4.0), voz = tono (300, 0.5f, 4.0);
+    ver (conLlave (d, musica, nullptr, s) == musica, "ducker sin llave: no hace nada", {});
+
+    // La voz suena de 1 a 2 s
+    for (auto& c : voz) for (size_t i = 0; i < c.size(); ++i) if (i < 48000 || i > 96000) c[i] = 0.0f;
+    d.reset();
+    const auto sale = conLlave (d, musica, &voz, s);
+    const auto en = [&] (double t) { return basics::toDb (rms (sale[0], t, t + 0.02) / rms (musica[0], t, t + 0.02)); };
+    ver (std::abs (en (0.9)) < 0.05 && std::abs (en (1.5) + 10.0) < 0.2, "ducker: baja 10 dB mientras suena la llave", db (en (1.5)));
+    ver (en (1.06) < -8.5 && en (1.01) > -8.0, "en el tiempo de bajada llega casi abajo", db (en (1.01)) + ", " + db (en (1.06)));
+    ver (en (2.15) < -9.5 && en (2.75) > -1.0 && en (3.6) > -0.1, "aguanta la espera y luego sube", db (en (2.15)) + ", " + db (en (2.75)) + ", " + db (en (3.6)));
+    float salto = 0.0f;
+    for (size_t i = 1; i < sale[0].size(); ++i) salto = std::max (salto, std::abs (sale[0][i] - sale[0][i - 1]));
+    ver (salto < 0.0145f, "sin clics", juce::String (salto, 4));
+
+    auto golpe = tono (40, 0.05f, 1.0);
+    s.keyLowCut = 150;
+    d.reset();
+    const auto casi = conLlave (d, tono (500, 0.2f, 1.0), &golpe, s);
+    ver (rms (casi[0], 0.5, 1.0) > 0.1413f, "un golpe grave en la llave no la baja", juce::String (rms (casi[0], 0.5, 1.0), 4));
+}
+
 void enLaSesion (te::Engine& engine, const juce::File& dir)
 {
     auto sesion = dir.getChildFile ("Basicos.txstudio");
@@ -327,6 +417,39 @@ void enLaSesion (te::Engine& engine, const juce::File& dir)
     auto c = t->pluginList.getPluginsOfType<BasicCompressor>().getFirst();
     ver (Sidechain::canReceive (*c) && Sidechain::setSource (*c, llave) && Sidechain::source (*c) == llave, "el compresor acepta llave", {});
 
+    // Los otros dos que escuchan a otra pista, y que la llave les llega de verdad
+    const auto seno = escribirSeno (dir.getChildFile ("seno.wav"));
+    for (auto tipo : { BasicDynamicEq::xmlTypeName, BasicDucker::xmlTypeName })
+    {
+        auto e2 = te::createEmptyEdit (engine, dir.getChildFile (juce::String (tipo) + ".txstudio"));
+        auto mus = TrackHelpers::addAudioTrack (*e2, true, "Musica"), loc = TrackHelpers::addAudioTrack (*e2, true, "Locucion");
+        for (auto p : { mus, loc })
+            p->insertWaveClip ("seno", seno, { { te::TimePosition(), te::TimePosition::fromSeconds (1.0) }, te::TimeDuration() }, false);
+        auto p = dynamic_cast<BasicPlugin*> (Basics::create (*e2, tipo).get());
+        TrackHelpers::insertPluginAt (mus->pluginList, p, 0, false);
+        const bool eq = tipo == BasicDynamicEq::xmlTypeName;
+        if (eq) { p->set ("freq2", 1000); p->set ("amount2", -12); p->set ("threshold2", -40); p->set ("attack", 1); }
+        else    { p->set ("amount", 12); p->set ("attack", 5); }
+        loc->setMute (true);        // asi en la mezcla solo queda la musica, y la llave le llega igual
+        auto nivel = [&]
+        {
+            const auto f = dir.getChildFile ("llave.wav");
+            picoDelRender (*e2, f);
+            juce::AudioFormatManager fm;
+            fm.registerBasicFormats();
+            std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (f));
+            juce::Range<float> x[2];
+            if (r != nullptr) r->readMaxLevels (24000, 20000, x, 2);
+            return basics::toDb (x[0].getEnd());
+        };
+        if (eq) p->set ("threshold2", 0);
+        const float sin = nivel();
+        if (eq) p->set ("threshold2", -40);
+        ver (Sidechain::canReceive (*p) && Sidechain::setSource (*p, loc), "acepta llave", tipo);
+        const float con = nivel();
+        ver (std::abs (con - sin + 12.0f) < 0.5f, "en la mezcla, la musica baja por la llave de otra pista", juce::String (tipo) + ": " + db (sin) + " > " + db (con));
+    }
+
     // Uno de los antiguos: las sesiones anteriores siguen abriendolo
     TrackHelpers::insertPluginAt (llave->pluginList, edit->getPluginCache().createNewPlugin (te::ReverbPlugin::xmlTypeName, {}), 0, false);
     te::EditFileOperations (*edit).save (true, true, false);
@@ -347,6 +470,8 @@ void pruebasBasicos()
     dir.createDirectory();
     ecualizador();
     compresor();
+    dinamico();
+    agachador();
     reverb();
     delay();
     modulacion();

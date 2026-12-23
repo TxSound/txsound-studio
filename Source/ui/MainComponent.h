@@ -4,6 +4,7 @@
 #include "TransportBar.h"
 #include "EditView.h"
 #include "MixerView.h"
+#include "ChannelEditor.h"
 #include "HelpBar.h"
 #include "Dialogs.h"
 #include "FloatingWindow.h"
@@ -63,6 +64,8 @@ private:
     int menuOf (juce::CommandID, juce::String* path = nullptr);     // en que menu esta; -1: en ninguno
     juce::Component* menuBar() const;
     void setMixerDetached (bool);   // Mezcla en su propia ventana (otro monitor)
+    void showChannel (te::AudioTrack*);         // editor de canal (nullptr: cerrarlo)
+    void updateChannelWindow();
     void updateMixerWindow();
     void showVideo (bool);          // se recuerda si estaba abierta
     void importVideo (const juce::File& = {}, std::optional<double> dropped = {});
@@ -97,6 +100,8 @@ private:
     bool mixerShown = false;
     bool mixerDetached = false;
     std::unique_ptr<FloatingWindow> mixerWindow;   // despues de mixerView: se destruye antes
+    ChannelEditor channelEditor { ctx };
+    std::unique_ptr<FloatingWindow> channelWindow;
     Video::Deck videoDeck;
     juce::Image videoPicture;                       // la ultima, por si Connect se inserta despues
     const Connect::Api* videoGoesTo = nullptr;

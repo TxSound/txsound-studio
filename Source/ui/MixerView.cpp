@@ -121,6 +121,60 @@ namespace
         juce::String getTextFromValue (double v) override  { return v <= -59.9 ? T ("-∞") : Fmt::db ((float) v); }
     };
 
+    //==========================================================================
+    /** Panorama: una barra de todo el ancho del canal, con el valor dentro. Se arrastra a los lados; con Ctrl, mas fino. */
+    struct PanBar : public juce::Slider
+    {
+        PanBar() : juce::Slider (juce::Slider::LinearHorizontal, juce::Slider::NoTextBox)
+        {
+            setRange (-1.0, 1.0, 0.01);
+            setDoubleClickReturnValue (true, 0.0);
+            setSliderSnapsToMousePosition (false);
+            setWantsKeyboardFocus (false);
+        }
+
+        void resized() override
+        {
+            juce::Slider::resized();
+            setMouseDragSensitivity (juce::jmax (1, getWidth() - 2));       // la barra sigue al raton, pixel a pixel
+        }
+
+        static juce::String text (double v)     { return std::abs (v) < 0.005 ? juce::String ("C") : (v < 0 ? "L " : "R ") + juce::String (juce::roundToInt (std::abs (v) * 100)); }
+
+        void paint (juce::Graphics& g) override
+        {
+            const auto r = getLocalBounds().toFloat().reduced (1.0f);
+            const float centre = r.getCentreX(), at = r.getX() + r.getWidth() * (float) (getValue() + 1.0) * 0.5f;
+            const bool lit = isMouseOverOrDragging();
+            g.setColour (juce::Colour (0xff07090b));
+            g.fillRoundedRectangle (r, 4.0f);
+
+            juce::Path shape;
+            shape.addRoundedRectangle (r, 4.0f);
+            juce::Graphics::ScopedSaveState save (g);
+            g.reduceClipRegion (shape);
+            g.setColour (txui::accent.withAlpha (lit ? 0.60f : 0.45f));
+            g.fillRect (juce::Rectangle<float>::leftTopRightBottom (juce::jmin (centre, at), r.getY(), juce::jmax (centre, at), r.getBottom()));
+            g.setColour (juce::Colours::white.withAlpha (0.25f));
+            g.fillRect (centre - 0.5f, r.getY(), 1.0f, r.getHeight());
+            g.setColour (lit ? juce::Colours::white : txui::accent.brighter (0.4f));
+            g.fillRect (juce::jlimit (r.getX(), r.getRight() - 3.0f, at - 1.5f), r.getY(), 3.0f, r.getHeight());
+            g.setColour (txui::border.brighter (lit ? 0.4f : 0.1f));
+            g.drawRoundedRectangle (r, 4.0f, 1.0f);
+
+            // La cifra, en la mitad que queda libre; en el centro, encima
+            const double v = getValue();
+            auto t = std::abs (v) < 0.005 ? r : v < 0 ? r.withLeft (centre) : r.withRight (centre);
+            g.setFont (juce::FontOptions (12.5f, juce::Font::bold));
+            if (std::abs (v) < 0.005) { g.setColour (juce::Colour (0xff07090b)); g.fillRect (t.withSizeKeepingCentre (18.0f, t.getHeight() - 4.0f)); }
+            g.setColour (txui::text);
+            g.drawText (text (v), t, juce::Justification::centred, false);
+        }
+
+        void mouseEnter (const juce::MouseEvent& e) override    { juce::Slider::mouseEnter (e); repaint(); }
+        void mouseExit (const juce::MouseEvent& e) override     { juce::Slider::mouseExit (e); repaint(); }
+    };
+
     /** Avisa a la automatizacion de que se toca un parametro y de que se suelta. */
     template <typename GetParam>
     void addTouch (juce::Slider& s, GetParam get)
@@ -170,7 +224,7 @@ namespace
 
             if (plugin == nullptr)
             {
-                MixerView::showPluginMenu (ctx, *this, *list, index, isMaster, onScan);
+                MixerView::showPluginMenu (ctx, *this, *list, index, isMaster, onScan, nullptr, {}, onOpen);
                 return;
             }
 
@@ -189,7 +243,7 @@ namespace
 
                 m.addItem (T ("Cambiar plugin…"), [this, p]
                 {
-                    if (list != nullptr) MixerView::showPluginMenu (ctx, *this, *list, index, isMaster, onScan, nullptr, p);
+                    if (list != nullptr) MixerView::showPluginMenu (ctx, *this, *list, index, isMaster, onScan, nullptr, p, onOpen);
                 });
                 m.addSeparator();
                 m.addItem (T ("Quitar"), [p]
@@ -201,7 +255,8 @@ namespace
                 return;
             }
 
-            plugin->showWindowExplicitly();
+            if (! (onOpen && onOpen (*plugin)))
+                plugin->showWindowExplicitly();
         }
 
         void mouseDown (const juce::MouseEvent& e) override
@@ -217,6 +272,7 @@ namespace
         bool isMaster;
         te::PluginList* list = nullptr;
         te::Plugin::Ptr plugin;
+        std::function<bool (te::Plugin&)> onOpen;
         std::function<void()> onScan;
     };
 
@@ -473,7 +529,7 @@ namespace
 //==============================================================================
 void MixerView::showPluginMenu (AppContext& ctx, juce::Component& target, te::PluginList& list, int slot, bool isMaster,
                                 std::function<void()> onScanRequested,
-                                te::AudioTrack* instrumentTrack, te::Plugin::Ptr replace)
+                                te::AudioTrack* instrumentTrack, te::Plugin::Ptr replace, std::function<bool (te::Plugin&)> show)
 {
     auto e = ctx.edit();
 
@@ -487,7 +543,7 @@ void MixerView::showPluginMenu (AppContext& ctx, juce::Component& target, te::Pl
     // La lista de plugins es de la pista: mientras se elige, no puede desaparecer
     te::Track::Ptr owner (list.getOwnerTrack());
 
-    auto insert = [&ctx, session = e, owner, replace, listPtr = &list, slot, isMaster, instrTrack] (te::Plugin::Ptr p)
+    auto insert = [&ctx, session = e, owner, replace, listPtr = &list, slot, isMaster, instrTrack, show] (te::Plugin::Ptr p)
     {
         if (p == nullptr || ctx.edit() != session)
             return;
@@ -503,7 +559,8 @@ void MixerView::showPluginMenu (AppContext& ctx, juce::Component& target, te::Pl
         else
             TrackHelpers::insertPluginAt (*listPtr, p, slot, isMaster);
 
-        p->showWindowExplicitly();
+        if (! (show && show (*p)))
+            p->showWindowExplicitly();
     };
 
     std::vector<PluginPicker::Item> items;
@@ -592,17 +649,8 @@ public:
             scanCallback = scan;
         }
 
-        pan.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-        pan.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-        pan.setRange (-1.0, 1.0, 0.01);
-        pan.setDoubleClickReturnValue (true, 0.0);
-        pan.setWantsKeyboardFocus (false);
         HelpCatalog::tag (pan, "mix.pan");
         addAndMakeVisible (pan);
-        addAndMakeVisible (panLabel);
-        panLabel.setJustificationType (juce::Justification::centred);
-        panLabel.setFont (juce::FontOptions (10.0f));
-        panLabel.setColour (juce::Label::textColourId, txui::dim);
 
         HelpCatalog::tag (fader, "mix.fader");
         addAndMakeVisible (fader);
@@ -629,6 +677,10 @@ public:
         arm.onClick  = [this] { TrackHelpers::setArmed (*track, ! TrackHelpers::isArmed (*track)); };
 
         mute.onClick = [this] { Automation::pressMute (*track); };
+        editButton.setWantsKeyboardFocus (false);
+        editButton.onClick = [this] { if (onEdit) onEdit (*track); };
+        HelpCatalog::tag (editButton, "mix.editChannel");
+        addChildComponent (editButton);
         addAndMakeVisible (autoMode);
         arm.setVisible (kind == Routing::Kind::audio || kind == Routing::Kind::instrument);   // FX y grupos no graban
 
@@ -715,7 +767,9 @@ public:
         arm.setBounds (buttons.removeFromLeft (bw).reduced (1));
         solo.setBounds (buttons.removeFromLeft (bw).reduced (1));
         mute.setBounds (buttons.reduced (1));
-        autoMode.setBounds (r.removeFromBottom (20).reduced (1));
+        auto modes = r.removeFromBottom (20);
+        if (editButton.isVisible()) editButton.setBounds (modes.removeFromRight (22).reduced (1));
+        autoMode.setBounds (modes.reduced (1));
         r.removeFromBottom (4);
 
         input.setBounds (r.getX(), r.getY(), r.getWidth(), 22);
@@ -726,7 +780,7 @@ public:
         r.removeFromTop (4);
 
         // Si la ventana es muy baja, antes que el fader se van los ultimos envios y luego los ultimos inserts
-        const int rest = r.getHeight() - 3 - 2 - 40 - 16 - minFader;
+        const int rest = r.getHeight() - 3 - 2 - 40 - 16 - minFader + 10;
         const int shownSends = juce::jlimit (0, Routing::maxSends, (rest - slots.size() * 19) / 19);
         const int shownSlots = juce::jlimit (2, juce::jmax (2, slots.size()), (rest - shownSends * 19) / 19);
 
@@ -741,9 +795,7 @@ public:
             sends[i]->setBounds (i < shownSends ? sendArea.removeFromTop (19).reduced (0, 1) : juce::Rectangle<int>());
 
         r.removeFromTop (2);
-        auto panArea = r.removeFromTop (40);
-        panLabel.setBounds (panArea.removeFromBottom (12));
-        pan.setBounds (panArea.withSizeKeepingCentre (36, 28));
+        pan.setBounds (r.removeFromTop (30).reduced (0, 2));
 
         dbLabel.setBounds (r.removeFromTop (16));
         auto faderArea = r.reduced (0, 0);
@@ -752,6 +804,9 @@ public:
     }
 
     te::AudioTrack* getTrack() const { return track.get(); }
+
+    void setOnEdit (std::function<void (te::AudioTrack&)> f)      { onEdit = std::move (f); editButton.setVisible (onEdit != nullptr); resized(); }
+    void setOnInsert (std::function<bool (te::Plugin&)> f)        { for (auto s : slots) s->onOpen = f; }
 
 private:
     void populateInputs()
@@ -816,9 +871,6 @@ private:
                 pan.setValue (volume->getPan(), juce::dontSendNotification);
 
             dbLabel.setText (fader.getTextFromValue (fader.getValue()), juce::dontSendNotification);
-            const auto pv = pan.getValue();
-            panLabel.setText (std::abs (pv) < 0.005 ? "C" : (pv < 0 ? "L" : "R") + juce::String (juce::roundToInt (std::abs (pv) * 100)),
-                              juce::dontSendNotification);
         }
 
         for (auto s : sends)
@@ -921,8 +973,10 @@ private:
     bool isInstrument = false;
     juce::TextButton instrumentButton;
     std::function<void()> scanCallback;
-    juce::Slider pan;
-    juce::Label panLabel, dbLabel, name;
+    std::function<void (te::AudioTrack&)> onEdit;
+    PanBar pan;
+    juce::Label dbLabel, name;
+    juce::TextButton editButton { "e" };
     DbFader fader;
     LevelMeter meter;
     juce::TextButton arm { "R" }, mute { "M" };
@@ -1367,6 +1421,13 @@ private:
     int index;
 };
 
+std::unique_ptr<juce::Component> MixerView::createStrip (AppContext& c, te::AudioTrack& t, std::function<void()> scan, std::function<bool (te::Plugin&)> onInsert)
+{
+    auto s = std::make_unique<ChannelStrip> (c, t, std::move (scan));
+    s->setOnInsert (std::move (onInsert));
+    return s;
+}
+
 int MixerView::stripWidth() const
 {
     auto e = ctx.edit();
@@ -1470,7 +1531,10 @@ void MixerView::rebuildIfNeeded()
     if (e != nullptr)
     {
         for (auto t : Folders::visibleTracks (*e))
+        {
             stripHolder.addAndMakeVisible (strips.add (new ChannelStrip (ctx, *t, scan)));
+            strips.getLast()->setOnEdit ([this] (te::AudioTrack& tr) { if (onEditChannel) onEditChannel (tr); });
+        }
 
         for (int i = 0; i < strips.size(); ++i)
             stripHolder.addAndMakeVisible (grips.add (new WidthGrip (*this, i)));       // encima de los canales

@@ -10,6 +10,8 @@ using Param = BasicPlugin::Param;
 
 const char* BasicEq::xmlTypeName = "txeq";
 const char* BasicCompressor::xmlTypeName = "txcomp";
+const char* BasicDynamicEq::xmlTypeName = "txdyneq";
+const char* BasicDucker::xmlTypeName = "txduck";
 const char* BasicReverb::xmlTypeName = "txreverb";
 const char* BasicDelay::xmlTypeName = "txdelay";
 const char* BasicChorus::xmlTypeName = "txchorus";
@@ -75,6 +77,60 @@ const BasicPlugin::Info& BasicCompressor::description()
             { "Pegamento de grupo", { { "threshold", -14 }, { "ratio", 2 }, { "attack", 30 }, { "release", 250 }, { "knee", 10 }, { "makeup", 1.5f }, { "keyLowCut", 100 } } },
             { "Bajar la música con la voz (con llave)", { { "threshold", -36 }, { "ratio", 3 }, { "attack", 40 }, { "release", 450 }, { "knee", 10 } } },
             { "Batería en paralelo", { { "threshold", -30 }, { "ratio", 8 }, { "attack", 3 }, { "release", 90 }, { "knee", 4 }, { "makeup", 10 }, { "mix", 40 } } },
+        } };
+    return i;
+}
+
+const BasicPlugin::Info& BasicDynamicEq::description()
+{
+    static const Info i { BasicDynamicEq::xmlTypeName, "Ecualizador dinámico",
+        "Baja o sube una zona solo cuando hace falta. Sin llave, se fija en su propia pista: una resonancia o una «s». Con llave, en otra: la música se aparta de la voz solo en las frecuencias donde se tapan.", "Fx|EQ",
+        {
+            { "freq1",      "Banda 1",       30, 18000, 250, 700, "Hz", 0, nullptr, "Frecuencia central de la banda 1. Es la zona que se mide y la que se mueve." },
+            { "q1",         "Anchura (Q)",   0.3f, 12, 1, 1.5f, "", 2, nullptr, "Anchura de la banda 1. Q alto: estrecha. Q bajo: ancha." },
+            { "threshold1", "Umbral",        -70, 0, -30, 0, "dB", 1, nullptr, "A partir de qué nivel empieza a moverse la banda 1. En la gráfica de la derecha, la barra tiene que pasar de la raya." },
+            { "amount1",    "Movimiento",    -18, 18, 0, 0, "dB", 1, nullptr, "Lo máximo que baja (o sube) la banda 1. A 0 está apagada." },
+            { "freq2",      "Banda 2",       30, 18000, 1800, 1200, "Hz", 0, nullptr, "Frecuencia central de la banda 2. De 1 a 4 kHz está lo que hace que se entienda una voz." },
+            { "q2",         "Anchura (Q)",   0.3f, 12, 1, 1.5f, "", 2, nullptr, "Anchura de la banda 2. Q alto: estrecha. Q bajo: ancha." },
+            { "threshold2", "Umbral",        -70, 0, -30, 0, "dB", 1, nullptr, "A partir de qué nivel empieza a moverse la banda 2." },
+            { "amount2",    "Movimiento",    -18, 18, 0, 0, "dB", 1, nullptr, "Lo máximo que baja (o sube) la banda 2. A 0 está apagada." },
+            { "freq3",      "Banda 3",       30, 18000, 6000, 2500, "Hz", 0, nullptr, "Frecuencia central de la banda 3. Las «s» de una voz están entre 5 y 9 kHz." },
+            { "q3",         "Anchura (Q)",   0.3f, 12, 1, 1.5f, "", 2, nullptr, "Anchura de la banda 3. Q alto: estrecha. Q bajo: ancha." },
+            { "threshold3", "Umbral",        -70, 0, -30, 0, "dB", 1, nullptr, "A partir de qué nivel empieza a moverse la banda 3." },
+            { "amount3",    "Movimiento",    -18, 18, 0, 0, "dB", 1, nullptr, "Lo máximo que baja (o sube) la banda 3. A 0 está apagada." },
+            { "attack",     "Ataque",        1, 200, 15, 20, "ms", 0, nullptr, "Cuánto tarda en moverse. Corto para las «s»; de 20 a 50 ms para apartar una música." },
+            { "release",    "Relajación",    20, 2000, 180, 250, "ms", 0, nullptr, "Cuánto tarda en volver. Con música y voz, de 200 a 500 ms: que no se oiga el vaivén." },
+            { "listen",     "Escuchar",      0, 1, 0, 0, "", 0, "Resultado|Lo que mide", "«Lo que mide»: se oye solo lo que hace moverse a las bandas. Sirve para encontrar la zona; luego hay que volver a «Resultado»." },
+            { "output",     "Salida",        -18, 18, 0, 0, "dB", 1, nullptr, "Nivel final." },
+        },
+        {
+            { "Sin mover nada", {} },
+            { "Apartar la música de la voz (con llave)", { { "freq1", 350 }, { "q1", 0.7f }, { "threshold1", -42 }, { "amount1", -2.5f }, { "freq2", 1800 }, { "q2", 0.5f }, { "threshold2", -45 }, { "amount2", -6 }, { "freq3", 4000 }, { "q3", 0.7f }, { "threshold3", -48 }, { "amount3", -4 }, { "attack", 30 }, { "release", 350 } } },
+            { "Suavizar las «s»", { { "freq3", 6800 }, { "q3", 1.4f }, { "threshold3", -34 }, { "amount3", -7 }, { "attack", 2 }, { "release", 60 } } },
+            { "Quitar barro solo cuando aparece", { { "freq1", 280 }, { "q1", 1.2f }, { "threshold1", -26 }, { "amount1", -5 }, { "attack", 20 }, { "release", 200 } } },
+            { "Voz que chilla al subir", { { "freq2", 3000 }, { "q2", 1.3f }, { "threshold2", -28 }, { "amount2", -5 }, { "attack", 8 }, { "release", 140 } } },
+        } };
+    return i;
+}
+
+const BasicPlugin::Info& BasicDucker::description()
+{
+    static const Info i { BasicDucker::xmlTypeName, "Ducker",
+        "Baja esta pista mientras suena otra, que hace de llave: la música bajo la locución. Elige la llave arriba. A la izquierda se ven los dos sonidos a la vez y dónde se tapan.", "Fx|Dynamics",
+        {
+            { "threshold", "Umbral",       -70, 0, -36, 0, "dB", 1, nullptr, "Nivel de la llave a partir del cual baja esta pista. Que la locución lo pase y el ruido de fondo, no." },
+            { "amount",    "Cuánto baja",  0, 36, 9, 10, "dB", 1, nullptr, "Lo que baja mientras suena la llave. Promo: de 6 a 10 dB. Cuña con mucha música: de 10 a 14." },
+            { "attack",    "Bajada",       5, 1000, 60, 90, "ms", 0, nullptr, "Cuánto tarda en bajar del todo. Muy corta se oye el golpe; muy larga tapa la primera palabra." },
+            { "hold",      "Espera",       0, 2000, 250, 350, "ms", 0, nullptr, "Lo que aguanta abajo cuando calla la llave. Con 200 o 300 ms la música no sube entre palabras." },
+            { "release",   "Subida",       50, 4000, 500, 700, "ms", 0, nullptr, "Cuánto tarda en volver. Lenta suena natural; rápida mantiene la energía." },
+            { "keyLowCut", "Graves fuera", 20, 500, 80, 90, "Hz", 0, nullptr, "Quita graves solo a lo que se mide de la llave. Un golpe de micro no baja la música. A 20 Hz está apagado." },
+        },
+        {
+            { "Locución sobre música", {} },
+            { "Promo con energía", { { "threshold", -34 }, { "amount", 7 }, { "attack", 40 }, { "hold", 150 }, { "release", 280 } } },
+            { "Cuña de radio", { { "threshold", -38 }, { "amount", 12 }, { "attack", 50 }, { "hold", 300 }, { "release", 450 } } },
+            { "Pódcast, muy suave", { { "threshold", -40 }, { "amount", 14 }, { "attack", 250 }, { "hold", 700 }, { "release", 1500 } } },
+            { "Bajo con el bombo", { { "threshold", -24 }, { "amount", 5 }, { "attack", 5 }, { "hold", 20 }, { "release", 120 }, { "keyLowCut", 20 } } },
         } };
     return i;
 }
@@ -273,14 +329,14 @@ void BasicPlugin::initialise (const te::PluginInitialisationInfo& i)
     prepare (i.sampleRate);
 }
 
-void BasicPlugin::Scope::push (const juce::AudioBuffer<float>& b, int start, int num, int channels)
+void BasicPlugin::Scope::push (const juce::AudioBuffer<float>& b, int start, int num, int channels, int first)
 {
     int p = position.load (std::memory_order_relaxed);
 
     for (int i = 0; i < num; ++i)
     {
         float s = 0.0f;
-        for (int c = 0; c < channels; ++c) s += b.getSample (c, start + i);
+        for (int c = 0; c < channels; ++c) s += b.getSample (first + c, start + i);
         data[(size_t) p].store (s / (float) channels, std::memory_order_relaxed);
         p = (p + 1) % size;
     }
@@ -320,6 +376,8 @@ void BasicPlugin::applyToBuffer (const te::PluginRenderContext& rc)
         for (int c = 2; c < juce::jmin (4, b.getNumChannels()); ++c)
             key[keys++] = b.getReadPointer (c, rc.bufferStartSample);
 
+    hasKey.store (keys > 0, std::memory_order_relaxed);
+    if (seen && keys > 0) keyed.push (b, rc.bufferStartSample, rc.bufferNumSamples, keys, 2);
     if (seen) before.push (b, rc.bufferStartSample, rc.bufferNumSamples, channels);
     process (ch, channels, rc.bufferNumSamples, keys > 0 ? key : nullptr, keys, rc.editTime.getStart());
     if (seen) after.push (b, rc.bufferStartSample, rc.bufferNumSamples, channels);
@@ -353,10 +411,43 @@ basics::Compressor::Settings BasicCompressor::settings() const
     return s;
 }
 
-void BasicCompressor::getChannelNames (juce::StringArray* ins, juce::StringArray* outs)
+static void keyedChannels (juce::StringArray* ins, juce::StringArray* outs)
 {
     if (ins != nullptr)  *ins = { "L", "R", "Llave L", "Llave R" };
     if (outs != nullptr) *outs = { "L", "R" };
+}
+
+void BasicCompressor::getChannelNames (juce::StringArray* i, juce::StringArray* o)     { keyedChannels (i, o); }
+void BasicDynamicEq::getChannelNames (juce::StringArray* i, juce::StringArray* o)      { keyedChannels (i, o); }
+void BasicDucker::getChannelNames (juce::StringArray* i, juce::StringArray* o)         { keyedChannels (i, o); }
+
+basics::DynamicEq::Settings BasicDynamicEq::settings() const
+{
+    basics::DynamicEq::Settings s;
+    for (int b = 0; b < 3; ++b)
+    {
+        const auto k = (size_t) b;
+        s.freq[k] = get (4 * b); s.q[k] = get (4 * b + 1); s.threshold[k] = get (4 * b + 2); s.amount[k] = get (4 * b + 3);
+    }
+    s.attack = get (12); s.release = get (13); s.listen = get (14) > 0.5f; s.output = get (15);
+    return s;
+}
+
+void BasicDynamicEq::process (float* const* ch, int channels, int n, const float* const* key, int keys, te::TimePosition)
+{
+    dsp.process (ch, channels, n, key, keys, settings());
+    for (size_t b = 0; b < bandGain.size(); ++b) { bandGain[b] = dsp.gain[b]; bandLevel[b] = dsp.level[b]; }
+}
+
+basics::Ducker::Settings BasicDucker::settings() const
+{
+    return { get (0), get (1), get (2), get (3), get (4), get (5) };
+}
+
+void BasicDucker::process (float* const* ch, int channels, int n, const float* const* key, int keys, te::TimePosition)
+{
+    activity = dsp.process (ch, channels, n, key, keys, settings());
+    inputLevel = dsp.keyLevel;
 }
 
 void BasicCompressor::process (float* const* ch, int channels, int n, const float* const* key, int keys, te::TimePosition)
@@ -426,6 +517,8 @@ void install (te::PluginManager& pm)
 {
     pm.createBuiltInType<BasicEq>();
     pm.createBuiltInType<BasicCompressor>();
+    pm.createBuiltInType<BasicDynamicEq>();
+    pm.createBuiltInType<BasicDucker>();
     pm.createBuiltInType<BasicReverb>();
     pm.createBuiltInType<BasicDelay>();
     pm.createBuiltInType<BasicChorus>();
@@ -434,7 +527,8 @@ void install (te::PluginManager& pm)
 
 std::vector<const BasicPlugin::Info*> all()
 {
-    return { &BasicEq::description(), &BasicCompressor::description(), &BasicReverb::description(),
+    return { &BasicEq::description(), &BasicDynamicEq::description(), &BasicCompressor::description(), &BasicDucker::description(),
+             &BasicReverb::description(),
              &BasicDelay::description(), &BasicChorus::description(), &BasicPhaser::description() };
 }
 

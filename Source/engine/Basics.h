@@ -71,11 +71,13 @@ public:
         static constexpr int size = 16384;
         std::array<std::atomic<float>, size> data {};
         std::atomic<int> position { 0 };
-        void push (const juce::AudioBuffer<float>&, int start, int num, int channels);
+        void push (const juce::AudioBuffer<float>&, int start, int num, int channels, int first = 0);
         void read (float* dest, int num) const;         // lo ultimo que ha entrado
     };
 
-    Scope before, after;
+    Scope before, after, keyed;                         // keyed: lo que llega por la llave
+    std::atomic<bool> hasKey { false };
+    std::array<std::atomic<float>, 3> bandGain {}, bandLevel {};       // ecualizador dinamico, dB
     std::atomic<int> viewers { 0 };
     std::atomic<float> activity { 0.0f };               // reduccion en dB (compresor), fase (chorus y phaser), ms (delay)
     std::atomic<float> inputLevel { 0.0f };
@@ -117,24 +119,28 @@ TXS_BASIC (BasicChorus, basics::Chorus)
 TXS_BASIC (BasicPhaser, basics::Phaser)
 TXS_BASIC (BasicReverb, basics::Reverb)
 
-/** Con llave (sidechain): los canales 3 y 4, que reparte Sidechain::setSource. */
-class BasicCompressor : public BasicPlugin
-{
-public:
-    explicit BasicCompressor (te::PluginCreationInfo i) : BasicPlugin (i, description()) {}
-    ~BasicCompressor() override                         { notifyListenersOfDeletion(); }
-    static const Info& description();
-    static const char* xmlTypeName;
-    static const char* getPluginName()                  { return description().name; }
-    basics::Compressor::Settings settings() const;
-    void getChannelNames (juce::StringArray*, juce::StringArray*) override;
-
-protected:
-    void prepare (double r) override                    { dsp.prepare (r); }
-    void clear() override                               { dsp.reset(); }
-    void process (float* const*, int, int, const float* const*, int, te::TimePosition) override;
-    basics::Compressor dsp;
+/** Los que escuchan a otra pista: con llave (sidechain), por los canales 3 y 4, que reparte Sidechain::setSource. */
+#define TXS_BASIC_KEYED(Class, Dsp)                                                                      \
+class Class : public BasicPlugin                                                                          \
+{                                                                                                        \
+public:                                                                                                  \
+    explicit Class (te::PluginCreationInfo i) : BasicPlugin (i, description()) {}                         \
+    ~Class() override                                   { notifyListenersOfDeletion(); }                  \
+    static const Info& description();                                                                    \
+    static const char* xmlTypeName;                                                                      \
+    static const char* getPluginName()                  { return description().name; }                    \
+    Dsp::Settings settings() const;                                                                      \
+    void getChannelNames (juce::StringArray*, juce::StringArray*) override;                               \
+protected:                                                                                               \
+    void prepare (double r) override                    { dsp.prepare (r); }                              \
+    void clear() override                               { dsp.reset(); }                                  \
+    void process (float* const*, int, int, const float* const*, int, te::TimePosition) override;          \
+    Dsp dsp;                                                                                             \
 };
+
+TXS_BASIC_KEYED (BasicCompressor, basics::Compressor)
+TXS_BASIC_KEYED (BasicDynamicEq, basics::DynamicEq)
+TXS_BASIC_KEYED (BasicDucker, basics::Ducker)
 
 /** Puede ir al tempo de la sesion. */
 class BasicDelay : public BasicPlugin
