@@ -52,6 +52,18 @@ public:
     // Comandos
     void splitAtCursor();
     void deleteSelection();
+
+    /** Copiar, cortar y pegar los clips elegidos (tambien los de video) o el tramo. Pegar: en el cursor, que pasa al final de lo
+        pegado. false y aviso si no hay nada elegido. */
+    bool copySelection();
+    void cutSelection();
+    void paste();
+
+    /** Quita lo que hay del inicio del clip al cursor (start) o del cursor al final. Los elegidos o el de debajo del cursor. */
+    void trimToCursor (bool start);
+
+    /** Lleva el cursor al final (o al inicio) de lo elegido; sin nada elegido, del clip de debajo del cursor. */
+    void goToClip (bool end);
     /** Abre el dialogo de normalizar (pico, RMS o LUFS, con objetivo) y lo aplica a los clips seleccionados. */
     void normaliseSelection();
 
@@ -72,7 +84,7 @@ public:
     std::function<void (const juce::File&)> onAafDropped;
     /** dropped: soltados sobre una pista; van a esa, convertidos si es de otro formato. */
     void importFiles (const juce::StringArray&, te::AudioTrack* target, double time, bool dropped = false);
-    void deleteSelectedTrack();
+    void deleteSelectedTrack();                 // pregunta antes si alguna tiene clips
 
     /** Mover los clips seleccionados, en bloque (S2c). */
     enum class Place { cursor, start, end, endAtCursor };       // endAtCursor: su final, en el cursor
@@ -213,6 +225,9 @@ private:
     Bounds range;
     juce::Array<te::EditItemID> rangeTracks;
     ClipOps::Clips clipsToEdit();               // los del tramo (separandolos) o los seleccionados
+    juce::Array<te::AudioClipBase*> clipsAtCursor() const;      // los elegidos o, sin ninguno, los de la pista elegida bajo el cursor
+    void removeSelection (const juce::String& step);
+    void removeTracks (const juce::Array<te::AudioTrack::Ptr>&);
     InfoBar info { ctx, *this };
     std::unique_ptr<Ruler> ruler;
     std::unique_ptr<Lanes> lanes;

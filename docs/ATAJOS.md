@@ -20,6 +20,10 @@ En `Source/edu/Shortcuts.cpp`, la primera parte de cada perfil es lo que sale en
 - **Logic Pro:** fundidos, pinchazo (la suya lleva la tecla Control del Mac, que en Windows no existe), selección por TC; `/` del numérico repite `/`.
 - **Studio One:** volver al inicio, importar, retrospectiva, fundidos, selección por TC (su manual no publica una lista completa de teclas).
 
+- **Todos (0.36):** cortar hasta el cursor, Mayús+Alt+A (desde el inicio) y Mayús+Alt+S (hasta el final); cursor al inicio y al final del clip,
+  Ctrl+Inicio y Ctrl+Fin. Además, con el perfil de Pro Tools A y S (Trim Start / End to Insertion, con Keyboard Focus) y con el de Cubase / Nuendo
+  E, D y L. Las de estos dos perfiles las confirma Chema con los programas delante.
+
 ## Corregido al revisar (respecto a la 0.10.0)
 
 - Reaper: Inicio vuelve al principio (era Ctrl+Inicio); Re Pág y Av Pág cambian la altura de las pistas; Ctrl+Av Pág ve toda la sesión;

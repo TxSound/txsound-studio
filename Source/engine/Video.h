@@ -87,6 +87,7 @@ void setStart (te::Edit&, Clip, double);
 void trimStart (te::Edit&, Clip, double t);             // el contenido no se mueve de su sitio
 void trimEnd (te::Edit&, Clip, double t);
 Clip split (te::Edit&, Clip, double t);                 // el trozo de la derecha; no valido si no cae dentro
+Clip insertCopy (te::Edit&, const juce::ValueTree& clip, double start);     // encima de todos; la ruta del archivo, completa
 void setOn (te::Edit&, Clip, bool);
 void setName (te::Edit&, Clip, const juce::String&);
 void bringToFront (te::Edit&, Clip);

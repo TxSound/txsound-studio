@@ -47,6 +47,13 @@ namespace
             { Cmd::waveTaller,      KP (KP::upKey, ctrl | alt, 0) },
             { Cmd::waveShorter,     KP (KP::downKey, ctrl | alt, 0) },
             { Cmd::talkback,        KP (KP::F6Key) },
+            { Cmd::copy,            KP ('c', ctrl, 0) },
+            { Cmd::cut,             KP ('x', ctrl, 0) },
+            { Cmd::paste,           KP ('v', ctrl, 0) },
+            { Cmd::trimStart,       KP ('a', shift | alt, 0) },
+            { Cmd::trimEnd,         KP ('s', shift | alt, 0) },
+            { Cmd::clipStart,       KP (KP::homeKey, ctrl, 0) },
+            { Cmd::clipEnd,         KP (KP::endKey, ctrl, 0) },
         };
     }
 
@@ -251,6 +258,8 @@ namespace
             { Cmd::split,           KP ('b', 0, 0) },
             { Cmd::fadeIn,          KP ('d', 0, 0) },
             { Cmd::fadeOut,         KP ('g', 0, 0) },
+            { Cmd::trimStart,       KP ('a', 0, 0) },            // Trim Start to Insertion y Trim End to Insertion
+            { Cmd::trimEnd,         KP ('s', 0, 0) },
             { Cmd::toggleMixer,     KP ('=', ctrl, 0) },
             // Pro Tools usa Ctrl+] / Ctrl+[ (teclado US). En un teclado espanol los corchetes
             // van con AltGr, asi que se anaden Ctrl + / Ctrl - (teclas directas).
@@ -307,6 +316,9 @@ namespace
             { Cmd::cycleScroll,     KP ('f', 0, 0) },            // autodesplazamiento de Cubase/Nuendo
             { Cmd::toggleGrid,      KP ('j', 0, 0) },
             { Cmd::togglePunch,     KP ('i', 0, 0) },
+            { Cmd::clipStart,       KP ('l', 0, 0) },            // Locate Selection Start
+            { Cmd::trimStart,       KP ('e', 0, 0) },            // lado izquierdo y derecho de la seleccion, al cursor
+            { Cmd::trimEnd,         KP ('d', 0, 0) },
             { Cmd::fadeIn,          KP ('i', ctrl | alt, 0) },
             { Cmd::fadeOut,         KP ('o', ctrl | alt, 0) },
         });

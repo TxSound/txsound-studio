@@ -57,7 +57,10 @@ namespace Cmd
         // 0.35
         videoTrack,
 
-        lastCommand = videoTrack       // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        // 0.36
+        copy, cut, paste, trimStart, trimEnd, clipStart, clipEnd,
+
+        lastCommand = clipEnd       // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

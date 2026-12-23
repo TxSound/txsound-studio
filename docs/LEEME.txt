@@ -56,6 +56,9 @@ Editar
 ------
 - Arrastra un clip para moverlo, sus bordes para recortarlo y sus esquinas superiores para los
   fundidos. Arrastra en vacío (o con Alt sobre un clip) para seleccionar un tramo.
+- Copiar, cortar y pegar (Ctrl + C, X y V): clips de audio o de vídeo, o el tramo seleccionado. Se pega
+  en el cursor, en la pista elegida, y sustituye a lo que hubiera debajo. Sirve de una sesión a otra.
+- Cortar desde el inicio del clip hasta el cursor, o desde el cursor hasta el final: menú Edición.
 - Un clip se puede llevar a una pista de otro formato: el mono suena centrado en la estéreo y el
   estéreo se suma a mono (L+R). Dos clips mono de dos pistas, solapados y arrastrados a la vez a
   una pista estéreo, se unen en un clip estéreo: el de arriba en L y el de abajo en R (o según

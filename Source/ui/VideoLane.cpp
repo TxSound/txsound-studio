@@ -3,6 +3,7 @@
 #include "VideoImport.h"
 #include "VideoWindow.h"
 #include "engine/VideoFile.h"
+#include "engine/Clipboard.h"
 
 namespace txs
 {
@@ -521,8 +522,15 @@ public:
         menu.addItem (origin ? T ("Colocar en su TC de origen (") + c.startTc() + ")" : T ("Colocar en su TC de origen (no lleva)"), origin.has_value(), false,
                       act (T ("Colocar vídeo"), c, [origin] (te::Edit& ed, Video::Clip x) { Video::setStart (ed, x, *origin + x.offset()); }));
         menu.addItem (T ("Mover al cursor (su inicio)"), [safe] { if (safe != nullptr) safe->view.moveClipsTo (EditView::Place::cursor); });
-        menu.addItem (T ("Dividir en el cursor"), [safe] { if (safe != nullptr) safe->view.splitAtCursor(); });
         menu.addItem (T ("Ciclo a la selección"), [safe] { if (safe != nullptr) safe->view.loopToSelection(); });
+        menu.addSeparator();
+        menu.addItem (T ("Copiar"), [safe] { if (safe != nullptr) safe->view.copySelection(); });
+        menu.addItem (T ("Cortar"), [safe] { if (safe != nullptr) safe->view.cutSelection(); });
+        menu.addItem (T ("Pegar en el cursor"), ! Clipboard::isEmpty(), false, [safe] { if (safe != nullptr) safe->view.paste(); });
+        menu.addSeparator();
+        menu.addItem (T ("Dividir en el cursor"), [safe] { if (safe != nullptr) safe->view.splitAtCursor(); });
+        menu.addItem (T ("Cortar desde el inicio del clip hasta el cursor"), [safe] { if (safe != nullptr) safe->view.trimToCursor (true); });
+        menu.addItem (T ("Cortar desde el cursor hasta el final del clip"), [safe] { if (safe != nullptr) safe->view.trimToCursor (false); });
         menu.addSeparator();
         menu.addItem (T ("Renombrar…"), [safe, c] { if (safe != nullptr && c.isValid()) safe->rename (c); });
         menu.addItem (T ("Ocultar su imagen (se ve lo de debajo)"), true, ! c.isOn(), act (T ("Ocultar clip de vídeo"), c, [] (te::Edit& ed, Video::Clip x) { Video::setOn (ed, x, ! x.isOn()); }));

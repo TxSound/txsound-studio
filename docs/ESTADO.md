@@ -1,12 +1,13 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 23 dic 2026 · Versión en curso: **0.35.0** (rama `a1-pista-video`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 23 dic 2026 · Versión en curso: **0.36.0** (rama `a2-edicion`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda A (notas de la prueba de Chema): qué probar
 
 Cada rama lleva dentro las anteriores: basta con instalar la última.
 
 - **0.35.0, pista de vídeo.** Importar dos versiones de una pieza: la segunda se propone detrás de la primera y su audio va a la misma pista. Moverlas, recortarlas por los bordes y ponerlas una encima de otra (clic derecho > «Versiones aquí» elige cuál se ve). Ctrl + clic en el clip de vídeo y en el de su audio, y moverlos juntos. En la cabecera, botón «TC»: timecode sobre la imagen; con clic derecho se elige cuál, dónde y de qué tamaño. Abrir también una sesión antigua con vídeo: tiene que verse igual que antes.
+- **0.36.0, edición.** Copiar, cortar y pegar (Ctrl + C, X, V) uno o varios clips, un tramo de varias pistas y clips de vídeo; también de una sesión a otra. Pegar varias veces seguidas: cada copia va detrás de la anterior. Cortar hasta el cursor por el principio y por el final (teclas A y S con el perfil de Pro Tools; E y D con el de Nuendo): dime si son las que usas. Eliminar una pista con clips: tiene que preguntar.
 
 ## Tanda del 23 dic 2026: qué probar
 
@@ -134,6 +135,17 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.36.0 — Copiar, cortar y pegar (rama `a2-edicion`, 23 dic 2026)
+
+- **Copiar, cortar y pegar** (Ctrl + C, X, V; también en el menú Edición y con clic derecho): clips de audio y de vídeo elegidos, o el tramo seleccionado en sus pistas. Copiar un tramo no divide los clips.
+- **Dónde se pega:** en el cursor. Si la pista elegida es una de las de origen, cada clip va a la suya; si no, a la elegida y a las de debajo. El cursor pasa al final de lo pegado, como en Nuendo.
+- **Lo que hubiera debajo se quita**, como en Pro Tools. Un solo deshacer lo devuelve.
+- **Cada copia lleva** sus fundidos, ganancia, línea de ganancia, polaridad, tomas y audio sin reparar. La automatización va con el clip si está activado «La automatización sigue a los clips».
+- **A otra sesión:** el audio se copia a su carpeta Audio.
+- **Cortar hasta el cursor:** del inicio del clip al cursor, o del cursor al final. Actúa en los clips elegidos o, sin ninguno, en el de debajo del cursor en la pista elegida. Teclas: A y S (Pro Tools), E y D (Nuendo), Mayús + Alt + A y S (en todos).
+- **Cursor al inicio o al final del clip:** Ctrl + Inicio y Ctrl + Fin; con el perfil de Nuendo, también L para el inicio.
+- **Eliminar pistas con clips pide confirmación** y dice cuáles y cuántos clips. Las vacías se quitan sin preguntar.
 
 ### 0.35.0 — Pista de vídeo (rama `a1-pista-video`, 23 dic 2026)
 

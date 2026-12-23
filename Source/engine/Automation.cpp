@@ -834,6 +834,61 @@ void Automation::timerCallback()
 bool Automation::followsClips (const te::Edit& e)           { return ! (bool) e.state.getProperty (txAutoStaysPut, false); }
 void Automation::setFollowsClips (te::Edit& e, bool b)      { e.state.setProperty (txAutoStaysPut, ! b, nullptr); }
 
+std::vector<Automation::Copied> Automation::copy (te::AudioTrack& t, double start, double end)
+{
+    std::vector<Copied> r;
+
+    for (auto& i : items (t.edit, &t))
+    {
+        auto& c = i.param->getCurve();
+
+        if (c.getNumPoints() == 0)
+            continue;
+
+        Copied k { i.kind, key (*i.param), {} };
+        k.points.push_back ({ 0.0, c.getValueAt (at (start)) });
+
+        for (int n = 0; n < c.getNumPoints(); ++n)
+            if (const double p = c.getPointTime (n).inSeconds(); p > start - 1.0e-6 && p < end + 1.0e-6)
+                k.points.push_back ({ p - start, c.getPointValue (n) });
+
+        k.points.push_back ({ end - start, c.getValueAt (at (end)) });
+        r.push_back (std::move (k));
+    }
+
+    return r;
+}
+
+void Automation::paste (te::AudioTrack& t, const std::vector<Copied>& curves, double start, double length, bool same)
+{
+    if (curves.empty())
+        return;
+
+    for (auto& i : items (t.edit, &t))
+        for (auto& k : curves)
+        {
+            if (k.kind != i.kind || (same ? k.key != key (*i.param) : k.kind > Kind::mute))
+                continue;
+
+            // Todo al mismo nivel que ya hay: nada que escribir
+            const auto& d = i.param->getCurve();
+            const float level = k.points.front().value;
+            auto equal = [level] (float v) { return std::abs (v - level) < 1.0e-6f; };
+            auto there = [&] (double x) { return d.getNumPoints() > 0 ? d.getValueAt (at (x)) : i.param->getCurrentBaseValue(); };
+
+            if (std::all_of (k.points.begin(), k.points.end(), [&] (auto& p) { return equal (p.value); })
+                 && d.countPointsInRegion ({ at (start), at (start + length) }) == 0 && equal (there (start)) && equal (there (start + length)))
+                break;
+
+            auto points = k.points;
+            for (auto& p : points) p.time += start;
+            replaceRegion (*i.param, start, start + length, points, 0.0, i.param->getCurrentBaseValue());
+            break;
+        }
+
+    refreshBypass (t.edit, &t);
+}
+
 Automation::ClipMove::ClipMove (const ClipOps::Clips& clips)
 {
     for (auto c : clips)

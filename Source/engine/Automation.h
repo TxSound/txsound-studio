@@ -149,6 +149,13 @@ public:
     static bool followsClips (const te::Edit&);
     static void setFollowsClips (te::Edit&, bool);
 
+    /** Un trozo de la automatizacion de una pista, para pegarlo en otro sitio. Los tiempos, desde el principio del trozo. */
+    struct Copied { Kind kind = Kind::plugin; juce::String key; std::vector<Point> points; };
+    static std::vector<Copied> copy (te::AudioTrack&, double start, double end);
+
+    /** same: es la pista de la que sale. En otra, solo volumen, panorama y mute (los plugins son otros). */
+    static void paste (te::AudioTrack&, const std::vector<Copied>&, double at, double length, bool same);
+
     /** Guarda donde estan los clips; apply() lleva su automatizacion a donde esten entonces. */
     class ClipMove
     {

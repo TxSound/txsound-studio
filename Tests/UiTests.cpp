@@ -36,6 +36,7 @@
 #include "ui/AafImportPanel.h"
 #include "ui/TalkbackPanel.h"
 #include "engine/VideoFile.h"
+#include "engine/Clipboard.h"
 #include "ui/Dialogs.h"
 #include "ui/AggregatePanel.h"
 
@@ -438,6 +439,115 @@ int main (int argc, char** argv)
                 cl = loc->getClips().getFirst();
                 ci = inv->getClips().getFirst();
             }
+        }
+
+        // --- Copiar, cortar, pegar y recortar al cursor (0.36)
+        {
+            auto vista = buscar<EditView> (main);
+            auto& sel = studio.getSelectionManager();
+            auto& tr = e.getTransport();
+            auto orden = [&] (juce::CommandID c) { commands.invokeDirectly (c, false); r.esperar (150); };
+            auto cursor = [&] { return tr.getPosition().inSeconds(); };
+            auto poner = [&] (double t) { tr.setPosition (te::TimePosition::fromSeconds (t)); r.esperar (30); };
+            auto deshacer = [&] { e.getUndoManager().undo(); r.esperar (200); };
+            auto primero = [&] { return te::Clip::Ptr (loc->getClips().getFirst()); };
+            const double ini = inicio (primero()), fin = primero()->getPosition().getEnd().inSeconds();
+            const int cuantos = loc->getClips().size();
+            auto activa = [&] (juce::CommandID c) { juce::ApplicationCommandInfo i (c); main.getCommandInfo (c, i); return (i.flags & juce::ApplicationCommandInfo::isDisabled) == 0; };
+
+            Clipboard::clear();
+            ver (! activa (Cmd::paste), "pegar: apagado mientras no haya nada copiado");
+            r.clic (x (ini + 1.0), fila (1) + 10);
+            orden (Cmd::copy);
+            ver (activa (Cmd::paste), "copiar el clip elegido");
+            poner (fin + 5.0);
+            orden (Cmd::paste);
+            ver (loc->getClips().size() == cuantos + 1 && cercano (inicio (loc->getClips().getLast()), fin + 5.0) && sel.isSelected (loc->getClips().getLast())
+                 && cercano (cursor(), fin + 5.0 + fin - ini), "pegar: en el cursor, queda elegido y el cursor pasa detras", juce::String (cursor(), 3));
+            orden (Cmd::paste);
+            ver (loc->getClips().size() == cuantos + 2 && cercano (inicio (loc->getClips().getLast()), fin + 5.0 + fin - ini), "pegar otra vez: a continuacion");
+            deshacer();
+            deshacer();
+            ver (loc->getClips().size() == cuantos, "cada pegado, un paso de deshacer");
+
+            sel.selectOnly (primero().get());
+            orden (Cmd::cut);
+            ver (loc->getClips().size() == cuantos - 1 && e.getUndoManager().getUndoDescription() == "Cortar", "cortar lo quita", e.getUndoManager().getUndoDescription());
+            deshacer();
+            ver (loc->getClips().size() == cuantos && cercano (inicio (primero()), ini), "y deshacer lo devuelve");
+
+            // Un tramo arrastrado en vacio y copiado
+            vista->selectTrack (loc);
+            sel.deselectAll();
+            vista->setTimeSelection (ini + 1.0, ini + 2.0);
+            orden (Cmd::copy);
+            ver (loc->getClips().size() == cuantos && vista->hasTimeSelection(), "copiar un tramo no toca el clip ni la seleccion");
+            vista->clearTimeSelection();
+            poner (fin + 3.0);
+            orden (Cmd::paste);
+            ver (loc->getClips().size() == cuantos + 1 && cercano (loc->getClips().getLast()->getPosition().getLength().inSeconds(), 1.0), "pegar el tramo");
+            deshacer();
+            vista->setTimeSelection (ini + 1.0, ini + 2.0);
+            orden (Cmd::cut);
+            ver (loc->getClips().size() == cuantos + 1 && cercano (primero()->getPosition().getEnd().inSeconds(), ini + 1.0), "cortar el tramo deja el hueco");
+            deshacer();
+            ver (loc->getClips().size() == cuantos && cercano (primero()->getPosition().getEnd().inSeconds(), fin), "y deshacer lo cierra");
+            vista->clearTimeSelection();
+
+            // Hasta el cursor: sin elegir nada, el de debajo
+            sel.deselectAll();
+            vista->selectTrack (loc);
+            poner (ini + 1.5);
+            orden (Cmd::trimStart);
+            ver (cercano (inicio (primero()), ini + 1.5) && cercano (primero()->getPosition().getEnd().inSeconds(), fin), "cortar desde el inicio del clip hasta el cursor", juce::String (inicio (primero()), 3));
+            deshacer();
+            orden (Cmd::trimEnd);
+            ver (cercano (inicio (primero()), ini) && cercano (primero()->getPosition().getEnd().inSeconds(), ini + 1.5), "cortar desde el cursor hasta el final del clip");
+            deshacer();
+            ver (cercano (inicio (primero()), ini) && cercano (primero()->getPosition().getEnd().inSeconds(), fin), "y deshacer los deja enteros");
+
+            orden (Cmd::clipEnd);
+            ver (cercano (cursor(), fin), "cursor al final del clip de debajo", juce::String (cursor(), 3));
+            sel.selectOnly (primero().get());
+            orden (Cmd::clipStart);
+            ver (cercano (cursor(), ini), "y al inicio del elegido");
+            sel.deselectAll();
+            Clipboard::clear();
+
+            // Borrar pistas con clips: pregunta
+            auto aviso = [&]() -> juce::AlertWindow*
+            {
+                for (int i = juce::ModalComponentManager::getInstance()->getNumModalComponents(); --i >= 0;)
+                    if (auto a = dynamic_cast<juce::AlertWindow*> (juce::ModalComponentManager::getInstance()->getModalComponent (i))) return a;
+                return nullptr;
+            };
+            const int pistas = te::getAudioTracks (e).size();
+            const auto suId = loc->itemID;
+            vista->selectTrack (loc);
+            orden (Cmd::deleteTrack);
+            if (auto a = aviso(); a != nullptr && capturas != juce::File())
+            {
+                auto f = capturas.getChildFile ("52-eliminar-pista.png");
+                f.deleteFile();
+                juce::FileOutputStream o (f);
+                juce::PNGImageFormat().writeImageToStream (a->createComponentSnapshot (a->getLocalBounds()), o);
+            }
+            ver (aviso() != nullptr && te::getAudioTracks (e).size() == pistas, "eliminar una pista con clips: pregunta antes");
+            if (auto a = aviso()) a->triggerButtonClick ("Cancelar");
+            r.esperar (300);
+            ver (aviso() == nullptr && te::getAudioTracks (e).size() == pistas, "cancelar: no pasa nada");
+            orden (Cmd::deleteTrack);
+            if (auto a = aviso()) a->triggerButtonClick ("Eliminar");
+            r.esperar (300);
+            ver (te::getAudioTracks (e).size() == pistas - 1, "aceptar: la quita");
+            deshacer();
+            loc = dynamic_cast<te::AudioTrack*> (te::findTrackForID (e, suId));
+            ver (loc != nullptr && loc->getClips().size() == cuantos && te::getAudioTracks (e).size() == pistas, "y deshacer la devuelve con sus clips");
+            vista->rebuildIfNeeded();
+            vista->selectTrack (loc);
+            r.esperar (200);
+            cl = loc->getClips().getFirst();
+            ci = inv->getClips().getFirst();
         }
 
         // --- De-click y De-mouth click (0.31)

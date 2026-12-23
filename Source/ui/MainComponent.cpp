@@ -10,6 +10,7 @@
 #include "engine/Routing.h"
 #include "engine/Folders.h"
 #include "engine/ClipOps.h"
+#include "engine/Clipboard.h"
 
 namespace txs
 {
@@ -557,7 +558,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::nextEdge, Cmd::prevEdge, Cmd::clipEndToCursor, Cmd::addTracks, Cmd::recoverLast,
                   Cmd::tracksTaller, Cmd::tracksShorter, Cmd::waveTaller, Cmd::waveShorter, Cmd::waveReset, Cmd::levelVoice, Cmd::declick, Cmd::demouth, Cmd::unrepair,
                   Cmd::monitorDim, Cmd::monitorMono, Cmd::monitorMute,
-                  Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo, Cmd::importAaf, Cmd::talkback, Cmd::videoToConnect, Cmd::videoTrack });
+                  Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo, Cmd::importAaf, Cmd::talkback, Cmd::videoToConnect, Cmd::videoTrack,
+                  Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -589,6 +591,13 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             if (auto e = studio.getEdit()) info.setActive (e->getUndoManager().canRedo());
             break;
         case Cmd::split:           set (T ("Dividir en el cursor"), "Edición"); break;
+        case Cmd::copy:            set (T ("Copiar"), "Edición"); break;
+        case Cmd::cut:             set (T ("Cortar"), "Edición"); break;
+        case Cmd::paste:           set (T ("Pegar en el cursor"), "Edición"); info.setActive (hasEdit && ! Clipboard::isEmpty()); break;
+        case Cmd::trimStart:       set (T ("Cortar desde el inicio del clip hasta el cursor"), "Edición"); break;
+        case Cmd::trimEnd:         set (T ("Cortar desde el cursor hasta el final del clip"), "Edición"); break;
+        case Cmd::clipStart:       set (T ("Cursor al inicio del clip"), "Edición"); break;
+        case Cmd::clipEnd:         set (T ("Cursor al final del clip"), "Edición"); break;
         case Cmd::deleteSelection: set (T ("Eliminar clip o tramo"), "Edición"); break;
         case Cmd::invertPolarity:  set (T ("Invertir la polaridad"), "Edición"); break;
         case Cmd::nextEdge:        set (T ("Ir al siguiente inicio o final de clip"), "Edición"); break;
@@ -841,6 +850,13 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::deleteTrack:      editView.deleteSelectedTrack(); break;
         case Cmd::split:            editView.splitAtCursor(); break;
         case Cmd::deleteSelection:  editView.deleteSelection(); break;
+        case Cmd::copy:             editView.copySelection(); break;
+        case Cmd::cut:              editView.cutSelection(); break;
+        case Cmd::paste:            editView.paste(); break;
+        case Cmd::trimStart:        editView.trimToCursor (true); break;
+        case Cmd::trimEnd:          editView.trimToCursor (false); break;
+        case Cmd::clipStart:        editView.goToClip (false); break;
+        case Cmd::clipEnd:          editView.goToClip (true); break;
         case Cmd::invertPolarity:   editView.invertPolarity(); break;
         case Cmd::selectByTimecode: editView.editSelectionTc(); break;
         case Cmd::normalize:        editView.normaliseSelection(); break;
@@ -945,16 +961,18 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 1:
             add (Cmd::undo); add (Cmd::redo);
             m.addSeparator();
+            add (Cmd::copy); add (Cmd::cut); add (Cmd::paste); add (Cmd::deleteSelection);
+            m.addSeparator();
             add (Cmd::spotClip); add (Cmd::clipToCursor); add (Cmd::clipEndToCursor); add (Cmd::clipToStart); add (Cmd::clipToEnd);
             m.addSeparator();
-            add (Cmd::prevEdge); add (Cmd::nextEdge);
+            add (Cmd::clipStart); add (Cmd::clipEnd); add (Cmd::prevEdge); add (Cmd::nextEdge);
             m.addSeparator();
             add (Cmd::toggleGrid); add (Cmd::nudgeLeft); add (Cmd::nudgeRight); add (Cmd::toggleGainLine);
             m.addSeparator();
-            add (Cmd::split); add (Cmd::fadeIn); add (Cmd::fadeOut); add (Cmd::normalize); add (Cmd::levelVoice);
+            add (Cmd::split); add (Cmd::trimStart); add (Cmd::trimEnd); add (Cmd::fadeIn); add (Cmd::fadeOut); add (Cmd::normalize); add (Cmd::levelVoice);
             add (Cmd::declick); add (Cmd::demouth); add (Cmd::unrepair);
             m.addSeparator();
-            add (Cmd::deleteSelection); add (Cmd::invertPolarity);
+            add (Cmd::invertPolarity);
             m.addSeparator();
             add (Cmd::selectByTimecode);
             break;

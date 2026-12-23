@@ -201,6 +201,17 @@ Clip split (te::Edit& e, Clip c, double t)
     return Clip (right);
 }
 
+Clip insertCopy (te::Edit& e, const juce::ValueTree& clip, double start)
+{
+    auto um = &e.getUndoManager();
+    auto s = clip.createCopy();
+    s.setProperty (idId, juce::Uuid().toString(), nullptr);
+    s.setProperty (fileId, pathFor (e, juce::File (clip[fileId].toString())), nullptr);
+    s.setProperty (startId, start, nullptr);
+    e.state.getOrCreateChildWithName (trackTag, um).appendChild (s, um);
+    return Clip (s);
+}
+
 void bringToFront (te::Edit& e, Clip c)
 {
     if (auto p = c.state.getParent(); p.indexOf (c.state) < p.getNumChildren() - 1)

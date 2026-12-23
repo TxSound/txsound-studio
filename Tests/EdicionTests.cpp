@@ -4,6 +4,7 @@
 #include "engine/SessionTimecode.h"
 #include "engine/Grid.h"
 #include "engine/ClipOps.h"
+#include "engine/Clipboard.h"
 #include "engine/Folders.h"
 #include "engine/Solo.h"
 #include "engine/ClipGain.h"
@@ -71,6 +72,135 @@ void pruebasRejilla (te::Engine& engine, const juce::File& dir)
          "color propio del clip, sin tocar el de la pista");
     ClipOps::setColour (*c1, {});
     ver (ClipOps::colour (*c1).isTransparent(), "y vuelta al color de la pista");
+}
+
+//==============================================================================
+void pruebasPortapapeles (te::Engine& engine, const juce::File& dir)
+{
+    auto carpeta = [&] (const char* n) { auto d = dir.getChildFile (n); d.getChildFile ("Audio").createDirectory(); return d; };
+    const auto d1 = carpeta ("Copiar 1"), d2 = carpeta ("Copiar 2");
+    const auto s1 = d1.getChildFile ("Uno.txstudio"), s2 = d2.getChildFile ("Dos.txstudio");
+    s1.create();
+    s2.create();
+    auto uno = te::createEmptyEdit (engine, s1);
+    auto& e = *uno;
+    auto& um = e.getUndoManager();
+    for (auto t : te::getAudioTracks (e)) e.deleteTrack (t);
+    SessionTc::setup (e, tc::defaultRate(), 0);
+    auto a = TrackHelpers::addAudioTrack (e, false, "A"), b = TrackHelpers::addAudioTrack (e, false, "B"), c = TrackHelpers::addAudioTrack (e, false, "C");
+    const auto wav = escribir (d1.getChildFile ("Audio/rampa.wav"), 10.0, [] (double t) { return (float) t * 0.05f; });
+    auto uno1 = a->insertWaveClip ("uno", wav, { { seg (2.0), seg (6.0) }, te::TimeDuration::fromSeconds (1.0) }, false);
+    auto dos1 = b->insertWaveClip ("dos", wav, { { seg (5.0), seg (8.0) }, {} }, false);
+    uno1->setFadeIn (te::TimeDuration::fromSeconds (0.5));
+    uno1->setFadeOut (te::TimeDuration::fromSeconds (0.25));
+    uno1->setGainDB (-6.0f);
+    ClipGain::setRange (*uno1, 2.0, 3.0, -12.0f);
+    auto en = [] (te::Clip* x, double i, double f) { return x != nullptr && std::abs (x->getPosition().getStart().inSeconds() - i) < 1.0e-6 && std::abs (x->getPosition().getEnd().inSeconds() - f) < 1.0e-6; };
+    auto hay = [&] (te::AudioTrack* t, double i, double f) { for (auto x : t->getClips()) if (en (x, i, f)) return true; return false; };
+    auto paso = [&] { um.beginNewTransaction(); };
+
+    Clipboard::clear();
+    Clipboard::Pasted p;
+    ver (Clipboard::isEmpty() && Clipboard::paste (e, a, 0.0, p).failed() && ! Clipboard::copy (e, {}, {}), "copiar: sin nada elegido no hay nada que pegar");
+
+    // Dos clips de dos pistas: a las suyas, con la misma distancia
+    ver (Clipboard::copy (e, { uno1.get(), dos1.get() }, {}), "copiar dos clips");
+    um.clearUndoHistory();
+    paso();
+    ver (Clipboard::paste (e, a, 20.0, p).wasOk() && p.audio.size() == 2 && en (p.audio[0], 20.0, 24.0) && en (p.audio[1], 23.0, 26.0) && cerca (p.end, 26.0)
+         && p.audio[0]->getTrack() == a && p.audio[1]->getTrack() == b, "pegar: cada uno en su pista y con la misma distancia");
+    {
+        auto w = dynamic_cast<te::WaveAudioClip*> (p.audio[0]);
+        ver (w != nullptr && cerca (w->getPosition().getOffset().inSeconds(), 1.0) && cerca (w->getFadeIn().inSeconds(), 0.5) && cerca (w->getFadeOut().inSeconds(), 0.25)
+             && w->getGainDB() == -6.0f && ClipGain::ranges (*w).size() == 1, "con sus fundidos, su ganancia y su linea de ganancia");
+        ver (ClipGain::find (*w)->itemID != ClipGain::find (*uno1)->itemID && w->itemID != uno1->itemID, "y sin compartir nada con el original");
+        const auto m = mezcla (e, dir.getChildFile ("render-copia.wav"), 0.0, 27.0);
+        ver (nivel (m, 21.5, 21.6) > 0.001f && std::abs (nivel (m, 21.5, 21.6) - nivel (m, 3.5, 3.6)) < 1.0e-4f, "y suena igual que el original");
+    }
+    um.undo();
+    ver (a->getClips().size() == 1 && b->getClips().size() == 1, "un solo deshacer lo quita todo");
+
+    // Con otra pista elegida: a esa y a las de debajo
+    p = {};
+    paso();
+    ver (Clipboard::paste (e, c, 20.0, p).failed() && p.audio.isEmpty() && c->getClips().isEmpty(), "si no hay pistas bastantes, avisa y no pega nada");
+    ver (Clipboard::copy (e, { uno1.get() }, {}) && Clipboard::paste (e, c, 1.0, p).wasOk() && p.audio.size() == 1 && p.audio[0]->getTrack() == c && en (p.audio[0], 1.0, 5.0),
+         "pegar en otra pista: la elegida");
+
+    // Encima de otro clip: lo de debajo se va
+    p = {};
+    paso();
+    Clipboard::copy (e, { dos1.get() }, {});
+    ver (Clipboard::paste (e, c, 1.5, p).wasOk() && c->getClips().size() == 3 && hay (c, 1.0, 1.5) && hay (c, 1.5, 4.5) && hay (c, 4.5, 5.0), "pegar encima: quita lo que habia debajo");
+    um.undo();
+    ver (c->getClips().size() == 1 && en (c->getClips()[0], 1.0, 5.0), "y al deshacer vuelve entero");
+
+    // Un tramo: solo lo de dentro, sin tocar los clips, y con sus huecos
+    p = {};
+    paso();
+    ver (Clipboard::copy (e, { uno1.get(), dos1.get() }, {}, Clipboard::Span { 1.0, 5.5 }) && a->getClips().size() == 1 && b->getClips().size() == 1 && en (uno1.get(), 2.0, 6.0),
+         "copiar un tramo no divide nada");
+    ver (Clipboard::paste (e, b, 30.0, p).wasOk() && p.audio.size() == 2 && en (p.audio[0], 31.0, 34.5) && en (p.audio[1], 34.0, 34.5) && cerca (p.end, 34.5), "pegar un tramo: con el hueco de delante");
+    {
+        auto w = dynamic_cast<te::WaveAudioClip*> (p.audio[0]);
+        ver (w != nullptr && cerca (w->getPosition().getOffset().inSeconds(), 1.0) && cerca (w->getFadeIn().inSeconds(), 0.5) && cerca (w->getFadeOut().inSeconds(), 0.0)
+             && cerca (p.audio[1]->getPosition().getOffset().inSeconds(), 0.0), "y por donde se corta no hay fundido");
+    }
+
+    // Lo copiado no cambia aunque se borre el original
+    p = {};
+    paso();
+    Clipboard::copy (e, { uno1.get() }, {});
+    uno1->removeFromParent();
+    ver (Clipboard::paste (e, a, 2.0, p).wasOk() && en (p.audio.getFirst(), 2.0, 6.0), "cortar y pegar en el mismo sitio: queda igual");
+    um.undo();
+
+    // La automatizacion viaja con el clip
+    p = {};
+    paso();
+    auto& vol = *a->getVolumePlugin()->volParam;
+    vol.getCurve().addPoint (seg (3.0), 0.2f, 0.0f);
+    vol.getCurve().addPoint (seg (4.0), 0.6f, 0.0f);
+    Automation::setFollowsClips (e, true);
+    Clipboard::copy (e, { a->getClips().getFirst() }, {});
+    Clipboard::paste (e, c, 40.0, p);
+    ver (std::abs (c->getVolumePlugin()->volParam->getCurve().getValueAt (seg (41.0)) - 0.2f) < 1.0e-4f
+         && std::abs (c->getVolumePlugin()->volParam->getCurve().getValueAt (seg (42.0)) - 0.6f) < 1.0e-4f, "el volumen automatizado va con el clip, tambien a otra pista");
+    Automation::setFollowsClips (e, false);
+    p = {};
+    Clipboard::copy (e, { a->getClips().getFirst() }, {});
+    Clipboard::paste (e, b, 60.0, p);
+    ver (b->getVolumePlugin()->volParam->getCurve().getNumPoints() == 0, "salvo que la automatizacion no siga a los clips");
+
+    // A otra sesion: con su archivo
+    {
+        auto dos = te::createEmptyEdit (engine, s2);
+        for (auto t : te::getAudioTracks (*dos)) dos->deleteTrack (t);
+        auto z = TrackHelpers::addAudioTrack (*dos, true, "Z");
+        p = {};
+        ver (Clipboard::paste (*dos, z, 3.0, p).wasOk() && en (p.audio.getFirst(), 3.0, 7.0), "pegar en otra sesion");
+        const auto copia = d2.getChildFile ("Audio/rampa.wav");
+        auto w = dynamic_cast<te::WaveAudioClip*> (p.audio.getFirst());
+        ver (copia.existsAsFile() && w != nullptr && w->getOriginalFile() == copia && ! juce::File::isAbsolutePath (w->state[te::IDs::source].toString()),
+             "su audio se copia a la carpeta Audio de esa sesion", w != nullptr ? w->state[te::IDs::source].toString() : juce::String());
+    }
+
+    // Video, solo y con audio
+    {
+        Video::Info i;
+        i.frames = 100;
+        auto v = Video::add (e, d1.getChildFile ("pieza.mov"), i, 10.0);
+        p = {};
+        paso();
+        ver (Clipboard::copy (e, { dos1.get() }, { v }) && Clipboard::paste (e, b, 70.013, p).wasOk() && p.audio.size() == 1 && p.video.size() == 1
+             && en (p.audio[0], 70.013, 73.013) && std::abs (p.video[0].start() - 75.0) < 0.021 && cerca (Video::toFrame (e, p.video[0].start()), p.video[0].start())
+             && p.video[0].id() != v.id() && Video::fileOf (e, p.video[0]) == d1.getChildFile ("pieza.mov"), "audio y video a la vez: el video, en un cuadro");
+        um.undo();
+        ver (Video::clips (e).size() == 1, "y se deshace en el mismo paso");
+        ver (Clipboard::copy (e, {}, { v }) && ! Clipboard::hasAudio() && Clipboard::paste (e, nullptr, 0.0, p).wasOk() && Video::clips (e).size() == 2, "solo video: sin pista elegida");
+    }
+
+    Clipboard::clear();
 }
 
 //==============================================================================
@@ -617,6 +747,7 @@ int pruebasEdicion (bool edicion, bool grabacion)
     {
         pruebasSilabas();
         pruebasRejilla (engine, dir);
+        pruebasPortapapeles (engine, dir);
         pruebasCarpetas (engine, dir);
         pruebasSolo (engine, dir);
         pruebasGanancia (engine, dir);

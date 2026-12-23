@@ -11,6 +11,7 @@
 #include "engine/Normalize.h"
 #include "engine/ClipGain.h"
 #include "engine/ClipOps.h"
+#include "engine/Clipboard.h"
 #include "engine/ClipFormat.h"
 #include "engine/Folders.h"
 #include "engine/Grid.h"
@@ -1657,7 +1658,18 @@ public:
         {
             owner.ctx.selection().deselectAll();
             marked = {};
-            return placeCursor (*e, m);
+            placeCursor (*e, m);
+
+            if (m.mods.isPopupMenu())       // en vacio: pegar ahi
+            {
+                mode = Mode::none;
+                juce::PopupMenu menu;
+                menu.addItem (T ("Pegar aquí"), ! Clipboard::isEmpty(), false, [this] { owner.paste(); });
+                menu.addItem (T ("Importar audio…"), [this] { owner.importAudio(); });
+                menu.showMenuAsync ({});
+            }
+
+            return;
         }
 
         // Carril de tomas: clic para que suene esa
@@ -2101,7 +2113,13 @@ public:
         }
 
         menu.addSeparator();
+        menu.addItem (T ("Copiar"), [this] { owner.copySelection(); });
+        menu.addItem (T ("Cortar"), [this] { owner.cutSelection(); });
+        menu.addItem (T ("Pegar en el cursor"), ! Clipboard::isEmpty(), false, [this] { owner.paste(); });
+        menu.addSeparator();
         menu.addItem (T ("Dividir en el cursor"), [this] { owner.splitAtCursor(); });
+        menu.addItem (T ("Cortar desde el inicio del clip hasta el cursor"), [this] { owner.trimToCursor (true); });
+        menu.addItem (T ("Cortar desde el cursor hasta el final del clip"), [this] { owner.trimToCursor (false); });
         menu.addItem (T ("Normalizar clip…"), [this] { owner.normaliseSelection(); });
         menu.addItem (T ("Nivelar voz…"), [this] { owner.levelVoice(); });
 
@@ -2917,15 +2935,7 @@ void EditView::splitAtCursor()
     }
 
     const auto t = e->getTransport().getPosition();
-    auto clips = getSelectedClips();
-
-    // Sin clips seleccionados: el clip de la pista seleccionada bajo el cursor
-    if (clips.isEmpty() && ! video->hasSelection())
-        if (auto track = getSelectedTrack())
-            for (auto c : track->getClips())
-                if (c->getPosition().time.contains (t))
-                    if (auto ac = dynamic_cast<te::AudioClipBase*> (c))
-                        clips.add (ac);
+    const auto clips = clipsAtCursor();
 
     e->getUndoManager().beginNewTransaction ("Dividir");
 
@@ -2939,11 +2949,154 @@ void EditView::splitAtCursor()
     ctx.selection().deselectAll();
 }
 
-void EditView::deleteSelection()
+juce::Array<te::AudioClipBase*> EditView::clipsAtCursor() const
+{
+    auto clips = getSelectedClips();
+
+    if (auto e = ctx.edit(); e != nullptr && clips.isEmpty() && ! video->hasSelection())
+        if (auto track = getSelectedTrack())
+            for (auto c : track->getClips())
+                if (c->getPosition().time.contains (e->getTransport().getPosition()))
+                    if (auto ac = dynamic_cast<te::AudioClipBase*> (c))
+                        clips.add (ac);
+
+    return clips;
+}
+
+void EditView::trimToCursor (bool start)
 {
     auto e = ctx.edit();
 
-    if (e == nullptr || lanes->deleteAutomationRange())
+    if (e == nullptr)
+        return;
+
+    const auto t = e->getTransport().getPosition();
+    juce::Array<te::AudioClipBase*> clips;
+    juce::Array<Video::Clip> videos;
+
+    for (auto c : clipsAtCursor())
+        if (t > c->getPosition().getStart() && t < c->getPosition().getEnd())
+            clips.add (c);
+
+    for (auto& v : video->selected())
+        if (t.inSeconds() > v.start() && t.inSeconds() < v.end())
+            videos.add (v);
+
+    if (clips.isEmpty() && videos.isEmpty())
+        return showNotice (T ("Pon el cursor dentro del clip que quieras recortar"));
+
+    e->getUndoManager().beginNewTransaction (start ? T ("Cortar hasta el inicio") : T ("Cortar hasta el final"));
+
+    for (auto c : clips)
+    {
+        if (start) c->setStart (t, true, false);
+        else       c->setEnd (t, true);
+    }
+
+    for (auto& v : videos)
+    {
+        if (start) Video::trimStart (*e, v, Video::toFrame (*e, t.inSeconds()));
+        else       Video::trimEnd (*e, v, Video::toFrame (*e, t.inSeconds()));
+    }
+
+    lanes->repaint();
+}
+
+void EditView::goToClip (bool end)
+{
+    auto e = ctx.edit();
+
+    if (e == nullptr)
+        return;
+
+    auto b = selectionBounds();
+
+    if (! hasTimeSelection() && getSelectedClips().isEmpty() && ! video->hasSelection())
+    {
+        const auto under = clipsAtCursor();
+
+        if (under.isEmpty())
+            return showNotice (T ("Elige un clip o pon el cursor encima"));
+
+        b = { under.getLast()->getPosition().getStart().inSeconds(), under.getLast()->getPosition().getEnd().inSeconds() };
+    }
+
+    e->getTransport().setPosition (te::TimePosition::fromSeconds (juce::jmax (0.0, end ? b.end : b.start)));
+    revealCursor();
+}
+
+bool EditView::copySelection()
+{
+    auto e = ctx.edit();
+
+    if (e == nullptr)
+        return false;
+
+    ClipOps::Clips clips;
+    for (auto c : clipsInSelection()) clips.add (c);
+    const bool isRange = hasTimeSelection();
+
+    if (Clipboard::copy (*e, clips, isRange ? juce::Array<Video::Clip>() : video->selected(),
+                         isRange ? std::optional<Clipboard::Span> ({ range.start, range.end }) : std::nullopt))
+        return true;
+
+    showNotice (T ("Selecciona antes un tramo o uno o varios clips"));
+    return false;
+}
+
+void EditView::cutSelection()
+{
+    if (copySelection())
+        removeSelection (T ("Cortar"));
+}
+
+void EditView::paste()
+{
+    auto e = ctx.edit();
+
+    if (e == nullptr)
+        return;
+
+    auto& transport = e->getTransport();
+    const double at = hasTimeSelection() ? range.start : transport.getPosition().inSeconds();
+    Clipboard::Pasted made;
+    e->getUndoManager().beginNewTransaction (T ("Pegar"));
+    const auto r = Clipboard::paste (*e, getSelectedTrack(), at, made);
+
+    if (r.failed())
+        showNotice (r.getErrorMessage());
+
+    if (made.audio.isEmpty() && made.video.isEmpty())
+        return;
+
+    // Queda elegido lo pegado, y el cursor detras: pegar otra vez lo pone a continuacion
+    clearTimeSelection();
+    ctx.selection().deselectAll();
+    video->deselect();
+    for (auto c : made.audio) ctx.selection().addToSelection (c);
+    for (auto& v : made.video) video->select (v, true);
+    if (! made.video.isEmpty()) Video::showTrack (*e, true);
+
+    if (! transport.isPlaying())
+    {
+        transport.setPosition (te::TimePosition::fromSeconds (made.end));
+        revealCursor();
+    }
+
+    lanes->repaint();
+}
+
+void EditView::deleteSelection()
+{
+    if (ctx.edit() != nullptr && ! lanes->deleteAutomationRange())
+        removeSelection (T ("Eliminar"));
+}
+
+void EditView::removeSelection (const juce::String& step)
+{
+    auto e = ctx.edit();
+
+    if (e == nullptr)
         return;
 
     const bool withVideo = video->hasSelection() && ! hasTimeSelection();
@@ -2951,7 +3104,7 @@ void EditView::deleteSelection()
     if (clipsInSelection().isEmpty() && ! withVideo)
         return;
 
-    e->getUndoManager().beginNewTransaction ("Eliminar");
+    e->getUndoManager().beginNewTransaction (step);
     if (withVideo) video->removeSelected();
     const auto clips = clipsToEdit();
     ctx.selection().deselectAll();
@@ -2967,6 +3120,41 @@ void EditView::deleteSelectedTrack()
     for (auto t : getSelectedTracks()) all.add (t);
 
     if (e == nullptr || all.isEmpty())
+        return;
+
+    juce::StringArray withClips;
+    int clips = 0;
+
+    for (auto& t : all)
+        if (const int n = t->getClips().size(); n > 0)
+        {
+            withClips.add (T ("«") + t->getName() + T ("»"));
+            clips += n;
+        }
+
+    if (clips == 0)
+        return removeTracks (all);
+
+    const auto what = clips == 1 ? juce::String ("1 clip") : juce::String (clips) + " clips";
+    const auto who = withClips.size() == 1 ? T ("La pista ") + withClips[0] + T (" tiene ")
+                   : withClips.size() <= 4 ? T ("Las pistas ") + withClips.joinIntoString (", ") + T (" tienen ")
+                                           : juce::String (withClips.size()) + T (" de las pistas elegidas tienen ");
+
+    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, all.size() > 1 ? T ("Eliminar pistas") : T ("Eliminar pista"),
+                                        who + what + T (".\nSe quitan con la pista. Los archivos siguen en la carpeta Audio, y se puede deshacer."),
+                                        "Eliminar", "Cancelar", this,
+                                        juce::ModalCallbackFunction::create ([o = juce::Component::SafePointer<EditView> (this), e, all] (int ok)
+                                        {
+                                            if (ok != 0 && o != nullptr && o->ctx.edit() == e)
+                                                o->removeTracks (all);
+                                        }));
+}
+
+void EditView::removeTracks (const juce::Array<te::AudioTrack::Ptr>& all)
+{
+    auto e = ctx.edit();
+
+    if (e == nullptr)
         return;
 
     e->getUndoManager().beginNewTransaction (all.size() > 1 ? "Eliminar pistas" : "Eliminar pista");
