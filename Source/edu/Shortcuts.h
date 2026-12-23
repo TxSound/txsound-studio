@@ -54,7 +54,10 @@ namespace Cmd
         // 0.34
         talkback, videoToConnect,
 
-        lastCommand = videoToConnect       // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        // 0.35
+        videoTrack,
+
+        lastCommand = videoTrack       // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

@@ -2,6 +2,7 @@
 #include "engine/VideoFile.h"
 #include "engine/SessionTimecode.h"
 #include "engine/TrackHelpers.h"
+#include "engine/ClipOps.h"
 
 namespace txs
 {
@@ -27,7 +28,7 @@ namespace
     /** Barra de progreso con Cancelar; al acabar, en el hilo de la interfaz. */
     struct Job : public juce::ThreadWithProgressWindow
     {
-        Job (AppContext& c, const juce::File& v, VideoImportPanel::Options o, std::function<void()> done, bool onlyConvert)
+        Job (AppContext& c, const juce::File& v, VideoImportPanel::Options o, std::function<void()> done, bool onlyConvert = false)
             : ThreadWithProgressWindow (onlyConvert ? T ("Convertir vídeo") : T ("Importar vídeo"), true, true, 10000, T ("Cancelar")),
               ctx (c), video (v), options (o), onDone (std::move (done)), replacing (onlyConvert),
               session (c.studio.getSessionFile())
@@ -63,7 +64,16 @@ namespace
             if (result.failed())
                 return warn (result.getErrorMessage());
 
-            VideoImport::apply (*e, prepared, options.start, options.sessionAtOrigin ? sessionStart : juce::String());
+            if (replacing)
+            {
+                e->getUndoManager().beginNewTransaction (T ("Convertir vídeo"));
+                for (auto& k : Video::clips (*e))
+                    if (Video::fileOf (*e, k) == video)
+                        Video::setFile (*e, k, prepared.video, prepared.info);
+            }
+            else
+                VideoImport::apply (*e, prepared, options.start, options.sessionAtOrigin ? sessionStart : juce::String());
+
             if (onDone) onDone();
         }
 
@@ -91,7 +101,7 @@ juce::String VideoImportPanel::describe (const Video::Info& i)
     return t;
 }
 
-VideoImportPanel::VideoImportPanel (AppContext& c, const juce::File& f, const Video::Info& i) : ctx (c), info (i)
+VideoImportPanel::VideoImportPanel (AppContext& c, const juce::File& f, const Video::Info& i, std::optional<double> d) : ctx (c), info (i), dropped (d)
 {
     auto style = [this] (juce::Label& l, juce::Colour colour, float size, bool bold = false)
     {
@@ -117,7 +127,7 @@ VideoImportPanel::VideoImportPanel (AppContext& c, const juce::File& f, const Vi
                                         + (mb >= 1024 ? juce::String (mb / 1024.0, 1).replaceCharacter ('.', ',') + " GB" : juce::String (juce::roundToInt (mb)) + " MB")
                                         + T (" en la carpeta de la sesión. El original no se toca. Si no lo conviertes, se usa donde está."),
                          juce::dontSendNotification);
-    audio.setButtonText (info.audioChannels > 2 ? T ("Llevar su audio a pistas nuevas") : T ("Llevar su audio a una pista nueva"));
+    audio.setButtonText (T ("Traer también su audio, en sincronía"));
     audio.setToggleState (info.audioChannels > 0, juce::dontSendNotification);
     audio.setEnabled (info.audioChannels > 0);
     positionLabel.setText (T ("Colocar"), juce::dontSendNotification);
@@ -139,9 +149,22 @@ VideoImportPanel::VideoImportPanel (AppContext& c, const juce::File& f, const Vi
     position.addItem (T ("En el cursor"), 3);
 
     // En su TC, si queda a mano. Si cae a horas del principio (10:00:00:00 en una sesion que empieza en cero) no se veria
-    bool empty = true;
-    if (auto* e = ctx.edit()) for (auto t : te::getAudioTracks (*e)) empty = empty && t->getClips().isEmpty();
-    position.setSelectedId (! origin ? 2 : *origin >= 0 && *origin <= 3600.0 ? 1 : empty ? 4 : 2, juce::dontSendNotification);
+    bool empty = true, taken = false;
+    double last = 0.0;
+
+    if (auto* e = ctx.edit())
+    {
+        for (auto t : te::getAudioTracks (*e)) empty = empty && t->getClips().isEmpty();
+        last = Video::end (*e);
+        for (auto& v : Video::clips (*e)) taken = taken || (origin && v.start() < *origin + info.seconds() - 0.001 && v.end() > *origin + 0.001);
+
+        if (last > 0.0) position.addItem (T ("Detrás del último vídeo (") + SessionTc::format (*e, Video::toFrame (*e, last)) + ")", 5);
+        if (dropped)    position.addItem (T ("Donde lo has soltado (") + SessionTc::format (*e, *dropped) + ")", 6);
+    }
+
+    // Otra version de la pieza suele traer el mismo TC que la que ya esta: detras, para verlas todas
+    position.setSelectedId (dropped ? 6 : last > 0.0 && (! origin || taken || *origin < 0.0 || *origin > 3600.0) ? 5
+                              : ! origin ? 2 : *origin >= 0 && *origin <= 3600.0 ? 1 : empty ? 4 : 2, juce::dontSendNotification);
 
     import.setButtonText (T ("Importar"));
     import.onClick = [this]
@@ -169,8 +192,18 @@ VideoImportPanel::Options VideoImportPanel::getOptions() const
 
     o.sessionAtOrigin = position.getSelectedId() == 4;
 
-    if (position.getSelectedId() == 1)      o.start = origin.value_or (0.0);
-    else if (position.getSelectedId() == 3) if (auto* e = ctx.edit()) o.start = e->getTransport().getPosition().inSeconds();
+    if (auto* e = ctx.edit())
+        switch (position.getSelectedId())
+        {
+            case 1:  o.start = origin.value_or (0.0); break;
+            case 3:  o.start = e->getTransport().getPosition().inSeconds(); break;
+            case 5:  o.start = Video::end (*e); break;
+            case 6:  o.start = dropped.value_or (0.0); break;
+            default: break;
+        }
+
+    if (auto* e = ctx.edit(); e != nullptr && position.getSelectedId() != 1)
+        o.start = Video::toFrame (*e, o.start);
 
     return o;
 }
@@ -202,6 +235,8 @@ juce::Result VideoImport::prepare (const juce::File& video, const juce::File& fo
                                    const std::function<bool (double, const juce::String&)>& progress)
 {
     out.video = video;
+    juce::String error;
+    if (const auto source = VideoFile::open (video, error)) out.info = source->info();
     const double audioShare = convert && audio ? 0.15 : 1.0;
 
     if (audio)
@@ -222,6 +257,7 @@ juce::Result VideoImport::prepare (const juce::File& video, const juce::File& fo
             const double before = audio ? audioShare : 0.0;
             r = VideoFile::convertToIntra (video, dest, [&] (double p) { return progress (before + p * (1.0 - before), T ("Convirtiendo la imagen…")); });
             out.video = dest;
+            if (const auto source = r.wasOk() ? VideoFile::open (dest, error) : nullptr) out.info = source->info();
         }
 
         if (r.failed())
@@ -242,13 +278,35 @@ void VideoImport::apply (te::Edit& e, const Prepared& p, double start, const juc
     if (const auto f = tc::parse (newSessionStart.toStdString(), SessionTc::rate (e)); newSessionStart.isNotEmpty() && f)
         SessionTc::change (e, SessionTc::rate (e), *f, false);
 
-    Video::set (e, p.video, start);
+    auto info = p.info;
+
+    if (info.frames == 0)
+    {
+        juce::String error;
+        if (const auto source = VideoFile::open (p.video, error)) info = source->info();
+    }
+
+    Video::add (e, p.video, info, start);
+    static const juce::Identifier txVideoAudio ("txVideoAudio");
 
     for (auto& f : p.audio)
     {
         te::AudioFile af (e.engine, f);
         const bool stereo = af.getNumChannels() > 1;
-        auto* track = TrackHelpers::addAudioTrack (e, stereo, f.getFileNameWithoutExtension());
+        te::AudioTrack* track = nullptr;
+
+        for (auto t : te::getAudioTracks (e))
+            if (track == nullptr && (bool) t->state.getProperty (txVideoAudio, false) && TrackHelpers::isStereo (*t) == stereo
+                 && ClipOps::within ({ t }, start, start + af.getLength()).isEmpty())
+                track = t;
+
+        if (track == nullptr)
+        {
+            // La primera se queda con el nombre del archivo; las versiones siguientes van en la misma
+            track = TrackHelpers::addAudioTrack (e, stereo, f.getFileNameWithoutExtension());
+            if (track != nullptr) track->state.setProperty (txVideoAudio, true, &e.getUndoManager());
+        }
+
         const double end = start + af.getLength();
 
         if (track == nullptr || end <= 0) continue;
@@ -261,7 +319,7 @@ void VideoImport::apply (te::Edit& e, const Prepared& p, double start, const juc
     }
 }
 
-void VideoImport::show (AppContext& ctx, const juce::File& f, std::function<void()> done)
+void VideoImport::show (AppContext& ctx, const juce::File& f, std::function<void()> done, std::optional<double> dropped)
 {
     if (ctx.edit() == nullptr) return;
 
@@ -269,10 +327,10 @@ void VideoImport::show (AppContext& ctx, const juce::File& f, std::function<void
     const auto source = VideoFile::open (f, error);
     if (source == nullptr) return warn (T ("No se puede abrir ") + f.getFileName() + ": " + error);
 
-    auto* panel = new VideoImportPanel (ctx, f, source->info());
+    auto* panel = new VideoImportPanel (ctx, f, source->info(), dropped);
     panel->onImport = [&ctx, f, done, tc = source->info().startTc] (VideoImportPanel::Options o)
     {
-        auto* job = new Job (ctx, f, o, done, false);       // se borra solo al terminar
+        auto* job = new Job (ctx, f, o, done);       // se borra solo al terminar
         job->sessionStart = tc;
         job->launchThread();
     };
@@ -295,10 +353,10 @@ void VideoImport::choose (AppContext& ctx, std::function<void()> done)
                           [&ctx, chooser, done] (const juce::FileChooser& fc) { if (fc.getResult().existsAsFile()) show (ctx, fc.getResult(), done); });
 }
 
-void VideoImport::convertCurrent (AppContext& ctx, std::function<void()> done)
+void VideoImport::convert (AppContext& ctx, const Video::Clip& clip, std::function<void()> done)
 {
-    if (auto* e = ctx.edit(); e != nullptr && Video::file (*e).existsAsFile())
-        (new Job (ctx, Video::file (*e), { true, false, Video::start (*e), false }, std::move (done), true))->launchThread();
+    if (auto* e = ctx.edit(); e != nullptr && Video::fileOf (*e, clip).existsAsFile())
+        (new Job (ctx, Video::fileOf (*e, clip), { true, false, 0.0, false }, std::move (done), true))->launchThread();
 }
 
 } // namespace txs

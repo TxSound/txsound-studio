@@ -6,6 +6,7 @@
 #include "SessionTimecode.h"
 #include "Controllers.h"
 #include "ClipGain.h"
+#include "VideoFile.h"
 #include "ui/PluginWindow.h"
 #include "ui/Text.h"
 
@@ -341,6 +342,12 @@ void StudioEngine::attachEdit (std::unique_ptr<te::Edit> newEdit)
                                   + juce::File::getSeparatorString() + "%track%_%take%");
 
     ClipGain::makeUnique (*edit);
+    Video::upgrade (*edit, [] (const juce::File& f) -> std::optional<Video::Info>
+    {
+        juce::String error;
+        const auto source = VideoFile::open (f, error);
+        return source != nullptr ? std::optional<Video::Info> (source->info()) : std::nullopt;
+    });
     MeterTapPlugin::ensureOnMaster (*edit);
     monitor = std::make_unique<Monitor> (*edit);
 

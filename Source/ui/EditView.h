@@ -5,6 +5,7 @@
 #include "EditToolbar.h"
 #include "AutoLanes.h"
 #include "InfoBar.h"
+#include "VideoLane.h"
 #include "engine/ClipFormat.h"
 
 namespace txs
@@ -66,7 +67,8 @@ public:
     void zoom (double factor);
     void zoomToFit();
     void importAudio();
-    std::function<void (const juce::File&)> onVideoDropped;
+    std::function<void (const juce::File&, std::optional<double> time)> onVideoDropped;    // time: soltado en la pista de video
+    VideoLane& getVideoLane()                   { return *video; }
     std::function<void (const juce::File&)> onAafDropped;
     /** dropped: soltados sobre una pista; van a esa, convertidos si es de otro formato. */
     void importFiles (const juce::StringArray&, te::AudioTrack* target, double time, bool dropped = false);
@@ -196,6 +198,7 @@ private:
     int takesHeight (int row) const             { return juce::isPositiveAndBelow (row, rowTakes.size()) ? rowTakes[row] * takeHeight : 0; }
     void updateScrollBars();
     void showNotice (const juce::String&);
+    void moveBlockTo (te::Edit&, const ClipOps::Clips&, double time);       // con los clips de video elegidos; time: el inicio del conjunto
     void zoomTo (double pxPerSecond, double anchorTime, float x);     // anchorTime queda en x
 
     // Arrastrar una cabecera de pista
@@ -213,6 +216,7 @@ private:
     InfoBar info { ctx, *this };
     std::unique_ptr<Ruler> ruler;
     std::unique_ptr<Lanes> lanes;
+    std::unique_ptr<VideoLane> video;
     juce::Component headerHolder;
     juce::OwnedArray<TrackHeader> headers;
     juce::ScrollBar hScroll { false }, vScroll { true };
@@ -238,6 +242,7 @@ private:
     friend class Lanes;
     friend class Ruler;
     friend class TrackHeader;
+    friend class VideoLane;
 };
 
 } // namespace txs

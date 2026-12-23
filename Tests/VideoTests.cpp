@@ -95,7 +95,15 @@ int pruebasVideo()
         }
         ver (! adelantado, "si no da tiempo, se ve uno anterior, nunca uno posterior");
         ver (juce::Time::getMillisecondCounterHiRes() - antes < 1500.0, "pedir cuadros no espera al decodificador");
-        p.open (nullptr);
+        p.openLater ([] (juce::String&) { juce::Thread::sleep (150); return std::make_unique<Sintetico>(); });
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        p.get (42, false);
+        ver (juce::Time::getMillisecondCounterHiRes() - t0 < 50.0 && ! p.isOpen(), "abrir un archivo lento no para la interfaz");
+        ver (numero (esperar (p, 42).image) == 42, "y al abrirse da el cuadro pedido");
+        p.openLater ([] (juce::String& error) -> std::unique_ptr<Video::Source> { error = "no"; return {}; });
+        for (int k = 0; k < 100 && p.error().isEmpty(); ++k) juce::Thread::sleep (5);
+        ver (p.error() == "no" && p.get (0, false).image.isNull(), "si no se puede abrir, dice por que");
+        p.open (std::unique_ptr<Video::Source>());
         ver (! p.isOpen() && p.get (3, false).image.isNull(), "cerrar el video");
     }
 
@@ -106,28 +114,106 @@ int pruebasVideo()
         auto& e = *edit;
         SessionTc::setup (e, tc::defaultRate(), 25 * 3600 * 10);
         const auto video = dir.getChildFile ("Video").getChildFile ("spot.mov");
-        ver (Video::file (e) == juce::File(), "sesion sin video");
+        ver (Video::clips (e).isEmpty() && ! Video::isTrackShown (e), "sesion sin video: sin pista");
         const auto origen = Video::originStart (e, Sintetico().info());
         ver (origen && cerca (*origen, 5.0), "TC de origen 10:00:05:00 en una sesion que empieza a las 10 h: segundo 5");
         ver (! Video::originStart (e, {}), "sin TC de origen no se inventa ninguno");
 
         e.getUndoManager().beginNewTransaction();
-        Video::set (e, video, *origen);
-        ver (Video::file (e) == video && ! juce::File::isAbsolutePath (e.state["txVideoFile"].toString()), "dentro de la sesion se guarda con ruta relativa");
+        const auto datos = Sintetico().info();      // 500 cuadros a 25: 20 s
+        auto c = Video::add (e, video, datos, *origen);
+        ver (Video::fileOf (e, c) == video && ! juce::File::isAbsolutePath (c.state["file"].toString()), "dentro de la sesion se guarda con ruta relativa");
+        ver (Video::isTrackShown (e) && cerca (c.length(), 20.0) && c.name() == "spot", "el primer clip hace aparecer la pista");
         const auto inicioAntes = SessionTc::startText (e);
         SessionTc::change (e, tc::defaultRate(), 25 * (3600 * 10 - 2), true);
-        ver (cerca (Video::start (e), 7.0), "al cambiar el inicio de la sesion, el video conserva su TC");
+        ver (cerca (c.start(), 7.0), "al cambiar el inicio de la sesion, el video conserva su TC");
         e.getUndoManager().undo();
-        ver (cerca (Video::start (e), 5.0) && SessionTc::startText (e) == inicioAntes, "deshacerlo devuelve el video y el inicio de la sesion", SessionTc::startText (e));
+        ver (cerca (c.start(), 5.0) && SessionTc::startText (e) == inicioAntes, "deshacerlo devuelve el video y el inicio de la sesion", SessionTc::startText (e));
         e.getUndoManager().redo();
+
+        // Recortar: lo de dentro no se mueve de su sitio
+        e.getUndoManager().beginNewTransaction();
+        ver (c.frameAt (10.0) == 75, "el cuadro que toca", juce::String (c.frameAt (10.0)));
+        Video::trimStart (e, c, 9.0);
+        ver (cerca (c.start(), 9.0) && cerca (c.offset(), 2.0) && cerca (c.end(), 27.0) && c.frameAt (10.0) == 75, "recortar el principio");
+        Video::trimStart (e, c, 1.0);
+        ver (cerca (c.start(), 7.0) && c.offset() == 0.0 && cerca (c.length(), 20.0), "no se alarga mas alla del principio del archivo");
+        Video::trimEnd (e, c, 100.0);
+        ver (cerca (c.end(), 27.0), "ni mas alla del final");
+        Video::trimEnd (e, c, 0.0);
+        ver (cerca (c.length(), 0.04), "como poco, un cuadro");
+        Video::trimEnd (e, c, 27.0);
+
+        // Dividir, y las versiones que se tapan
+        auto derecha = Video::split (e, c, 17.0);
+        ver (derecha.isValid() && cerca (c.end(), 17.0) && cerca (derecha.start(), 17.0) && derecha.frameAt (17.0) == 250 && derecha.id() != c.id(), "dividir: la derecha sigue donde iba");
+        ver (! Video::split (e, c, 17.0).isValid() && ! Video::split (e, c, 7.0).isValid(), "en un borde no se divide");
+        auto v2 = Video::add (e, dir.getChildFile ("v2.mov"), datos, 10.0);
+        ver (Video::clipAt (e, 12.0) == v2 && Video::clipAt (e, 8.0) == c && ! Video::clipAt (e, 5.0).isValid() && Video::clipsAt (e, 12.0).size() == 2, "se ve la version de arriba");
+        ver (! Video::clipAt (e, 30.0).isValid() && Video::clipAt (e, 29.99) == v2, "el final no cuenta como dentro");
+        Video::setOn (e, v2, false);
+        ver (Video::clipAt (e, 12.0) == c, "oculta, se ve la de debajo");
+        Video::setOn (e, v2, true);
+        Video::bringToFront (e, c);
+        ver (Video::clipAt (e, 12.0) == c && cerca (Video::end (e), 30.0), "traer delante");
+        e.getUndoManager().undo();
+        ver (Video::clips (e).size() == 1 && cerca (Video::clips (e)[0].length(), 20.0), "un solo deshacer lo quita todo");
+        ver (cerca (Video::toFrame (e, 1.031), 1.04), "los clips caen en cuadros de la sesion");
+
         te::EditFileOperations (e).save (true, true, false);
         auto otra = te::loadEditFromFile (engine, sesion);
-        ver (otra != nullptr && Video::file (*otra) == video && cerca (Video::start (*otra), 7.0), "se guarda con la sesion");
+        const auto leidos = otra != nullptr ? Video::clips (*otra) : juce::Array<Video::Clip>();
+        ver (leidos.size() == 1 && Video::fileOf (*otra, leidos[0]) == video && cerca (leidos[0].start(), 7.0) && leidos[0].info().startTc == "10:00:05:00" && leidos[0].info().frames == 500, "se guarda con la sesion");
+        c = Video::clips (e)[0];
         e.getUndoManager().beginNewTransaction();
-        Video::remove (e);
-        ver (Video::file (e) == juce::File(), "quitar el video");
+        Video::remove (e, c);
+        ver (Video::clips (e).isEmpty(), "quitar el video");
         e.getUndoManager().undo();
-        ver (Video::file (e) == video && cerca (Video::start (e), 7.0), "deshacer lo devuelve a su sitio");
+        ver (Video::clips (e).size() == 1 && cerca (Video::clips (e)[0].start(), 7.0), "deshacer lo devuelve a su sitio");
+
+        // Una sesion de la 0.34 o anterior: un solo video, sin clips
+        if (otra != nullptr)
+        {
+            for (auto& k : Video::clips (*otra)) Video::remove (*otra, k);
+            otra->state.setProperty ("txVideoFile", "Video/spot.mov", nullptr);
+            otra->state.setProperty ("txVideoStart", 3.0, nullptr);
+            Video::upgrade (*otra, [&] (const juce::File& f) { return f == video ? std::optional<Video::Info> (datos) : std::nullopt; });
+            const auto k = Video::clips (*otra);
+            ver (k.size() == 1 && Video::fileOf (*otra, k[0]) == video && cerca (k[0].start(), 3.0) && cerca (k[0].length(), 20.0) && ! otra->state.hasProperty ("txVideoFile"), "el video de una sesion antigua pasa a la pista");
+            Video::upgrade (*otra, {});
+            ver (Video::clips (*otra).size() == 1, "y solo una vez");
+        }
+
+        // Reproductores de la pista: el clip que toca y, antes de llegar, el siguiente
+        {
+            e.getUndoManager().beginNewTransaction();
+            for (auto n : { "Video/a.mov", "Video/b.mov" }) dir.getChildFile (n).create();
+            for (auto& k : Video::clips (e)) Video::remove (e, k);
+            auto a = Video::add (e, dir.getChildFile ("Video/a.mov"), datos, 0.0), b = Video::add (e, dir.getChildFile ("Video/b.mov"), datos, 20.0);
+            Video::trimStart (e, b, 24.0);
+            Video::setStart (e, b, 20.0);
+            juce::StringArray abiertos;
+            juce::CriticalSection cerrojo;
+            Video::Deck deck ([&] (const juce::File& f, juce::String&) { const juce::ScopedLock sl (cerrojo); abiertos.add (f.getFileName()); return std::make_unique<Sintetico>(); });
+            auto hasta = [&] (double t, bool sonando)
+            {
+                Video::Deck::Picture p;
+                for (int k = 0; k < 300; ++k) { p = deck.at (e, t, sonando); if (p.frame.index == p.index) break; juce::Thread::sleep (5); }
+                return p;
+            };
+            auto p = hasta (10.0, true);
+            ver (p.clip == a && p.index == 250 && numero (p.frame.image) == 250 && deck.numOpen() == 1, "pista: el clip que toca");
+            hasta (19.0, true);
+            juce::Thread::sleep (250);
+            ver (deck.numOpen() == 2 && abiertos.contains ("b.mov"), "pista: el siguiente se abre antes de llegar", abiertos.joinIntoString (" "));
+            p = deck.at (e, 20.0, true);
+            ver (p.clip == b && p.index == 100 && numero (p.frame.image) == 100, "pista: en el corte ya esta su primer cuadro, con lo recortado");
+            ver (! deck.at (e, 100.0, false).clip.isValid(), "pista: fuera de los clips, nada");
+            deck.close();
+            dir.getChildFile ("Video/a.mov").deleteFile();
+            for (int k = 0; k < 100 && (p = deck.at (e, 1.0, false)).message.isEmpty(); ++k) juce::Thread::sleep (5);
+            ver (p.message.contains ("a.mov"), "pista: si falta el archivo, lo dice", p.message);
+        }
         e.getTransport().setPosition (seg (3.2));
         ver (cerca (Video::audibleTime (e), 3.2), "en parada, la imagen es la del cursor");
     }

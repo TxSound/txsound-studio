@@ -15,7 +15,7 @@ namespace txs
 {
 
 MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& cm)
-    : studio (s), commands (cm)
+    : studio (s), commands (cm), videoDeck ([] (const juce::File& f, juce::String& error) { return VideoFile::open (f, error); })
 {
     setLookAndFeel (&lnf);
     juce::LookAndFeel::setDefaultLookAndFeel (&lnf);
@@ -63,7 +63,12 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
     setWantsKeyboardFocus (true);
 
     studio.addChangeListener (this);
-    editView.onVideoDropped = [this] (const juce::File& f) { importVideo (f); };
+    editView.onVideoDropped = [this] (const juce::File& f, std::optional<double> t) { importVideo (f, t); };
+    editView.getVideoLane().onTimecodeChange = [this]
+    {
+        if (videoWindow != nullptr) videoWindow->getView().reloadTimecodeStyle();
+        commands.commandStatusChanged();
+    };
     editView.onAafDropped = [this] (const juce::File& f) { importAaf (f); };
     UiScale::changes().addChangeListener (this);
     setSize (1400, 860);
@@ -362,24 +367,20 @@ void MainComponent::updateVideo()
     if (! show)
     {
         videoWindow.reset();
+        videoDeck.close();
         videoPicture = {};
         sendVideo();
-        syncVideo();
         return;
     }
-
-    syncVideo();
 
     if (videoWindow != nullptr)
         return;
 
-    videoWindow = std::make_unique<VideoWindow> (ctx, videoPlayer);
+    videoWindow = std::make_unique<VideoWindow> (ctx, videoDeck);
     videoWindow->onClose = [this] { juce::MessageManager::callAsync ([sp = juce::Component::SafePointer<MainComponent> (this)]
                                                                      { if (sp != nullptr) sp->showVideo (false); }); };
     videoWindow->onMenu = [this] (juce::PopupMenu& m) { addVideoItems (m); };
-    videoWindow->getView().onRefresh = [this] { syncVideo(); };
     videoWindow->getView().onFrame = [this] (const juce::Image& image, const juce::String&) { videoPicture = image; sendVideo(); };
-    videoWindow->getView().setMessage (videoMessage);
     videoWindow->setVisible (true);
 }
 
@@ -390,9 +391,15 @@ bool MainComponent::sendsVideo() const
     return studio.getEngine().getPropertyStorage().getPropertiesFile().getBoolValue (videoToConnectKey, true);
 }
 
+const Connect::Api* MainComponent::videoTarget() const
+{
+    auto e = studio.getEdit();
+    return e != nullptr && videoWindow != nullptr && sendsVideo() && ! Video::clips (*e).isEmpty() ? Connect::api (e) : nullptr;
+}
+
 void MainComponent::sendVideo()
 {
-    const auto api = videoWindow != nullptr && videoPlayer.isOpen() && sendsVideo() ? Connect::api (studio.getEdit()) : nullptr;
+    const auto api = videoTarget();
 
     if (videoGoesTo != nullptr && videoGoesTo != api)
         Connect::stopPicture (*videoGoesTo);
@@ -410,47 +417,23 @@ void MainComponent::timerCallback()
         videoWindow->getView().update();
 
     // Connect se puede insertar o quitar con la ventana ya abierta
-    if (const auto now = videoWindow != nullptr && videoPlayer.isOpen() && sendsVideo() ? Connect::api (studio.getEdit()) : nullptr; now != videoGoesTo)
+    if (videoTarget() != videoGoesTo)
         sendVideo();
 }
 
-void MainComponent::syncVideo()
+void MainComponent::importVideo (const juce::File& f, std::optional<double> dropped)
 {
-    auto e = studio.getEdit();
-    const auto wanted = e != nullptr && studio.getEngine().getPropertyStorage().getPropertiesFile().getBoolValue (videoShownKey, false)
-                          ? Video::file (*e) : juce::File();
-
-    if (wanted == videoFile)
-        return;
-
-    videoFile = wanted;
-    videoMessage = {};
-    std::unique_ptr<Video::Source> source;
-
-    if (wanted != juce::File())
+    auto done = [sp = juce::Component::SafePointer<MainComponent> (this)]
     {
-        juce::String error;
-
-        if (! wanted.existsAsFile())
-            videoMessage = T ("No se encuentra el vídeo:\n") + wanted.getFullPathName();
-        else if ((source = VideoFile::open (wanted, error)) == nullptr)
-            videoMessage = T ("No se puede abrir el vídeo:\n") + wanted.getFileName() + "\n" + error;
-    }
-
-    videoPlayer.open (std::move (source));
-
-    if (videoWindow != nullptr)
-        videoWindow->getView().setMessage (videoMessage);
-}
-
-void MainComponent::importVideo (const juce::File& f)
-{
-    auto done = [sp = juce::Component::SafePointer<MainComponent> (this)] { if (sp != nullptr) sp->showVideo (true); };
+        if (sp == nullptr) return;
+        if (auto e = sp->studio.getEdit()) Video::showTrack (*e, true);
+        sp->showVideo (true);
+    };
 
     if (f == juce::File())
         VideoImport::choose (ctx, done);
     else
-        VideoImport::show (ctx, f, done);
+        VideoImport::show (ctx, f, done, dropped);
 }
 
 void MainComponent::importAaf (const juce::File& f)
@@ -466,36 +449,48 @@ void MainComponent::importAaf (const juce::File& f)
 void MainComponent::addVideoItems (juce::PopupMenu& m)
 {
     auto e = studio.getEdit();
-    const bool has = e != nullptr && videoPlayer.isOpen();
-    const auto origin = has ? Video::originStart (*e, videoPlayer.info()) : std::nullopt;
+    const auto all = e != nullptr ? Video::clips (*e) : juce::Array<Video::Clip>();
+    auto clip = videoWindow != nullptr ? videoWindow->getView().currentClip() : Video::Clip();
+
+    if (! clip.isValid() && ! all.isEmpty())        // fuera de todos: el ultimo que empieza antes del cursor o, si no, el primero
+    {
+        clip = all.getFirst();
+        for (auto& c : all) if (c.start() <= e->getTransport().getPosition().inSeconds() && c.end() > clip.end()) clip = c;
+    }
+
+    const bool has = clip.isValid();
+    const auto origin = has ? Video::originStart (*e, clip.info()) : std::nullopt;
 
     // Se comprueba al elegir: con el menu abierto la sesion puede haber cambiado
-    auto place = [this, e] (const char* name, double start)
+    auto place = [this, e, clip] (const char* name, double start)
     {
-        if (studio.getEdit() != e || e == nullptr)
+        if (studio.getEdit() != e || e == nullptr || ! clip.isValid())
             return;
 
         e->getUndoManager().beginNewTransaction (T (name));
-        Video::setStart (*e, start);
+        Video::setStart (*e, clip, start);
     };
 
+    if (has)
+        m.addSectionHeader (clip.name());
+
     m.addItem (T ("Colocar el vídeo en el cursor"), has, false,
-               [this, e, place] { if (studio.getEdit() == e && e != nullptr) place ("Colocar vídeo", e->getTransport().getPosition().inSeconds()); });
-    m.addItem (origin ? T ("Colocar en su TC de origen (") + videoPlayer.info().startTc + ")" : T ("Colocar en su TC de origen (no lleva)"),
-               origin.has_value(), false, [place, origin] { place ("Colocar vídeo", *origin); });
+               [this, e, place] { if (studio.getEdit() == e && e != nullptr) place ("Colocar vídeo", Video::toFrame (*e, e->getTransport().getPosition().inSeconds())); });
+    m.addItem (origin ? T ("Colocar en su TC de origen (") + clip.startTc() + ")" : T ("Colocar en su TC de origen (no lleva)"),
+               origin.has_value(), false, [place, origin, clip] { place ("Colocar vídeo", *origin + clip.offset()); });
     m.addSeparator();
     m.addCommandItem (&commands, Cmd::videoToConnect);
     m.addSeparator();
     m.addItem (T ("Importar vídeo…"), e != nullptr, false, [this] { importVideo(); });
-    m.addItem (T ("Convertir a un formato cómodo para editar"), has && ! videoPlayer.info().intra, false,
-               [this, e] { if (studio.getEdit() == e) VideoImport::convertCurrent (ctx, {}); });
-    m.addItem (T ("Quitar el vídeo de la sesión"), e != nullptr && Video::file (*e) != juce::File(), false, [this, e]
+    m.addItem (T ("Convertir a un formato cómodo para editar"), has && ! clip.info().intra, false,
+               [this, e, clip] { if (studio.getEdit() == e && clip.isValid()) VideoImport::convert (ctx, clip, {}); });
+    m.addItem (T ("Quitar este vídeo de la sesión"), has, false, [this, e, clip]
     {
-        if (e == nullptr || studio.getEdit() != e)
+        if (e == nullptr || studio.getEdit() != e || ! clip.isValid())
             return;
 
         e->getUndoManager().beginNewTransaction (T ("Quitar vídeo"));
-        Video::remove (*e);
+        Video::remove (*e, clip);
     });
 }
 
@@ -562,7 +557,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::nextEdge, Cmd::prevEdge, Cmd::clipEndToCursor, Cmd::addTracks, Cmd::recoverLast,
                   Cmd::tracksTaller, Cmd::tracksShorter, Cmd::waveTaller, Cmd::waveShorter, Cmd::waveReset, Cmd::levelVoice, Cmd::declick, Cmd::demouth, Cmd::unrepair,
                   Cmd::monitorDim, Cmd::monitorMono, Cmd::monitorMute,
-                  Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo, Cmd::importAaf, Cmd::talkback, Cmd::videoToConnect });
+                  Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo, Cmd::importAaf, Cmd::talkback, Cmd::videoToConnect, Cmd::videoTrack });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -631,8 +626,10 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::mixerWindow:     set (T ("Mezcla en ventana aparte"), "Ventana"); info.setTicked (mixerDetached); break;
         case Cmd::videoWindow:     set (T ("Ventana de vídeo"), "Ventana"); info.setTicked (videoWindow != nullptr); break;
         case Cmd::videoTimecode:   set (T ("Timecode sobre el vídeo"), "Ventana");
-            info.setActive (videoWindow != nullptr);
-            info.setTicked (videoWindow != nullptr && videoWindow->getView().isTimecodeShown());
+            info.setTicked (VideoTc::load (studio.getEngine().getPropertyStorage().getPropertiesFile()).on);
+            break;
+        case Cmd::videoTrack:      set (T ("Pista de vídeo"), "Ventana");
+            if (auto e = studio.getEdit()) info.setTicked (Video::isTrackShown (*e));
             break;
         case Cmd::zoomIn:          set (T ("Acercar"), "Ventana"); break;
         case Cmd::zoomOut:         set (T ("Alejar"), "Ventana"); break;
@@ -858,9 +855,17 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::mixerWindow:      setMixerDetached (! mixerDetached); break;
         case Cmd::videoWindow:      showVideo (videoWindow == nullptr); break;
         case Cmd::videoTimecode:
-            if (videoWindow != nullptr)
-                videoWindow->getView().setTimecodeShown (! videoWindow->getView().isTimecodeShown());
+        {
+            auto& props = studio.getEngine().getPropertyStorage().getPropertiesFile();
+            auto style = VideoTc::load (props);
+            style.on = ! style.on;
+            VideoTc::save (props, style);
+
+            if (videoWindow != nullptr)     videoWindow->getView().reloadTimecodeStyle();
+            else if (style.on)              showVideo (true);       // para verlo hace falta la ventana
             break;
+        }
+        case Cmd::videoTrack:       Video::showTrack (*e, ! Video::isTrackShown (*e)); break;
         case Cmd::talkback:
         {
             // Con la tecla: al pulsarla y al soltarla. Desde el menu no hay soltar: lo enciende y lo apaga
@@ -1014,7 +1019,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         case 5:
             add (Cmd::toggleMixer); add (Cmd::mixerWindow);
-            add (Cmd::videoWindow); add (Cmd::videoTimecode); add (Cmd::videoToConnect);
+            add (Cmd::videoTrack); add (Cmd::videoWindow); add (Cmd::videoTimecode); add (Cmd::videoToConnect);
             m.addSeparator();
             UiScale::addToMenu (m, ctx);
             m.addSeparator();

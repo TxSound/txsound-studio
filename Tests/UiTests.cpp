@@ -82,6 +82,8 @@ struct Raton
     }
 };
 
+bool cercano (double a, double b) { return std::abs (a - b) < 1.0e-6; }
+
 template <typename T> T* buscar (juce::Component& c, std::function<bool (T&)> f = {})
 {
     for (auto h : c.getChildren())
@@ -1450,18 +1452,20 @@ int main (int argc, char** argv)
 
             HelpCatalog ayuda;
             AppContext cv { studio, commands, ayuda, main.getLookAndFeel() };
-            Video::Player player;
-            player.open (std::make_unique<Gris>());
+            Video::Deck deck ([] (const juce::File&, juce::String&) { return std::make_unique<Gris>(); });
+            const auto archivo = dir.getChildFile ("gris.mov");
+            archivo.create();
             studio.openSession (dir.getChildFile ("Demo S2c.txstudio"));     // las pruebas de recuperacion la dejan cerrada
             ver (studio.getEdit() != nullptr, "video: hay sesion abierta");
             if (studio.getEdit() == nullptr) return 1;
             auto& e = *studio.getEdit();
-            VideoView v (cv, player);
+            VideoView v (cv, deck);
             v.setSize (400, 400);
             juce::String tc;
             juce::Image enviada;
             v.onFrame = [&] (const juce::Image& m, const juce::String& t) { enviada = m; tc = t; };
-            Video::setStart (e, 2.0);
+            e.getUndoManager().beginNewTransaction();
+            Video::add (e, archivo, Gris().info(), 2.0);
 
             auto ver1 = [&] (double t)
             {
@@ -1482,7 +1486,96 @@ int main (int argc, char** argv)
             for (int px = 100; px < 300 && ! cambia; ++px) for (int py = 330; py < 390; ++py) cambia = cambia || sinTc.getPixelAt (px, py) != conTc.getPixelAt (px, py);
             ver (cambia && enviada.getPixelAt (80, 45).getRed() == 150, "video: TC sobre la imagen, solo en pantalla");
             ver (ids.contains (HelpCatalog::findTag (&v)), "video: tiene su ayuda");
-            Video::remove (e);
+            // El timecode: el de la sesion, desde cero en el clip o el del archivo
+            {
+                const auto k = Video::clips (e)[0];
+                ver (VideoTc::text (e, 4.0, k, VideoTc::Kind::clip) == "00:00:02:00" && VideoTc::text (e, 4.0, k, VideoTc::Kind::session) == SessionTc::format (e, 4.0), "video: TC desde cero en cada clip");
+                k.state.getParent().getChild (0).setProperty ("tc", "10:00:00:00", nullptr);
+                ver (VideoTc::text (e, 4.0, k, VideoTc::Kind::file) == "10:00:02:00" && VideoTc::text (e, 4.0, {}, VideoTc::Kind::file).isEmpty(), "video: TC de origen del archivo");
+                auto& p = studio.getEngine().getPropertyStorage().getPropertiesFile();
+                VideoTc::save (p, { true, true, VideoTc::Kind::file, 2 });
+                const auto s = VideoTc::load (p);
+                ver (s.on && s.top && s.kind == VideoTc::Kind::file && s.size == 2, "video: el aspecto del TC se recuerda");
+                VideoTc::save (p, {});
+            }
+
+            // --- La pista de video, con el raton
+            {
+                const bool enMezcla = buscar<EditView> (main) == nullptr;
+                if (enMezcla) commands.invokeDirectly (Cmd::toggleMixer, false);      // se quedo en Mezcla
+                auto vista = buscar<EditView> (main);
+                ver (vista != nullptr, "pista de video: la edicion a la vista");
+                if (vista == nullptr) return 1;
+                r.esperar (200);
+                auto& pv = vista->getVideoLane();
+                ver (pv.isVisible() && pv.getHeight() == VideoLane::defaultHeight, "pista de video: aparece con el primer clip");
+                const auto f = sinAyuda (pv);
+                ver (f.isEmpty(), "pista de video: tiene su ayuda", f.joinIntoString ("; "));
+                const float y = (float) main.getLocalPoint (&pv, juce::Point<int> (0, 9)).y;
+                auto px = [&] (double s) { return (float) main.getLocalPoint (vista, juce::Point<float> ((float) EditView::headerWidth + vista->timeToX (s), 0.0f)).x; };
+                auto k = Video::clips (e)[0];          // de 2 a 6 s
+                auto dos = Video::add (e, archivo, Gris().info(), 10.0);
+                r.esperar (200);
+                r.arrastrar (px (3), y, px (3) + 33, y);
+                const double cuadros = k.start() * 25.0;
+                ver (std::abs (k.start() - 2.825) < 0.06 && std::abs (cuadros - std::round (cuadros)) < 1.0e-6, "pista de video: arrastrar un clip lo mueve, a cuadros", juce::String (k.start()));
+                e.getUndoManager().undo();
+                ver (cercano (k.start(), 2.0), "pista de video: deshacer lo devuelve");
+                r.arrastrar (px (2) + 3, y, px (3) + 3, y);
+                ver (cercano (k.start(), 3.0) && cercano (k.offset(), 1.0) && cercano (k.end(), 6.0), "pista de video: el borde izquierdo recorta", juce::String (k.start()) + " " + juce::String (k.offset()));
+                r.arrastrar (px (6) - 3, y, px (5) - 3, y);
+                ver (cercano (k.end(), 5.0), "pista de video: el derecho tambien", juce::String (k.end()));
+                r.arrastrar (px (5) - 3, y, px (9), y);
+                ver (cercano (k.end(), 6.0), "pista de video: y se recupera hasta el final del archivo", juce::String (k.end()));
+                if (capturas != juce::File()) { VideoTc::save (studio.getEngine().getPropertyStorage().getPropertiesFile(), {}); foto ("50-pista-video.png"); }
+
+                // Con un clip de audio elegido a la vez: juntos
+                auto audio = te::getAudioTracks (e)[1]->getClips().getFirst();
+                const double antes = audio->getPosition().getStart().inSeconds();
+                pv.deselect();
+                studio.getSelectionManager().selectOnly (audio);
+                r.clic (px (4), y, juce::ModifierKeys::ctrlModifier);
+                ver (pv.selected().size() == 1 && studio.getSelectionManager().isSelected (audio), "pista de video: Ctrl + clic suma el clip a los de audio");
+                r.arrastrar (px (4), y, px (6), y);
+                ver (cercano (k.start(), 5.0) && std::abs (audio->getPosition().getStart().inSeconds() - antes - 2.0) < 1.0e-6, "pista de video: audio y video se mueven juntos", juce::String (k.start()) + " " + juce::String (audio->getPosition().getStart().inSeconds()));
+                e.getUndoManager().undo();
+                ver (cercano (k.start(), 3.0) && std::abs (audio->getPosition().getStart().inSeconds() - antes) < 1.0e-6, "pista de video: un solo deshacer");
+                commands.invokeDirectly (Cmd::nudgeRight, false);
+                ver (cercano (k.start(), 3.04) && std::abs (audio->getPosition().getStart().inSeconds() - antes - 0.04) < 1.0e-6, "pista de video: desplazar un frame, juntos");
+                e.getUndoManager().undo();
+
+                // Dividir, mover al cursor y borrar
+                r.clic (px (4), y);
+                ver (pv.selected().size() == 1 && studio.getSelectionManager().getNumObjectsSelected() == 0, "pista de video: clic, solo ese");
+                e.getTransport().setPosition (te::TimePosition::fromSeconds (4.0));
+                commands.invokeDirectly (Cmd::split, false);
+                ver (Video::clips (e).size() == 3 && cercano (k.end(), 4.0), "pista de video: dividir en el cursor");
+                e.getUndoManager().undo();
+                e.getTransport().setPosition (te::TimePosition::fromSeconds (8.0));
+                commands.invokeDirectly (Cmd::clipToCursor, false);
+                ver (cercano (k.start(), 8.0), "pista de video: mover al cursor", juce::String (k.start()));
+                commands.invokeDirectly (Cmd::clipToEnd, false);
+                ver (cercano (k.start(), dos.end()), "pista de video: detras del ultimo clip de video", juce::String (k.start()));
+                const int pistasAntes = te::getAudioTracks (e).size();
+                commands.invokeDirectly (Cmd::deleteSelection, false);
+                ver (Video::clips (e).size() == 1 && te::getAudioTracks (e).size() == pistasAntes, "pista de video: Supr quita el clip elegido");
+
+                VideoImportPanel detras (cv, archivo, Gris().info());
+                ver (cercano (detras.getOptions().start, dos.end()), "importar video: otra version, detras de la que ya esta");
+                VideoImportPanel soltado (cv, archivo, Gris().info(), 1.23);
+                ver (std::abs (soltado.getOptions().start - 1.24) < 1.0e-6, "importar video: donde se ha soltado, a cuadros", juce::String (soltado.getOptions().start));
+
+                commands.invokeDirectly (Cmd::videoTrack, false);
+                r.esperar (100);
+                ver (! pv.isVisible(), "pista de video: se puede ocultar");
+                commands.invokeDirectly (Cmd::videoTrack, false);
+                r.esperar (100);
+                ver (pv.isVisible(), "y volver a ver");
+                for (auto& q : Video::clips (e)) Video::remove (e, q);
+                Video::showTrack (e, false);
+                if (enMezcla) commands.invokeDirectly (Cmd::toggleMixer, false);
+                r.esperar (100);
+            }
         }
 
         // --- Talkback y video por Connect (simulado)
@@ -1590,11 +1683,42 @@ int main (int argc, char** argv)
             r.esperar (50);
             auto pistas = te::getAudioTracks (e);
             auto* clip = pistas.size() == antes + 1 && ! pistas.getLast()->getClips().isEmpty() ? pistas.getLast()->getClips().getFirst() : nullptr;
-            ver (Video::file (e) == p.video && cercaUi (Video::start (e), 3.0), "importar video: en la sesion y en su sitio");
+            auto puestos = Video::clips (e);
+            ver (puestos.size() == 1 && Video::fileOf (e, puestos[0]) == p.video && cercaUi (puestos[0].start(), 3.0), "importar video: en la sesion y en su sitio");
+            if (capturas != juce::File())       // con sus miniaturas
+            {
+                const bool enMezcla = buscar<EditView> (main) == nullptr;
+                Video::showTrack (e, true);
+                if (enMezcla) commands.invokeDirectly (Cmd::toggleMixer, false);
+                commands.invokeDirectly (Cmd::zoomIn, false);
+                commands.invokeDirectly (Cmd::zoomIn, false);
+                foto ("51-pista-video-miniaturas.png");     // fuera de la pantalla no se pinta sola: al pintarla se piden
+                r.esperar (1500);
+                foto ("51-pista-video-miniaturas.png");
+                {
+                    auto& pv = buscar<EditView> (main)->getVideoLane();
+                    const auto m = pv.createComponentSnapshot (pv.getLocalBounds());
+                    int claros = 0;
+                    for (int q = EditView::headerWidth; q < m.getWidth(); ++q) claros += m.getPixelAt (q, 40).getBrightness() > 0.8f ? 1 : 0;
+                    ver (claros > 60, "pista de video: miniaturas del archivo", juce::String (claros));
+                }
+                commands.invokeDirectly (Cmd::zoomOut, false);
+                commands.invokeDirectly (Cmd::zoomOut, false);
+                if (enMezcla) commands.invokeDirectly (Cmd::toggleMixer, false);
+                Video::showTrack (e, false);
+                r.esperar (100);
+            }
+            VideoImport::apply (e, p, 60.0);
+            ver (Video::clips (e).size() == 2 && te::getAudioTracks (e).size() == antes + 1 && pistas.getLast()->getClips().size() == 2, "importar video: el audio de otra version va a la misma pista");
+            e.getUndoManager().undo();
+            VideoImport::apply (e, p, 4.0);
+            ver (te::getAudioTracks (e).size() == antes + 2, "importar video: si se pisa con el que hay, a una nueva");
+            e.getUndoManager().undo();
+            r.esperar (50);
             ver (clip != nullptr && cercaUi (clip->getPosition().getStart().inSeconds(), 3.0), "importar video: el audio, en una pista nueva y a la vez que la imagen");
             e.getUndoManager().undo();
             r.esperar (50);
-            ver (Video::file (e) == juce::File() && te::getAudioTracks (e).size() == antes, "importar video: un solo deshacer quita imagen y audio");
+            ver (Video::clips (e).isEmpty() && te::getAudioTracks (e).size() == antes, "importar video: un solo deshacer quita imagen y audio");
 
             VideoImport::apply (e, p, -1.0);
             r.esperar (50);
@@ -1608,9 +1732,9 @@ int main (int argc, char** argv)
             // Sesion vacia: el video al principio, y la sesion empieza en su TC
             const auto antesTc = SessionTc::startText (e);
             VideoImport::apply (e, { original, {} }, 0.0, s->info().startTc);
-            ver (SessionTc::startText (e) == "10:00:05:00" && Video::start (e) == 0.0 && cercaUi (*Video::originStart (e, s->info()), 0.0), "importar video: la sesion puede empezar en el TC del video", SessionTc::startText (e));
+            ver (SessionTc::startText (e) == "10:00:05:00" && Video::clips (e).size() == 1 && Video::clips (e)[0].start() == 0.0 && cercaUi (*Video::originStart (e, s->info()), 0.0), "importar video: la sesion puede empezar en el TC del video", SessionTc::startText (e));
             e.getUndoManager().undo();
-            ver (SessionTc::startText (e) == antesTc && Video::file (e) == juce::File(), "importar video: deshacer devuelve tambien el inicio de la sesion", SessionTc::startText (e));
+            ver (SessionTc::startText (e) == antesTc && Video::clips (e).isEmpty(), "importar video: deshacer devuelve tambien el inicio de la sesion", SessionTc::startText (e));
         }
        #endif
 

@@ -1,6 +1,12 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 23 dic 2026 · Versión en curso: **0.34.0** (rama `s5c-talkback`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 23 dic 2026 · Versión en curso: **0.35.0** (rama `a1-pista-video`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+
+## Tanda A (notas de la prueba de Chema): qué probar
+
+Cada rama lleva dentro las anteriores: basta con instalar la última.
+
+- **0.35.0, pista de vídeo.** Importar dos versiones de una pieza: la segunda se propone detrás de la primera y su audio va a la misma pista. Moverlas, recortarlas por los bordes y ponerlas una encima de otra (clic derecho > «Versiones aquí» elige cuál se ve). Ctrl + clic en el clip de vídeo y en el de su audio, y moverlos juntos. En la cabecera, botón «TC»: timecode sobre la imagen; con clic derecho se elige cuál, dónde y de qué tamaño. Abrir también una sesión antigua con vídeo: tiene que verse igual que antes.
 
 ## Tanda del 23 dic 2026: qué probar
 
@@ -128,6 +134,18 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.35.0 — Pista de vídeo (rama `a1-pista-video`, 23 dic 2026)
+
+- **Pista de vídeo** fija encima de las de audio, con miniaturas. Aparece con el primer vídeo; se oculta en Ventana > Pista de vídeo. Su altura se cambia arrastrando el borde.
+- **Varios clips**, por ejemplo las versiones de una pieza. Se mueven, se recortan por los bordes, se dividen, se borran, se desplazan y se colocan en TC con las mismas órdenes que los de audio. Siempre caen en un cuadro de la sesión.
+- **Solapados**, se ve el de arriba. Clic derecho > «Versiones aquí» elige otro; también se puede ocultar la imagen de un clip.
+- **Con audio y vídeo elegidos a la vez** (Ctrl + clic), se mueven juntos y se deshacen en un paso.
+- **Importar otra versión:** se propone detrás del último vídeo y su audio va a la pista de audio de los vídeos, si es del mismo formato y tiene libre ese tramo. Soltando el archivo en la pista, cae donde se suelta.
+- **Al pasar de un clip a otro** la imagen no espera: el siguiente se abre antes de llegar (hasta cuatro archivos abiertos a la vez). Abrir un archivo lento ya no para la interfaz.
+- **Timecode sobre la imagen:** botón «TC» en la cabecera, además del menú Ventana. El de la sesión, desde cero en cada clip o el de origen del archivo; arriba o abajo, y tres tamaños. A Connect se sigue enviando la imagen limpia.
+- **Sesiones anteriores:** su vídeo pasa a ser un clip de la pista, en el mismo sitio. Una sesión guardada con la 0.35 y abierta con una versión anterior no enseña el vídeo.
+- **Límite:** de un AAF con varios clips de vídeo se sigue enlazando solo el primero (LibAAF no da los demás).
 
 ### 0.34.0 — Connect dentro de Studio: talkback y vídeo (rama `s5c-talkback`, 23 dic 2026)
 

@@ -17,7 +17,8 @@ public:
         bool sessionAtOrigin = false;           // al principio, y la sesion pasa a empezar en el TC del video
     };
 
-    VideoImportPanel (AppContext&, const juce::File&, const Video::Info&);
+    /** dropped: donde se ha soltado, si se ha soltado en la pista de video. */
+    VideoImportPanel (AppContext&, const juce::File&, const Video::Info&, std::optional<double> dropped = {});
 
     void resized() override;
 
@@ -30,7 +31,7 @@ public:
 private:
     AppContext& ctx;
     Video::Info info;
-    std::optional<double> origin;
+    std::optional<double> origin, dropped;
     juce::Label name, details, positionLabel, convertHelp, warning;
     juce::ToggleButton convert, audio;
     juce::ComboBox position;
@@ -41,18 +42,19 @@ namespace VideoImport
 {
     /** Elige el archivo y lo importa. onDone: al terminar bien (para ensenar la ventana de video). */
     void choose (AppContext&, std::function<void()> onDone);
-    void show (AppContext&, const juce::File&, std::function<void()> onDone);
+    void show (AppContext&, const juce::File&, std::function<void()> onDone, std::optional<double> dropped = {});
 
-    /** Convierte el video que ya esta en la sesion y lo cambia por la copia. */
-    void convertCurrent (AppContext&, std::function<void()> onDone);
+    /** Convierte el archivo de ese clip y lo cambia por la copia en todos los clips que lo usan. */
+    void convert (AppContext&, const Video::Clip&, std::function<void()> onDone);
 
     /** Trabajo largo, fuera del hilo de la interfaz: convierte y saca el audio en las carpetas de la sesion. */
-    struct Prepared { juce::File video; juce::Array<juce::File> audio; };
+    struct Prepared { juce::File video; juce::Array<juce::File> audio; Video::Info info; };     // info vacia: se mira al ponerlo
     juce::Result prepare (const juce::File& video, const juce::File& sessionFolder, bool convert, bool audio, Prepared&,
                           const std::function<bool (double, const juce::String&)>& progress);
 
     /** Pone el video y su audio en la sesion, en un solo paso de deshacer. Con newSessionStart, la sesion pasa a empezar en
-        ese TC (los clips que hubiera no se mueven del sitio). */
+        ese TC (los clips que hubiera no se mueven del sitio). El audio va a la pista del audio de los videos anteriores, si
+        es de su formato y tiene libre ese tramo; si no, a una nueva. */
     void apply (te::Edit&, const Prepared&, double start, const juce::String& newSessionStart = {});
 }
 

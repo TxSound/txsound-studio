@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.34.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.35.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -170,6 +170,7 @@ set(TXSTUDIO_APP_SOURCES
     Source/ui/MixerView.cpp
     Source/ui/FloatingWindow.cpp
     Source/ui/VideoWindow.cpp
+    Source/ui/VideoLane.cpp
     Source/ui/VideoImport.cpp
     Source/ui/AafImportPanel.cpp
     Source/ui/TalkbackPanel.cpp

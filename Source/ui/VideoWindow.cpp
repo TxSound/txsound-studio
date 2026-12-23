@@ -5,54 +5,109 @@ namespace txs
 {
 
 static const char* tcKey = "txVideoTimecode";
+static const char* tcStyleKey = "txVideoTcStyle";       // «clase arriba tamano»
 static const char* fullKey = "txVideoFullScreen";       // «x y» en pixeles reales del monitor; vacio: en ventana
 
 //==============================================================================
-VideoView::VideoView (AppContext& c, Video::Player& p) : ctx (c), player (p)
+VideoTc::Style VideoTc::load (juce::PropertiesFile& p)
+{
+    Style s;
+    s.on = p.getBoolValue (tcKey, false);
+
+    if (const auto v = juce::StringArray::fromTokens (p.getValue (tcStyleKey), " ", {}); v.size() == 3)
+    {
+        s.kind = (Kind) juce::jlimit (0, 2, v[0].getIntValue());
+        s.top = v[1] == "1";
+        s.size = juce::jlimit (0, 2, v[2].getIntValue());
+    }
+
+    return s;
+}
+
+void VideoTc::save (juce::PropertiesFile& p, const Style& s)
+{
+    p.setValue (tcKey, s.on);
+    p.setValue (tcStyleKey, juce::String ((int) s.kind) + (s.top ? " 1 " : " 0 ") + juce::String (s.size));
+}
+
+juce::String VideoTc::text (const te::Edit& e, double time, const Video::Clip& c, Kind kind)
+{
+    if (kind == Kind::session)
+        return SessionTc::format (e, juce::jmax (0.0, time));
+
+    if (! c.isValid())
+        return {};
+
+    const auto& rate = SessionTc::rate (e);
+    const double inside = time - c.start() + (kind == Kind::file ? c.offset() : 0.0);
+    const auto from = kind == Kind::file ? tc::parse (c.startTc().toStdString(), rate).value_or (0) : 0;
+    return tc::toString (from + tc::secondsToFrame (juce::jmax (0.0, inside), rate), rate);
+}
+
+void VideoTc::addToMenu (juce::PopupMenu& m, juce::PropertiesFile& p, std::function<void()> onChange)
+{
+    const auto now = load (p);
+    auto set = [&p, onChange] (auto change) { return [&p, onChange, change] { auto s = load (p); change (s); s.on = true; save (p, s); if (onChange) onChange(); }; };
+
+    m.addItem (T ("Timecode sobre la imagen"), true, now.on, [&p, onChange] { auto s = load (p); s.on = ! s.on; save (p, s); if (onChange) onChange(); });
+
+    juce::PopupMenu how;
+    how.addSectionHeader (T ("Qué timecode"));
+    how.addItem (T ("El de la sesión"), true, now.kind == Kind::session, set ([] (Style& s) { s.kind = Kind::session; }));
+    how.addItem (T ("Desde cero en cada clip"), true, now.kind == Kind::clip, set ([] (Style& s) { s.kind = Kind::clip; }));
+    how.addItem (T ("El de origen del archivo"), true, now.kind == Kind::file, set ([] (Style& s) { s.kind = Kind::file; }));
+    how.addSectionHeader (T ("Dónde"));
+    how.addItem ("Abajo", true, ! now.top, set ([] (Style& s) { s.top = false; }));
+    how.addItem ("Arriba", true, now.top, set ([] (Style& s) { s.top = true; }));
+    how.addSectionHeader (T ("Tamaño"));
+
+    for (auto [i, name] : { std::pair (0, T ("Pequeño")), { 1, T ("Normal") }, { 2, T ("Grande") } })
+        how.addItem (name, true, now.size == i, set ([i = i] (Style& s) { s.size = i; }));
+
+    m.addSubMenu (T ("Cómo es el timecode"), how);
+}
+
+//==============================================================================
+VideoView::VideoView (AppContext& c, Video::Deck& d)
+    : ctx (c), props (c.studio.getEngine().getPropertyStorage().getPropertiesFile()), deck (d), tcStyle (VideoTc::load (props))
 {
     HelpCatalog::tag (*this, "video.view");
     setOpaque (true);
-    showTc = ctx.studio.getEngine().getPropertyStorage().getPropertiesFile().getBoolValue (tcKey, false);
 }
 
 void VideoView::setTimecodeShown (bool b)
 {
-    showTc = b;
-    ctx.studio.getEngine().getPropertyStorage().getPropertiesFile().setValue (tcKey, b);
-    repaint();
+    tcStyle.on = b;
+    VideoTc::save (props, tcStyle);
+    update();
 }
 
-std::int64_t VideoView::currentIndex() const
+void VideoView::reloadTimecodeStyle()
 {
-    auto e = ctx.edit();
-    return e != nullptr ? Video::frameAt (Video::audibleTime (*e) - Video::start (*e), player.info()) : -1;
-}
-
-void VideoView::setMessage (const juce::String& m)
-{
-    message = m;
-    shown = {};             // otro archivo: la imagen del anterior ya no vale
-    wasInside = false;
+    tcStyle = VideoTc::load (props);
+    burned = {};
+    update();
     repaint();
 }
 
 void VideoView::update()
 {
-    if (onRefresh)
-        onRefresh();
-
     auto e = ctx.edit();
 
     if (e == nullptr)
         return;
 
-    const auto index = currentIndex();
-    const bool inside = index >= 0 && index < player.info().frames;
-    const auto frame = player.get (index, e->getTransport().isPlaying());
-    const auto tc = SessionTc::format (*e, juce::jmax (0.0, Video::audibleTime (*e)));
+    const double now = Video::audibleTime (*e);
+    const auto picture = deck.at (*e, now, e->getTransport().isPlaying());
+    const auto tc = SessionTc::format (*e, juce::jmax (0.0, now));
+    const auto id = picture.clip.id();
+    const auto& frame = picture.frame;
+    const bool inside = picture.clip.isValid() && picture.message.isEmpty();
+    const bool nothing = Video::clips (*e).isEmpty();
+    clip = picture.clip;
 
     // Dentro del video y sin nada listo todavia: se deja lo que habia, sin destello negro
-    const bool imageChanged = inside != wasInside || (inside && frame.index >= 0 && frame.index != shown.index);
+    bool imageChanged = inside != wasInside || (inside && frame.index >= 0 && (frame.index != shown.index || id != shownClip));
 
     if (imageChanged)
     {
@@ -61,16 +116,22 @@ void VideoView::update()
         if (! inside)
             shown = {};
         else if (frame.index >= 0)
+        {
             shown = frame;
+            shownClip = id;
+        }
 
         if (onFrame)
             onFrame (shown.image, tc);
     }
 
-    const bool tcChanged = tc != timecode;
-    timecode = tc;
+    imageChanged = imageChanged || picture.message != message || nothing != empty;
+    message = picture.message;
+    empty = nothing;
 
-    if (imageChanged || (showTc && tcChanged))
+    const auto text = tcStyle.on && ! nothing ? VideoTc::text (*e, now, clip, tcStyle.kind) : juce::String();
+
+    if (std::exchange (burned, text) != text || imageChanged)
         repaint();
 }
 
@@ -83,24 +144,25 @@ void VideoView::paint (juce::Graphics& g)
         g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
         g.drawImage (shown.image, getLocalBounds().toFloat(), juce::RectanglePlacement::centred);
     }
-    else if (! player.isOpen())
+    else if (empty || message.isNotEmpty())
     {
         g.setColour (txui::dim);
         g.setFont (juce::FontOptions (15.0f));
         g.drawFittedText (message.isNotEmpty() ? message : T ("Sin vídeo. Archivo > Importar vídeo…"), getLocalBounds().reduced (20), juce::Justification::centred, 5);
     }
 
-    if (showTc && timecode.isNotEmpty())
+    if (burned.isNotEmpty())
     {
-        const float h = juce::jlimit (18.0f, 90.0f, (float) getHeight() * 0.07f);
+        const float scale[] { 0.045f, 0.07f, 0.11f };
+        const float h = juce::jlimit (12.0f, 160.0f, (float) getHeight() * scale[tcStyle.size]);
         const juce::Font font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), h, juce::Font::bold));
-        const auto box = juce::Rectangle<float> (juce::GlyphArrangement::getStringWidth (font, timecode) + h, h * 1.4f)
-                             .withCentre ({ (float) getWidth() * 0.5f, (float) getHeight() - h * 1.3f });
+        const auto box = juce::Rectangle<float> (juce::GlyphArrangement::getStringWidth (font, burned) + h, h * 1.4f)
+                             .withCentre ({ (float) getWidth() * 0.5f, tcStyle.top ? h * 1.3f : (float) getHeight() - h * 1.3f });
         g.setColour (juce::Colours::black.withAlpha (0.65f));
         g.fillRoundedRectangle (box, h * 0.2f);
         g.setColour (juce::Colours::white);
         g.setFont (font);
-        g.drawText (timecode, box, juce::Justification::centred, false);
+        g.drawText (burned, box, juce::Justification::centred, false);
     }
 }
 
@@ -121,9 +183,9 @@ void VideoView::mouseDoubleClick (const juce::MouseEvent&)
 }
 
 //==============================================================================
-VideoWindow::VideoWindow (AppContext& c, Video::Player& p)
+VideoWindow::VideoWindow (AppContext& c, Video::Deck& d)
     : DocumentWindow (T ("Vídeo — ") + TXSTUDIO_PRODUCT_NAME, juce::Colours::black, DocumentWindow::allButtons, true),
-      ctx (c), props (c.studio.getEngine().getPropertyStorage().getPropertiesFile()), view (c, p)
+      ctx (c), props (c.studio.getEngine().getPropertyStorage().getPropertiesFile()), view (c, d)
 {
     setUsingNativeTitleBar (true);
     setResizable (true, false);
@@ -144,8 +206,7 @@ VideoWindow::VideoWindow (AppContext& c, Video::Player& p)
 
         m.addItem (T ("Salir de pantalla completa (Esc)"), full, false, [safe] { if (safe != nullptr) safe->exitFull(); });
         m.addSeparator();
-        m.addItem (T ("Timecode sobre la imagen"), true, view.isTimecodeShown(),
-                   [safe] { if (safe != nullptr) safe->view.setTimecodeShown (! safe->view.isTimecodeShown()); });
+        VideoTc::addToMenu (m, props, [safe] { if (safe != nullptr) { safe->view.reloadTimecodeStyle(); safe->ctx.commands.commandStatusChanged(); } });
 
         if (onMenu)
         {

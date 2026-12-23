@@ -969,7 +969,13 @@ void apply (te::Edit& e, const Document& d, const Prepared& p, const Placement& 
             }
 
     if (where.video && d.video && d.video->file.existsAsFile())
-        Video::set (e, d.video->file, zero + d.video->start);
+    {
+        juce::String error;
+        const auto source = VideoFile::open (d.video->file, error);
+        Video::Info i;
+        i.frames = (std::int64_t) (60.0 * i.fps());         // si no se puede abrir, se vera que falta
+        Video::add (e, d.video->file, source != nullptr ? source->info() : i, zero + d.video->start);
+    }
 }
 
 juce::String report (const Document& d, const Prepared* p)

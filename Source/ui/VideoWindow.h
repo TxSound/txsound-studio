@@ -6,22 +6,37 @@
 namespace txs
 {
 
+/** El TC sobreimpreso en la imagen: como se quiere, igual para todas las sesiones del equipo. */
+namespace VideoTc
+{
+    enum class Kind { session, clip, file };        // el de la sesion; desde cero en cada clip; el de origen del archivo
+
+    struct Style { bool on = false, top = false; Kind kind = Kind::session; int size = 1; };    // size: 0 a 2
+
+    Style load (juce::PropertiesFile&);
+    void save (juce::PropertiesFile&, const Style&);
+
+    juce::String text (const te::Edit&, double time, const Video::Clip&, Kind);
+    void addToMenu (juce::PopupMenu&, juce::PropertiesFile&, std::function<void()> onChange);
+}
+
 /** La imagen del video, sobre negro y sin deformar, con el TC sobreimpreso si se pide. Se actualiza con el refresco del
     monitor donde esta. */
 class VideoView : public juce::Component
 {
 public:
-    VideoView (AppContext&, Video::Player&);
+    VideoView (AppContext&, Video::Deck&);
 
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
 
-    bool isTimecodeShown() const                { return showTc; }
+    bool isTimecodeShown() const                { return tcStyle.on; }
     void setTimecodeShown (bool);
+    void reloadTimecodeStyle();                 // se ha cambiado desde otro sitio (la pista de video)
 
-    /** Cuadro del video que toca ahora (puede quedar fuera del video). */
-    std::int64_t currentIndex() const;
+    /** El clip que se esta viendo; no valido: ninguno. */
+    const Video::Clip& currentClip() const      { return clip; }
 
     /** Lo que se esta viendo, cada vez que cambia: imagen limpia (sin el TC) y su timecode. Es la salida pensada para que
         TxSound Connect envie esta misma imagen. En el hilo de la interfaz. */
@@ -31,15 +46,17 @@ public:
     std::function<void (juce::PopupMenu&)> onMenu;
 
     void update();                              // lo llama el refresco del monitor
-    std::function<void()> onRefresh;            // antes de cada refresco: comprobar si la sesion ha cambiado de video
-    void setMessage (const juce::String&);      // en lugar de la imagen: no se encuentra, no se puede abrir...
 
 private:
     AppContext& ctx;
-    Video::Player& player;
+    juce::PropertiesFile& props;
+    Video::Deck& deck;
+    Video::Clip clip;
+    juce::String shownClip;                     // de que clip es la imagen
     Video::Player::Frame shown;
-    juce::String timecode, message;
-    bool showTc = false, wasInside = false;
+    juce::String burned, message;
+    VideoTc::Style tcStyle;
+    bool wasInside = false, empty = true;
     juce::VBlankAttachment vblank { this, [this] { update(); } };
 };
 
@@ -48,7 +65,7 @@ private:
 class VideoWindow : public juce::DocumentWindow
 {
 public:
-    VideoWindow (AppContext&, Video::Player&);
+    VideoWindow (AppContext&, Video::Deck&);
     ~VideoWindow() override;
 
     VideoView& getView()                        { return view; }

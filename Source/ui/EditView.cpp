@@ -1647,6 +1647,9 @@ public:
 
         owner.clearTimeSelection();
 
+        if (! m.mods.isShiftDown() && ! m.mods.isCommandDown() && (h.clip == nullptr || ! owner.ctx.selection().isSelected (h.clip)))
+            owner.video->deselect();
+
         if (juce::isPositiveAndBelow (h.trackIndex, owner.tracks.size()))
             owner.selectTrack (owner.tracks[h.trackIndex]);
 
@@ -1785,6 +1788,7 @@ public:
         block = toggleOnUp && ! sel.isSelected (h.clip) ? ClipOps::Clips { h.clip } : ClipOps::movable (sel);
         blockOffset = origStart - ClipOps::startOf (block);
         carried = Automation::ClipMove (block);
+        owner.video->beginCarry();
         e->getUndoManager().beginNewTransaction ("Editar clip");
         repaint();
     }
@@ -1864,6 +1868,7 @@ public:
                 // En sincronia: solo cambia de pista, y vuelve a su sitio exacto aunque ya se hubiera movido
                 inSync = SyncKey::isDown (m.mods);
                 ClipOps::moveTo (block, (inSync ? origStart : snapped (origStart + dt)) - blockOffset);
+                owner.video->carryBy (ClipOps::startOf (block) - (origStart - blockOffset));
                 dragging = true;
                 updateShift (m.y);
                 break;
@@ -1929,8 +1934,11 @@ public:
             if (sel.isSelected (dragClip.get())) sel.deselect (dragClip.get());
             else                                 sel.addToSelection (dragClip.get());
         }
-        else if (dragClip != nullptr && mode == Mode::move && ! m.mouseWasDraggedSinceMouseDown() && block.size() > 1)
-            owner.ctx.selection().selectOnly (dragClip.get());
+        else if (dragClip != nullptr && mode == Mode::move && ! m.mouseWasDraggedSinceMouseDown())
+        {
+            owner.video->deselect();
+            if (block.size() > 1) owner.ctx.selection().selectOnly (dragClip.get());
+        }
 
         if (dragClip != nullptr && mode == Mode::move && trackShift != 0 && shiftAllowed)
         {
@@ -2208,6 +2216,8 @@ EditView::EditView (AppContext& c) : ctx (c)
 {
     ruler = std::make_unique<Ruler> (*this);
     lanes = std::make_unique<Lanes> (*this);
+    video = std::make_unique<VideoLane> (*this, ctx);
+    addChildComponent (*video);
     addAndMakeVisible (info);
     addAndMakeVisible (toolbar);
     toolbar.onGainChange = [this]
@@ -2247,6 +2257,7 @@ void EditView::editChanged()
     selectedTracks.clear();
     clearTimeSelection();
     lanes->clearThumbnails();
+    video->sessionChanged();
     viewStart = 0.0;
     scrollY = 0;
     rebuildIfNeeded();
@@ -2274,11 +2285,14 @@ void EditView::resized()
     auto bottom = r.removeFromBottom (scrollSize);
     bottom.removeFromLeft (headerWidth);
     hScroll.setBounds (bottom.withTrimmedRight (scrollSize));
-    vScroll.setBounds (r.removeFromRight (scrollSize).withTrimmedTop (rulerHeight));
+    const int videoHeight = video->wantedHeight();
+    vScroll.setBounds (r.removeFromRight (scrollSize).withTrimmedTop (rulerHeight + videoHeight));
 
     auto top = r.removeFromTop (rulerHeight);
     top.removeFromLeft (headerWidth);
     ruler->setBounds (top);
+    video->setVisible (videoHeight > 0);
+    video->setBounds (r.removeFromTop (videoHeight));
 
     headerHolder.setBounds (r.removeFromLeft (headerWidth));
     lanes->setBounds (r);
@@ -2385,7 +2399,20 @@ void EditView::jumpToEdge (bool forward)
     if (e == nullptr || t == nullptr)
         return;
 
-    if (auto to = ClipOps::nextEdge ({ t }, e->getTransport().getPosition().inSeconds(), forward))
+    auto to = ClipOps::nextEdge ({ t }, e->getTransport().getPosition().inSeconds(), forward);
+
+    if (video->hasSelection() && getSelectedClips().isEmpty())      // con un clip de video elegido, los de la pista de video
+    {
+        const double now = e->getTransport().getPosition().inSeconds();
+        to = {};
+
+        for (auto& c : Video::clips (*e))
+            for (double edge : { c.start(), c.end() })
+                if (forward ? edge > now + 0.0005 && (! to || edge < *to) : edge >= 0.0 && edge < now - 0.0005 && (! to || edge > *to))
+                    to = edge;
+    }
+
+    if (to)
     {
         e->getTransport().setPosition (te::TimePosition::fromSeconds (*to));
         revealCursor();
@@ -2504,7 +2531,7 @@ void EditView::updateScrollBars()
     double total = 120.0;
 
     if (auto e = ctx.edit())
-        total = juce::jmax (total, e->getLength().inSeconds() + 30.0);
+        total = juce::jmax (total, e->getLength().inSeconds() + 30.0, Video::end (*e) + 30.0);
 
     const double visible = lanes->getWidth() / pixelsPerSecond;
     hScroll.setRangeLimits (0.0, juce::jmax (total, viewStart + visible));
@@ -2588,6 +2615,14 @@ void EditView::timerCallback()
 
     ruler->repaint();
     lanes->repaint();
+
+    if (video->wantedHeight() != video->getHeight())        // el primer clip, deshacer, otra altura...
+    {
+        resized();
+        repaint();
+    }
+
+    video->refresh();
 
     if (notice.isNotEmpty() && juce::Time::getMillisecondCounter() > noticeUntil)
     {
@@ -2751,6 +2786,7 @@ void EditView::setTimeSelection (double a, double b)
     }
 
     ctx.selection().deselectAll();
+    video->deselect();
     range = { juce::jmax (0.0, juce::jmin (a, b)), juce::jmax (a, b) };
     lanes->repaint();
 }
@@ -2769,6 +2805,13 @@ EditView::Bounds EditView::selectionBounds() const
         const auto p = clips[i]->getPosition();
         b.start = i == 0 ? p.getStart().inSeconds() : juce::jmin (b.start, p.getStart().inSeconds());
         b.end = juce::jmax (b.end, p.getEnd().inSeconds());
+    }
+
+    if (video->hasSelection())
+    {
+        b.start = clips.isEmpty() ? video->selectionStart() : juce::jmin (b.start, video->selectionStart());
+        b.end = juce::jmax (b.end, video->selectionEnd());
+        return b;
     }
 
     if (clips.isEmpty())
@@ -2877,7 +2920,7 @@ void EditView::splitAtCursor()
     auto clips = getSelectedClips();
 
     // Sin clips seleccionados: el clip de la pista seleccionada bajo el cursor
-    if (clips.isEmpty())
+    if (clips.isEmpty() && ! video->hasSelection())
         if (auto track = getSelectedTrack())
             for (auto c : track->getClips())
                 if (c->getPosition().time.contains (t))
@@ -2891,6 +2934,7 @@ void EditView::splitAtCursor()
             if (auto track = dynamic_cast<te::ClipTrack*> (c->getTrack()))
                 track->splitClip (*c, t);
 
+    video->splitSelected (t.inSeconds());
     ClipGain::makeUnique (*e);
     ctx.selection().deselectAll();
 }
@@ -2902,10 +2946,13 @@ void EditView::deleteSelection()
     if (e == nullptr || lanes->deleteAutomationRange())
         return;
 
-    if (clipsInSelection().isEmpty())
+    const bool withVideo = video->hasSelection() && ! hasTimeSelection();
+
+    if (clipsInSelection().isEmpty() && ! withVideo)
         return;
 
     e->getUndoManager().beginNewTransaction ("Eliminar");
+    if (withVideo) video->removeSelected();
     const auto clips = clipsToEdit();
     ctx.selection().deselectAll();
 
@@ -2999,7 +3046,7 @@ void EditView::zoomToFit()
 {
     if (auto e = ctx.edit())
     {
-        const double len = juce::jmax (10.0, e->getLength().inSeconds());
+        const double len = juce::jmax (10.0, e->getLength().inSeconds(), Video::end (*e));
         pixelsPerSecond = juce::jlimit (2.0, 2000.0, lanes->getWidth() / (len * 1.05));
         viewStart = 0.0;
         resized();
@@ -3036,12 +3083,14 @@ void EditView::filesDropped (const juce::StringArray& files, int x, int y)
             return;
         }
 
-    // Una sesion lleva un video: si vienen varios, el primero
+    const bool onVideoLane = video->isVisible() && video->getBounds().contains (x, y);
+
+    // De uno en uno: cada video se importa con sus opciones
     for (auto& f : files)
         if (VideoFile::isVideo (f))
         {
             if (onVideoDropped)
-                onVideoDropped (f);
+                onVideoDropped (f, onVideoLane ? std::optional<double> (juce::jmax (0.0, xToTime ((float) (x - lanes->getX())))) : std::nullopt);
 
             break;
         }
@@ -3461,10 +3510,41 @@ void EditView::showNotice (const juce::String& text)
 
 void EditView::moveClipsTo (Place p)
 {
-    if (auto e = ctx.edit())
-        moveClipsTo (p == Place::cursor ? e->getTransport().getPosition().inSeconds()
-                   : p == Place::endAtCursor ? e->getTransport().getPosition().inSeconds() - (selectionBounds().end - selectionBounds().start)
-                   : p == Place::end ? ClipOps::sessionEnd (*e, ClipOps::movable (ctx.selection())) : 0.0);
+    auto e = ctx.edit();
+
+    if (e == nullptr)
+        return;
+
+    const double cursor = e->getTransport().getPosition().inSeconds();
+
+    if (p == Place::end)
+    {
+        double t = ClipOps::sessionEnd (*e, ClipOps::movable (ctx.selection()));
+        const auto moving = video->selected();
+
+        // Solo video: detras del ultimo clip de video, que es lo que se espera al poner versiones seguidas
+        if (! moving.isEmpty() && getSelectedClips().isEmpty())
+        {
+            t = 0.0;
+            for (auto& c : Video::clips (*e)) if (! moving.contains (c)) t = juce::jmax (t, c.end());
+        }
+
+        return moveClipsTo (t);
+    }
+
+    const auto b = selectionBounds();
+    moveClipsTo (p == Place::cursor ? cursor : p == Place::endAtCursor ? cursor - (b.end - b.start) : 0.0);
+}
+
+void EditView::moveBlockTo (te::Edit& e, const ClipOps::Clips& clips, double time)
+{
+    juce::ignoreUnused (e);
+    const bool withVideo = video->hasSelection();
+    const double first = clips.isEmpty() ? video->selectionStart() : withVideo ? juce::jmin (ClipOps::startOf (clips), video->selectionStart()) : ClipOps::startOf (clips);
+    const double delta = juce::jmax (0.0, time) - first;
+    video->beginCarry();
+    ClipOps::moveTo (clips, ClipOps::startOf (clips) + delta);
+    video->carryBy (delta);
 }
 
 void EditView::moveClipsTo (double time)
@@ -3474,7 +3554,7 @@ void EditView::moveClipsTo (double time)
     if (e == nullptr)
         return;
 
-    if (clipsInSelection().isEmpty())
+    if (clipsInSelection().isEmpty() && ! video->hasSelection())
         return showNotice (T ("Selecciona antes un tramo o uno o varios clips"));
 
     // Con un tramo, lo que se alinea es el tramo, aunque empiece o acabe en vacio
@@ -3483,11 +3563,11 @@ void EditView::moveClipsTo (double time)
     e->getUndoManager().beginNewTransaction (T ("Mover clips"));
     const auto clips = clipsToEdit();
     Automation::ClipMove carried (clips);
-    ClipOps::moveTo (clips, time + (isRange ? ClipOps::startOf (clips) - rangeStart : 0.0));
+    moveBlockTo (*e, clips, time + (isRange ? ClipOps::startOf (clips) - rangeStart : 0.0));
     carried.apply();
 
     // Que se vea donde han ido
-    const double start = ClipOps::startOf (clips), visible = lanes->getWidth() / pixelsPerSecond;
+    const double start = selectionBounds().start, visible = lanes->getWidth() / pixelsPerSecond;
 
     if (start < viewStart || start > viewStart + visible * 0.95)
     {
@@ -3505,13 +3585,15 @@ void EditView::nudgeClips (int steps)
     if (e == nullptr)
         return;
 
-    if (clipsInSelection().isEmpty())
+    if (clipsInSelection().isEmpty() && ! video->hasSelection())
         return showNotice (T ("Selecciona antes un tramo o uno o varios clips"));
 
     e->getUndoManager().beginNewTransaction (T ("Desplazar clips"));
     const auto clips = clipsToEdit();
     Automation::ClipMove carried (clips);
-    ClipOps::nudge (clips, Grid::nudgeUnit (*e), steps);
+    const double from = clips.isEmpty() ? video->selectionStart() : ClipOps::startOf (clips);
+    const double first = video->hasSelection() ? juce::jmin (from, video->selectionStart()) : from;
+    moveBlockTo (*e, clips, first + Grid::step (*e, from, Grid::nudgeUnit (*e), steps) - from);
     carried.apply();
     lanes->repaint();
 }
@@ -3529,7 +3611,7 @@ void EditView::spotSelection()
     if (e == nullptr) return;
 
     auto clips = getSelectedClips();
-    if (clips.isEmpty())
+    if (clips.isEmpty() && ! video->hasSelection())
     {
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Colocar en TC"),
             T ("Selecciona primero un clip (clic sobre él)."));
@@ -3537,16 +3619,14 @@ void EditView::spotSelection()
     }
 
     // Referencia: el primer clip (inicio) o el que acaba más tarde (final). Varios clips se mueven juntos.
-    double first = clips[0]->getPosition().getStart().inSeconds(), last = clips[0]->getPosition().getEnd().inSeconds();
-    for (auto c : clips)
-    {
-        first = juce::jmin (first, c->getPosition().getStart().inSeconds());
-        last = juce::jmax (last, c->getPosition().getEnd().inSeconds());
-    }
+    clearTimeSelection();
+    const auto bounds = selectionBounds();
+    const double first = bounds.start, last = bounds.end;
+    const int count = clips.size() + video->selected().size();
 
     auto* w = new juce::AlertWindow (T ("Colocar en TC"),
-                                     clips.size() == 1 ? T ("Escribe el TC donde quieres el clip (") + T (SessionTc::rate (*e).name) + ")."
-                                                       : T ("Escribe el TC. Los ") + juce::String (clips.size())
+                                     count == 1 ? T ("Escribe el TC donde quieres el clip (") + T (SessionTc::rate (*e).name) + ")."
+                                                       : T ("Escribe el TC. Los ") + juce::String (count)
                                                          + T (" clips seleccionados se mueven juntos."),
                                      juce::MessageBoxIconType::NoIcon);
     w->addTextEditor ("tc", SessionTc::format (*e, first), "TC");
@@ -3565,7 +3645,7 @@ void EditView::spotSelection()
     juce::Array<te::AudioClipBase::Ptr> keep;
     for (auto c : clips) keep.add (c);
 
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, keep, first, last] (int result)
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, keep, first, last, withVideo = video->hasSelection()] (int result)
     {
         auto ed = ctx.edit();
         if (result != 1 || ed == nullptr) return;
@@ -3582,8 +3662,7 @@ void EditView::spotSelection()
 
         const double delta = *t - (atEnd ? last : first);
 
-        for (auto& c : keep)
-            if (c->getPosition().getStart().inSeconds() + delta < -1.0e-9)
+        if (first + delta < -1.0e-9)
             {
                 juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Colocar en TC"),
                     T ("El clip empezaría antes del inicio de la sesión (") + SessionTc::startText (*ed) + T ("). No se ha movido."));
@@ -3597,6 +3676,12 @@ void EditView::spotSelection()
 
         for (auto& c : keep)
             c->setStart (c->getPosition().getStart() + te::TimeDuration::fromSeconds (delta), false, true);
+
+        if (withVideo)
+        {
+            video->beginCarry();
+            video->carryBy (delta);
+        }
 
         carried.apply();
 
@@ -3660,7 +3745,7 @@ void EditView::loopToSelection()
     auto e = ctx.edit();
     if (e == nullptr) return;
 
-    if (getSelectedClips().isEmpty() && ! hasTimeSelection())
+    if (getSelectedClips().isEmpty() && ! hasTimeSelection() && ! video->hasSelection())
     {
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Ciclo a la selección"),
             T ("Selecciona un tramo o uno o varios clips (Mayús o Ctrl + clic para añadir más)."));

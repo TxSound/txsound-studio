@@ -45,6 +45,13 @@ Grabar
 - Recuperar: convierte en clip lo último que ha entrado, aunque no estuvieras grabando.
   La duración (1 a 10 minutos) se elige en Archivo > Ajustes > Audio.
 
+Vídeo
+-----
+- Archivo > Importar vídeo, o suéltalo en la Edición. Sus clips van en la pista de vídeo, encima de
+  las de audio, y se mueven y recortan igual. Puede haber varios: versiones de la pieza, por ejemplo.
+- Ventana de vídeo: en cualquier monitor y a pantalla completa.
+- Botón TC de la pista de vídeo: timecode sobre la imagen (clic derecho para elegir cuál y dónde).
+
 Editar
 ------
 - Arrastra un clip para moverlo, sus bordes para recortarlo y sus esquinas superiores para los

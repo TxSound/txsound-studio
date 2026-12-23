@@ -410,7 +410,8 @@ int pruebasAaf (const juce::File& ejemplosDeLibAAF)
         Aaf::locate (d, dir);
         auto e = te::createEmptyEdit (engine, dir.getChildFile ("Video.txstudio"));
         Aaf::apply (*e, d, {}, { 5.0, false, true, true });
-        ver (Video::file (*e) == v && std::abs (Video::start (*e) - 7.0) < 1.0e-9, "el video se busca igual y va a su sitio");
+        const auto cv = Video::clips (*e);
+        ver (cv.size() == 1 && Video::fileOf (*e, cv[0]) == v && std::abs (cv[0].start() - 7.0) < 1.0e-9, "el video se busca igual y va a su sitio");
     }
 
     dir.deleteRecursively();
