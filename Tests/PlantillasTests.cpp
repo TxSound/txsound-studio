@@ -1,5 +1,6 @@
 // Pruebas de las plantillas de sesion (0.19.0): pistas, grupos, carpetas, envios y ducking listo para usar.
 #include "Tarjeta.h"
+#include "engine/Basics.h"
 #include "engine/ClipGain.h"
 #include "engine/Exporter.h"
 #include "engine/Folders.h"
@@ -18,6 +19,7 @@ int pruebasPlantillas()
     te::Engine engine ("TxSound Studio Pruebas Plantillas", std::make_unique<UiPruebas>(), std::make_unique<MotorPruebas>());
     engine.getPluginManager().createBuiltInType<ClipGainPlugin>();
     engine.getPluginManager().createBuiltInType<MeterTapPlugin>();
+    Basics::install (engine.getPluginManager());
     auto& conocidos = engine.getPluginManager().knownPluginList;
     conocidos.clear();
     auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (juce::String ("txstudio-pruebas-plantillas") + "-" + juce::Uuid().toString());
@@ -76,9 +78,9 @@ int pruebasPlantillas()
     {
         juce::String aviso;
         auto e = nueva ("mezcla", aviso);
-        auto r = pista (*e, "Reverb")->pluginList.getPluginsOfType<te::ReverbPlugin>().getFirst();
-        auto d = pista (*e, "Delay")->pluginList.getPluginsOfType<te::DelayPlugin>().getFirst();
-        ver (r != nullptr && r->getDry() == 0.0f && r->getWet() > 0.3f && d != nullptr && d->mixProportion->getCurrentValue() > 0.99f, "reverb y delay, solo la senal con efecto");
+        auto r = pista (*e, "Reverb")->pluginList.getPluginsOfType<BasicReverb>().getFirst();
+        auto d = pista (*e, "Delay")->pluginList.getPluginsOfType<BasicDelay>().getFirst();
+        ver (r != nullptr && r->get ("mix") == 100.0f && d != nullptr && d->get ("mix") == 100.0f, "reverb y delay, solo la senal con efecto");
         ver (Folders::contents (*pista (*e, "Batería")).size() == 3 && Folders::contents (*pista (*e, "Voces")).size() == 2, "bateria y voces, en sus carpetas");
     }
 

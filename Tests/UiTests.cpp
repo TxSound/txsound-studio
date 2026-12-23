@@ -25,6 +25,8 @@
 #include "ui/MarkerWindow.h"
 #include "ui/MeterStyle.h"
 #include "ui/PluginWindow.h"
+#include "ui/PluginPicker.h"
+#include "engine/Basics.h"
 #include "ui/TrackList.h"
 #include "ui/KeyMenu.h"
 #include "ui/ShortcutEditor.h"
@@ -628,13 +630,15 @@ int main (int argc, char** argv)
             ver (Folders::visibleTracks (e).size() == antes - 1 && ! sel.isSelected (inv->getClips().getFirst()) && ! vista->isTrackSelected (*inv), "ocultar la pista elegida: ni ella ni sus clips siguen elegidos");
             ver (cabecera->tracksButton().getButtonText() == "Pistas (1 oculta)", "el boton dice cuantas hay ocultas", cabecera->tracksButton().getButtonText());
 
-            orden (Cmd::trackList);
+            // La lista se cierra sola si otra aplicacion esta delante (JUCE lo mira cada 200 ms): se busca antes
+            commands.invokeDirectly (Cmd::trackList, false);
+            r.esperar (40);
             auto lista = [&]() -> TrackList* { for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;) if (auto t = buscar<TrackList> (*juce::Desktop::getInstance().getComponent (i))) return t; return nullptr; };
-            auto l = lista();
+            juce::Component::SafePointer<TrackList> l (lista());
             ver (l != nullptr, "se abre la lista de pistas");
             if (l != nullptr)
             {
-                ver (ids.contains (HelpCatalog::findTag (l)), "la lista de pistas tiene su ayuda");
+                ver (ids.contains (HelpCatalog::findTag (l.getComponent())), "la lista de pistas tiene su ayuda");
                 if (capturas != juce::File())
                 {
                     auto f = capturas.getChildFile ("53-lista-de-pistas.png");
@@ -643,7 +647,7 @@ int main (int argc, char** argv)
                     juce::PNGImageFormat().writeImageToStream (l->createComponentSnapshot (l->getLocalBounds()), o);
                 }
                 foto ("54-pista-oculta.png");
-                if (auto box = l->findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();
+                if (l != nullptr) if (auto box = l->findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();
                 r.esperar (300);
             }
 
@@ -1479,6 +1483,95 @@ int main (int argc, char** argv)
             e.getUndoManager().undo();
             r.esperar (300);
             ver (te::getAudioTracks (e).size() == antes, "y un deshacer las quita");
+        }
+
+        // --- Lista de plugins con buscador
+        {
+            juce::String elegido;
+            const auto uno = [&] (const char* nombre, const char* grupo) { return PluginPicker::Item { T (nombre), T (grupo), [&elegido, nombre] { elegido = T (nombre); }, {} }; };
+            PluginPicker lista ("Insert B", { uno ("TxSound DeNoise", "TxSound"), uno ("TxSound Ducker", "TxSound"), uno ("Compresor", "Básicos de Studio"), uno ("Ecualizador", "Básicos de Studio"),
+                                              uno ("Pro-C 2", "FabFilter"), uno ("Saturn 2", "FabFilter") }, [] {}, false);
+            ver (lista.shown().size() == 6, "lista de plugins: sin escribir nada salen todos", lista.shown().joinIntoString (", "));
+            lista.setFilter ("comp");
+            ver (lista.shown() == juce::StringArray ("Compresor"), "buscador: por parte del nombre", lista.shown().joinIntoString (", "));
+            lista.setFilter ("fabfil sat");
+            ver (lista.shown() == juce::StringArray ("Saturn 2"), "buscador: fabricante y nombre a la vez", lista.shown().joinIntoString (", "));
+            lista.setFilter ("BASICOS");
+            ver (lista.shown().size() == 2, "buscador: sin tildes ni mayusculas", lista.shown().joinIntoString (", "));
+            lista.setFilter ("no existe");
+            ver (lista.shown().isEmpty(), "buscador: si no hay nada, lista vacia");
+            lista.setFilter ("duck");
+            lista.chooseSelected();
+            r.esperar (150);
+            ver (elegido == "TxSound Ducker", "Intro pone el primero que coincide", elegido);
+        }
+
+        // --- Plugins basicos: ventanas propias, varias a la vez y sin taparse
+        {
+            std::vector<te::Plugin::Ptr> puestos;
+            std::vector<std::unique_ptr<PluginWindow>> ventanas;
+            juce::StringArray sinEditor, tapadas, fuera, sinCurva, vivas;
+            const int abiertas = PluginWindow::numOpen();
+
+            for (auto info : Basics::all())
+            {
+                auto p = Basics::create (e, info->type);
+                if (p == nullptr) { sinEditor.add (info->name); continue; }
+                TrackHelpers::insertPluginAt (mus->pluginList, p, (int) puestos.size(), false);
+                puestos.push_back (p);
+                r.esperar (100);
+                ventanas.push_back (std::make_unique<PluginWindow> (*p));
+                ventanas.back()->show();        // como al abrirla en la mesa
+                r.esperar (250);
+                auto ed = ventanas.back()->getEditor();
+                if (ed == nullptr || ed->getWidth() < 300) sinEditor.add (T (info->name));
+
+                // La grafica tiene que ensenar su curva: puntos de color vivo en la parte de arriba
+                if (ed != nullptr)
+                {
+                    const auto foto = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+                    std::set<int> columnas;
+                    for (int x = 14; x < foto.getWidth() - 14; ++x)
+                        for (int y = 62; y < 236; ++y)
+                            if (const auto c = foto.getPixelAt (x, y); c.getBrightness() > 0.45f && c.getSaturation() > 0.35f) { columnas.insert (x); break; }
+                    vivas.add (T (info->name) + " " + juce::String ((int) columnas.size()));
+                    if (columnas.size() < 12) sinCurva.add (T (info->name));
+                }
+
+                if (capturas != juce::File() && ed != nullptr)
+                {
+                    auto f = capturas.getChildFile (juce::String ("40-basico-") + info->type + ".png");
+                    f.deleteFile();
+                    juce::FileOutputStream o (f);
+                    juce::PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds()), o);
+                }
+            }
+
+            const auto pantalla = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
+            for (size_t i = 0; i < ventanas.size(); ++i)
+            {
+                if (! pantalla.expanded (8).contains (ventanas[i]->getBounds().getPosition())) fuera.add (juce::String (i));
+                for (size_t k = 0; k < i; ++k)
+                    if (ventanas[i]->getPosition().getDistanceFrom (ventanas[k]->getPosition()) < 24) tapadas.add (juce::String (k) + "-" + juce::String (i));
+            }
+            ver (ventanas.size() == 6 && sinEditor.isEmpty(), "los seis plugins basicos tienen ventana propia", sinEditor.joinIntoString (", "));
+            ver (sinCurva.isEmpty(), "y cada uno ensena su curva", vivas.joinIntoString (", "));
+            ver (PluginWindow::numOpen() == abiertas + 6, "seis ventanas de plugins abiertas a la vez", juce::String (PluginWindow::numOpen()));
+            ver (tapadas.isEmpty() && fuera.isEmpty(), "ninguna sale justo encima de otra ni fuera de la pantalla", tapadas.joinIntoString (" ") + " | " + fuera.joinIntoString (" "));
+            PluginWindow::bringAllToFront();
+            r.esperar (100);
+            ventanas.clear();
+            ver (PluginWindow::numOpen() == abiertas, "y al cerrarlas no queda ninguna");
+            for (auto& p : puestos) p->removeFromParent();
+            r.esperar (100);
+        }
+
+        // --- Sitio libre para una ventana
+        {
+            const juce::Rectangle<int> sitio (0, 0, 1920, 1040);
+            const auto p = PluginWindow::freeSpot (sitio, { 100, 100 }, 500, 400, juce::Array<juce::Rectangle<int>> (juce::Rectangle<int> (90, 90, 600, 400)));
+            ver (! juce::Rectangle<int> (p.x, p.y, 500, 400).intersects (juce::Rectangle<int> (90, 90, 600, 400)) && sitio.contains (juce::Rectangle<int> (p.x, p.y, 500, 400)), "una ventana nueva sale al lado de la que hay", p.toString());
+            ver (PluginWindow::freeSpot (sitio, { 100, 100 }, 500, 400, {}) == juce::Point<int> (100, 100), "y si no hay otra, donde estaba");
         }
 
         // --- Ventana de un plugin con llave (Ducker, si esta instalado)

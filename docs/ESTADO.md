@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 23 dic 2026 · Versión en curso: **0.39.0** (rama `a5-antes-de-grabar`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 23 dic 2026 · Versión en curso: **0.40.0** (rama `a6-plugins`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda A (notas de la prueba de Chema): qué probar
 
@@ -11,6 +11,7 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
 - **0.37.0, pistas.** Ocultar pistas (clic derecho en la cabecera) y volver a verlas con el botón «Pistas», arriba a la izquierda. La pista de marcadores está siempre a la vista: doble clic en ella crea uno. Importar un archivo con una pista elegida: va a esa pista, en el cursor. Con varios archivos, pregunta.
 - **0.38.0, TC.** Un clic en el contador, escribir a dónde ir e Intro: el TC entero o solo minutos y segundos (1:30). Importar un AAF cambiando el TC de inicio. Además, corrige un fallo raro que podía congelar Studio al parar una grabación: conviene no grabar ya con versiones anteriores.
 - **0.39.0, lo que sonó antes de grabar.** Con la pista armada, hablar unos segundos, pulsar Grabar, seguir y parar. Después, tirar del borde izquierdo del clip: tiene que aparecer lo de antes, sin corte en la unión. Probarlo parado, reproduciendo y con pinchazo. Solo se ha probado con una tarjeta simulada. Además, al entrar a grabar mientras se reproduce, a veces se perdía el primer bloque de audio (unos 10 ms) y la toma quedaba adelantada eso mismo: corregido.
+- **0.40.0, plugins.** Pulsar un insert y escribir parte del nombre de un plugin. Abrir tres o cuatro ventanas de plugins y trabajar con ellas y con el mezclador a la vez. Probar los seis básicos nuevos (Ecualizador, Compresor, Reverb, Delay, Chorus y Phaser) con voz y con música: cómo suenan y si se entiende cada control. Abrir una sesión anterior con básicos: tiene que sonar igual que antes.
 
 ## Tanda del 23 dic 2026: qué probar
 
@@ -138,6 +139,13 @@ herramientas/              compilar-studio.ps1 (compilación local + instalador)
 ```
 
 ## Versiones
+
+### 0.40.0 — Plugins: buscador, varias ventanas y básicos nuevos (rama `a6-plugins`, 23 dic 2026)
+
+- **Buscador en los inserts:** al pulsar un insert se abre una lista con un campo para escribir parte del nombre o del fabricante (sin tildes ni mayúsculas). Flechas e Intro, o clic. Primero salen los TxSound, después los básicos de Studio y luego el resto, por fabricante. Al cambiar un plugin por otro, el de antes no se quita hasta que se elige el nuevo.
+- **Varias ventanas de plugins a la vez:** cada una sale en un sitio libre, al lado de las que ya hay, y quedan por delante de Studio al volver a hacer clic en el mezclador o en la línea de tiempo. «Ventana > Cerrar las ventanas de plugins» las cierra todas.
+- **Básicos nuevos, con sonido propio y el aspecto TxSound:** Ecualizador (cortes, dos estantes y tres bandas, con la curva y el espectro), Compresor (curva, reducción, llave, mezcla en paralelo), Reverb (habitación, sala y placa), Delay (al tempo, ping-pong, cinta), Chorus y Phaser. Llevan preajustes y ayuda en cada control, y todos los controles se automatizan.
+- **Las sesiones anteriores no cambian:** los básicos de antes siguen cargando y sonando igual dentro de ellas; solo dejan de salir en la lista. Las plantillas nuevas usan la Reverb y el Delay nuevos.
 
 ### 0.39.0 — Lo que sonó antes de grabar (rama `a5-antes-de-grabar`, 23 dic 2026)
 

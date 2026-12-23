@@ -1,4 +1,6 @@
 #include "MixerView.h"
+#include "PluginPicker.h"
+#include "engine/Basics.h"
 #include "LevelMeter.h"
 #include "MeterStyle.h"
 #include "engine/TrackHelpers.h"
@@ -166,7 +168,7 @@ namespace
 
             if (plugin == nullptr)
             {
-                MixerView::showPluginMenu (ctx, *list, index, isMaster, onScan);
+                MixerView::showPluginMenu (ctx, *this, *list, index, isMaster, onScan);
                 return;
             }
 
@@ -185,13 +187,14 @@ namespace
 
                 m.addItem (T ("Cambiar plugin…"), [this, p]
                 {
-                    auto l = list;
-                    auto slot = index;
-                    p->removeFromParent();
-                    MixerView::showPluginMenu (ctx, *l, slot, isMaster, onScan);
+                    if (list != nullptr) MixerView::showPluginMenu (ctx, *this, *list, index, isMaster, onScan, nullptr, p);
                 });
                 m.addSeparator();
-                m.addItem (T ("Quitar"), [p] { p->removeFromParent(); });
+                m.addItem (T ("Quitar"), [p]
+                {
+                    p->edit.getUndoManager().beginNewTransaction (T ("Quitar plugin"));
+                    p->removeFromParent();
+                });
                 m.showMenuAsync ({});
                 return;
             }
@@ -466,9 +469,9 @@ namespace
 //==============================================================================
 //  Selector de plugins
 //==============================================================================
-void MixerView::showPluginMenu (AppContext& ctx, te::PluginList& list, int slot, bool isMaster,
+void MixerView::showPluginMenu (AppContext& ctx, juce::Component& target, te::PluginList& list, int slot, bool isMaster,
                                 std::function<void()> onScanRequested,
-                                te::AudioTrack* instrumentTrack)
+                                te::AudioTrack* instrumentTrack, te::Plugin::Ptr replace)
 {
     auto e = ctx.edit();
 
@@ -485,13 +488,19 @@ void MixerView::showPluginMenu (AppContext& ctx, te::PluginList& list, int slot,
 
     te::Track::Ptr instrTrack (instrumentTrack);
 
-    auto insert = [&ctx, listPtr = &list, slot, isMaster, instrTrack] (te::Plugin::Ptr p)
+    // La lista de plugins es de la pista: mientras se elige, no puede desaparecer
+    te::Track::Ptr owner (list.getOwnerTrack());
+
+    auto insert = [&ctx, session = e, owner, replace, listPtr = &list, slot, isMaster, instrTrack] (te::Plugin::Ptr p)
     {
-        if (p == nullptr)
+        if (p == nullptr || ctx.edit() != session)
             return;
 
         if (auto ed = ctx.edit())
             ed->getUndoManager().beginNewTransaction (instrTrack != nullptr ? "Elegir instrumento" : "Insertar plugin");
+
+        if (replace != nullptr)
+            replace->removeFromParent();
 
         if (instrTrack != nullptr)
             TrackHelpers::setInstrument (*dynamic_cast<te::AudioTrack*> (instrTrack.get()), p);
@@ -501,90 +510,42 @@ void MixerView::showPluginMenu (AppContext& ctx, te::PluginList& list, int slot,
         p->showWindowExplicitly();
     };
 
-    juce::PopupMenu menu;
-    juce::PopupMenu txsound, internal;
-    std::map<juce::String, juce::PopupMenu> byMaker;
-
-    juce::PopupMenu instruments;
-    std::map<juce::String, juce::PopupMenu> instrByMaker;
+    std::vector<PluginPicker::Item> txsound, basics, others;
 
     for (auto& d : types)
     {
         if (d.isInstrument && instrumentTrack == nullptr)
             continue;
 
-        auto item = [d, insert, &ctx]
+        const bool own = d.manufacturerName.containsIgnoreCase ("TxSound") || d.name.startsWithIgnoreCase ("TxSound");
+        const auto maker = d.manufacturerName.isEmpty() ? T ("(Sin fabricante)") : d.manufacturerName;
+
+        (own ? txsound : others).push_back ({ d.name, own ? juce::String ("TxSound") : instrumentTrack != nullptr && d.isInstrument ? maker + "  ·  instrumentos" : maker, [d, insert, &ctx]
         {
             if (auto ed = ctx.edit())
                 insert (ed->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d));
-        };
-
-        if (d.manufacturerName.containsIgnoreCase ("TxSound") || d.name.startsWithIgnoreCase ("TxSound"))
-            txsound.addItem (d.name, item);
-        else if (d.isInstrument)
-            instrByMaker[d.manufacturerName.isEmpty() ? T ("(Sin fabricante)") : d.manufacturerName].addItem (d.name, item);
-        else
-            byMaker[d.manufacturerName.isEmpty() ? T ("(Sin fabricante)") : d.manufacturerName].addItem (d.name, item);
-    }
-
-    auto addInternal = [&] (const juce::String& name, const char* xmlType)
-    {
-        internal.addItem (name, [insert, &ctx, xmlType, name]
-        {
-            juce::PluginDescription d;
-            d.name = name;
-            d.pluginFormatName = te::PluginManager::builtInPluginFormatName;
-            d.fileOrIdentifier = xmlType;
-
-            if (auto ed = ctx.edit())
-                insert (ed->getPluginCache().createNewPlugin (xmlType, d));
-        });
-    };
-
-    addInternal (T ("Ecualizador (4 bandas)"), te::EqualiserPlugin::xmlTypeName);
-    addInternal (T ("Compresor"), te::CompressorPlugin::xmlTypeName);
-    addInternal (T ("Reverb"), te::ReverbPlugin::xmlTypeName);
-    addInternal (T ("Delay"), te::DelayPlugin::xmlTypeName);
-    addInternal (T ("Chorus"), te::ChorusPlugin::xmlTypeName);
-    addInternal (T ("Phaser"), te::PhaserPlugin::xmlTypeName);
-
-    menu.addSectionHeader (instrumentTrack != nullptr ? T ("Instrumento")
-                                                      : T ("Insert ") + juce::String::charToString ((juce::juce_wchar) ('A' + slot)));
-
-    if (txsound.getNumItems() > 0)
-        menu.addSubMenu ("TxSound", txsound);
-
-    if (! instrByMaker.empty())
-    {
-        juce::PopupMenu inst;
-
-        for (auto& [maker, sub] : instrByMaker)
-            inst.addSubMenu (maker, sub);
-
-        menu.addSubMenu (T ("Instrumentos VST3"), inst);
-    }
-
-    if (! byMaker.empty())
-    {
-        juce::PopupMenu vst3;
-
-        for (auto& [maker, sub] : byMaker)
-            vst3.addSubMenu (maker, sub);
-
-        menu.addSubMenu (instrumentTrack != nullptr ? T ("Otros plugins VST3") : "VST3", vst3);
+        }, d.descriptiveName });
     }
 
     if (instrumentTrack == nullptr)
-        menu.addSubMenu (T ("Básicos (incluidos)"), internal);
+        for (auto info : Basics::all())
+            basics.push_back ({ juce::String::fromUTF8 (info->name), T ("Básicos de Studio"), [info, insert, &ctx]
+            {
+                if (auto ed = ctx.edit())
+                    insert (Basics::create (*ed, info->type));
+            }, juce::String::fromUTF8 (info->help) });
 
-    menu.addSeparator();
+    // En una pista de instrumento, primero los instrumentos
+    if (instrumentTrack != nullptr)
+        std::stable_partition (others.begin(), others.end(), [] (const PluginPicker::Item& i) { return i.group.endsWith ("instrumentos"); });
 
-    if (types.isEmpty())
-        menu.addItem (T ("Aún no hay plugins VST3: buscar plugins…"), [onScanRequested] { if (onScanRequested) onScanRequested(); });
-    else
-        menu.addItem (T ("Buscar plugins nuevos…"), [onScanRequested] { if (onScanRequested) onScanRequested(); });
+    auto all = std::move (txsound);
+    all.insert (all.end(), basics.begin(), basics.end());
+    all.insert (all.end(), others.begin(), others.end());
 
-    menu.showMenuAsync ({});
+    PluginPicker::show (ctx, target, instrumentTrack != nullptr ? T ("Elegir instrumento")
+                                                                : T ("Insert ") + juce::String::charToString ((juce::juce_wchar) ('A' + slot)),
+                        std::move (all), std::move (onScanRequested), types.isEmpty());
 }
 
 //==============================================================================
@@ -822,7 +783,7 @@ private:
 
         if (instr == nullptr)
         {
-            MixerView::showPluginMenu (ctx, track->pluginList, 0, false, scanCallback, track.get());
+            MixerView::showPluginMenu (ctx, instrumentButton, track->pluginList, 0, false, scanCallback, track.get());
             return;
         }
 
@@ -833,7 +794,7 @@ private:
         m.addItem (p->isEnabled() ? T ("Bypass (desactivar)") : T ("Activar"), [p] { p->setEnabled (! p->isEnabled()); });
         m.addItem (T ("Cambiar instrumento…"), [this]
         {
-            MixerView::showPluginMenu (ctx, track->pluginList, 0, false, scanCallback, track.get());
+            MixerView::showPluginMenu (ctx, instrumentButton, track->pluginList, 0, false, scanCallback, track.get());
         });
         m.addSeparator();
         m.addItem (T ("Quitar"), [p] { p->removeFromParent(); });

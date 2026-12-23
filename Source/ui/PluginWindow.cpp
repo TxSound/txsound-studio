@@ -1,5 +1,6 @@
 #include "PluginWindow.h"
 #include "KeyMenu.h"
+#include "BasicEditor.h"
 
 namespace txs
 {
@@ -91,7 +92,26 @@ PluginWindow::PluginWindow (te::Plugin& p)
         setName (track->getName() + "  |  " + p.getName());
 
     recreateEditor();
-    setBoundsConstrained (getLocalBounds() + plugin.windowState->choosePositionForPluginWindow());
+    {
+        const auto wanted = plugin.windowState->choosePositionForPluginWindow();
+        juce::Array<juce::Rectangle<int>> others;
+
+        for (auto w : windows())
+            if (w->isVisible())
+                others.add (w->getBounds());
+
+        // Movida antes por el usuario: donde la dejo, salvo que ahora haya otra justo ahi
+        bool same = false;
+        for (auto& o : others) same = same || o.getPosition().getDistanceFrom (wanted) < 24;
+
+        auto position = wanted;
+
+        if (! plugin.windowState->lastWindowBounds || same)
+            if (auto display = juce::Desktop::getInstance().getDisplays().getDisplayForPoint (wanted))
+                position = freeSpot (display->userArea, wanted, getWidth(), getHeight() + 32, others);
+
+        setBoundsConstrained (getLocalBounds() + position);
+    }
 
    #if JUCE_LINUX
     setAlwaysOnTop (true);
@@ -99,11 +119,69 @@ PluginWindow::PluginWindow (te::Plugin& p)
    #endif
 
     updateStoredBounds = true;
+    windows().add (this);
+}
+
+juce::Array<PluginWindow*>& PluginWindow::windows()     { static juce::Array<PluginWindow*> w; return w; }
+int PluginWindow::numOpen()                             { return windows().size(); }
+
+void PluginWindow::bringAllToFront()
+{
+    for (auto w : windows())
+        if (w->isVisible() && ! w->isMinimised())
+            w->toFront (false);
+}
+
+void PluginWindow::closeAll()
+{
+    for (auto w : juce::Array<PluginWindow*> (windows()))
+        w->userTriedToCloseWindow();
+}
+
+juce::Point<int> PluginWindow::freeSpot (juce::Rectangle<int> screen, juce::Point<int> preferred, int w, int h, const juce::Array<juce::Rectangle<int>>& others)
+{
+    const auto isFree = [&] (juce::Rectangle<int> r)
+    {
+        for (auto& o : others)
+            if (o.expanded (4).intersects (r))
+                return false;
+
+        return screen.contains (r);
+    };
+
+    if (isFree ({ preferred.x, preferred.y, w, h }))
+        return preferred;
+
+    juce::Point<int> best;
+    double nearest = 1.0e9;
+
+    // Al lado, encima o debajo de alguna de las que hay
+    for (auto& o : others)
+        for (auto p : { juce::Point<int> (o.getRight() + 12, o.getY()), { o.getX() - w - 12, o.getY() }, { o.getX(), o.getBottom() + 12 }, { o.getX(), o.getY() - h - 12 } })
+            if (isFree ({ p.x, p.y, w, h }))
+                if (const double d = p.getDistanceFrom (preferred); d < nearest) { nearest = d; best = p; }
+
+    if (nearest < 1.0e9)
+        return best;
+
+    auto p = preferred;
+
+    for (int i = 0; i < 40; ++i)
+    {
+        bool taken = false;
+        for (auto& o : others) taken = taken || o.getPosition().getDistanceFrom (p) < 24;
+        if (! taken) break;
+        p += juce::Point<int> (32, 32);
+        if (p.y + h / 2 > screen.getBottom() || p.x + w / 2 > screen.getRight()) p = screen.getPosition() + juce::Point<int> (40 + 16 * i, 40);
+    }
+
+    return p;
 }
 
 PluginWindow::~PluginWindow()
 {
     updateStoredBounds = false;
+    windows().removeFirstMatchingValue (this);
     plugin.edit.flushPluginStateIfNeeded (plugin);
     setEditor (nullptr);
 }
@@ -240,6 +318,9 @@ void PluginWindow::recreateEditor()
     setEditor (nullptr);
 
     auto ed = plugin.createEditor();
+
+    if (auto basic = dynamic_cast<BasicPlugin*> (&plugin))
+        ed = createBasicEditor (*basic);
 
     if (ed == nullptr && dynamic_cast<te::ExternalPlugin*> (&plugin) == nullptr)
         ed = std::make_unique<GenericEditor> (plugin);

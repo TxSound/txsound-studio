@@ -100,6 +100,9 @@ Mezcla
 - Cada pista tiene 5 inserts, 4 envíos y su salida: el master, un grupo o un par de salidas de
   la interfaz. Lo que formaría un bucle sale marcado "(bucle)" y no se permite.
 - Solo: clic deja solo esa pista; Mayús + clic suma pistas; Ctrl + clic, solo safe.
+- Plugins: pulsa un hueco de insert y escribe parte del nombre o del fabricante. Los básicos de Studio
+  (Ecualizador, Compresor, Reverb, Delay, Chorus y Phaser) van incluidos.
+- Puedes tener varias ventanas de plugins abiertas a la vez. Ventana > Cerrar las ventanas de plugins.
 - Llave (sidechain): clic derecho en el insert o el botón de la ventana del plugin. Puede ser una
   pista, un grupo o un bus de llave con varias pistas, que no suena ("Solo llave").
 - Automatización: lectura, toque, enganche y escritura, para volumen, panorama, mute, envíos y

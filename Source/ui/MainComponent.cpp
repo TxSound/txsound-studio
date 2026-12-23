@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "PluginWindow.h"
 #include "VideoImport.h"
 #include "AafImportPanel.h"
 #include "engine/Normalize.h"
@@ -560,7 +561,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::monitorDim, Cmd::monitorMono, Cmd::monitorMute,
                   Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo, Cmd::importAaf, Cmd::talkback, Cmd::videoToConnect, Cmd::videoTrack,
                   Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd,
-                  Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks });
+                  Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -579,6 +580,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::saveSession:     set (T ("Guardar sesión"), "Archivo"); break;
         case Cmd::closeSession:    set (T ("Cerrar sesión"), "Archivo"); break;
         case Cmd::importAudio:     set (T ("Importar audio en la pista elegida…"), "Archivo"); break;
+        case Cmd::closePluginWindows: set (T ("Cerrar las ventanas de plugins"), "Ventana"); break;
         case Cmd::importToNewTracks: set (T ("Importar audio en pistas nuevas…"), "Archivo"); break;
         case Cmd::trackList:       set (T ("Lista de pistas (ver y ocultar)…"), "Pista"); break;
         case Cmd::hideTracks:      set (T ("Ocultar las pistas elegidas"), "Pista"); break;
@@ -742,6 +744,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::saveSession:      studio.saveSession(); return true;
         case Cmd::closeSession:     studio.closeSession(); return true;
         case Cmd::importAudio:      editView.importAudio(); return true;
+        case Cmd::closePluginWindows: PluginWindow::closeAll(); return true;
         case Cmd::importToNewTracks: editView.importAudio (true); return true;
         case Cmd::importVideo:      importVideo(); return true;
         case Cmd::importAaf:        importAaf(); return true;
@@ -1049,7 +1052,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addItem (T ("Ajustes del talkback…"), [this] { TalkbackPanel::show (ctx); });
             break;
         case 5:
-            add (Cmd::toggleMixer); add (Cmd::mixerWindow);
+            add (Cmd::toggleMixer); add (Cmd::mixerWindow); add (Cmd::closePluginWindows);
             add (Cmd::videoTrack); add (Cmd::videoWindow); add (Cmd::videoTimecode); add (Cmd::videoToConnect);
             m.addSeparator();
             UiScale::addToMenu (m, ctx);

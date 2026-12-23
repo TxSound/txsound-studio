@@ -34,6 +34,7 @@ public:
     std::function<void()> onClose;
 
     void closeButtonPressed() override  { saveState(); if (onClose) onClose(); }
+    void activeWindowStatusChanged() override;
     void moved() override               { DocumentWindow::moved();   saveState(); }
     void resized() override             { DocumentWindow::resized(); saveState(); }
 

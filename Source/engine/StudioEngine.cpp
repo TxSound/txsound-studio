@@ -8,6 +8,7 @@
 #include "ClipGain.h"
 #include "VideoFile.h"
 #include "ui/PluginWindow.h"
+#include "Basics.h"
 #include "ui/Text.h"
 
 using tx::T;
@@ -173,6 +174,7 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
     Monitor::load (*engine);
     engine->getPluginManager().createBuiltInType<ClipGainPlugin>();
     engine->getPluginManager().createBuiltInType<AutoMutePlugin>();
+    Basics::install (engine->getPluginManager());
     Solo::install();
     selectionManager = std::make_unique<te::SelectionManager> (*engine);
 

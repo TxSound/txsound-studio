@@ -3,6 +3,7 @@
 #include "Folders.h"
 #include "Routing.h"
 #include "Sidechain.h"
+#include "Basics.h"
 #include "SessionTimecode.h"
 #include "ui/Text.h"
 
@@ -23,8 +24,8 @@ namespace col
 const std::vector<Template>& getAll()
 {
     using enum Type;
-    const auto reverb = te::ReverbPlugin::xmlTypeName;
-    const auto delay = te::DelayPlugin::xmlTypeName;
+    const auto reverb = BasicReverb::xmlTypeName;
+    const auto delay = BasicDelay::xmlTypeName;
 
     static const std::vector<Template> all
     {
@@ -206,15 +207,9 @@ juce::String apply (te::Edit& edit, const juce::String& id)
             {
                 TrackHelpers::insertPluginAt (track->pluginList, plugin, 0, false);
 
-                // Por envio: solo la senal con efecto; la directa ya suena en la pista
-                if (auto r = dynamic_cast<te::ReverbPlugin*> (plugin.get()))
-                {
-                    r->setDry (0.0f);
-                    r->setWet (1.0f / 3.0f);        // juce::Reverb multiplica por 3: esto es 0 dB
-                }
-
-                if (auto r = dynamic_cast<te::DelayPlugin*> (plugin.get()))
-                    r->mixProportion->setParameter (1.0f, juce::dontSendNotification);
+                // Por envio: solo la senal con efecto; la directa ya suena en la pista. El ultimo ajuste es el de las pistas FX
+                if (auto b = dynamic_cast<BasicPlugin*> (plugin.get()))
+                    b->apply (b->info().presets.back());
             }
     }
 

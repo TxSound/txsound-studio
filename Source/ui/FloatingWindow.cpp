@@ -1,4 +1,5 @@
 #include "FloatingWindow.h"
+#include "PluginWindow.h"
 
 namespace txs
 {
@@ -22,6 +23,12 @@ FloatingWindow::~FloatingWindow()
 {
     removeKeyListener (commands.getKeyMappings());
     clearContentComponent();
+}
+
+void FloatingWindow::activeWindowStatusChanged()
+{
+    DocumentWindow::activeWindowStatusChanged();
+    if (isActiveWindow()) PluginWindow::bringAllToFront();
 }
 
 void FloatingWindow::setView (juce::Component* c)

@@ -22,6 +22,7 @@ void crearDemo (const juce::File&);
 int pruebasVideo();                                      // VideoTests.cpp (S3)
 int pruebasAaf (const juce::File& ejemplosDeLibAAF);     // AafTests.cpp (S4)
 void pruebasTalkback();                                  // TalkTests.cpp (S5)
+void pruebasBasicos();                                   // BasicosTests.cpp (0.40)
 int probarAaf (const juce::File& aaf, const juce::File& medios);
 void pruebasVoz (const juce::String& archivo);
 void pruebasRepara();
@@ -726,6 +727,9 @@ int main (int argc, char** argv)
 
     if (que.isEmpty() || que == "voz")
         pruebasVoz (argc > 2 ? juce::String::fromUTF8 (argv[2]) : juce::String());
+
+    if (que.isEmpty() || que == "basicos")
+        pruebasBasicos();
 
     if (que.isEmpty() || que == "tarjetas")
     {

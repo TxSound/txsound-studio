@@ -6,6 +6,7 @@
 #include "engine/StudioEngine.h"
 #include "ui/MainComponent.h"
 #include "ui/FloatingWindow.h"
+#include "ui/PluginWindow.h"
 #include "ui/UiScale.h"
 
 namespace txs
@@ -47,6 +48,12 @@ public:
     void closeButtonPressed() override
     {
         juce::JUCEApplication::getInstance()->systemRequestedQuit();
+    }
+
+    void activeWindowStatusChanged() override
+    {
+        DocumentWindow::activeWindowStatusChanged();
+        if (isActiveWindow()) PluginWindow::bringAllToFront();
     }
 
     void moved() override    { DocumentWindow::moved();   if (restored) FloatingWindow::saveState (*this, props, "main"); }

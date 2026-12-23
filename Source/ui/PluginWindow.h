@@ -17,6 +17,15 @@ public:
     static std::unique_ptr<juce::Component> create (te::Plugin&);
 
     void show();
+
+    /** Las ventanas de plugins abiertas, delante de las de Studio: al hacer clic en el mezclador no se quedan detras.
+        Lo llaman las ventanas de Studio al pasar a ser la activa. */
+    static void bringAllToFront();
+    static int numOpen();
+    static void closeAll();
+
+    /** Un sitio libre en la pantalla para una ventana de ese tamano, sin tapar las que ya hay; si no cabe, en cascada. */
+    static juce::Point<int> freeSpot (juce::Rectangle<int> screen, juce::Point<int> preferred, int w, int h, const juce::Array<juce::Rectangle<int>>& others);
     void setEditor (std::unique_ptr<te::Plugin::EditorComponent>);
     te::Plugin::EditorComponent* getEditor() const      { return editor.get(); }
     void recreateEditor();
@@ -28,6 +37,7 @@ private:
     void closeButtonPressed() override                  { userTriedToCloseWindow(); }
     float getDesktopScaleFactor() const override        { return 1.0f; }
 
+    static juce::Array<PluginWindow*>& windows();
     struct KeyFrame;                            // barra con la llave (sidechain) encima del editor
 
     std::unique_ptr<te::Plugin::EditorComponent> editor;

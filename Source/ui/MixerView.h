@@ -21,10 +21,11 @@ public:
     void resized() override;
     void paint (juce::Graphics&) override;
 
-    /** Abre el selector de plugins y lo inserta en la posicion indicada. */
-    static void showPluginMenu (AppContext&, te::PluginList&, int slot, bool isMaster,
+    /** Abre la lista de plugins, con buscador, y pone el elegido en la posicion indicada. «replace»: el que habia, que
+        solo se quita al elegir otro. */
+    static void showPluginMenu (AppContext&, juce::Component& target, te::PluginList&, int slot, bool isMaster,
                                 std::function<void()> onScanRequested,
-                                te::AudioTrack* instrumentTrack = nullptr);
+                                te::AudioTrack* instrumentTrack = nullptr, te::Plugin::Ptr replace = {});
 
     std::function<void()> onScanPluginsRequested;
 
