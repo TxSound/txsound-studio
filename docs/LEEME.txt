@@ -9,8 +9,8 @@ Primeros pasos
 1. Abre "TxSound Studio" desde el menú Inicio, o haz doble clic en una sesión (.txstudio).
 2. Archivo > Ajustes > Audio: elige tu interfaz (ASIO si la tiene) y el tamaño de búfer.
    En la misma pestaña decides qué entradas son pares estéreo.
-3. Archivo > Ajustes > Plugins: pulsa "Options > Scan for new or updated VST3 plug-ins"
-   para encontrar tus plugins (incluidos los de TxSound).
+3. Archivo > Ajustes > Plugins: pulsa "Buscar plugins nuevos" para encontrar los tuyos
+   (incluidos los de TxSound). El que falle queda desactivado y Studio te dice cuál es.
 4. Crea una sesión desde una plantilla y graba. Si es tu primera vez, pulsa "Guíame paso a paso"
    (o F1): te pregunta qué quieres hacer y te lleva botón a botón.
 

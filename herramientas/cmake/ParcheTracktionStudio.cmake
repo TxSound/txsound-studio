@@ -17,6 +17,17 @@ endfunction()
 
 # txsMidiPortWanted: Studio abre solo los puertos MIDI de la controladora elegida. Tracktion los abre todos,
 # y en Windows eso deja sin ellos a Pro Tools, Nuendo...
+function(txs_parche_tracktion_buscador TE_DIR)
+    # El proceso que mira los plugins: al pararlo, fuera de verdad. Con exit() un plugin colgado lo dejaba vivo
+    set(marca "${TE_DIR}/txs_parche_buscador_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    _txs_cambiar("${TE_DIR}/plugins/tracktion_PluginScanHelpers.h" "        std::exit (0);" "        juce::Process::terminate();")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
 function(txs_parche_tracktion_puertos TE_DIR)
     set(marca "${TE_DIR}/txs_parche_puertos_1.txt")
     if(EXISTS "${marca}")
@@ -516,6 +527,7 @@ function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     txs_parche_tracktion_retrospectiva("${te}")
     txs_parche_tracktion_antes("${te}")
     txs_parche_tracktion_puertos("${te}")
+    txs_parche_tracktion_buscador("${te}")
     txs_parche_tracktion_automatizacion("${te}")
     txs_parche_tracktion_cerrojo("${te}")
     txs_parche_tracktion_desarmar("${te}")
