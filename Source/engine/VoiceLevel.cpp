@@ -1,9 +1,11 @@
 #include "VoiceLevel.h"
+#include "ui/Text.h"
 #include "Normalize.h"
 #include "KWeighting.h"
 
 namespace txs::VoiceLevel
 {
+using tx::T;
 namespace
 {
     constexpr double hop = Speech::hopSeconds;
@@ -500,13 +502,121 @@ std::optional<Result> compute (const std::vector<Item>& items, const Settings& s
     return r;
 }
 
-Settings load (juce::PropertiesFile& p)
+Settings suggest (const std::vector<Item>& items, Settings s)
+{
+    struct Word { double length; float lufs; };
+    std::vector<std::vector<Word>> phrases;
+    std::vector<double> gaps;
+
+    for (auto& i : items)
+        for (size_t k = 0; k < i.audio.words.size(); ++k)
+        {
+            auto& w = i.audio.words[k];
+            const double gap = k > 0 ? w.start - i.audio.words[k - 1].end : phraseGap;
+            if (gap >= phraseGap) phrases.push_back ({});
+            else if (gap > 0.0)   gaps.push_back (gap);
+            phrases.back().push_back ({ w.end - w.start, i.clipGain + loudness (weight (i.audio) * meanEnergy (i.audio.energy, w.start - i.audio.start, w.end - i.audio.start)) });
+        }
+
+    auto level = [] (const std::vector<Word>& v, float limit)
+    {
+        double e = 0.0, t = 0.0;
+        for (auto& w : v) if (w.lufs > limit) { e += w.length * std::pow (10.0, w.lufs / 10.0); t += w.length; }
+        return t > 0.0 ? (float) (10.0 * std::log10 (e / t)) : -100.0f;
+    };
+    std::vector<Word> all;
+    for (auto& f : phrases) all.insert (all.end(), f.begin(), f.end());
+
+    if (all.empty())
+        return s;
+
+    const float voice = level (all, level (all, -100.0f) - 15.0f);
+    double between = 0.0, inside = 0.0, tb = 0.0, ti = 0.0;
+    std::vector<float> ups, downs, lows;
+
+    for (auto& f : phrases)
+    {
+        const float mine = level (f, -100.0f);
+        double length = 0.0;
+
+        for (auto& w : f)
+        {
+            length += w.length;
+            lows.push_back (w.lufs - voice);
+            if (w.length < 0.10 || w.lufs < voice - 20.0f) continue;
+            inside += w.length * (w.lufs - mine) * (w.lufs - mine);
+            ti += w.length;
+        }
+
+        if (mine < voice - 20.0f) continue;
+        between += length * (mine - voice) * (mine - voice);
+        tb += length;
+        (mine < voice ? ups : downs).push_back (std::abs (mine - voice));
+    }
+
+    auto at = [] (auto v, double q, double otherwise)
+    {
+        if (v.empty()) return otherwise;
+        std::sort (v.begin(), v.end());
+        return (double) v[(size_t) juce::jmin ((double) v.size() - 1.0, q * (double) v.size())];
+    };
+    const double b = tb > 0.0 ? std::sqrt (between / tb) : 0.0, w = ti > 0.0 ? std::sqrt (inside / ti) : 0.0;
+    auto step = [] (double v, double by) { return (float) (std::round (v / by) * by); };
+
+    // Una voz ya pareja casi no se toca; una muy desigual se iguala mucho, pero nunca del todo: seguiria sonando a persona
+    s.uniformity = step (juce::jlimit (35.0, 90.0, 100.0 * (1.0 - 1.1 / juce::jmax (1.2, b + 0.5 * w))), 1.0);
+    s.maxUp      = step (juce::jlimit (4.0, 12.0, at (ups, 0.95, 3.0) + 0.5 * w + 1.0), 0.5);
+    s.maxDown    = step (juce::jlimit (4.0, 15.0, at (downs, 0.95, 3.0) + 0.5 * w + 1.0), 0.5);
+    s.threshold  = step (juce::jlimit (-28.0, -14.0, at (lows, 0.05, -20.0) - 2.0), 1.0);
+    s.rampMs     = step (juce::jlimit (20.0, 80.0, 400.0 * at (gaps, 0.5, 0.1)), 5.0);
+    return s;
+}
+
+std::vector<Preset> presets()
+{
+    auto make = [] (float uniformity, float up, float down, float threshold, float ramp, Breaths b, float breathDb)
+    {
+        Settings s;
+        s.uniformity = uniformity; s.maxUp = up; s.maxDown = down; s.threshold = threshold; s.rampMs = ramp; s.breaths = b; s.breathDb = breathDb;
+        return s;
+    };
+    Settings automatic;
+    automatic.automatic = true;
+
+    return { { T ("Automático"),            T ("Mide la voz y elige cuánto igualarla."), automatic },
+             { T ("Locución de cuña"),      T ("Muy pareja y presente, con las respiraciones bajas."), make (88.0f, 10.0f, 12.0f, -20.0f, 30.0f, Breaths::lower, 12.0f) },
+             { T ("Narración natural"),     T ("Iguala las frases y respeta la intención de cada palabra."), make (50.0f, 6.0f, 6.0f, -18.0f, 60.0f, Breaths::lower, 5.0f) },
+             { T ("Totales y entrevistas"), T ("Personas lejos y cerca del micro: mucho margen, sin subir el fondo."), make (80.0f, 14.0f, 14.0f, -16.0f, 60.0f, Breaths::keep, 6.0f) },
+             { T ("Pódcast"),               T ("Conversación pareja y cómoda de oír."), make (70.0f, 9.0f, 9.0f, -20.0f, 40.0f, Breaths::lower, 8.0f) },
+             { T ("Sin respiraciones"),     T ("Como la cuña, con las respiraciones en silencio."), make (88.0f, 10.0f, 12.0f, -20.0f, 25.0f, Breaths::mute, 12.0f) } };
+}
+
+bool sameTreatment (const Settings& a, const Settings& b)
+{
+    auto near1 = [] (float x, float y) { return std::abs (x - y) < 0.05f; };
+
+    if (a.automatic != b.automatic || a.breaths != b.breaths || a.protectPeaks != b.protectPeaks || (a.breaths == Breaths::lower && ! near1 (a.breathDb, b.breathDb)))
+        return false;
+
+    return a.automatic || (near1 (a.uniformity, b.uniformity) && near1 (a.maxUp, b.maxUp) && near1 (a.maxDown, b.maxDown) && near1 (a.threshold, b.threshold) && near1 (a.rampMs, b.rampMs));
+}
+
+static juce::String toText (const Settings&);
+static Settings fromText (const juce::String&);
+
+juce::var toVar (const Settings& s)             { return toText (s); }
+Settings fromVar (const juce::var& v)           { return fromText (v.toString()); }
+
+static Settings fromText (const juce::String& text)
 {
     Settings s;
-    const auto v = juce::StringArray::fromTokens (p.getValue ("txVoiceLevel"), ";", {});
+    const auto v = juce::StringArray::fromTokens (text, ";", {});
 
-    if (v.size() != 9)
+    if (v.size() != 9 && v.size() != 10)
+    {
+        s.automatic = true;         // la primera vez
         return s;
+    }
 
     s.target = juce::jlimit (-40.0f, -6.0f, v[0].getFloatValue());
     s.uniformity = juce::jlimit (0.0f, 100.0f, v[1].getFloatValue());
@@ -517,12 +627,16 @@ Settings load (juce::PropertiesFile& p)
     s.breaths = (Breaths) juce::jlimit (0, 2, v[6].getIntValue());
     s.breathDb = juce::jlimit (1.0f, 40.0f, v[7].getFloatValue());
     s.protectPeaks = v[8] == "1";
+    s.automatic = v[9] == "1";      // sin el, de antes de la 0.46: a mano
     return s;
 }
 
-void save (juce::PropertiesFile& p, const Settings& s)
+Settings load (juce::PropertiesFile& p)                     { return fromText (p.getValue ("txVoiceLevel")); }
+void save (juce::PropertiesFile& p, const Settings& s)      { p.setValue ("txVoiceLevel", toText (s)); }
+
+static juce::String toText (const Settings& s)
 {
-    p.setValue ("txVoiceLevel", juce::StringArray { juce::String (s.target, 1), juce::String (s.uniformity, 0), juce::String (s.maxUp, 1), juce::String (s.maxDown, 1), juce::String (s.threshold, 1),
-                                                    juce::String (s.rampMs, 0), juce::String ((int) s.breaths), juce::String (s.breathDb, 1), s.protectPeaks ? "1" : "0" }.joinIntoString (";"));
+    return juce::StringArray { juce::String (s.target, 1), juce::String (s.uniformity, 0), juce::String (s.maxUp, 1), juce::String (s.maxDown, 1), juce::String (s.threshold, 1),
+                                                    juce::String (s.rampMs, 0), juce::String ((int) s.breaths), juce::String (s.breathDb, 1), s.protectPeaks ? "1" : "0", s.automatic ? "1" : "0" }.joinIntoString (";");
 }
 } // namespace txs::VoiceLevel

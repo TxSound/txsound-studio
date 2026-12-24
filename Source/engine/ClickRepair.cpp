@@ -221,7 +221,17 @@ void refine (const float* x, int n, double sr, int maxLen, int& a, int& b)
     }
 }
 
-std::vector<Click> detectClicks (const float* x, int n, double sr, const Settings& s, const Stop& stop)
+/** Limites de la sensibilidad: cuantas veces tiene que sobresalir al 0 y al 100 %. */
+constexpr double clickOver[] { 16.0, 2.2 }, mouthOver[] { 10.0, 1.7 };
+
+double overOf (Kind k, float sensitivity)
+{
+    const auto& o = k == Kind::click ? clickOver : mouthOver;
+    return o[0] * std::pow (o[1] / o[0], sensitivity / 100.0);
+}
+
+/** all: en vez de clics, lo que sobresale cada golpe. */
+std::vector<Click> detectClicks (const float* x, int n, double sr, const Settings& s, const Stop& stop, std::vector<float>* all = nullptr)
 {
     const auto r = residual (x, n, sr, stop);
     if (r.empty()) return {};
@@ -231,7 +241,7 @@ std::vector<Click> detectClicks (const float* x, int n, double sr, const Setting
     for (int k = 0; k < cells; ++k)
         for (int i = 0; i < cell; ++i) peak[(size_t) k] = std::max (peak[(size_t) k], std::abs (r[(size_t) (k * cell + i)]));
 
-    const double over = 16.0 * std::pow (2.2 / 16.0, s.sensitivity / 100.0);
+    const double over = overOf (Kind::click, s.sensitivity);
     const int maxLen = std::max (4, (int) (s.maxMs * 0.001 * sr)), reach = 25;
     std::vector<Click> found;
 
@@ -243,6 +253,7 @@ std::vector<Click> detectClicks (const float* x, int n, double sr, const Setting
         if ((k > 0 && peak[(size_t) k - 1] > top) || (k + 1 < cells && peak[(size_t) k + 1] >= top)) continue;
 
         const float ref = std::max (around (peak, k, reach, 2), 1.0e-5f);
+        if (all != nullptr) { all->push_back (db (top / ref)); continue; }
         if (top < over * ref) continue;
 
         int c = k * cell;
@@ -271,7 +282,7 @@ std::vector<Click> detectClicks (const float* x, int n, double sr, const Setting
     return found;
 }
 
-std::vector<Click> detectMouth (const float* x, int n, double sr, const Settings& s, const Stop& stop)
+std::vector<Click> detectMouth (const float* x, int n, double sr, const Settings& s, const Stop& stop, std::vector<float>* all = nullptr)
 {
     const auto h = highBand (x, n, sr);
     if (stop && stop()) return {};
@@ -293,7 +304,7 @@ std::vector<Click> detectMouth (const float* x, int n, double sr, const Settings
         return c > 0 ? std::sqrt (t / c) : 0.0;
     };
 
-    const double over = 10.0 * std::pow (1.7 / 10.0, s.sensitivity / 100.0);
+    const double over = all != nullptr ? 0.0 : overOf (Kind::mouth, s.sensitivity);
     const int maxCells = std::max (2, (int) std::lround (s.maxMs * 0.001 * sr / cell)), reach = 70;     // 35 ms
     std::vector<Click> found;
     int next = 0;
@@ -305,6 +316,7 @@ std::vector<Click> detectMouth (const float* x, int n, double sr, const Settings
         if (k < next || top < 1.0e-4f || level[(size_t) k - 1] > top || level[(size_t) k + 1] >= top) continue;
 
         const float ref = std::max (around (level, k, reach, maxCells), 1.0e-5f);
+        if (all != nullptr && top < 1.3f * ref) { all->push_back (db (top / ref)); continue; }     // ni de lejos: no hace falta mirar mas
         if (top < over * ref) continue;
 
         const float edge = std::max (1.2f * ref, 0.1f * top);
@@ -318,6 +330,7 @@ std::vector<Click> detectMouth (const float* x, int n, double sr, const Settings
         // Una p, una t o una k tambien son un golpe corto, pero detras arranca la vocal: eso es habla y no se toca
         const double before = mean (full, a - 80, a - 4), after = mean (full, b + 6, b + 90);
         if (after > 3.0 * before && after > 0.0015 && after > 0.6 * mean (full, a, b + 1)) continue;
+        if (all != nullptr) { all->push_back (db (top / ref)); next = b + 2; continue; }
 
         found.push_back ({ std::max (0, (a - 1) * cell), std::min (n, (b + 2) * cell), 0, db (top / ref), true });
         next = b + 2;
@@ -346,6 +359,42 @@ std::vector<Click> detect (const float* x, int n, double sr, const Settings& s, 
             r.push_back (c);
     }
     return r;
+}
+
+void collect (const float* x, int n, double sr, Kind kind, std::vector<float>& excess, const Stop& stop)
+{
+    if (n < (int) (0.05 * sr)) return;
+    const auto s = Settings::defaults (kind);
+    if (kind == Kind::click) detectClicks (x, n, sr, s, stop, &excess);
+    else                     detectMouth (x, n, sr, s, stop, &excess);
+}
+
+float suggest (std::vector<float> v, Kind kind, float strength)
+{
+    const auto base = Settings::defaults (kind).sensitivity;
+    if (v.size() < 60) return std::min (100.0f, std::max (0.0f, base + 12.0f * strength));
+
+    // Lo normal de esta grabacion: la mitad central de los golpes dice cuanto suelen sobresalir y cuanto varian. Los clics
+    // son pocos y no la mueven. Un clic tiene que quedar claramente fuera.
+    std::sort (v.begin(), v.end());
+    auto at = [&v] (double q) { return (double) v[(size_t) std::min ((double) v.size() - 1.0, q * (double) v.size())]; };
+    const double middle = at (0.5), spread = std::max (0.6, (at (0.84) - at (0.16)) * 0.5);
+    double limit = middle + (kind == Kind::click ? 4.6 : 4.2) * spread;
+
+    // Y mejor donde haya un hueco: entre lo ultimo normal y el primer clic
+    double best = 0.0, chosen = limit;
+    for (size_t i = 1; i < v.size(); ++i)
+    {
+        const double a = v[i - 1], b = v[i];
+        if (b < limit - 1.0 || a > limit + 5.0) continue;
+        if (b - a > best) { best = b - a; chosen = std::min (0.5 * (a + b), a + 3.0); }
+    }
+    if (best > 0.8) limit = std::max (chosen, limit - 1.0);
+
+    limit -= 2.0 * strength;
+    const auto& o = kind == Kind::click ? clickOver : mouthOver;
+    const double s = 100.0 * std::log (std::pow (10.0, limit / 20.0) / o[0]) / std::log (o[1] / o[0]);
+    return (float) std::min (92.0, std::max (15.0, s));
 }
 
 void repair (float* x, int n, double sr, const std::vector<Click>& clicks, Kind kind, const Stop& stop)

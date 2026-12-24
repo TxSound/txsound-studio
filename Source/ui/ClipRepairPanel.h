@@ -9,8 +9,11 @@ namespace txs
 {
 
 /**
-    Ventana de De-click y De-mouth click. Encuentra los clics y los pinta en el clip: un clic del raton en uno lo quita o lo
-    devuelve, y Alt + arrastrar marca otro. Mientras esta abierta, el clip suena ya reparado (o como estaba, o solo lo que se
+    Ventana Reparar: De-click y De-mouth click, en dos pestanas. Arriba, la onda de lo elegido con los clics encontrados; debajo,
+    el que se mira, de cerca, antes y despues. Con preajustes (de fabrica y propios) y modo automatico, que escucha la grabacion
+    y elige la sensibilidad.
+
+    Encuentra los clics y los pinta tambien en el clip: un clic del raton en uno lo quita o lo devuelve, y Alt + arrastrar marca otro. Mientras esta abierta, el clip suena ya reparado (o como estaba, o solo lo que se
     quita). La escucha no pasa por el historial: Aplicar es un solo deshacer, y Cancelar no deja nada.
 */
 class ClipRepairPanel : public juce::Component,
@@ -34,6 +37,16 @@ public:
     bool isReady() const;                           // clics buscados y escucha preparada
     void setSettings (const ClickRepair::Settings&);
     void setListen (Listen);
+    void setKind (ClipRepair::Kind);
+    ClipRepair::Kind getKind() const                { return settings.kind; }
+    const ClickRepair::Settings& getSettings() const { return settings; }      // en automatico, con la sensibilidad que ha elegido
+    void choosePreset (const juce::String& name);
+    juce::String presetName() const                 { return preset.getText(); }
+    void savePreset (const juce::String& name);
+    void deletePreset (const juce::String& name);
+    void goTo (int index);                          // el clic que se mira
+    int selected() const                            { return at; }
+    void playAround();                              // suena desde medio segundo antes hasta medio despues
     void step (int direction);                      // lleva el cursor justo antes del clic anterior o siguiente
     void finish (bool apply);
 
@@ -41,7 +54,10 @@ public:
     void paint (juce::Graphics&) override;
 
 private:
+    struct Overview;
+    struct Detail;
     struct Range { double start = 0.0, end = 0.0; };
+    struct Item { double time = 0.0; size_t target = 0; Mark mark; };       // time: en la linea de tiempo
     struct Source { juce::File file; std::vector<Range> ranges; std::vector<Mark> marks; juce::File repaired, removed; };
     struct Target { te::AudioClipBase::Ptr clip; size_t source = 0; Range range; };
     struct Job;
@@ -59,6 +75,11 @@ private:
     void swapBack();
     void discard (const juce::Array<juce::File>&);
     void report();
+    std::vector<Item> items() const;                // todos los clics, por orden
+    void fillPresets();
+    void showPresetMenu();
+    void toggleSelected();
+    void loadDetail();
     void leave (bool apply);
     void close();
     int count (bool onlyOn) const;
@@ -82,10 +103,17 @@ private:
     int searchTicks = 0, renderTicks = 0, unitsAtStart = 0, at = -1;
     bool finished = false, applyWhenReady = false, loading = false;
 
-    juce::Label sensitivityLabel, lengthLabel, listenLabel, status, hint;
-    juce::Slider sensitivity, length;
-    juce::ComboBox listen;
-    juce::TextButton previous, next, apply, cancel;
+    std::vector<std::vector<float>> peaks;          // por clip: el pico de cada columna de la onda de arriba
+    std::unique_ptr<Overview> overview;
+    std::unique_ptr<Detail> detail;
+    double playUntil = -1.0;
+
+    juce::Label presetLabel, strengthLabel, sensitivityLabel, lengthLabel, listenLabel, status, hint, note;
+    juce::Slider strength, sensitivity, length;
+    juce::ComboBox preset;
+    juce::ToggleButton automatic;
+    juce::TextButton clickTab, mouthTab, presetMenu, previous, next, play, skip, apply, cancel;
+    juce::TextButton listens[3];
 };
 
 } // namespace txs

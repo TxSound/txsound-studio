@@ -6,7 +6,7 @@
 param([string]$Instaladores = "W:\CLAUDE\TxSound\Instaladores", [string]$Logs = "W:\CLAUDE\TxSound\Logs", [switch]$Simular)
 $ErrorActionPreference = "Stop"
 $carpetas = @{
-    "Studio" = "studio"; "Connect" = "connect"; "Hub" = "hub"; "Channel-Strip" = "channel-strip"; "Modulos" = "modulos"; "FX" = "fx"
+    "Studio" = "studio"; "Studio-Transcripcion" = "studio"; "Connect" = "connect"; "Hub" = "hub"; "Channel-Strip" = "channel-strip"; "Modulos" = "modulos"; "FX" = "fx"
     "Ducker" = "ducker"; "DeNoise" = "denoise"; "Trigger" = "trigger"; "Pitch" = "pitch"; "Smooth" = "smooth"
     "Medidor-Entrega" = "medidor-entrega"; "EQ-Grafica" = "eq-grafica"; "EQ-Cloner" = "eq-cloner"; "Rack" = "rack"; "Masterizador" = "masterizador"
 }
@@ -22,11 +22,11 @@ $todos = foreach ($f in Get-ChildItem $Instaladores -Recurse -File -Filter *.exe
     if ($f.Name -notmatch '^TxSound-(.+?)(-Pro)?-Setup-(\d+\.\d+\.\d+)\.exe$' -or -not $carpetas.ContainsKey($Matches[1])) {
         Write-Host "Sin producto conocido, se queda donde esta: $($f.FullName)" -ForegroundColor Yellow; continue
     }
-    [pscustomobject]@{ Archivo = $f; Producto = $carpetas[$Matches[1]]; Edicion = "$($Matches[2])"; Version = [version]$Matches[3] }
+    [pscustomobject]@{ Archivo = $f; Nombre = $Matches[1]; Producto = $carpetas[$Matches[1]]; Edicion = "$($Matches[2])"; Version = [version]$Matches[3] }
 }
 $hechos = @()
-# La ultima version, de cada edicion por separado: EDU y Pro pueden no ir a la par
-foreach ($g in $todos | Group-Object Producto, Edicion) {
+# La ultima version, de cada instalador por separado: EDU y Pro pueden no ir a la par, ni Studio y su complemento
+foreach ($g in $todos | Group-Object Nombre, Edicion) {
     $ultima = ($g.Group | Sort-Object Version | Select-Object -Last 1).Version
     foreach ($x in $g.Group) {
         $dir = Join-Path $Instaladores $x.Producto
