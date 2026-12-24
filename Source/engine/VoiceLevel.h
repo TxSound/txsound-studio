@@ -24,6 +24,7 @@ struct Settings
     Breaths breaths = Breaths::lower;
     float breathDb = 8.0f;          // cuanto se bajan
     bool protectPeaks = true;       // sin pasar de -1 dBFS, aunque no se llegue al objetivo
+    bool automatic = false;         // uniformidad, topes, umbral y rampa los elige suggest() para cada voz
 };
 
 struct Breath
@@ -66,6 +67,17 @@ struct Result
 
 /** Sin valor: no hay voz que medir. */
 std::optional<Result> compute (const std::vector<Item>&, const Settings&);
+
+/** Modo automatico: mide cuanto varian las frases y las palabras y elige uniformidad, topes, umbral y rampa. El objetivo, las
+    respiraciones y el pico se quedan como estan. Sin voz, devuelve lo mismo. */
+Settings suggest (const std::vector<Item>&, Settings);
+
+/** Preajustes de fabrica: el primero, el automatico. No cambian el objetivo. Los del usuario, en UserPresets, familia «nivelar». */
+struct Preset { juce::String name, note; Settings settings; };
+std::vector<Preset> presets();
+bool sameTreatment (const Settings&, const Settings&);      // iguales, sin contar el objetivo (en automatico, sin lo que se mide)
+juce::var toVar (const Settings&);
+Settings fromVar (const juce::var&);
 
 Settings load (juce::PropertiesFile&);
 void save (juce::PropertiesFile&, const Settings&);

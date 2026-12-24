@@ -223,7 +223,11 @@ int pruebasPistas (const juce::File& capturas)
             um.undo();
 
             // Menu y teclado en pantalla
-            auto menu = cabecera->buildMenu();
+            // La vista ha podido rehacer las cabeceras: se busca otra vez
+            auto boton = dentro<MidiButton> (*vista, [&] (MidiButton& x) { return x.isShowing(); });
+            ver (boton != nullptr, "instrumento: el boton sigue en la cabecera");
+            if (boton == nullptr) return 1;
+            auto menu = boton->buildMenu();
             juce::StringArray textos;
             for (juce::PopupMenu::MenuItemIterator it (menu, true); it.next();) textos.add (it.getItem().text);
             const auto todo = textos.joinIntoString ("|");

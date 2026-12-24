@@ -6,6 +6,7 @@
 #include "engine/SessionTimecode.h"
 #include "engine/Takes.h"
 #include "engine/TrackHelpers.h"
+#include "engine/UserPresets.h"
 
 using namespace txs;
 using ClipRepair::Kind;
@@ -126,6 +127,78 @@ void pruebasRepara()
         float peor = -200.0f;
         for (double t : boca) peor = juce::jmax (peor, (float) (energia (despuesB, limpio, 0, (int) (t * sr), (int) ((t + 0.003) * sr)) - energia (antesB, limpio, 0, (int) (t * sr), (int) ((t + 0.003) * sr))));
         ver (peor < -10.0f, ("de-mouth click: cada uno baja al menos 10 dB, a " + khz).toRawUTF8(), juce::String (peor, 1));
+    }
+
+    // --- Automatico (0.46): elige la sensibilidad en cada grabacion
+    for (double sr : { 44100.0, 48000.0, 96000.0 })
+    {
+        const auto khz = juce::String (sr / 1000.0, 1) + " kHz";
+        const auto limpio = leer (engine, escribirVoz (dir.getChildFile ("auto-limpio.wav"), sr));
+        const auto fLimpio = escribir (dir.getChildFile ("auto-limpio2.wav"), limpio, sr);
+        const std::vector<double> donde { 0.40, 0.80, 1.31, 2.50, 3.60, 4.65, 5.20, 6.30, 6.85, 7.50 }, boca { 0.30, 1.55, 2.60, 5.30, 7.40 };
+        const std::vector<std::pair<double, double>> todo { { 0.0, 8.0 } };
+
+        for (auto kind : { Kind::click, Kind::mouth })
+        {
+            const auto que = ClipRepair::nameOf (kind) + juce::String::fromUTF8 (" automatico, ") + khz + ": ";
+            auto s = ClickRepair::Settings::defaults (kind);
+            auto con = [&] (const juce::File& f, float fuerza)
+            {
+                auto v = ClipRepair::suggest (engine, f, todo, kind, fuerza);
+                s.sensitivity = v.value_or (-1.0f);
+                return ClipRepair::scan (engine, f, 0.0, 8.0, s).value_or (std::vector<ClipRepair::Mark>());
+            };
+            const auto nada = con (fLimpio, 0.0f);
+            ver (nada.size() <= 2, (que + "en una voz limpia, casi nada").toRawUTF8(), juce::String (nada.size()) + " al " + juce::String (s.sensitivity, 0));
+            juce::Random azar (9);
+
+            for (float nivel : { 0.12f, 0.03f })
+            {
+                auto b = limpio;
+                const auto& sitios = kind == Kind::click ? donde : boca;
+                for (size_t k = 0; k < sitios.size(); ++k)
+                {
+                    if (kind == Kind::click)
+                        for (int i = 0, n = k % 2 == 0 ? 1 : (int) (0.0006 * sr); i < n; ++i)
+                            b.addSample (0, (int) (sitios[k] * sr) + i, nivel * (i % 2 == 0 ? 1.0f : -0.75f) * std::exp (-3.0f * (float) i / (float) n));
+                    else
+                        for (int i = 0, n = (int) (0.003 * sr); i < n; ++i)
+                            b.addSample (0, (int) (sitios[k] * sr) + i, 0.25f * nivel * std::sin (juce::MathConstants<float>::pi * (float) i / (float) n) * (std::sin (juce::MathConstants<float>::twoPi * 4500.0f * (float) i / (float) sr) + 0.4f * (azar.nextFloat() - 0.5f)));
+                }
+                const auto f = escribir (dir.getChildFile ("auto.wav"), b, sr);
+                int hallados = 0;
+                const auto m = con (f, 0.0f);
+                const float normal = s.sensitivity;
+                for (double t : sitios) hallados += cubre (m, t + (kind == Kind::click ? 0.0 : 0.0015)) ? 1 : 0;
+                const int hay = (int) sitios.size(), hacen = nivel > 0.1f ? hay : hay * 7 / 10;
+                ver (hallados >= hacen && (int) m.size() <= hallados + 2, (que + "a nivel " + juce::String (nivel, 2) + ", los encuentra sin marcar la voz").toRawUTF8(),
+                     juce::String (hallados) + " de " + juce::String (hay) + ", " + juce::String (m.size()) + " marcas, al " + juce::String (normal, 0));
+                const auto poco = con (f, -1.0f).size();
+                const float suave = s.sensitivity;
+                const auto mucho = con (f, 1.0f).size();
+                ver (suave < normal && normal < s.sensitivity && poco <= m.size() && mucho >= m.size(), (que + "suave quita menos y a fondo, mas").toRawUTF8(), juce::String (poco) + " " + juce::String (m.size()) + " " + juce::String (mucho));
+            }
+        }
+    }
+
+    // --- Preajustes
+    {
+        auto& p = engine.getPropertyStorage().getPropertiesFile();
+        for (auto kind : { Kind::click, Kind::mouth })
+        {
+            const auto fabrica = ClipRepair::presets (kind);
+            ver (fabrica.size() >= 6 && fabrica[0].settings.automatic && ClipRepair::load (p, kind).automatic, "preajustes: de fabrica, y el primero automatico");
+            for (auto& x : fabrica)
+            {
+                const auto y = ClipRepair::fromVar (juce::JSON::parse (juce::JSON::toString (ClipRepair::toVar (x.settings))), kind);
+                ver (y.kind == kind && y.automatic == x.settings.automatic && std::abs (y.sensitivity - x.settings.sensitivity) < 0.01f && std::abs (y.maxMs - x.settings.maxMs) < 0.01f && y.strength == x.settings.strength && x.note.isNotEmpty(), "preajustes: se guardan y se leen igual", x.name);
+            }
+        }
+        ver (! UserPresets::save (p, "x", "  ", 1) && UserPresets::save (p, "x", "Uno", 1) && UserPresets::save (p, "x", "Dos", 2) && UserPresets::save (p, "x", "uno", 3), "preajustes propios: con nombre");
+        auto v = UserPresets::load (p, "x");
+        ver (v.size() == 2 && (int) v[0].values == 3 && UserPresets::load (p, "y").empty(), "preajustes propios: el mismo nombre sustituye, y cada familia va aparte");
+        UserPresets::remove (p, "x", "uno");
+        ver (UserPresets::load (p, "x").size() == 1, "preajustes propios: se borran");
     }
 
     // --- Un tramo largo (se lee a trozos) da lo mismo que seguido, y se puede parar

@@ -117,6 +117,37 @@ void pruebasVoz (const juce::String& archivo)
         r = VoiceLevel::compute ({ mano }, s);
         ver (ClipGain::at (r->clips[0].line, 6.75) == ClipGain::minDb && ClipGain::at (r->clips[0].line, 7.0) > -20.0f, "voz: la marcada a mano manda, tambien sobre una palabra");
 
+        // Automatico (0.46)
+        {
+            VoiceLevel::Settings base;
+            base.automatic = true;
+            base.target = -18.0f;
+            const auto mala = VoiceLevel::suggest ({ item }, base);
+            auto x = VoiceLevel::compute ({ item }, mala);
+            auto plana = item;
+            plana.line = x->clips[0].line;
+            ver (mala.automatic && mala.target == -18.0f && mala.uniformity >= 55.0f && mala.uniformity <= 90.0f && mala.maxUp >= 4.0f && mala.maxUp <= 12.0f, "voz automatica: una voz desigual pide igualar bastante",
+                 juce::String (mala.uniformity) + " +" + juce::String (mala.maxUp) + " -" + juce::String (mala.maxDown) + " " + juce::String (mala.threshold) + " " + juce::String (mala.rampMs));
+
+            // La misma, solo con las palabras de la primera frase: mucho mas pareja
+            auto pareja = item;
+            auto& w = pareja.audio.words;
+            size_t n = 1;
+            while (n < w.size() && w[n].start - w[n - 1].end < 0.35) ++n;
+            w.resize (n);
+            const auto poca = VoiceLevel::suggest ({ pareja }, base);
+            ver (poca.uniformity < mala.uniformity, "voz automatica: una voz pareja, menos", juce::String (poca.uniformity));
+
+            auto vacia = item;
+            vacia.audio.words.clear();
+            ver (VoiceLevel::suggest ({ vacia }, base).uniformity == base.uniformity, "voz automatica: sin voz, se queda como estaba");
+            for (auto& p : VoiceLevel::presets())
+            {
+                const auto y = VoiceLevel::fromVar (juce::JSON::fromString (juce::JSON::toString (VoiceLevel::toVar (p.settings))));
+                ver (VoiceLevel::sameTreatment (y, p.settings) && y.target == p.settings.target && p.note.isNotEmpty(), "voz: los preajustes se guardan y se leen igual", p.name);
+            }
+        }
+
         // Limites y umbral
         s = {};
         s.uniformity = 100.0f;

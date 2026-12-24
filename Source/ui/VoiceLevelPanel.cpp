@@ -1,5 +1,6 @@
 #include "VoiceLevelPanel.h"
 #include "engine/Normalize.h"
+#include "engine/UserPresets.h"
 #include "UiScale.h"
 
 namespace txs
@@ -89,6 +90,16 @@ VoiceLevelPanel::VoiceLevelPanel (AppContext& c, const juce::Array<te::AudioClip
         l.setText (text, juce::dontSendNotification);
         addAndMakeVisible (l);
     };
+    label (treatmentLabel, "Preajuste");
+    label (note, {});
+    note.setColour (juce::Label::textColourId, txui::dim);
+    note.setFont (juce::FontOptions (12.0f));
+    treatment.onChange = [this] { if (! loading) choosePreset (treatment.getText()); };
+    presetMenu.setButtonText (juce::String::charToString (0x25be));
+    presetMenu.setTooltip (T ("Guardar o borrar preajustes propios"));
+    presetMenu.onClick = [this] { showPresetMenu(); };
+    automatic.setButtonText (T ("Automático: elegir por mí cuánto igualar"));
+    automatic.onClick = [this] { changed(); };
     label (presetLabel, "Objetivo");
     label (targetLabel, T ("Sonoridad integrada"));
     label (uniformLabel, "Uniformidad");
@@ -133,6 +144,10 @@ VoiceLevelPanel::VoiceLevelPanel (AppContext& c, const juce::Array<te::AudioClip
     slider (threshold, -40.0, -3.0, 1.0, " dB");
     slider (ramp, 5.0, 300.0, 5.0, " ms");
     slider (breathDb, 1.0, 40.0, 0.5, " dB");
+
+    for (auto* s : { &uniform, &up, &down, &threshold, &ramp })         // mover uno de estos es pasar a manual
+        s->onValueChange = [this] { if (! loading) automatic.setToggleState (false, juce::dontSendNotification); changed(); };
+
     threshold.setTooltip (T ("Respecto al nivel de la voz. Lo que quede por debajo puede bajar, pero no subir."));
     protect.setButtonText (T ("No pasar de −1 dBFS de pico"));
     listen.setButtonText (T ("Vista previa (apagada: como estaba)"));
@@ -152,14 +167,17 @@ VoiceLevelPanel::VoiceLevelPanel (AppContext& c, const juce::Array<te::AudioClip
     apply.onClick = [this] { finish (true); };
     cancel.onClick = [this] { finish (false); };
 
-    for (juce::Component* k : { (juce::Component*) &preset, (juce::Component*) &breaths, (juce::Component*) &protect, (juce::Component*) &asInMix, (juce::Component*) &listen, (juce::Component*) &apply, (juce::Component*) &cancel })
+    for (juce::Component* k : { (juce::Component*) &treatment, (juce::Component*) &presetMenu, (juce::Component*) &automatic, (juce::Component*) &preset, (juce::Component*) &breaths, (juce::Component*) &protect, (juce::Component*) &asInMix, (juce::Component*) &listen, (juce::Component*) &apply, (juce::Component*) &cancel })
         addAndMakeVisible (k);
 
     HelpCatalog::tag (*this, "edit.voiceLevel");
     HelpCatalog::tag (breaths, "edit.breaths");
+    HelpCatalog::tag (automatic, "level.automatic");
+    for (auto* k : { (juce::Component*) &treatment, (juce::Component*) &presetMenu }) HelpCatalog::tag (*k, "repair.preset");
+    fillPresets();
     HelpCatalog::tag (asInMix, "edit.monoLoudness");
     refresh();
-    setSize (520, 546);
+    setSize (560, 634);
     startTimerHz (20);
 }
 
@@ -230,9 +248,86 @@ void VoiceLevelPanel::setSettings (const VoiceLevel::Settings& s)
     preview (listen.getToggleState());
 }
 
+static const char* const family = "nivelar";
+static juce::PropertiesFile& propertiesOf (AppContext& c)      { return c.studio.getEngine().getPropertyStorage().getPropertiesFile(); }
+
+void VoiceLevelPanel::fillPresets()
+{
+    const juce::ScopedValueSetter<bool> svs (loading, true);
+    treatment.clear (juce::dontSendNotification);
+    int id = 1;
+    treatment.addSectionHeading (T ("De fábrica"));
+    for (auto& p : VoiceLevel::presets()) treatment.addItem (p.name, id++);
+    const auto own = UserPresets::load (propertiesOf (ctx), family);
+    if (! own.empty()) treatment.addSectionHeading (T ("Míos"));
+    for (auto& p : own) treatment.addItem (p.name, id++);
+    treatment.setTextWhenNothingSelected (T ("A mi manera"));
+}
+
+void VoiceLevelPanel::choosePreset (const juce::String& name)
+{
+    std::optional<VoiceLevel::Settings> s;
+
+    for (auto& p : VoiceLevel::presets())
+        if (p.name == name) s = p.settings;
+
+    for (auto& p : UserPresets::load (propertiesOf (ctx), family))
+        if (p.name == name) s = VoiceLevel::fromVar (p.values);
+
+    if (s)
+    {
+        s->target = settings.target;        // el objetivo se elige aparte
+        setSettings (*s);
+    }
+}
+
+void VoiceLevelPanel::savePreset (const juce::String& name)
+{
+    if (UserPresets::save (propertiesOf (ctx), family, name, VoiceLevel::toVar (settings)))
+    {
+        fillPresets();
+        refresh();
+    }
+}
+
+void VoiceLevelPanel::deletePreset (const juce::String& name)
+{
+    UserPresets::remove (propertiesOf (ctx), family, name);
+    fillPresets();
+    refresh();
+}
+
+void VoiceLevelPanel::showPresetMenu()
+{
+    juce::PopupMenu m, erase;
+    juce::Component::SafePointer<VoiceLevelPanel> safe (this);
+    m.addItem (T ("Guardar estos ajustes…"), [safe]
+    {
+        if (safe == nullptr) return;
+        auto* w = new juce::AlertWindow (T ("Guardar preajuste"), T ("Nombre. Si ya hay uno tuyo que se llama igual, se sustituye."), juce::MessageBoxIconType::NoIcon, safe.getComponent());
+        w->addTextEditor ("nombre", {});
+        w->addButton ("Guardar", 1, juce::KeyPress (juce::KeyPress::returnKey));
+        w->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w] (int r) { if (r == 1 && safe != nullptr) safe->savePreset (w->getTextEditorContents ("nombre")); }), true);
+    });
+
+    for (auto& p : UserPresets::load (propertiesOf (ctx), family))
+        erase.addItem (p.name, [safe, n = p.name] { if (safe != nullptr) safe->deletePreset (n); });
+
+    m.addSubMenu (T ("Borrar"), erase, erase.getNumItems() > 0);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&presetMenu));
+}
+
 void VoiceLevelPanel::refresh()
 {
     const juce::ScopedValueSetter<bool> svs (loading, true);
+    automatic.setToggleState (settings.automatic, juce::dontSendNotification);
+    int id = 0, n = 0;
+    juce::String about;
+    for (auto& p : VoiceLevel::presets()) { ++n; if (id == 0 && VoiceLevel::sameTreatment (settings, p.settings)) { id = n; about = p.note; } }
+    for (auto& p : UserPresets::load (propertiesOf (ctx), family)) { ++n; if (id == 0 && VoiceLevel::sameTreatment (settings, VoiceLevel::fromVar (p.values))) id = n; }
+    treatment.setSelectedId (id, juce::dontSendNotification);
+    note.setText (about, juce::dontSendNotification);
     target.setValue (settings.target, juce::dontSendNotification);
     uniform.setValue (settings.uniformity, juce::dontSendNotification);
     up.setValue (settings.maxUp, juce::dontSendNotification);
@@ -260,6 +355,7 @@ void VoiceLevelPanel::changed()
     settings.breathDb = (float) breathDb.getValue();
     settings.breaths = (VoiceLevel::Breaths) (breaths.getSelectedId() - 1);
     settings.protectPeaks = protect.getToggleState();
+    settings.automatic = automatic.getToggleState();
     refresh();
     waitTicks = 3;      // al arrastrar un control, se recalcula cuando se queda quieto
 }
@@ -272,6 +368,13 @@ void VoiceLevelPanel::preview (bool on)
     waitTicks = 0;
     std::vector<VoiceLevel::Item> items;
     for (auto& t : targets) items.push_back (t.item);
+
+    if (settings.automatic)
+    {
+        settings = VoiceLevel::suggest (items, settings);
+        refresh();
+    }
+
     auto r = VoiceLevel::compute (items, settings);
     apply.setEnabled (r.has_value());
 
@@ -441,6 +544,15 @@ void VoiceLevelPanel::resized()
         c.setBounds (row.reduced (0, 1));
         r.removeFromTop (4);
     };
+    {
+        auto row = r.removeFromTop (28);
+        treatmentLabel.setBounds (row.removeFromLeft (165));
+        presetMenu.setBounds (row.removeFromRight (30).reduced (1));
+        treatment.setBounds (row.reduced (0, 1));
+        note.setBounds (r.removeFromTop (20).withTrimmedLeft (160));
+        automatic.setBounds (r.removeFromTop (26));
+        r.removeFromTop (6);
+    }
     line (presetLabel, preset);
     line (targetLabel, target);
     line (uniformLabel, uniform);

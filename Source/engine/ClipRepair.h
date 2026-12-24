@@ -24,6 +24,16 @@ struct Mark
 std::optional<std::vector<Mark>> scan (te::Engine&, const juce::File&, double start, double end,
                                        const ClickRepair::Settings&, const ClickRepair::Stop& = {});
 
+/** La sensibilidad del modo automatico para esos tramos [inicio, fin). Escucha un minuto y medio como mucho, repartido. Cualquier hilo. */
+std::optional<float> suggest (te::Engine&, const juce::File&, const std::vector<std::pair<double, double>>&, Kind, float strength, const ClickRepair::Stop& = {});
+
+/** Preajustes de fabrica: el primero, el automatico. Los del usuario, en UserPresets con la familia familyOf(). */
+struct Preset { juce::String name, note; ClickRepair::Settings settings; };
+std::vector<Preset> presets (Kind);
+juce::String familyOf (Kind);
+juce::var toVar (const ClickRepair::Settings&);
+ClickRepair::Settings fromVar (const juce::var&, Kind);
+
 /** Pone juntas las marcas que se tocan. */
 void tidy (std::vector<Mark>&);
 

@@ -773,6 +773,52 @@ int main (int argc, char** argv)
                     juce::FileOutputStream o (png);
                     juce::PNGImageFormat().writeImageToStream (panel->createComponentSnapshot (panel->getLocalBounds()), o);
                 }
+                // La ventana nueva (0.46): automatico, preajustes, y el clic que se mira
+                {
+                    ver (panel->getSettings().automatic && panel->presetName() == T ("Automático"), "reparar: de entrada, automatico", panel->presetName() + " " + juce::String (panel->getSettings().sensitivity, 0));
+                    ver (panel->selected() == 0, "reparar: ya se ve el primero de cerca", juce::String (panel->selected()));
+                    panel->step (1);
+                    ver (panel->selected() == 1 && std::abs (e.getTransport().getPosition().inSeconds() - 24.9) < 0.02, "reparar: Siguiente lleva alli el cursor", juce::String (e.getTransport().getPosition().inSeconds(), 3));
+                    if (capturas != juce::File())
+                    {
+                        auto png = capturas.getChildFile ("51-declick.png");
+                        png.deleteFile();
+                        juce::FileOutputStream o (png);
+                        juce::PNGImageFormat().writeImageToStream (panel->createComponentSnapshot (panel->getLocalBounds()), o);
+                    }
+                    panel->choosePreset (T ("Corte digital"));
+                    r.esperar (60);
+                    esperarPanel();
+                    ver (! panel->getSettings().automatic && panel->getSettings().maxMs < 0.7f && panel->presetName() == T ("Corte digital") && tiene (5.2) == 1, "reparar: preajuste de fabrica", panel->presetName());
+                    auto propio = panel->getSettings();
+                    propio.sensitivity = 55.0f;
+                    panel->setSettings (propio);
+                    r.esperar (60);
+                    esperarPanel();
+                    ver (panel->presetName().isEmpty(), "reparar: al tocar algo ya no es ese preajuste", panel->presetName());
+                    panel->savePreset ("Mi locutor");
+                    ver (panel->presetName() == "Mi locutor", "reparar: se guarda uno propio");
+                    panel->choosePreset (T ("Automático"));
+                    r.esperar (60);
+                    esperarPanel();
+                    panel->choosePreset ("Mi locutor");
+                    r.esperar (60);
+                    esperarPanel();
+                    ver (std::abs (panel->getSettings().sensitivity - 55.0f) < 0.01f, "reparar: y se recupera");
+                    panel->deletePreset ("Mi locutor");
+                    ver (panel->presetName().isEmpty(), "reparar: y se borra");
+                    panel->setKind (ClipRepair::Kind::mouth);
+                    r.esperar (60);
+                    esperarPanel();
+                    ver (panel->getKind() == ClipRepair::Kind::mouth && panel->isReady(), "reparar: la otra pestana busca ruidos de boca");
+                    panel->setKind (ClipRepair::Kind::click);
+                    r.esperar (60);
+                    esperarPanel();
+                    panel->choosePreset (T ("Automático"));
+                    r.esperar (60);
+                    esperarPanel();
+                    ver (tiene (2.5) == 1 && tiene (5.2) == 1 && tiene (6.8) == 1, "reparar: y al volver, los clics de antes");
+                }
                 const int cuantos = (int) panel->marksOf (*v).size();
                 r.clic (x (22.5), fila (1) + 45);
                 ver (tiene (2.5) == 0, "de-click: un clic del raton lo deja como estaba");
@@ -840,6 +886,29 @@ int main (int argc, char** argv)
 
             if (panel != nullptr && panel->breathsOf (*v).size() == 2)
             {
+                // Preajustes y automatico (0.46)
+                panel->choosePreset (T ("Automático"));
+                const auto solo = panel->getSettings();
+                ver (solo.automatic && panel->presetName() == T ("Automático") && solo.uniformity >= 35.0f && std::abs (panel->result().after + 23.0f) < 0.3f, "nivelar voz: en automatico elige y llega al objetivo", juce::String (solo.uniformity) + " " + juce::String (panel->result().after, 2));
+                if (capturas != juce::File())
+                {
+                    auto png = capturas.getChildFile ("49b-nivelar-automatico.png");
+                    png.deleteFile();
+                    juce::FileOutputStream o (png);
+                    juce::PNGImageFormat().writeImageToStream (panel->createComponentSnapshot (panel->getLocalBounds()), o);
+                }
+                panel->choosePreset (T ("Narración natural"));
+                ver (! panel->getSettings().automatic && panel->getSettings().uniformity == 50.0f && panel->presetName() == T ("Narración natural"), "nivelar voz: preajuste de fabrica");
+                auto propio = panel->getSettings();
+                propio.uniformity = 57.0f;
+                panel->setSettings (propio);
+                ver (panel->presetName().isEmpty(), "nivelar voz: al tocar algo ya no es ese preajuste");
+                panel->savePreset ("Mi voz");
+                panel->choosePreset (T ("Automático"));
+                panel->choosePreset ("Mi voz");
+                ver (panel->getSettings().uniformity == 57.0f && panel->presetName() == "Mi voz", "nivelar voz: uno propio se guarda y se recupera");
+                panel->deletePreset ("Mi voz");
+                ver (panel->presetName().isEmpty(), "nivelar voz: y se borra");
                 VoiceLevel::Settings s;
                 panel->setSettings (s);
                 r.esperar (100);

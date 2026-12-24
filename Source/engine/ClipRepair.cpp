@@ -75,6 +75,105 @@ std::optional<std::vector<Mark>> scan (te::Engine& engine, const juce::File& fil
     return found;
 }
 
+std::optional<float> suggest (te::Engine& engine, const juce::File& file, const std::vector<std::pair<double, double>>& ranges, Kind kind, float strength, const ClickRepair::Stop& stop)
+{
+    std::unique_ptr<juce::AudioFormatReader> r (file.existsAsFile() ? te::AudioFileUtils::createReaderFor (engine, file) : nullptr);
+
+    if (r == nullptr || r->sampleRate <= 0.0)
+        return {};
+
+    double total = 0.0;
+    for (auto& [a, b] : ranges) total += juce::jmax (0.0, b - a);
+
+    // Trozos de 10 s: todos si caben en 90; si no, 9 repartidos
+    constexpr double piece = 10.0;
+    const double step = juce::jmax (piece, total / 9.0);
+    std::vector<float> excess;
+    juce::AudioBuffer<float> b;
+
+    for (double at = 0.0; at < total - 0.02; at += step)
+    {
+        double left = at;
+
+        for (auto& [a, z] : ranges)
+        {
+            const double length = juce::jmax (0.0, z - a);
+
+            if (left >= length)
+            {
+                left -= length;
+                continue;
+            }
+
+            const auto from = juce::jmax ((juce::int64) 0, (juce::int64) std::llround ((a + left) * r->sampleRate));
+            const auto to = juce::jmin (r->lengthInSamples, (juce::int64) std::llround (juce::jmin (z, a + left + piece) * r->sampleRate));
+
+            if (to > from)
+            {
+                b.setSize ((int) r->numChannels, (int) (to - from), false, false, true);
+
+                if (! r->read (b.getArrayOfWritePointers(), b.getNumChannels(), from, b.getNumSamples()))
+                    return {};
+
+                for (int c = 0; c < b.getNumChannels(); ++c)
+                    ClickRepair::collect (b.getReadPointer (c), b.getNumSamples(), r->sampleRate, kind, excess, stop);
+            }
+
+            break;
+        }
+
+        if (stop && stop())
+            return {};
+    }
+
+    return ClickRepair::suggest (std::move (excess), kind, strength);
+}
+
+//==============================================================================
+std::vector<Preset> presets (Kind k)
+{
+    auto manual = [k] (float sensitivity, float ms) { return ClickRepair::Settings { k, sensitivity, ms, false, 0.0f }; };
+    auto automatic = [k] (float strength) { auto s = ClickRepair::Settings::defaults (k); s.automatic = true; s.strength = strength; return s; };
+
+    if (k == Kind::click)
+        return { { T ("Automático"),                    T ("Escucha la grabación y elige la sensibilidad."), automatic (0.0f) },
+                 { T ("Automático suave"),              T ("Ante la duda, no toca nada."), automatic (-1.0f) },
+                 { T ("Automático a fondo"),            T ("Repara también los dudosos. Repasa lo que se quita."), automatic (1.0f) },
+                 { T ("Corte digital"),                 T ("Saltos de una muestra o poco más: ediciones sin fundido, errores de reloj."), manual (48.0f, 0.6f) },
+                 { T ("Cable o electricidad estática"), T ("Chasquidos sueltos de conectores y cables."), manual (60.0f, 2.0f) },
+                 { T ("Disco de vinilo"),               T ("Crepitación continua: muchos y pequeños."), manual (76.0f, 3.5f) } };
+
+    return { { T ("Automático"),               T ("Escucha la grabación y elige la sensibilidad."), automatic (0.0f) },
+             { T ("Automático suave"),         T ("Ante la duda, no toca nada: para voces muy secas o con mucho carácter."), automatic (-1.0f) },
+             { T ("Automático a fondo"),       T ("Repara también los dudosos. Repasa lo que se quita."), automatic (1.0f) },
+             { T ("Locución de cerca"),        T ("Micro pegado: ruidos cortos de labios y saliva entre palabras."), manual (60.0f, 8.0f) },
+             { T ("Boca seca"),                T ("Chasquidos más largos y pegajosos."), manual (68.0f, 14.0f) },
+             { T ("Susurro o voz muy baja"),   T ("Todo está más cerca del ruido: hace falta más sensibilidad."), manual (76.0f, 12.0f) },
+             { T ("Solo los más fuertes"),     T ("Quita los que saltan al oído y deja el resto."), manual (32.0f, 10.0f) } };
+}
+
+juce::String familyOf (Kind k)          { return k == Kind::click ? "declick" : "demouth"; }
+
+juce::var toVar (const ClickRepair::Settings& s)
+{
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("sensitivity", s.sensitivity);
+    o->setProperty ("maxMs", s.maxMs);
+    o->setProperty ("automatic", s.automatic);
+    o->setProperty ("strength", s.strength);
+    return juce::var (o);
+}
+
+ClickRepair::Settings fromVar (const juce::var& v, Kind k)
+{
+    auto s = ClickRepair::Settings::defaults (k);
+    s.sensitivity = juce::jlimit (0.0f, 100.0f, (float) v.getProperty ("sensitivity", s.sensitivity));
+    s.maxMs = juce::jlimit (0.2f, k == Kind::click ? 5.0f : 20.0f, (float) v.getProperty ("maxMs", s.maxMs));
+    s.automatic = v.getProperty ("automatic", false);
+    s.strength = juce::jlimit (-1.0f, 1.0f, (float) v.getProperty ("strength", 0.0f));
+    return s;
+}
+
 juce::Result write (te::Engine& engine, const juce::File& source, const juce::File& folder, const std::vector<Mark>& marks, Kind kind, bool removed,
                     juce::File& result, const ClickRepair::Stop& stop)
 {
@@ -196,13 +295,15 @@ juce::Result revert (te::Clip& c)
 }
 
 //==============================================================================
-static juce::String key (Kind k)        { return k == Kind::click ? "declick" : "demouth"; }
+static juce::String key (Kind k)        { return familyOf (k); }
 
 ClickRepair::Settings load (juce::PropertiesFile& p, Kind k)
 {
     auto s = ClickRepair::Settings::defaults (k);
     s.sensitivity = juce::jlimit (0.0f, 100.0f, (float) p.getDoubleValue (key (k) + "Sensitivity", s.sensitivity));
     s.maxMs = juce::jlimit (0.2f, 20.0f, (float) p.getDoubleValue (key (k) + "MaxMs", s.maxMs));
+    s.automatic = p.getBoolValue (key (k) + "Automatic", true);
+    s.strength = juce::jlimit (-1.0f, 1.0f, (float) p.getDoubleValue (key (k) + "Strength", 0.0));
     return s;
 }
 
@@ -210,6 +311,8 @@ void save (juce::PropertiesFile& p, const ClickRepair::Settings& s)
 {
     p.setValue (key (s.kind) + "Sensitivity", (double) s.sensitivity);
     p.setValue (key (s.kind) + "MaxMs", (double) s.maxMs);
+    p.setValue (key (s.kind) + "Automatic", s.automatic);
+    p.setValue (key (s.kind) + "Strength", (double) s.strength);
 }
 
 } // namespace txs::ClipRepair

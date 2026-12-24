@@ -31,6 +31,11 @@ public:
     bool isReady() const                            { return ready; }
     const VoiceLevel::Result& result() const        { return last; }
     void setSettings (const VoiceLevel::Settings&);
+    const VoiceLevel::Settings& getSettings() const { return settings; }        // en automatico, con lo que ha elegido
+    void choosePreset (const juce::String& name);
+    juce::String presetName() const                 { return treatment.getText(); }
+    void savePreset (const juce::String& name);
+    void deletePreset (const juce::String& name);
     void finish (bool apply);
 
     void resized() override;
@@ -50,6 +55,8 @@ private:
     void rewind();                                  // deshace todos los pasos seguidos de la ventana
     bool isOriginal() const;                        // los clips estan como al abrir
     void close();
+    void fillPresets();
+    void showPresetMenu();
     const Target* find (const te::Clip&) const;
 
     AppContext& ctx;
@@ -64,11 +71,11 @@ private:
     te::Edit* edit = nullptr;
     int waitTicks = 0, steps = 0;                   // steps: pasos de deshacer seguidos que ha dejado la vista previa
 
-    juce::Label presetLabel, targetLabel, uniformLabel, upLabel, downLabel, thresholdLabel, rampLabel, breathLabel, breathDbLabel, status, hint;
-    juce::ComboBox preset, breaths;
+    juce::Label treatmentLabel, note, presetLabel, targetLabel, uniformLabel, upLabel, downLabel, thresholdLabel, rampLabel, breathLabel, breathDbLabel, status, hint;
+    juce::ComboBox treatment, preset, breaths;
     juce::Slider target, uniform, up, down, threshold, ramp, breathDb;
-    juce::ToggleButton protect, asInMix, listen;
-    juce::TextButton apply, cancel;
+    juce::ToggleButton automatic, protect, asInMix, listen;
+    juce::TextButton presetMenu, apply, cancel;
 };
 
 } // namespace txs
