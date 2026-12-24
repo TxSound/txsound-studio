@@ -867,6 +867,10 @@ void LiveChain::prepare (const te::PluginInitialisationInfo& info)
         }
 
     ready = true;
+    late = juce::roundToInt (latency() * info.sampleRate);
+    at = 0;
+    dry.setSize (8, juce::jmax (1, late));
+    dry.clear();
 }
 
 double LiveChain::latency() const
@@ -884,7 +888,32 @@ LiveChain::Stage* LiveChain::find (const juce::String& uid) const
 
 void LiveChain::process (const te::PluginRenderContext& rc, double sourceTime, double perSample)
 {
-    if (bypass) return;
+    const bool out = bypass;
+
+    if (late > 0)
+    {
+        const int chans = juce::jmin (rc.destBuffer->getNumChannels(), dry.getNumChannels()), n = rc.bufferNumSamples;
+        int next = at;
+
+        for (int c = 0; c < chans; ++c)
+        {
+            auto* x = rc.destBuffer->getWritePointer (c, rc.bufferStartSample);
+            auto* d = dry.getWritePointer (c);
+            next = at;
+
+            for (int i = 0; i < n; ++i)
+            {
+                const float in = x[i];
+                if (out) x[i] = d[next];
+                d[next] = in;
+                if (++next == late) next = 0;
+            }
+        }
+
+        at = next;
+    }
+
+    if (out) return;
 
     for (auto& s : stages)
     {

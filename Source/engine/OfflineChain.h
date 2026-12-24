@@ -174,5 +174,7 @@ struct LiveChain : ClipGainPlugin::Insert
 
 private:
     bool ready = false;
+    juce::AudioBuffer<float> dry;                       // lo que entra, retrasado como los plugins: para comparar sin que se mueva
+    int late = 0, at = 0;
 };
 } // namespace txs::OfflineChain

@@ -17,6 +17,9 @@ PluginManagerPanel::PluginManagerPanel (AppContext& c) : ctx (c), engine (c.stud
     which.onChange = [this] { rebuild(); };
 
     auto& h = table.getHeader();
+    h.setColour (juce::TableHeaderComponent::backgroundColourId, juce::Colour (0xff1c2026));
+    h.setColour (juce::TableHeaderComponent::textColourId, txui::text);
+    h.setColour (juce::TableHeaderComponent::outlineColourId, juce::Colour (0xff30353d));
     const int fixed = juce::TableHeaderComponent::defaultFlags;
     h.addColumn (T ("Usar"), active, 48, 48, 48, fixed & ~juce::TableHeaderComponent::resizable);
     h.addColumn (T ("Nombre"), name, 220, 100, 500, fixed);

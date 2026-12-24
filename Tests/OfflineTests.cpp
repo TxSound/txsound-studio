@@ -35,6 +35,21 @@ float pico (const te::Clip& c, double a, double b)
 
 juce::String huellaDe (const juce::File& f) { juce::MemoryBlock m; f.loadFileAsData (m); return juce::String ((juce::int64) m.getSize()) + ":" + juce::String::toHexString (juce::String::fromUTF8 (m.toBase64Encoding().toRawUTF8()).hashCode64()); }
 bool casi (double a, double b, double margen = 0.003)   { return std::abs (a - b) < margen; }
+
+/** Un plugin que solo retrasa 100 muestras, y lo dice. */
+struct Retardo : te::Plugin
+{
+    using te::Plugin::Plugin;
+    ~Retardo() override                                                     { notifyListenersOfDeletion(); }
+    juce::String getName() const override                                   { return "Retardo"; }
+    juce::String getPluginType() override                                   { return "retardo"; }
+    juce::String getSelectableDescription() override                        { return "Retardo"; }
+    void initialise (const te::PluginInitialisationInfo& i) override        { rate = i.sampleRate; }
+    void deinitialise() override                                            {}
+    double getLatencySeconds() override                                     { return 100.0 / rate; }
+    void applyToBuffer (const te::PluginRenderContext&) override            {}
+    double rate = 48000.0;
+};
 } // namespace
 
 int pruebasOffline (const juce::File& capturas)
@@ -124,6 +139,29 @@ int pruebasOffline (const juce::File& capturas)
         OC::set (*clip, p);
         ver (hasta (listo) && casi (pico (*clip, 3.0, 3.8), 0.0501), "offline: con un plugin de Studio", juce::String (pico (*clip, 3.0, 3.8), 4) + " " + servicio->errorOf (*clip));
 
+        eq = nullptr;                       // sin soltarlo, sobreviviria a la sesion
+        const auto delArchivo = mezcla (e, dir.getChildFile ("archivo.wav"), 2.5, 3.5);
+
+        // --- Comparar con un plugin con latencia: lo de antes sale con el mismo retraso
+        {
+            juce::ValueTree v (te::IDs::PLUGIN);
+            v.setProperty (te::IDs::type, "retardo", nullptr);
+            OC::LiveChain cadena;
+            cadena.stages.push_back (std::make_unique<OC::LiveChain::Stage>());
+            cadena.stages[0]->plugin = new Retardo ({ e, v, true });
+            cadena.prepare ({ te::TimePosition(), 48000.0, 512 });
+            cadena.bypass = true;
+            juce::AudioBuffer<float> b (2, 512);
+            b.clear();
+            b.setSample (1, 450, 1.0f);
+            const auto pasa = [&] { cadena.process (te::PluginRenderContext (&b, juce::AudioChannelSet::stereo(), 0, 512, nullptr, 0.0, zona (0.0, 512.0 / 48000.0), true, false, true, false), 0.0, 1.0 / 48000.0); };
+            pasa();
+            const bool callado = b.getMagnitude (0, 512) == 0.0f;
+            b.clear();
+            pasa();
+            ver (callado && b.getSample (1, 38) == 1.0f && std::abs (cadena.latency() - 100.0 / 48000.0) < 1.0e-9, "offline: al comparar, el original sale con el mismo retraso que el plugin");
+        }
+
         // --- La ventana, con la sesion sonando de mentira
         Tarjeta tarjeta (studio.getEngine());
         studio.getSelectionManager().selectOnly (clip.get());
@@ -132,19 +170,20 @@ int pruebasOffline (const juce::File& capturas)
         ver (panel != nullptr && panel->chain().steps.size() == 1 && panel->pluginOf (panel->chain().steps[0].uid) != nullptr, "offline: la ventana ensena la cadena del clip");
         ver (hasta ([&] { return panel->isLive(); }) && ClipFormat::ownFile (*clip) == audio, "offline: con la ventana abierta suena en directo desde el original");
         const auto directo = mezcla (e, dir.getChildFile ("directo.wav"), 2.5, 3.5);
-        ver (casi (directo.getMagnitude (4800, 38400), 0.0501 * 0.7071, 0.002), "offline: en directo suena ya con el plugin", juce::String (directo.getMagnitude (4800, 38400), 4));
+        const float nivel = delArchivo.getMagnitude (4800, 38400);
+        ver (nivel > 0.03f && casi (directo.getMagnitude (4800, 38400), nivel, 0.0005), "offline: en directo suena igual que el archivo hecho", juce::String (directo.getMagnitude (4800, 38400), 4) + " " + juce::String (nivel, 4));
 
         // Mover un control: se oye sin esperar, y al rato queda guardado en la cadena
         auto& abierto = dynamic_cast<BasicPlugin&> (*panel->pluginOf (panel->chain().steps[0].uid));
         abierto.set ("output", 6.0f);
         const auto movido = mezcla (e, dir.getChildFile ("movido.wav"), 2.5, 3.5);
-        ver (casi (movido.getMagnitude (9600, 28800), 0.1995 * 0.7071, 0.004), "offline: lo que se mueve en el plugin se oye al momento", juce::String (movido.getMagnitude (9600, 28800), 4));
+        ver (casi (movido.getMagnitude (9600, 28800), nivel * 3.981, 0.004), "offline: lo que se mueve en el plugin se oye al momento", juce::String (movido.getMagnitude (9600, 28800), 4));
         ver (hasta ([&] { return OC::get (*clip).steps[0].plugin.contains ("output=\"6"); }), "offline: y al soltar queda en la cadena");
         ver (hasta (listo), "offline: y el archivo se rehace por detras");
 
         panel->compare (true);
         const auto como = mezcla (e, dir.getChildFile ("como.wav"), 2.5, 3.5);
-        ver (casi (como.getMagnitude (9600, 28800), 0.1 * 0.7071, 0.002), "offline: oir como estaba", juce::String (como.getMagnitude (9600, 28800), 4));
+        ver (casi (como.getMagnitude (9600, 28800), nivel * 1.995, 0.002), "offline: oir como estaba", juce::String (como.getMagnitude (9600, 28800), 4));
         panel->compare (false);
 
         // Deshacer con la ventana abierta: el plugin vuelve a su sitio
@@ -156,7 +195,7 @@ int pruebasOffline (const juce::File& capturas)
         ver (OC::get (*clip).steps.size() == 2 && hasta ([&] { return servicio->hasAnalysis (*clip, panel->chain()); }), "offline: anadir desde la ventana");
         esperar (200);
         const auto norma = mezcla (e, dir.getChildFile ("norma.wav"), 2.5, 3.5);
-        ver (casi (norma.getMagnitude (9600, 28800), 0.891 * 0.7071, 0.01), "offline: normalizar tambien suena en directo", juce::String (norma.getMagnitude (9600, 28800), 4));
+        ver (casi (norma.getMagnitude (9600, 28800), nivel * 0.891 / 0.0501, 0.01), "offline: normalizar tambien suena en directo", juce::String (norma.getMagnitude (9600, 28800), 4));
         const auto normal = panel->chain().steps[1].uid;
         panel->move (normal, 0);
         ver (OC::get (*clip).steps[0].uid == normal, "offline: cambiar el orden");

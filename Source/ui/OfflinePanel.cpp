@@ -894,10 +894,13 @@ void OfflinePanel::updateLive()
     juce::String shape = file.getFullPathName();
     bool measures = false;
 
+    // Esos, solo en el archivo. Y un plugin apagado no se queda en la cadena: seguiria contando su latencia
+    auto skipped = [] (const OfflineChain::Step& x) { return x.type == "declick" || x.type == "demouth" || (x.isPlugin() && ! x.on); };
+
     for (auto i = first; i < now.steps.size(); ++i)
     {
         const auto& x = now.steps[i];
-        if (x.type == "declick" || x.type == "demouth") continue;       // esos, solo en el archivo
+        if (skipped (x)) continue;
         shape << "|" << x.uid;
         measures = measures || (x.on && (x.type == "normalise" || x.type == "level"));
     }
@@ -911,7 +914,7 @@ void OfflinePanel::updateLive()
         for (auto i = first; i < now.steps.size(); ++i)
         {
             const auto& x = now.steps[i];
-            if (x.type == "declick" || x.type == "demouth") continue;
+            if (skipped (x)) continue;
             auto stage = std::make_unique<OfflineChain::LiveChain::Stage>();
             stage->uid = x.uid;
             if (x.isPlugin()) stage->plugin = pluginOf (x.uid);

@@ -83,7 +83,7 @@
     },
     "exportar": {
       "titulo": "Exporta", "orden": "exportMix", "hecho": "exportado",
-      "texto": "Elige WAV de 24 bits, marca «Normalizar a sonoridad» en {lufs} LUFS y comprueba que el pico real no pase de {pico} dBTP.",
+      "texto": "Elige WAV de 24 bits, en Nivel de la mezcla elige «Sonoridad + techo de pico real», ponla en {lufs} LUFS y comprueba que el pico real no pase de {pico} dBTP.",
       "porque": "Studio mide el archivo terminado y te dice cómo ha quedado. Es el dato que te pedirán en la entrega."
     },
     "comprobar": {

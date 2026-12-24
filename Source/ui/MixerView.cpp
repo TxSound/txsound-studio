@@ -1289,11 +1289,12 @@ private:
 
             const float target = (float) e->state.getProperty ("txLoudnessTarget", -16.0f);
             MeterStyle::setLoudnessTarget (target);
-            normLabel.setText (T ("Objetivo: ") + juce::String (target, 0) + T (" LUFS ▾"), juce::dontSendNotification);
+            const bool aimed = Templates::hasLoudnessTarget (*e);
+            normLabel.setText (aimed ? T ("Objetivo: ") + juce::String (target, 0) + T (" LUFS ▾") : T ("Sin objetivo ▾"), juce::dontSendNotification);
 
             const float integ = tap->getIntegrated();
             lufsI.setColour (juce::Label::textColourId,
-                             integ <= -69.0f ? txui::dim : std::abs (integ - target) <= 1.0f ? txui::ok : txui::warm);
+                             integ <= -69.0f ? txui::dim : ! aimed ? txui::text : std::abs (integ - target) <= 1.0f ? txui::ok : txui::warm);
         }
 
         repaint (corrBar.expanded (2));
@@ -1317,10 +1318,15 @@ private:
         juce::PopupMenu m;
         m.addSectionHeader (T ("Objetivo de sonoridad"));
         for (auto& l : Templates::loudness())
-            m.addItem (Templates::loudnessText (l), true, std::abs (Templates::getLoudnessTarget (*e) - l.lufs) < 0.05f, [this, session = e, l]
+            m.addItem (Templates::loudnessText (l), true, Templates::hasLoudnessTarget (*e) && std::abs (Templates::getLoudnessTarget (*e) - l.lufs) < 0.05f, [this, session = e, l]
             {
                 if (ctx.edit() == session) Templates::setLoudnessTarget (*session, l.lufs, Templates::getTruePeakCeiling (*session), Templates::loudnessText (l));
             });
+        m.addSeparator();
+        m.addItem (T ("Sin objetivo (solo el pico real)"), true, ! Templates::hasLoudnessTarget (*e), [this, session = e]
+        {
+            if (ctx.edit() == session) Templates::setNoLoudnessTarget (*session, Templates::getTruePeakCeiling (*session));
+        });
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&normLabel).withDeletionCheck (*this));
     }
 

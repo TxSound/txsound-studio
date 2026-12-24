@@ -70,11 +70,14 @@ int pruebasMaterial (const juce::File& capturas)
             j.format = { Exporter::Type::wav, 16, 48000.0, true };
             j.folder = studio.getSessionFile().getParentDirectory().getChildFile ("Entrega");
             j.pattern = "{sesion}_{canal}";
-            j.normalise = true;
+            j.level = Exporter::Level::loudness;
             j.lufs = -23.0f;
             Exporter::Job k = j;
             k.what = Exporter::What::cycles;
             k.mix = false;
+            k.level = Exporter::Level::peak;
+            k.format.type = Exporter::Type::mp3;
+            k.format.kbps = 192;
             ver (UserTemplates::saveExport (e, { j, k }, "Mi trabajo", "Entrega TV").wasOk(), "plantillas: guarda la exportacion");
             ver (UserTemplates::saveSession (e, "Mi trabajo", "Promo").wasOk() && UserTemplates::saveSession (e, "Mi trabajo", "a/b").failed() && UserTemplates::saveSession (e, "Mi trabajo", " ").failed(),
                  "plantillas: guarda el proyecto, y no con un nombre que no vale");
@@ -105,9 +108,19 @@ int pruebasMaterial (const juce::File& capturas)
             if (trabajos.size() == 2)
             {
                 auto& j = trabajos[0];
-                ver (j.mix && j.tracks.size() == 2 && j.tracks.contains (loc->itemID) && j.format.bits == 16 && j.format.mono && j.pattern == "{sesion}_{canal}" && j.normalise && j.lufs == -23.0f, "plantillas: con todo lo suyo");
+                ver (j.mix && j.tracks.size() == 2 && j.tracks.contains (loc->itemID) && j.format.bits == 16 && j.format.mono && j.pattern == "{sesion}_{canal}" && j.level == Exporter::Level::loudness && j.lufs == -23.0f, "plantillas: con todo lo suyo");
                 ver (j.folder == studio.getSessionFile().getParentDirectory().getChildFile ("Entrega"), "plantillas: a la carpeta de esta sesion, no a la de la otra", j.folder.getFullPathName());
                 ver (trabajos[1].what == Exporter::What::cycles && ! trabajos[1].mix, "plantillas: y el de los marcadores");
+                ver (trabajos[1].level == Exporter::Level::peak && trabajos[1].format.type == Exporter::Type::mp3 && trabajos[1].format.kbps == 192, "plantillas: con su nivel y su MP3");
+                // Una plantilla de antes solo dice si se normaliza
+                auto vieja = juce::JSON::parse (ex[0].file);
+                for (auto& t : *vieja["trabajos"].getArray()) t.getDynamicObject()->removeProperty ("nivel");
+                const auto copia = ex[0].file.getSiblingFile ("vieja.json");
+                copia.replaceWithText (juce::JSON::toString (vieja));
+                juce::StringArray nada;
+                const auto antes = UserTemplates::loadExport (e, { "vieja", "Mi trabajo", copia }, nada);
+                copia.deleteFile();
+                ver (antes.size() == 2 && antes[0].level == Exporter::Level::loudness && antes[1].level == Exporter::Level::none, "plantillas: las de antes siguen valiendo");
             }
             pista ("Música")->setName ("Otra");
             faltan.clear();

@@ -16,7 +16,7 @@ namespace te = tracktion;
 */
 namespace txs::Exporter
 {
-enum class Type { wav, aiff, flac, ogg };
+enum class Type { wav, aiff, flac, ogg, mp3 };
 
 struct Format
 {
@@ -24,6 +24,15 @@ struct Format
     int bits = 24;                          // 16 (con dither), 24 o 32 (coma flotante, solo WAV)
     double rate = 48000.0;
     bool mono = false;                      // suma a mono (L+R)/2
+    int kbps = 320;                         // MP3
+};
+
+/** Que se hace con el nivel de la mezcla. Siempre es ganancia lineal: nunca se limita ni se comprime nada. */
+enum class Level
+{
+    none,                                   // sale como suena
+    loudness,                               // hasta la sonoridad pedida, sin pasar del techo de pico real
+    peak                                    // hasta el techo de pico real, sin mirar la sonoridad
 };
 
 juce::String extension (const Format&);
@@ -46,8 +55,8 @@ struct Job
     juce::String pattern = "{sesion} - {pieza} - {canal}";
     bool replace = false;                   // si ya existe: sustituirlo; si no, se numera «(2)»
 
-    // Sonoridad: solo la mezcla. Las pistas salen con su nivel, para que sumen lo mismo que en la sesion
-    bool normalise = false;
+    // Solo la mezcla. Las pistas salen con su nivel, para que sumen lo mismo que en la sesion
+    Level level = Level::none;
     float lufs = -16.0f, truePeak = -1.0f;
 };
 
@@ -70,10 +79,14 @@ struct FileResult
 {
     juce::File file;
     juce::String channel;                   // vacio: la mezcla
-    float lufs = -100.0f, truePeak = -100.0f, gainDb = 0.0f;
+    float lufs = -100.0f, truePeak = -100.0f, gainDb = 0.0f;       // medidos en el archivo ya escrito (MP3: ya descodificado)
+    float missingDb = 0.0f;                 // lo que falta para la sonoridad pedida, si lo impide el techo
     double seconds = 0.0;
-    bool limitedByPeak = false, silent = false, clipped = false;
+    bool limitedByPeak = false, silent = false, clipped = false, measured = false;
 };
+
+/** Lo que hay que avisar de un archivo, segun lo que se pidio. Vacio: esta bien. */
+juce::StringArray notes (const Job&, const FileResult&);
 
 struct Result
 {

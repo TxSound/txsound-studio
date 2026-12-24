@@ -48,12 +48,12 @@ void strip (juce::ValueTree v)
 
 Exporter::Type typeFrom (const juce::String& s)
 {
-    return s == "aiff" ? Exporter::Type::aiff : s == "flac" ? Exporter::Type::flac : s == "ogg" ? Exporter::Type::ogg : Exporter::Type::wav;
+    return s == "aiff" ? Exporter::Type::aiff : s == "flac" ? Exporter::Type::flac : s == "ogg" ? Exporter::Type::ogg : s == "mp3" ? Exporter::Type::mp3 : Exporter::Type::wav;
 }
 
 const char* idOf (Exporter::Type t)
 {
-    return t == Exporter::Type::aiff ? "aiff" : t == Exporter::Type::flac ? "flac" : t == Exporter::Type::ogg ? "ogg" : "wav";
+    return t == Exporter::Type::aiff ? "aiff" : t == Exporter::Type::flac ? "flac" : t == Exporter::Type::ogg ? "ogg" : t == Exporter::Type::mp3 ? "mp3" : "wav";
 }
 
 juce::File sessionFolder (te::Edit& e)      { return e.editFileRetriever().getParentDirectory(); }
@@ -150,7 +150,9 @@ juce::Result saveExport (te::Edit& e, const std::vector<Exporter::Job>& jobs, co
                                      : j.folder == sessionFolder (e) ? juce::String (".") : j.folder.getFullPathName());
         o->setProperty ("nombre", j.pattern);
         o->setProperty ("sustituir", j.replace);
-        o->setProperty ("normalizar", j.normalise);
+        if (j.format.type == Exporter::Type::mp3) o->setProperty ("kbps", j.format.kbps);
+        o->setProperty ("nivel", j.level == Exporter::Level::loudness ? "sonoridad" : j.level == Exporter::Level::peak ? "pico" : "ninguno");
+        o->setProperty ("normalizar", j.level == Exporter::Level::loudness);        // para las versiones de antes
         o->setProperty ("lufs", juce::roundToInt (j.lufs * 10.0f) / 10.0);
         o->setProperty ("pico", juce::roundToInt (j.truePeak * 10.0f) / 10.0);
         list.add (juce::var (o));
@@ -203,7 +205,10 @@ std::vector<Exporter::Job> loadExport (te::Edit& e, const Entry& entry, juce::St
             j.folder = juce::File::isAbsolutePath (folder) ? juce::File (folder) : sessionFolder (e).getChildFile (folder.isEmpty() ? juce::String (exportsFolder) : folder);
             if (const auto p = x["nombre"].toString(); p.isNotEmpty()) j.pattern = p;
             j.replace = x["sustituir"];
-            j.normalise = x["normalizar"];
+            j.format.kbps = juce::jlimit (64, 320, (int) x.getProperty ("kbps", 320));
+            const auto level = x["nivel"].toString().trim().toLowerCase();
+            j.level = level == "sonoridad" ? Exporter::Level::loudness : level == "pico" ? Exporter::Level::peak
+                    : level.isEmpty() && (bool) x["normalizar"] ? Exporter::Level::loudness : Exporter::Level::none;
             j.lufs = juce::jlimit (-60.0f, 0.0f, (float) (double) x.getProperty ("lufs", -16.0));
             j.truePeak = juce::jlimit (-20.0f, 0.0f, (float) (double) x.getProperty ("pico", -1.0));
             r.push_back (j);

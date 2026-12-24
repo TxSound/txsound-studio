@@ -194,6 +194,7 @@ void pruebasRepara()
                 ver (y.kind == kind && y.automatic == x.settings.automatic && std::abs (y.sensitivity - x.settings.sensitivity) < 0.01f && std::abs (y.maxMs - x.settings.maxMs) < 0.01f && y.strength == x.settings.strength && x.note.isNotEmpty(), "preajustes: se guardan y se leen igual", x.name);
             }
         }
+        for (auto* n : { "Uno", "uno", "Dos" }) UserPresets::remove (p, "x", n);      // los de la vez anterior
         ver (! UserPresets::save (p, "x", "  ", 1) && UserPresets::save (p, "x", "Uno", 1) && UserPresets::save (p, "x", "Dos", 2) && UserPresets::save (p, "x", "uno", 3), "preajustes propios: con nombre");
         auto v = UserPresets::load (p, "x");
         ver (v.size() == 2 && (int) v[0].values == 3 && UserPresets::load (p, "y").empty(), "preajustes propios: el mismo nombre sustituye, y cada familia va aparte");

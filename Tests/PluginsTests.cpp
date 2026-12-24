@@ -34,6 +34,11 @@ juce::PluginDescription ficha (const char* nombre, const char* marca, const juce
     d.uniqueId = d.deprecatedUid = id;
     return d;
 }
+/** Como el de Studio: los plugins se miran en otro proceso. */
+struct MotorAparte : public MotorPruebas
+{
+    bool canScanPluginsOutOfProcess() override { return true; }
+};
 } // namespace
 
 /** El proceso aparte que mira los plugins, hecho con este mismo programa. Con TXS_CUELGA no contesta nunca. */
@@ -236,7 +241,7 @@ int pruebasPlugins (const juce::File& capturas)
 
     // --- De verdad, con otro proceso: un plugin de TxSound de los instalados, un archivo que no es un plugin, y uno que no contesta
     {
-        te::Engine engine (app, nullptr, std::make_unique<MotorPruebas>());
+        te::Engine engine (app, nullptr, std::make_unique<MotorAparte>());
         engine.getPluginManager().setUsesSeparateProcessForScanning (true);
         engine.getPluginManager().knownPluginList.clear();
         juce::File bueno ("C:/Program Files/Common Files/VST3/TxSound Smooth.vst3");
@@ -257,7 +262,8 @@ int pruebasPlugins (const juce::File& capturas)
             const int limite = std::exchange (PluginScan::limitSeconds, 3);
             fin = false;
             busca.start (true, { bueno.getFullPathName() });
-            ver (hasta ([&] { return fin; }, 40000) && r.failed.size() == 1 && r.failed[0].why == PluginShelf::Why::hung, "plugins: y si el proceso no contesta, se corta");
+            ver (hasta ([&] { return fin; }, 40000) && r.failed.size() == 1 && r.failed[0].why == PluginShelf::Why::hung, "plugins: y si el proceso no contesta, se corta",
+                 juce::String ((int) r.failed.size()) + " " + (r.failed.empty() ? juce::String() : PluginShelf::text (r.failed[0].why)) + " encontrados " + r.found.joinIntoString (",") + (r.cancelled ? " cancelada" : ""));
             _putenv_s ("TXS_CUELGA", "");
             PluginScan::limitSeconds = limite;
             PluginShelf::enable (engine, bueno.getFullPathName());
