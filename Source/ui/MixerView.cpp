@@ -11,6 +11,7 @@
 #include "engine/MeterTapPlugin.h"
 #include "engine/Monitor.h"
 #include "MonitorControls.h"
+#include "engine/PluginShelf.h"
 #include "engine/Routing.h"
 #include "engine/Folders.h"
 #include "AutoLanes.h"
@@ -216,6 +217,15 @@ namespace
                 setButtonText (letter + "  " + p->getName() + (key != nullptr ? T (" ◂") : juce::String()));
                 setTooltip (key != nullptr ? T ("Llave: ") + key->getName() : juce::String());
                 setColour (juce::TextButton::textColourOffId, p->isEnabled() ? txui::text : txui::dim.withAlpha (0.5f));
+
+                // Sin cargar: apartado en Ajustes > Plugins, o no esta en este equipo. Sus ajustes siguen en la sesion
+                if (auto x = dynamic_cast<te::ExternalPlugin*> (p); x != nullptr && x->isMissing())
+                {
+                    const bool off = PluginShelf::isDisabled (x->engine, x->desc);
+                    setButtonText (letter + T ("  ⊘ ") + p->getName());
+                    setTooltip (off ? T ("Desactivado en Ajustes > Plugins: no suena. Sus ajustes se conservan.") : T ("No está en este equipo o no se ha podido cargar: no suena. Sus ajustes se conservan."));
+                    setColour (juce::TextButton::textColourOffId, txui::hot.withAlpha (0.8f));
+                }
             }
         }
 
@@ -538,8 +548,7 @@ void MixerView::showPluginMenu (AppContext& ctx, juce::Component& target, te::Pl
     if (e == nullptr)
         return;
 
-    auto& pm = e->engine.getPluginManager();
-    auto types = pm.knownPluginList.getTypes();
+    const auto types = PluginShelf::available (e->engine);
     te::Track::Ptr instrTrack (instrumentTrack);
 
     // La lista de plugins es de la pista: mientras se elige, no puede desaparecer

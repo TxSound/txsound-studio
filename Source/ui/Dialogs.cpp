@@ -4,6 +4,7 @@
 #include "AggregatePanel.h"
 #include "engine/NewTracks.h"
 #include "BinaryData.h"
+#include "PluginManagerPanel.h"
 #include "engine/Templates.h"
 #include "engine/UserTemplates.h"
 #include "engine/TrackHelpers.h"
@@ -977,15 +978,10 @@ namespace
     public:
         SettingsComponent (AppContext& c, Dialogs::SettingsTab tab, std::function<void()> shortcutsChanged)
         {
-            auto& pm = c.studio.getEngine().getPluginManager();
-            auto prefs = c.studio.getEngine().getPropertyStorage().getAppPrefsFolder();
             auto bg = juce::Colour (0xff1b1e23);
 
             tabs.addTab ("Audio", bg, new AudioTab (c), true);
-            tabs.addTab ("Plugins", bg, new juce::PluginListComponent (pm.pluginFormatManager, pm.knownPluginList,
-                                                                       prefs.getChildFile ("PluginsQueFallan.txt"),
-                                                                       &c.studio.getEngine().getPropertyStorage().getPropertiesFile(),
-                                                                       true), true);
+            tabs.addTab ("Plugins", bg, new PluginManagerPanel (c), true);
             tabs.addTab ("Atajos", bg, new ShortcutEditor (c, std::move (shortcutsChanged)), true);
             tabs.addTab ("Controladoras", bg, new ControllersTab (c), true);
             tabs.addTab ("Medidores", bg, new MeterSettings (c), true);

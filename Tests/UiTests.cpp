@@ -53,6 +53,8 @@
 using namespace txs;
 
 void crearDemo (const juce::File&);
+int pruebasPlugins (const juce::File& capturas);       // PluginsTests.cpp (desactivar y buscar plugins)
+bool procesoDePlugins (const juce::String& orden);
 int pruebasMaterial (const juce::File& capturas);      // MaterialTests.cpp (plantillas propias, carpeta o zip)
 int pruebasGuia (const juce::File& capturas);          // GuiaTests.cpp (Asistente guiado)
 int pruebasInstrumento (const juce::String& nombre, bool conFoco);     // InstrumentosTests.cpp
@@ -151,6 +153,12 @@ int main (int argc, char** argv)
         return pruebasInstrumento (juce::String::fromUTF8 (argv[2]), argc > 3);
     if (argc > 1 && juce::String (argv[1]) == "pistas")
         return pruebasPistas (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
+    if (argc > 1 && procesoDePlugins (juce::JUCEApplicationBase::getCommandLineParameters()))
+        return 0;
+
+    if (argc > 1 && juce::String (argv[1]) == "plugins")
+        return pruebasPlugins (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
+
     if (argc > 1 && juce::String (argv[1]) == "material")
         return pruebasMaterial (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
 

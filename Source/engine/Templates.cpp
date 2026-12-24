@@ -1,6 +1,7 @@
 #include "Templates.h"
 #include "TrackHelpers.h"
 #include "Folders.h"
+#include "PluginShelf.h"
 #include "Routing.h"
 #include "Sidechain.h"
 #include "Basics.h"
@@ -123,7 +124,7 @@ std::unique_ptr<juce::PluginDescription> findDucker (te::Engine& engine)
     std::unique_ptr<juce::PluginDescription> found;
 
     // El normal antes que el Pro: es el que tienen los alumnos, y la sesion se abre igual en todos los equipos
-    for (auto& d : engine.getPluginManager().knownPluginList.getTypes())
+    for (auto& d : PluginShelf::available (engine))
         if (d.name == "TxSound Ducker" || (d.name == "TxSound Ducker Pro" && found == nullptr))
             found = std::make_unique<juce::PluginDescription> (d);
 

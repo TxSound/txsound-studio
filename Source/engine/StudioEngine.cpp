@@ -3,6 +3,7 @@
 #include "SessionGuard.h"
 #include "AafSort.h"
 #include "MeterTapPlugin.h"
+#include "PluginShelf.h"
 #include "Templates.h"
 #include "UserTemplates.h"
 #include "TrackHelpers.h"
@@ -124,6 +125,9 @@ namespace
     public:
         // El escaneo de plugins se hace en un proceso aparte: un VST3 defectuoso no tumba la app
         bool canScanPluginsOutOfProcess() override                       { return true; }
+
+        // Los desactivados no se cargan, tampoco en las sesiones que los llevan
+        bool shouldLoadPlugin (te::ExternalPlugin& p) override           { return te::EngineBehaviour::shouldLoadPlugin (p) && ! PluginShelf::isDisabled (p.engine, p.desc); }
 
         // Las tarjetas las abre StudioEngine, despues de anadir las agregadas a los tipos del sistema
         bool autoInitialiseDeviceManager() override                      { return false; }
