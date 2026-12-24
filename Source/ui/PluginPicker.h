@@ -39,6 +39,7 @@ public:
     void setKind (std::optional<Kind>);             // nada: todos
     void setOrder (Order);
     juce::StringArray shown() const;                // nombres a la vista (sin los titulos)
+    void setBrowse (std::function<void()>);         // abrir el navegador con imagenes
     juce::StringArray groups() const;               // y los titulos
     void chooseSelected();
 
@@ -80,7 +81,7 @@ private:
     juce::Rectangle<int> orderRow;
     Search search;
     juce::ListBox list;
-    juce::TextButton scanButton;
+    juce::TextButton scanButton, browseButton;
     juce::OwnedArray<juce::TextButton> kindButtons, orderButtons;
     std::vector<std::optional<Kind>> kinds;
 };

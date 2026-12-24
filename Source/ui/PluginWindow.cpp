@@ -2,6 +2,7 @@
 #include "KeyMenu.h"
 #include "WindowOwner.h"
 #include "BasicEditor.h"
+#include "PluginShots.h"
 
 namespace txs
 {
@@ -252,6 +253,7 @@ std::unique_ptr<juce::Component> PluginWindow::create (te::Plugin& plugin)
         return {};
 
     w->show();
+    PluginShots::windowOpened (*w, *w->getEditor(), plugin);
     return w;
 }
 

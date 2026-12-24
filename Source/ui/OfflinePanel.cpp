@@ -1028,7 +1028,7 @@ void OfflinePanel::rebuild()
     title.setText (clips.empty() ? T ("Ningún clip elegido") : clips.size() == 1 ? clips[0]->getName() : juce::String ((int) clips.size()) + " clips", juce::dontSendNotification);
     items.clear();
     int y = 0;
-    const int w = juce::jmax (100, list.getMaximumVisibleWidth());
+    const int w = juce::jmax (100, list.getWidth() - list.getScrollBarThickness());
 
     for (auto& s : now.steps)
     {
@@ -1147,7 +1147,7 @@ void OfflinePanel::resized()
     r.removeFromBottom (8);
     controls->setBounds (r);
 
-    const int w = juce::jmax (100, list.getMaximumVisibleWidth());
+    const int w = juce::jmax (100, list.getWidth() - list.getScrollBarThickness());
     for (auto i : items) i->setSize (w, i->getHeight());
     rows.setSize (w, rows.getHeight());
 }

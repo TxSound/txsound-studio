@@ -1,5 +1,5 @@
 #include "MixerView.h"
-#include "PluginPicker.h"
+#include "PluginCatalog.h"
 #include "InstrumentPanel.h"
 #include "InputMonitorButton.h"
 #include "PluginHosting.h"
@@ -549,7 +549,6 @@ void MixerView::showPluginMenu (AppContext& ctx, juce::Component& target, te::Pl
     if (e == nullptr)
         return;
 
-    const auto types = PluginShelf::available (e->engine);
     te::Track::Ptr instrTrack (instrumentTrack);
 
     // La lista de plugins es de la pista: mientras se elige, no puede desaparecer
@@ -577,44 +576,47 @@ void MixerView::showPluginMenu (AppContext& ctx, juce::Component& target, te::Pl
 
     std::vector<PluginPicker::Item> items;
 
-    if (instrumentTrack == nullptr)
-        for (auto info : Basics::all())
-            items.push_back ({ juce::String::fromUTF8 (info->name), "TxSound", PluginTypes::of (info->category, {}, false), PluginPicker::Kind::basic, [info, insert, &ctx]
-            {
-                if (auto ed = ctx.edit())
-                    insert (Basics::create (*ed, info->type));
-            }, juce::String::fromUTF8 (info->help) });
+    bool nothing = true;
 
-    for (auto& d : types)
+    for (auto& p : PluginCatalog::all (e->engine))
     {
-        if (d.isInstrument && instrumentTrack == nullptr)
+        nothing = nothing && ! p.vst;
+
+        if (instrumentTrack != nullptr ? ! p.vst : p.instrument)
             continue;
 
-        const bool own = d.manufacturerName.containsIgnoreCase ("TxSound") || d.name.startsWithIgnoreCase ("TxSound");
-        const auto kind = instrumentTrack != nullptr && d.isInstrument ? PluginPicker::Kind::instrument : own ? PluginPicker::Kind::txsound : PluginPicker::Kind::vst3;
-
-        items.push_back ({ d.name, d.manufacturerName.isEmpty() ? T ("(Sin fabricante)") : d.manufacturerName, PluginTypes::of (d), kind, [d, insert, &ctx]
-        {
-            PluginHosting::load (d.name, ctx.studio.getEdit() != nullptr ? juce::TopLevelWindow::getActiveTopLevelWindow() : nullptr, [d, insert, &ctx]
-            {
-                if (auto ed = ctx.edit())
-                    insert (ed->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d));
-            });
-        }, d.descriptiveName });
+        items.push_back ({ p.name, p.maker, p.type, instrumentTrack != nullptr && p.instrument ? PluginPicker::Kind::instrument : p.kind,
+                           [p, insert, &ctx] { PluginCatalog::create (ctx, p, insert); }, p.tip });
     }
 
     PluginPicker::show (ctx, target, instrumentTrack != nullptr ? T ("Elegir instrumento")
                                                                 : T ("Insert ") + juce::String::charToString ((juce::juce_wchar) ('A' + slot)),
-                        std::move (items), std::move (onScanRequested), types.isEmpty());
+                        std::move (items), std::move (onScanRequested), nothing);
 }
 
 //==============================================================================
 //  Tira de canal
 //==============================================================================
 class MixerView::ChannelStrip : public juce::Component,
+                                public juce::DragAndDropTarget,
                                 private juce::Timer
 {
 public:
+    // Un plugin que llega del navegador
+    bool isInterestedInDragSource (const SourceDetails& d) override     { return PluginCatalog::isDrag (d.description); }
+    void itemDragEnter (const SourceDetails&) override                  { dropping = true; repaint(); }
+    void itemDragExit (const SourceDetails&) override                   { dropping = false; repaint(); }
+    void itemDropped (const SourceDetails& d) override
+    {
+        dropping = false;
+        repaint();
+        if (const auto p = PluginCatalog::dropped (ctx.studio.getEngine(), d.description))
+            if (const auto problem = PluginCatalog::put (ctx, *p, track.get()); problem.isNotEmpty())
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, p->name, problem);
+    }
+    void paintOverChildren (juce::Graphics& g) override                 { if (dropping) { g.setColour (txui::accent); g.drawRect (getLocalBounds(), 3); } }
+    bool dropping = false;
+
     ChannelStrip (AppContext& c, te::AudioTrack& t, std::function<void()> scan) : ctx (c), track (&t)
     {
         getProperties().set ("txTrack", t.itemID.toString());       // para que el Asistente la encuentre
@@ -1086,9 +1088,24 @@ private:
 };
 
 class MixerView::MasterStrip : public juce::Component,
+                               public juce::DragAndDropTarget,
                                private juce::Timer
 {
 public:
+    bool isInterestedInDragSource (const SourceDetails& d) override     { return PluginCatalog::isDrag (d.description); }
+    void itemDragEnter (const SourceDetails&) override                  { dropping = true; repaint(); }
+    void itemDragExit (const SourceDetails&) override                   { dropping = false; repaint(); }
+    void itemDropped (const SourceDetails& d) override
+    {
+        dropping = false;
+        repaint();
+        if (const auto p = PluginCatalog::dropped (ctx.studio.getEngine(), d.description))
+            if (const auto problem = PluginCatalog::put (ctx, *p, nullptr, true); problem.isNotEmpty())
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, p->name, problem);
+    }
+    void paintOverChildren (juce::Graphics& g) override                 { if (dropping) { g.setColour (txui::accent); g.drawRect (getLocalBounds(), 3); } }
+    bool dropping = false;
+
     MasterStrip (AppContext& c, std::function<void()> scan) : ctx (c)
     {
         HelpCatalog::tag (*this, "mix.master");

@@ -32,6 +32,7 @@ namespace txs
 */
 class EditView : public juce::Component,
                  public juce::FileDragAndDropTarget,
+                 public juce::DragAndDropTarget,
                  private juce::Timer,
                  private juce::ScrollBar::Listener
 {
@@ -48,6 +49,12 @@ public:
 
     bool isInterestedInFileDrag (const juce::StringArray&) override;
     void filesDropped (const juce::StringArray&, int x, int y) override;
+
+    // Un plugin que llega del navegador: a la pista en la que se suelta
+    bool isInterestedInDragSource (const SourceDetails&) override;
+    void itemDragMove (const SourceDetails&) override;
+    void itemDragExit (const SourceDetails&) override;
+    void itemDropped (const SourceDetails&) override;
 
     //==============================================================================
     // Comandos
