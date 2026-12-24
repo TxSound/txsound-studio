@@ -16,6 +16,7 @@ namespace te = tracktion;
 
 namespace txs
 {
+namespace OfflineChain { class Service; }
 
 /**
     Nucleo de TxSound Studio: el motor (Tracktion Engine), la sesion abierta y la seleccion.
@@ -105,6 +106,7 @@ private:
     std::unique_ptr<MidiIn::Watcher> midiIn;
     std::unique_ptr<Recorder> recorder;
     std::unique_ptr<Automation> automation;
+    std::unique_ptr<OfflineChain::Service> offline;
     std::unique_ptr<Monitor> monitor;
     std::unique_ptr<Autosave> autosave;
     std::unique_ptr<Talkback> talkback;

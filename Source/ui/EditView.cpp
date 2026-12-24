@@ -4,6 +4,7 @@
 #include "InputMonitorButton.h"
 #include "VoiceLevelPanel.h"
 #include "ClipRepairPanel.h"
+#include "OfflinePanel.h"
 #include "SyncKey.h"
 #include "engine/VideoFile.h"
 #include "engine/TrackHelpers.h"
@@ -1336,7 +1337,15 @@ public:
         g.setColour (TrackColours::textOn (colour));
         g.setFont (juce::FontOptions (11.0f));
         // Seleccionado o arrastrandose: su TC de inicio (para colocar a ojo y comprobar el spot)
-        const auto name = (ClipGain::isInverted (clip) ? T ("Ø  ") : juce::String())
+        juce::String processed;
+
+        if (OfflineChain::isActive (clip))      // fx: lleva cadena; …: calculandose; !: no se ha podido
+        {
+            auto s = OfflineChain::Service::active();
+            processed = s != nullptr && s->errorOf (clip).isNotEmpty() ? "[fx !]  " : s != nullptr && s->isPending (clip) ? T ("[fx …]  ") : juce::String ("[fx]  ");
+        }
+
+        const auto name = processed + (ClipGain::isInverted (clip) ? T ("Ø  ") : juce::String())
                         + (ClipFormat::isFolded (clip) ? "[" + ClipFormat::monoName (ClipFormat::monoOf (clip)) + "]  " : juce::String()) + clip.getName();
         const auto title = selected || &clip == dragClip.get()
                          ? name + (inSync && &clip == dragClip.get() ? T ("   EN SINCRONÍA ") : juce::String ("   ")) + SessionTc::format (clip.edit, clip.getPosition().getStart().inSeconds())
@@ -2455,6 +2464,21 @@ public:
         menu.addItem (T ("Dividir en el cursor"), [this] { owner.splitAtCursor(); });
         menu.addItem (T ("Cortar desde el inicio del clip hasta el cursor"), [this] { owner.trimToCursor (true); });
         menu.addItem (T ("Cortar desde el cursor hasta el final del clip"), [this] { owner.trimToCursor (false); });
+        juce::PopupMenu favourites;
+
+        for (int b = 0; b < OfflineFavourites::banks; ++b)
+        {
+            juce::PopupMenu bank;
+            for (int i = 0; i < OfflineFavourites::slots; ++i)
+                if (const auto& f = OfflineFavourites::get (b, i); f.name.isNotEmpty())
+                    bank.addItem (f.name, [this, b, i] { OfflinePanel::applyFavourite (owner.ctx, owner.getSelectedClips(), b, i); });
+            if (bank.getNumItems() > 0) favourites.addSubMenu (OfflineFavourites::bankName (b), bank);
+        }
+
+        menu.addSeparator();
+        menu.addItem (T ("Procesado offline directo… (F7)"), [this] { owner.offlineProcess(); });
+        menu.addSubMenu (T ("Favoritos de procesado"), favourites);
+        menu.addSeparator();
         menu.addItem (T ("Normalizar clip…"), [this] { owner.normaliseSelection(); });
         menu.addItem (T ("Nivelar voz…"), [this] { owner.levelVoice(); });
 
@@ -4296,6 +4320,19 @@ void EditView::repairClicks (ClipRepair::Kind kind)
 
     const auto r = selectionBounds();
     ClipRepairPanel::show (ctx, kind, clips, r.start, r.end, [view = juce::Component::SafePointer<EditView> (this)] { if (view != nullptr) view->lanes->repaint(); });
+}
+
+void EditView::offlineProcess()
+{
+    juce::Array<te::AudioClipBase*> clips;
+
+    if (hasTimeSelection() && ! clipsInSelection().isEmpty())
+        ctx.edit()->getUndoManager().beginNewTransaction (T ("Separar para procesar"));
+
+    for (auto c : clipsToEdit())
+        if (auto a = dynamic_cast<te::AudioClipBase*> (c)) clips.add (a);
+
+    OfflinePanel::show (ctx, clips);        // sin nada elegido, espera a que se elija
 }
 
 void EditView::unrepair()

@@ -43,7 +43,7 @@ void swapBack (te::Edit&, const Swaps&);
 
 /** Copia completa de un archivo con cambios, en esa carpeta. 'change' recibe cada bloque ya leido. Cualquier hilo. */
 juce::Result rewrite (te::Engine&, const juce::File& source, const juce::File& folder, const juce::String& ending, juce::File& result,
-                      const std::function<bool (juce::AudioBuffer<float>&, juce::int64 at, int num)>& change);
+                      const std::function<bool (juce::AudioBuffer<float>&, juce::int64 at, int num)>& change, juce::int64 extra = 0);      // extra: muestras de mas al final
 
 /** Carpeta Audio de la sesion. */
 juce::File audioFolderOf (const te::Edit&);

@@ -46,6 +46,8 @@ struct Audio
 /** Lee y mide [start, end) del archivo. Sin valor: no se puede leer, o se ha pedido parar. */
 std::optional<Audio> analyse (const juce::File&, double start, double end, const std::function<bool()>& shouldStop = {});
 
+std::optional<Audio> analyse (juce::AudioFormatReader&, double start, double end, const std::function<bool()>& shouldStop = {});
+
 /** Un clip, o el trozo seleccionado de un clip. */
 struct Item
 {

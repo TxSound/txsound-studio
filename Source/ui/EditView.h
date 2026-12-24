@@ -179,6 +179,7 @@ public:
     void repairClicks (ClipRepair::Kind);       // clips o tramo seleccionados
     void unrepair();                            // vuelven al archivo de antes de reparar
     void levelVoice();                          // clips o tramo seleccionados
+    void offlineProcess();                      // F7. Con un tramo, separa ese trozo
     void setMonoChannel (ClipFormat::Mono);     // de los clips estereo seleccionados que esten en pistas mono
     void setSelectionGain (float db);
 

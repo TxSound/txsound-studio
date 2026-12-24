@@ -202,8 +202,14 @@ std::optional<Audio> analyse (const juce::File& file, double start, double end, 
     juce::AudioFormatManager fm;
     fm.registerBasicFormats();
     std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (file));
+    return r != nullptr ? analyse (*r, start, end, shouldStop) : std::nullopt;
+}
 
-    if (r == nullptr || r->sampleRate <= 0.0)
+std::optional<Audio> analyse (juce::AudioFormatReader& reader, double start, double end, const std::function<bool()>& shouldStop)
+{
+    auto* const r = &reader;
+
+    if (r->sampleRate <= 0.0)
         return {};
 
     const double sr = r->sampleRate;

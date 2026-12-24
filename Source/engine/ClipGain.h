@@ -33,6 +33,19 @@ public:
     bool isInverted() const                             { return inverted; }
     void setInverted (bool);
 
+    /** Algo mas que suena dentro del clip, antes de su ganancia, solo mientras se edita (OfflineChain). No se guarda. */
+    struct Insert
+    {
+        virtual ~Insert() = default;
+        virtual void prepare (const te::PluginInitialisationInfo&) = 0;     // hilo de la interfaz o el del motor al preparar
+        virtual double latency() const = 0;
+        virtual void process (const te::PluginRenderContext&, double sourceTime, double perSample) = 0;
+    };
+
+    void setInsert (std::shared_ptr<Insert>);           // nullptr: ninguno
+    std::shared_ptr<Insert> getInsert() const           { return insert; }
+    double getLatencySeconds() override                 { return insert != nullptr ? insert->latency() : 0.0; }
+
     juce::String getName() const override               { return "TxSound Ganancia de clip"; }
     juce::String getPluginType() override               { return xmlTypeName; }
     juce::String getSelectableDescription() override    { return getName(); }
@@ -61,6 +74,9 @@ private:
     std::atomic<double> origin { 0.0 };         // instante de la linea de tiempo en que empieza el archivo
     std::atomic<double> speed { 1.0 };
     std::atomic<bool> inverted { false };       // polaridad del clip
+    std::shared_ptr<Insert> insert;             // se cambia en el hilo de la interfaz, con insertLock
+    juce::SpinLock insertLock;
+    te::PluginInitialisationInfo prepared { {}, 0.0, 0 };
     juce::SpinLock lock;
     std::vector<Point> points;                  // protegido por lock
     float lastGain = 0.0f;
@@ -79,6 +95,7 @@ namespace ClipGain
     constexpr double ramp = 0.010;
 
     ClipGainPlugin* find (const te::Clip&);
+    ClipGainPlugin* ensure (te::Clip&);         // lo crea si no lo tiene
     std::vector<Range> ranges (const te::Clip&);
     bool hasAny (const te::Clip&);
 

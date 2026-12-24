@@ -171,7 +171,7 @@ std::vector<Range> ranges (const te::Clip& c)
 
 bool hasAny (const te::Clip& c)     { return ! ranges (c).empty(); }
 
-static ClipGainPlugin* ensure (te::Clip& c)
+ClipGainPlugin* ensure (te::Clip& c)
 {
     if (find (c) == nullptr)
         if (auto list = c.getPluginList())
@@ -353,8 +353,19 @@ void ClipGainPlugin::refreshOrigin()
     speed = juce::jmax (0.01, (double) clipState.getProperty (te::IDs::speed, 1.0));
 }
 
-void ClipGainPlugin::initialise (const te::PluginInitialisationInfo&)
+void ClipGainPlugin::setInsert (std::shared_ptr<Insert> i)
 {
+    if (i != nullptr && prepared.sampleRate > 0.0)
+        i->prepare (prepared);
+
+    const juce::SpinLock::ScopedLockType sl (insertLock);
+    insert.swap (i);
+}
+
+void ClipGainPlugin::initialise (const te::PluginInitialisationInfo& info)
+{
+    prepared = info;
+    if (auto i = insert) i->prepare (info);
     refreshOrigin();
     hasLastGain = false;
 }
@@ -370,6 +381,9 @@ void ClipGainPlugin::applyToBuffer (const te::PluginRenderContext& rc)
     const double t0 = (rc.editTime.getStart().inSeconds() - origin.load()) * ratio;
     const double perSample = rc.editTime.getLength().inSeconds() * ratio / n;
     constexpr int step = 32;
+
+    if (const juce::SpinLock::ScopedTryLockType il (insertLock); il.isLocked() && insert != nullptr)
+        insert->process (rc, t0, perSample);
 
     // Nunca espera mucho: la interfaz solo tiene el cerrojo durante un swap
     const juce::SpinLock::ScopedLockType sl (lock);
