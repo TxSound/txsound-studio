@@ -39,7 +39,7 @@ En **Exportar > Nivel de la mezcla**, exporta la misma mezcla en los tres modos 
 
 ## 5. Hub 0.1.6 (5 min)
 
-1. La lista enseña las versiones actuales. El complemento de transcripción sale como «próximamente»: es a propósito, hasta que se publique.
+1. La lista enseña las versiones actuales. El Hub instala desde la carpeta `Instaladores` de este equipo, también Studio 0.56.1 y el complemento de transcripción.
 2. Entra en la página de licencia y mira que se ve entera, sin cortes.
 
 ## Decisiones tomadas, por si prefieres otra cosa
