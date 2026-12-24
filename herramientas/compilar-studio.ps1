@@ -48,7 +48,10 @@ if (-not (Test-Path (Join-Path $ffDir "include\libavformat\avformat.h"))) {
         $ProgressPreference = "SilentlyContinue"
         Invoke-WebRequest -UseBasicParsing "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/$ffNombre.zip" -OutFile $ffZip
     }
-    if ((Get-FileHash $ffZip -Algorithm SHA256).Hash -ne $ffSha) { throw "El FFmpeg descargado no es el fijado: $ffZip" }
+    # Con .NET y no con Get-FileHash, que falta en algunas consolas
+    $flujo = [IO.File]::OpenRead($ffZip)
+    try { $huella = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($flujo)).Replace("-", "") } finally { $flujo.Dispose() }
+    if ($huella -ne $ffSha) { throw "El FFmpeg descargado no es el fijado: $ffZip" }
     Expand-Archive $ffZip (Join-Path $FFmpeg "x")
 }
 
