@@ -122,6 +122,7 @@ MainComponent::~MainComponent()
     if (channelWindow != nullptr) channelWindow->saveState();
     showKeyboard (false);
     showBrowser (false);
+    showMedia (false);
     channelEditor.onTrackChange = nullptr;
     channelWindow.reset();
     videoWindow.reset();
@@ -732,6 +733,38 @@ void MainComponent::showBrowser (bool show)
     commands.commandStatusChanged();
 }
 
+void MainComponent::showMedia (bool show)
+{
+    if (! show)
+    {
+        if (mediaWindow != nullptr)
+        {
+            mediaWindow->saveState();
+            mediaWindow->setView (nullptr);
+            mediaWindow.reset();
+            media.reset();
+        }
+    }
+    else
+    {
+        if (mediaWindow == nullptr)
+        {
+            auto& store = studio.getEngine().getPropertyStorage();
+            if (mediaIndex == nullptr) mediaIndex = std::make_unique<MediaIndex> (store.getAppPrefsFolder().getChildFile ("medios.idx"));
+            media = std::make_unique<MediaBrowser> (ctx, *mediaIndex, [this] (const MediaPiece& p) { return editView.placeMedia (p, editView.getSelectedTrack(), {}); });
+            media->setLookAndFeel (&lnf);
+            mediaWindow = std::make_unique<FloatingWindow> (T ("Medios  —  ") + TXSTUDIO_PRODUCT_NAME, "mediaBrowser", store.getPropertiesFile(), commands, juce::Rectangle<int> (880, 640));
+            mediaWindow->setView (media.get());
+            mediaWindow->onClose = [this] { juce::MessageManager::callAsync ([sp = juce::Component::SafePointer<MainComponent> (this)] { if (sp != nullptr) sp->showMedia (false); }); };
+        }
+
+        mediaWindow->setVisible (true);
+        mediaWindow->toFront (true);
+    }
+
+    commands.commandStatusChanged();
+}
+
 te::AudioTrack* MainComponent::instrumentToPlay()
 {
     auto e = studio.getEdit();
@@ -841,7 +874,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo, Cmd::importAaf, Cmd::talkback, Cmd::videoToConnect, Cmd::videoTrack,
                   Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd,
                   Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows, Cmd::guide, Cmd::channelEditor,
-                  Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::newFromFolder, Cmd::saveTemplate, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect, Cmd::offlineProcess, Cmd::pluginBrowser });
+                  Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::newFromFolder, Cmd::saveTemplate, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect, Cmd::offlineProcess, Cmd::pluginBrowser, Cmd::mediaBrowser });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -863,6 +896,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::newFromFolder:   set (T ("Proyecto desde carpeta o zip…"), "Archivo", false); break;
         case Cmd::duplicate:       set (T ("Duplicar"), "Edición"); break;
         case Cmd::duplicateTimes:  set (T ("Duplicar varias veces…"), "Edición"); break;
+        case Cmd::mediaBrowser:    set (T ("Navegador de medios"), "Ventana"); info.setTicked (mediaWindow != nullptr); break;
         case Cmd::pluginBrowser:   set (T ("Navegador de plugins"), "Ventana"); info.setTicked (browserWindow != nullptr); break;
         case Cmd::midiKeyboard:    set (T ("Teclado MIDI en pantalla"), "Ventana"); info.setTicked (keyboardWindow != nullptr); break;
         case Cmd::inputMonitor:
@@ -1201,6 +1235,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::duplicateTimes:   editView.askDuplicate(); break;
         case Cmd::removePlugins:    editView.removePlugins(); break;
         case Cmd::inputMonitor:     editView.toggleInputMonitor(); break;
+        case Cmd::mediaBrowser:     showMedia (mediaWindow == nullptr); break;
         case Cmd::pluginBrowser:    showBrowser (browserWindow == nullptr); break;
         case Cmd::midiKeyboard:     showKeyboard (keyboardWindow == nullptr); break;
         case Cmd::saveTemplate:     TemplateUi::saveSession (ctx, {}); break;
@@ -1379,7 +1414,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addItem (T ("Ajustes del talkback…"), [this] { TalkbackPanel::show (ctx); });
             break;
         case 5:
-            add (Cmd::toggleMixer); add (Cmd::mixerWindow); add (Cmd::channelEditor); add (Cmd::pluginBrowser); add (Cmd::midiKeyboard); add (Cmd::closePluginWindows);
+            add (Cmd::toggleMixer); add (Cmd::mixerWindow); add (Cmd::channelEditor); add (Cmd::pluginBrowser); add (Cmd::mediaBrowser); add (Cmd::midiKeyboard); add (Cmd::closePluginWindows);
             add (Cmd::videoTrack); add (Cmd::videoWindow); add (Cmd::videoTimecode); add (Cmd::videoToConnect);
             m.addSeparator();
             UiScale::addToMenu (m, ctx);

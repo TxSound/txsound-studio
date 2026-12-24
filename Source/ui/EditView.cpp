@@ -3864,15 +3864,71 @@ void EditView::filesDropped (const juce::StringArray& files, int x, int y)
                  juce::jmax (0.0, xToTime ((float) p.x)), Import::dropped);
 }
 
-bool EditView::isInterestedInDragSource (const SourceDetails& d)    { return ctx.edit() != nullptr && PluginCatalog::isDrag (d.description); }
+bool EditView::isInterestedInDragSource (const SourceDetails& d)    { return ctx.edit() != nullptr && (PluginCatalog::isDrag (d.description) || MediaPiece::isDrag (d.description)); }
+
+juce::String EditView::placeMedia (const MediaPiece& p, te::AudioTrack* target, std::optional<double> time)
+{
+    auto e = ctx.edit();
+    if (e == nullptr)                   return T ("Abre antes una sesión.");
+    if (! p.file.existsAsFile())        return T ("El archivo ya no está en su sitio.");
+
+    auto dir = e->editFileRetriever().getParentDirectory().getChildFile ("Audio");
+    dir.createDirectory();
+    auto dest = p.file.isAChildOf (dir) ? p.file : dir.getChildFile (p.file.getFileName());
+
+    if (dest != p.file)
+    {
+        if (dest.existsAsFile() && ! dest.hasIdenticalContentTo (p.file))
+            dest = dir.getNonexistentChildFile (p.file.getFileNameWithoutExtension(), p.file.getFileExtension(), false);
+
+        if (! dest.existsAsFile() && ! p.file.copyFileTo (dest))
+            return T ("No se puede copiar el archivo a la sesión.");
+    }
+
+    te::AudioFile af (e->engine, dest);
+    if (! af.isValid())                 return T ("No se puede leer ese archivo.");
+
+    e->getUndoManager().beginNewTransaction ("Poner audio");
+    const auto name = p.file.getFileNameWithoutExtension();
+    auto* track = target != nullptr && Routing::isSourceTrack (*target) && ! TrackHelpers::isInstrumentTrack (*target) ? target
+                                                                                                                       : TrackHelpers::addAudioTrack (*e, af.getNumChannels() > 1, name);
+    if (track == nullptr)               return T ("No se puede crear la pista.");
+
+    const auto start = te::TimePosition::fromSeconds (time.value_or (e->getTransport().getPosition().inSeconds()));
+    const double out = juce::jmin (p.out, af.getLength());
+    auto clip = track->insertWaveClip (name, dest, { { start, start + te::TimeDuration::fromSeconds (juce::jmax (0.001, out - p.in)) }, te::TimeDuration::fromSeconds (p.in) }, false);
+    if (clip == nullptr)                return T ("No se puede poner en esa pista.");
+
+    clip->setAutoCrossfade (true);
+
+    if (ClipFormat::needsMono (*clip, *track))
+        if (auto r = ClipFormat::fitTo (*clip, *track); r.failed())
+        {
+            clip->removeFromParent();
+            return r.getErrorMessage();
+        }
+
+    clip->setFadeIn (te::TimeDuration::fromSeconds (p.fadeIn));
+    clip->setFadeOut (te::TimeDuration::fromSeconds (p.fadeOut));
+    ctx.selection().selectOnly (clip.get());
+    return {};
+}
 
 void EditView::itemDragMove (const SourceDetails& d)
 {
-    const int row = lanes->trackIndexAt (lanes->getLocalPoint (this, d.localPosition).y);
+    const auto at = lanes->getLocalPoint (this, d.localPosition);
+    const int row = lanes->trackIndexAt (at.y);
+    Drop now { row, true, false };
 
-    if (row != drop.row || ! drop.into)
+    if (const auto p = MediaPiece::from (d.description); p && ctx.edit() != nullptr)
     {
-        drop = { row, true, false };
+        now.start = juce::jmax (0.0, snap (*ctx.edit(), juce::jmax (0.0, xToTime ((float) at.x))));
+        now.length = p->length();
+    }
+
+    if (now.row != drop.row || ! drop.into || now.start != drop.start)
+    {
+        drop = now;
         repaint();
     }
 }
@@ -3881,9 +3937,18 @@ void EditView::itemDragExit (const SourceDetails&)      { drop = {}; repaint(); 
 
 void EditView::itemDropped (const SourceDetails& d)
 {
-    const int row = lanes->trackIndexAt (lanes->getLocalPoint (this, d.localPosition).y);
+    const auto at = lanes->getLocalPoint (this, d.localPosition);
+    const int row = lanes->trackIndexAt (at.y);
     drop = {};
     repaint();
+
+    if (const auto p = MediaPiece::from (d.description))
+    {
+        const double t = ctx.edit() != nullptr ? juce::jmax (0.0, snap (*ctx.edit(), juce::jmax (0.0, xToTime ((float) at.x)))) : 0.0;
+        if (const auto problem = placeMedia (*p, juce::isPositiveAndBelow (row, tracks.size()) ? tracks[row] : nullptr, t); problem.isNotEmpty())
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, p->file.getFileName(), problem);
+        return;
+    }
 
     if (const auto p = PluginCatalog::dropped (ctx.studio.getEngine(), d.description))
         if (const auto problem = PluginCatalog::put (ctx, *p, juce::isPositiveAndBelow (row, tracks.size()) ? tracks[row] : nullptr); problem.isNotEmpty())
@@ -4947,8 +5012,21 @@ void EditView::revealCursor()
 
 void EditView::paintOverChildren (juce::Graphics& g)
 {
+    // Donde caera el audio que se arrastra desde el navegador (sin pista debajo: en una nueva)
+    if (drop.start >= 0.0)
+    {
+        const bool there = juce::isPositiveAndBelow (drop.row, tracks.size());
+        const int top = lanes->getY() + (there ? rowTop (drop.row) : contentHeight()) - scrollY, h = there ? rowHeight (drop.row) : 60;
+        const auto r = juce::Rectangle<float>::leftTopRightBottom ((float) lanes->getX() + timeToX (drop.start), (float) top + 2.0f, (float) lanes->getX() + timeToX (drop.start + drop.length), (float) (top + h - 2));
+        const juce::Graphics::ScopedSaveState s (g);
+        g.reduceClipRegion (lanes->getBounds());
+        g.setColour (txui::accent.withAlpha (0.3f));
+        g.fillRect (r);
+        g.setColour (txui::accent);
+        g.drawRect (r, 1.5f);
+    }
     // Donde caera la pista que se arrastra
-    if (juce::isPositiveAndBelow (drop.row, tracks.size()))
+    else if (juce::isPositiveAndBelow (drop.row, tracks.size()))
     {
         const auto area = headerHolder.getBounds();
         const int top = area.getY() + rowTop (drop.row) - scrollY, h = rowHeight (drop.row);
