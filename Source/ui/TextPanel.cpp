@@ -710,7 +710,7 @@ void TextPanel::finished (juce::Result r, std::vector<Transcriber::Done> all)
     const bool same = e != nullptr && std::exchange (target, nullptr) == e;
 
     if (r.failed() || ! same)
-        status.setText (r.getErrorMessage().isNotEmpty() ? r.getErrorMessage() : T ("Transcripción cancelada."), juce::dontSendNotification);
+        status.setText (same ? r.getErrorMessage() : T ("Transcripción cancelada."), juce::dontSendNotification);
     else
     {
         e->getUndoManager().beginNewTransaction (T ("Transcribir"));
@@ -720,7 +720,9 @@ void TextPanel::finished (juce::Result r, std::vector<Transcriber::Done> all)
     }
 
     refresh();
-    if (r.failed() && r.getErrorMessage().isNotEmpty())
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Transcribir"), r.getErrorMessage());
+
+    // Cancelar no es un fallo. Con respuesta: sin ella, JUCE se queda esperando aqui dentro a que se cierre el aviso
+    if (r.failed() && same && ! transcriber.wasCancelled())
+        juce::AlertWindow::showAsync (juce::MessageBoxOptions::makeOptionsOk (juce::MessageBoxIconType::WarningIcon, T ("Transcribir"), r.getErrorMessage()), [] (int) {});
 }
 } // namespace txs

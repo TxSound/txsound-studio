@@ -370,5 +370,13 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     target_link_libraries(TxStudioUiTests PRIVATE txs_libaaf)
     add_test(NAME TxStudioUiTests COMMAND TxStudioUiTests)
     add_test(NAME TxStudioGuideTests COMMAND TxStudioUiTests guia)
+    foreach(suite pistas conexion material plugins offline medios textos vigilante)
+        add_test(NAME TxStudioUi_${suite} COMMAND TxStudioUiTests ${suite})
+        set_tests_properties(TxStudioUi_${suite} PROPERTIES RUN_SERIAL TRUE)
+    endforeach()
+
+    # Tope por bateria. El programa ya sale solo a los 5 minutos y dice donde estaba (Tests/Vigilante.h); esto, por si ni eso puede
+    get_property(_txtests DIRECTORY PROPERTY TESTS)
+    set_tests_properties(${_txtests} PROPERTIES TIMEOUT 330)
     set_tests_properties(TxStudioUiTests PROPERTIES RUN_SERIAL TRUE)
 endif()

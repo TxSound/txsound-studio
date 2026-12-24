@@ -244,8 +244,47 @@ int pruebasTextos (const juce::File& capturas)
                 double primera = 0.0;
                 for (auto& i : Texts::items (e)) if (i.start() > 59.0) { primera = i.start(); break; }
                 ver (casi (primera, 63.1, 0.12), "transcripcion: a su tiempo", juce::String (primera, 3));
+
+                // Cancelar con el programa ya abierto (cargando el modelo no escribe nada): tiene que parar al momento
+                const int antes = Texts::items (e).size();
+                p.transcribe ({ { pistaVoz->itemID, pistaVoz->getName(), "locucion" } }, "es", true, true);
+                esperar (1200);
+                juce::TextButton* boton = nullptr;
+                for (auto* h : p.getChildren()) if (auto* b = dynamic_cast<juce::TextButton*> (h); b != nullptr && HelpCatalog::findTag (b) == "text.transcribe") boton = b;
+                const bool enMarcha = p.isTranscribing();
+                const auto t0 = juce::Time::getMillisecondCounter();
+                if (boton != nullptr) boton->onClick();
+                const bool parado = hasta ([&] { return ! p.isTranscribing(); }, 5000);
+                ver (boton != nullptr && enMarcha && parado && juce::Time::getMillisecondCounter() - t0 < 1500, "transcripcion: cancelar para al momento", juce::String (juce::Time::getMillisecondCounter() - t0) + " ms");
+                ver (Texts::items (e).size() == antes, "transcripcion: cancelada no cambia los textos");
+                esperar (200);
+                ver (p.statusText() == u ("Transcripción cancelada.") && juce::ModalComponentManager::getInstance()->getNumModalComponents() == 0, "transcripcion: cancelar no abre ningun aviso", p.statusText());
+                clip->removeFromParent();
                 clip = nullptr;
             }
+
+           #if JUCE_WINDOWS
+            // Un programa que falla (otro cualquiera con su nombre): el aviso, en espanol, y sin bloquear
+            {
+                const auto falsa = dir.getChildFile ("falsa");
+                falsa.createDirectory();
+                juce::File::getSpecialLocation (juce::File::windowsSystemDirectory).getChildFile ("where.exe").copyFileTo (falsa.getChildFile ("whisper-cli.exe"));
+                falsa.getChildFile ("ggml-mala.bin").replaceWithText ("no es un modelo");
+                engine.getPropertyStorage().getPropertiesFile().setValue ("txTranscriptionFolder", falsa.getFullPathName());
+                auto* pista = TrackHelpers::getAudioTracks (e).getFirst();
+                pista->insertWaveClip ("seno", escribirSeno (dir.getChildFile ("seno.wav")), { zona (80.0, 81.0), {} }, false);
+                const int antes = Texts::items (e).size();
+                p.transcribe ({ { pista->itemID, pista->getName(), "locucion" } }, "es", false, true);
+                ver (p.isTranscribing() && hasta ([&] { return ! p.isTranscribing(); }, 15000), "transcripcion: un programa que falla no la deja colgada", p.statusText());
+                esperar (300);
+                auto* aviso = dynamic_cast<juce::AlertWindow*> (juce::ModalComponentManager::getInstance()->getModalComponent (0));
+                ver (aviso != nullptr && aviso->getName() == "Transcribir", "transcripcion: si falla, avisa");
+                ver (p.statusText().startsWith (u ("La transcripción no ha terminado bien.")) && ! p.statusText().contains ("Unknown"), "transcripcion: y dice que ha pasado, en espanol", p.statusText());
+                ver (Texts::items (e).size() == antes, "transcripcion: y no toca los textos");
+                if (aviso != nullptr) aviso->exitModalState (0);
+                esperar (100);
+            }
+           #endif
 
             p.refresh();
             p.selectItem (Texts::items (e).getLast().id());

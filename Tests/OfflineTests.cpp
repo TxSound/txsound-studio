@@ -80,6 +80,15 @@ int pruebasOffline (const juce::File& capturas)
         ver (clip != nullptr && servicio != nullptr, "offline: el servicio va con la sesion");
         auto listo = [&] { return ! servicio->isPending (*clip) && servicio->numPending() == 0; };
 
+        {
+            juce::AudioBuffer<float> b (1, 4800);
+            b.clear();
+            std::map<juce::String, OC::Live> ninguno;
+            OC::Analysis a;
+            const auto r = OC::process (b, 48000.0, 0.0, { 0.0, 0.1 }, { OC::make ("gain", { { "db", 6.0f } }) }, ninguno, a, [] { return true; });
+            ver (r.failed() && r.getErrorMessage() == "Cancelado.", "offline: interrumpido lo dice, en espanol", r.getErrorMessage());
+        }
+
         // --- Un proceso: solo cambia su trozo, con los margenes, y el original no se toca
         const auto huella = huellaDe (audio);
         OC::Chain k;

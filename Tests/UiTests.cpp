@@ -21,6 +21,7 @@
 #include "ui/ClipRepairPanel.h"
 #include "VozSintetica.h"
 #include "Pila.h"
+#include "Vigilante.h"
 #include "ui/LevelMeter.h"
 #include "ui/MarkerWindow.h"
 #include "ui/MeterStyle.h"
@@ -130,34 +131,17 @@ int main (int argc, char** argv)
         std::fflush (stdout);
         std::_Exit (3);
     });
-   #if JUCE_WINDOWS
-    // TXS_PILA=20: si a los 20 s no ha acabado, dice donde esta el hilo principal y sale
-    if (const int espera = juce::SystemStats::getEnvironmentVariable ("TXS_PILA", "0").getIntValue(); espera > 0)
-    {
-        HANDLE principal = nullptr;
-        DuplicateHandle (GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &principal, 0, FALSE, DUPLICATE_SAME_ACCESS);
-        std::thread ([principal, espera]
-        {
-            Sleep ((DWORD) espera * 1000);
-            SuspendThread (principal);
-            CONTEXT c {};
-            c.ContextFlags = CONTEXT_FULL;
-            GetThreadContext (principal, &c);
-            EXCEPTION_RECORD r {};
-            EXCEPTION_POINTERS p { &r, &c };
-            imprimirPila (&p);
-            std::_Exit (4);
-        }).detach();
-    }
-   #endif
     juce::ScopedJuceInitialiser_GUI init;
     ignorarRatonReal();
+    if (argc > 1 && procesoDePlugins (juce::String::fromUTF8 (argv[1])))
+        return 0;
+    const Vigilante vigilante (300);
+    if (argc > 1 && juce::String (argv[1]) == "vigilante")
+        return pruebasVigilante (argc > 2);
     if (argc > 2 && juce::String (argv[1]) == "instrumento")
         return pruebasInstrumento (juce::String::fromUTF8 (argv[2]), argc > 3);
     if (argc > 1 && juce::String (argv[1]) == "pistas")
         return pruebasPistas (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
-    if (argc > 1 && procesoDePlugins (juce::String::fromUTF8 (argv[1])))
-        return 0;
 
     if (argc > 1 && juce::String (argv[1]) == "textos")
         return pruebasTextos (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());

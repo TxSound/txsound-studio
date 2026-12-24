@@ -29,6 +29,7 @@ public:
     /** Escucha cada pista por separado. Lo que hay que leer se apunta aqui (hilo de la interfaz); lo demas, por detras. */
     juce::Result start (te::Edit&, const Tools&, const juce::Array<Source>&, const juce::String& language, const juce::String& hint = {});
     void cancel();
+    bool wasCancelled() const               { return cancelled; }       // la ultima: no es un fallo, no hay que avisar
     bool isRunning() const                  { return isThreadRunning(); }
     double getProgress() const              { return progress; }
     juce::String getStage() const;
@@ -56,7 +57,9 @@ private:
     std::vector<Job> jobs;
     juce::File folder;
     std::atomic<double> progress { 0.0 };
-    juce::CriticalSection lock;
+    std::atomic<bool> cancelled { false };
+    juce::CriticalSection lock, processLock;
+    juce::ChildProcess process;             // en marcha solo mientras se escucha; con processLock para abrirlo y cerrarlo
     juce::Result result = juce::Result::ok();
     std::vector<Done> done;
 };
