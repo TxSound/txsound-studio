@@ -1,10 +1,13 @@
-# Ordena W:\CLAUDE\TxSound\Instaladores: una carpeta por producto con su ultima version, y las demas en "anteriores".
+# Ordena <base>\Instaladores: una carpeta por producto con su ultima version, y las demas en "anteriores".
 #   powershell -ExecutionPolicy Bypass -File herramientas\ordenar-instaladores.ps1 [-Simular]
 # Se puede repetir cuando se quiera. Solo mueve; un archivo repetido se quita si es identico (SHA-256) al que ya esta.
-# Cada movimiento queda en W:\CLAUDE\TxSound\Logs\ordenar-instaladores.csv.
+# Cada movimiento queda en <base>\Logs\ordenar-instaladores.csv. <base>: ver base.ps1 (variable TXSOUND_BASE).
 # La app TxSound Licencias no se mueve: va siempre y solo en Instaladores\licencias.
-param([string]$Instaladores = "W:\CLAUDE\TxSound\Instaladores", [string]$Logs = "W:\CLAUDE\TxSound\Logs", [switch]$Simular)
+param([string]$Instaladores = "", [string]$Logs = "", [switch]$Simular)
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "base.ps1")
+if (-not $Instaladores) { $Instaladores = Join-Path $TxBase "Instaladores" }
+if (-not $Logs) { $Logs = Join-Path $TxBase "Logs" }
 $carpetas = @{
     "Studio" = "studio"; "Studio-Transcripcion" = "studio"; "Connect" = "connect"; "Hub" = "hub"; "Channel-Strip" = "channel-strip"; "Modulos" = "modulos"; "FX" = "fx"
     "Ducker" = "ducker"; "DeNoise" = "denoise"; "Trigger" = "trigger"; "Pitch" = "pitch"; "Smooth" = "smooth"
