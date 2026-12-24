@@ -72,8 +72,9 @@ namespace Cmd
         newFromFolder, saveTemplate,
         offlineProcess,
         pluginBrowser,
+        mediaBrowser,
 
-        lastCommand = pluginBrowser                   // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        lastCommand = mediaBrowser                    // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

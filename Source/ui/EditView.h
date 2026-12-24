@@ -8,6 +8,7 @@
 #include "VideoLane.h"
 #include "engine/ClipFormat.h"
 #include "MarkerHeader.h"
+#include "engine/MediaIndex.h"
 
 namespace txs
 {
@@ -50,7 +51,11 @@ public:
     bool isInterestedInFileDrag (const juce::StringArray&) override;
     void filesDropped (const juce::StringArray&, int x, int y) override;
 
-    // Un plugin que llega del navegador: a la pista en la que se suelta
+    /** Un trozo del navegador de medios: copia el archivo a la sesion y pone el clip con su recorte y sus fundidos. Sin tiempo,
+        en el cursor; sin pista, en una nueva. Devuelve por que no se puede, o nada. */
+    juce::String placeMedia (const MediaPiece&, te::AudioTrack*, std::optional<double> time);
+
+    // Un plugin o un trozo de audio que llegan de sus navegadores: a la pista en la que se sueltan
     bool isInterestedInDragSource (const SourceDetails&) override;
     void itemDragMove (const SourceDetails&) override;
     void itemDragExit (const SourceDetails&) override;
@@ -261,7 +266,7 @@ private:
     void zoomTo (double pxPerSecond, double anchorTime, float x);     // anchorTime queda en x
 
     // Arrastrar una cabecera de pista
-    struct Drop { int row = -1; bool into = false, below = false; };
+    struct Drop { int row = -1; bool into = false, below = false; double start = -1.0, length = 0.0; };     // start: donde caera el clip
     Drop dropAt (int contentY, te::AudioTrack& dragged) const;
     void dropTrack (te::AudioTrack&, Drop);
     bool dropOne (te::AudioTrack&, Drop);

@@ -54,6 +54,7 @@ using namespace txs;
 
 void crearDemo (const juce::File&);
 int pruebasPlugins (const juce::File& capturas);       // PluginsTests.cpp (desactivar y buscar plugins)
+int pruebasMedios (const juce::File& capturas);        // MediosTests.cpp (navegador de medios)
 int pruebasOffline (const juce::File& capturas);       // OfflineTests.cpp (procesado offline directo)
 bool procesoDePlugins (const juce::String& orden);
 int pruebasMaterial (const juce::File& capturas);      // MaterialTests.cpp (plantillas propias, carpeta o zip)
@@ -156,6 +157,9 @@ int main (int argc, char** argv)
         return pruebasPistas (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
     if (argc > 1 && procesoDePlugins (juce::JUCEApplicationBase::getCommandLineParameters()))
         return 0;
+
+    if (argc > 1 && juce::String (argv[1]) == "medios")
+        return pruebasMedios (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
 
     if (argc > 1 && juce::String (argv[1]) == "offline")
         return pruebasOffline (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
