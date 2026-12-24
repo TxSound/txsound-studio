@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 24 dic 2026 · Versión en curso: **0.55.0** (rama `c14-pista-de-textos`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 24 dic 2026 · Versión en curso: **0.56.0** (rama `c15-niveles-de-exportacion`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -24,6 +24,11 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - **Transcripción:** en este equipo y sin internet, con whisper.cpp. Necesita un complemento que se instala una vez (`TxSound-Studio-Transcripcion-Setup-1.0.0.exe`). Va con la tarjeta gráfica si es NVIDIA y, si no, con el procesador. Se elige qué pistas se escuchan y con qué tipo entra cada una. Con guion, el texto sale del guion y la transcripción solo da los tiempos.
   - Probar: una sesión con vídeo, guion en PDF y dos pistas de voz; que la Locución lea los textos por Connect, y cómo quedan las frases con música debajo. Cancelar una transcripción a medias: se para al momento y los textos no cambian. Corregido: al cancelar salía un aviso «Unknown Error»; ahora solo lo dice la ventana, y si falla de verdad, avisa en español. Lo mismo en el procesado offline (F7).
   - **Pruebas:** ninguna se queda esperando una ventana (`Tests/Vigilante.h`): un aviso que nadie cierra se cierra solo y cuenta como fallo, y cada batería tiene un tope de 5 minutos (`TXS_LIMITE` lo cambia).
+- **0.56.0, niveles de exportación.** Exportar > Nivel de la mezcla tiene tres modos: sonoridad con techo de pico real, solo pico real (ganancia hasta el techo, sin mirar los LUFS) y sin normalizar. Se guardan en las plantillas de exportación y en la cola; las de antes siguen valiendo. EBU R128 sigue en -23 LUFS / -1 dBTP.
+  - Studio nunca limita al exportar. Si no se llega a la sonoridad sin pasar del techo, el archivo se queda en el techo y el informe dice cuántos dB faltan.
+  - Se mide cada archivo ya escrito, también las pistas. En MP3 (nuevo: 320 y 192 kbps, hasta 48 kHz) el pico real es el del archivo ya descodificado. Se ve siempre y solo avisa por encima de 0 dBTP: entre -1 y 0 es correcto.
+  - En el medidor del master se puede elegir «Sin objetivo»: el valor integrado deja de colorearse.
+  - Probar: la misma mezcla en los tres modos y en MP3, comparada con otro medidor.
 - **Plugins TxSound: Bypass en su propia ventana y objetivo de −8 LUFS.** Rama `bypass` en cada repositorio. DeNoise, Ducker, FX, Medidor de Entrega, Pitch y Trigger, 1.4.0; Channel Strip, Módulos y Smooth, 1.3.0; EQ Cloner, EQ Gráfica, Masterizador y Rack, 1.1.0. Botón «Bypass» abajo a la izquierda: sale la entrada tal cual, con el mismo retraso y sin clic. Va aparte del bypass de la ranura del programa y se puede automatizar («Bypass del plugin»). Probar en Nuendo: que al ponerlo no salte ni se desplace el sonido, y abrir una sesión anterior con algún plugin en bypass. En el Masterizador y en el Medidor de Entrega, destino nuevo «Música urbana (−8)»; el Medidor lleva además «Cuña de radio (−18)». Si tienes tu propio `perfiles.json` en el Medidor, los nuevos no salen en él.
 
 ## Tanda A (notas de la prueba de Chema): qué probar
