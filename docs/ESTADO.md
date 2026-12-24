@@ -34,7 +34,7 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
 
 ## Tanda B: qué probar
 
-Los instaladores están en `W:\CLAUDE\TxSound\Instaladores`: una carpeta por producto con su última versión, y las demás en su subcarpeta `anteriores`. Lo mantiene `herramientas\ordenar-instaladores.ps1`. Nada está en `main`. Para dar licencias del EQ Cloner y del Masterizador hace falta la app «TxSound Licencias» nueva. Está solo en `Instaladores\licencias`, nunca junto a instaladores que se puedan repartir.
+Los instaladores están en `<base>\Instaladores` (`<base>` es la carpeta de TxSound, ahora `C:\TxSound`; se cambia con la variable `TXSOUND_BASE`, ver `herramientas\base.ps1`): una carpeta por producto con su última versión, y las demás en su subcarpeta `anteriores`. Lo mantiene `herramientas\ordenar-instaladores.ps1`. Nada está en `main`. Para dar licencias del EQ Cloner y del Masterizador hace falta la app «TxSound Licencias» nueva. Está solo en `Instaladores\licencias`, nunca junto a instaladores que se puedan repartir.
 
 - **Asistente y Analizador en FX, Ducker, Trigger, Pitch y Medidor de Entrega (1.3.0).** Rama `asistente-analizador` en cada repositorio e instaladores en `fx`, `ducker`, `trigger`, `pitch` y `medidor-entrega`. En cada uno: pestaña «Asistente», elegir fuente y objetivo, «Aprender» con la pista sonando y ver si lo que propone se parece a lo que harías tú. Probar «Aplicar todo», «Comparar con mi ajuste» y el modo alumno. Abrir una sesión de la 1.2.0: tiene que sonar igual.
 - **TxSound Rack 1.0.0 (nuevo, solo Pro).** Repositorio `txsound-rack`, instalador en `rack`. Añadir tres o cuatro módulos, arrastrarlos para cambiar el orden mientras suena, apagar uno y guardar la sesión. Carga los plugins TxSound Pro **instalados**, cada uno con su licencia; él no lleva ninguna. Probar que el Ducker recibe la llave desde Nuendo y desde Studio, y que la ventana crece y encoge bien al abrir el Asistente de un módulo. Automatiza 128 ajustes por módulo: a Channel Strip Pro, que tiene 240, no le llega.
@@ -83,7 +83,7 @@ Nada de esto está en `main` ni instalado. Todo pasa sus pruebas automáticas; f
 
 ### Todo lo hecho
 
-| Qué | Versión y rama | Instalador (en `W:\CLAUDE\TxSound\Instaladores`) |
+| Qué | Versión y rama | Instalador (en `<base>\Instaladores`) |
 | --- | --- | --- |
 | Studio: vídeo | 0.21.0, `s3a-video` | `studio` |
 | Studio: tarjetas agregadas | 0.22.0, `s3b-tarjetas-agregadas` | `studio` |
@@ -687,6 +687,6 @@ Pendiente de probar en Windows: ASIO real, grabación, latencia, carga de los VS
 
 ## Cómo se prueba
 
-1. `herramientas\compilar-studio.ps1` compila en este PC y deja el instalador en `W:\CLAUDE\TxSound\Instaladores\studio`.
+1. `herramientas\compilar-studio.ps1` compila en este PC y deja el instalador en `<base>\Instaladores\studio`.
 2. Chema lo prueba en real y da el visto bueno antes de pasar a la fase siguiente.
 
