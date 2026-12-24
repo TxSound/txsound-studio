@@ -1,4 +1,5 @@
 #include "EditView.h"
+#include "Notice.h"
 #include "TrackList.h"
 #include "InstrumentPanel.h"
 #include "InputMonitorButton.h"
@@ -1282,7 +1283,7 @@ public:
             for (auto c : block) moves.push_back ({ c, owner.tracks[destinationRow (*c)] });
 
             if (const auto r = ClipFormat::move (moves); r.failed())
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Mover clips"), r.getErrorMessage());
+                txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Mover clips"), r.getErrorMessage());
 
             if (auto t = dynamic_cast<te::AudioTrack*> (clip->getTrack()))
                 owner.selectTrack (t);
@@ -2317,7 +2318,7 @@ public:
             juce::MouseCursor::hideWaitCursor();
 
             if (result.failed())
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Mover clips"), result.getErrorMessage());
+                txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Mover clips"), result.getErrorMessage());
         }
 
         trackShift = 0;
@@ -2457,7 +2458,7 @@ public:
                 if (PreRecord::reveal (*w) > 0.0)
                     c->setStart (te::TimePosition::fromSeconds (juce::jmax (0.0, (c->getPosition().getStart() - c->getPosition().getOffset()).inSeconds())), true, false);
                 else
-                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Lo que sonó antes"), T ("No se encuentra o no se puede escribir en la carpeta Audio de la sesión."));
+                    txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Lo que sonó antes"), T ("No se encuentra o no se puede escribir en la carpeta Audio de la sesión."));
                 repaint();
             });
         }
@@ -3957,13 +3958,13 @@ void EditView::itemDropped (const SourceDetails& d)
     {
         const double t = ctx.edit() != nullptr ? juce::jmax (0.0, snap (*ctx.edit(), juce::jmax (0.0, xToTime ((float) at.x)))) : 0.0;
         if (const auto problem = placeMedia (*p, juce::isPositiveAndBelow (row, tracks.size()) ? tracks[row] : nullptr, t); problem.isNotEmpty())
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, p->file.getFileName(), problem);
+            txs::notice (juce::MessageBoxIconType::InfoIcon, p->file.getFileName(), problem);
         return;
     }
 
     if (const auto p = PluginCatalog::dropped (ctx.studio.getEngine(), d.description))
         if (const auto problem = PluginCatalog::put (ctx, *p, juce::isPositiveAndBelow (row, tracks.size()) ? tracks[row] : nullptr); problem.isNotEmpty())
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, p->name, problem);
+            txs::notice (juce::MessageBoxIconType::InfoIcon, p->name, problem);
 }
 
 //==============================================================================
@@ -4151,7 +4152,7 @@ void EditView::importFiles (const juce::StringArray& files, te::AudioTrack* targ
     }
 
     auto channelsOf = [e] (const juce::File& f) { return te::AudioFile (e->engine, f).getNumChannels(); };
-    auto failed = [] (const juce::Result& r) { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Importar audio"), r.getErrorMessage()); };
+    auto failed = [] (const juce::Result& r) { txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Importar audio"), r.getErrorMessage()); };
 
     // Dos archivos mono soltados en una pista estereo: uno en L y otro en R
     if (how == Import::dropped && ready.size() == 2 && target != nullptr && Routing::isSourceTrack (*target) && TrackHelpers::isStereo (*target)
@@ -4493,7 +4494,7 @@ void EditView::setMonoChannel (ClipFormat::Mono m)
     juce::MouseCursor::hideWaitCursor();
 
     if (r.failed())
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Canal en mono"), r.getErrorMessage());
+        txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Canal en mono"), r.getErrorMessage());
 
     lanes->repaint();
 }
@@ -4610,7 +4611,7 @@ void EditView::spotSelection()
     auto clips = getSelectedClips();
     if (clips.isEmpty() && ! video->hasSelection())
     {
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Colocar en TC"),
+        txs::notice (juce::MessageBoxIconType::InfoIcon, T ("Colocar en TC"),
             T ("Selecciona primero un clip (clic sobre él)."));
         return;
     }
@@ -4653,7 +4654,7 @@ void EditView::spotSelection()
 
         if (! t)
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Colocar en TC"), error);
+            txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Colocar en TC"), error);
             return;
         }
 
@@ -4661,7 +4662,7 @@ void EditView::spotSelection()
 
         if (first + delta < -1.0e-9)
             {
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Colocar en TC"),
+                txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Colocar en TC"),
                     T ("El clip empezaría antes del inicio de la sesión (") + SessionTc::startText (*ed) + T ("). No se ha movido."));
                 return;
             }
@@ -4730,7 +4731,7 @@ void EditView::spotSelectionToOrigin()
     lanes->repaint();
 
     if (! problems.isEmpty())
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Colocar en TC de origen"),
+        txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Colocar en TC de origen"),
                                                 problems.joinIntoString ("\n"));
 }
 
@@ -4744,7 +4745,7 @@ void EditView::loopToSelection()
 
     if (getSelectedClips().isEmpty() && ! hasTimeSelection() && ! video->hasSelection())
     {
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Ciclo a la selección"),
+        txs::notice (juce::MessageBoxIconType::InfoIcon, T ("Ciclo a la selección"),
             T ("Selecciona un tramo o uno o varios clips (Mayús o Ctrl + clic para añadir más)."));
         return;
     }
@@ -4866,7 +4867,7 @@ void EditView::normaliseSelection()
 
     if (clips.isEmpty())
     {
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Normalizar"),
+        txs::notice (juce::MessageBoxIconType::InfoIcon, T ("Normalizar"),
                                                 T ("Selecciona uno o varios clips."));
         return;
     }
@@ -4924,7 +4925,7 @@ void EditView::normaliseSelection()
 
         if (text.isEmpty() || ! text.containsAnyOf ("0123456789") || s.target > 0.0f || s.target < -60.0f)
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Normalizar"),
+            txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Normalizar"),
                                                     T ("El objetivo debe estar entre -60 y 0."));
             return;
         }
@@ -4978,7 +4979,7 @@ void EditView::normaliseSelection()
                                                      : T (": silencio."));
 
         if (note.isNotEmpty())
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Normalizar"), note.trim());
+            txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Normalizar"), note.trim());
     }), true);
 }
 

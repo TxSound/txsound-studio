@@ -1,4 +1,5 @@
 #include "SaveAs.h"
+#include "Notice.h"
 
 namespace txs::SaveAs
 {
@@ -6,7 +7,7 @@ namespace
 {
 void tell (const juce::String& text)
 {
-    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Guardar sesión como"), text);
+    txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Guardar sesión como"), text);
 }
 
 /** Copia el audio con barra de progreso y, al acabar, abre la sesion nueva. */

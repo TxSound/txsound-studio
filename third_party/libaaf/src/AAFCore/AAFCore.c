@@ -656,13 +656,15 @@ aafObject * aaf_get_ObjectByWeakRef( aafObject *list, aafWeakRef_t *ref )
 	{
 		for (; list != NULL; list = list->next ) {
 
+			/*
+			 * TxSound: no se compara mas de lo que ocupa el identificador guardado. Menos si puede ser:
+			 * Media Composer escribe referencias mas cortas en su diccionario.
+			 */
+			if ( !list->Entry || !list->Header || ref->_identificationSize > list->Header->_identificationSize ) {
+				continue;
+			}
+
 			if ( memcmp( list->Entry->_identification, ref->_identification, ref->_identificationSize ) == 0 ) {
-
-				if ( list->Header->_identificationSize != ref->_identificationSize ) {
-					/* TODO : is it possible ? is it an error ? */
-					debug( "list->Header->_identificationSize (%i bytes) doesn't match ref->_identificationSize (%i bytes)", list->Header->_identificationSize, ref->_identificationSize );
-				}
-
 				return list;
 			}
 		}
@@ -987,7 +989,7 @@ aafUID_t * aaf_get_OperationDefIDByName( AAF_Data *aafd, const char *OpDefName )
 
 		char *name = aaf_get_propertyValue( OperationDefinition, PID_DefinitionObject_Name, &AAFTypeID_String );
 
-		if ( strcmp( name, OpDefName ) == 0 ) {
+		if ( name && strcmp( name, OpDefName ) == 0 ) {
 			free( name );
 			return OpDefIdent;
 		}
@@ -1060,6 +1062,24 @@ void * aaf_get_propertyValue( aafObject *Obj, aafPID_t pid, const aafUID_t *type
 	void *value = Prop->val;
 	uint16_t len = Prop->len;
 
+	/*
+	 * TxSound: el valor es un objeto solo si se guardo como referencia fuerte. Si en un archivo
+	 * danado no coincide con lo que se pide, se da por perdido en vez de leer una cosa por otra.
+	 */
+	const int      isObj = ( Prop->sf == SF_STRONG_OBJECT_REFERENCE || Prop->sf == SF_STRONG_OBJECT_REFERENCE_SET || Prop->sf == SF_STRONG_OBJECT_REFERENCE_VECTOR );
+	const uint32_t kind  = ( typeID ) ? (typeID->Data1 >> 16) : 0;
+	const int      root  = ( typeID == NULL || aafUIDCmp( typeID, &AAFUID_NULL ) );
+	const int      ok    = ( kind == 0x0502 || root )           ? ( Prop->sf == SF_STRONG_OBJECT_REFERENCE ) :
+	                       ( kind == 0x0505 || kind == 0x0506 ) ? ( isObj && Prop->sf != SF_STRONG_OBJECT_REFERENCE ) : !isObj;
+
+	if ( !value || !ok || ( !isObj && len == 0 ) ) {
+		error( "Object %s property 0x%04x (%s) is empty or is not stored as expected",
+			aaft_ClassIDToText(aafd, Obj->Class->ID),
+			pid,
+			aaft_PIDToText(aafd, pid) );
+		return NULL;
+	}
+
 	if ( Prop->sf == SF_DATA_STREAM || aafUIDCmp( typeID, &AAFTypeID_Indirect ) ) {
 		/*
 		 * DATA_STREAM stored form and IndirectValues start with a byte identifying byte order : 0x4c, 0x42, 0x55
@@ -1071,7 +1091,7 @@ void * aaf_get_propertyValue( aafObject *Obj, aafPID_t pid, const aafUID_t *type
 
 	if ( aafUIDCmp( typeID, &AAFTypeID_String ) ) {
 
-		if ( ((uint16_t*)value)[(len/2)-1] != 0x0000 ) {
+		if ( len < 2 || ((uint16_t*)value)[(len/2)-1] != 0x0000 ) {
 			error( "Object %s string property 0x%04x (%s) does not end with NULL",
 				aaft_ClassIDToText(aafd, Obj->Class->ID),
 				pid,
@@ -1091,6 +1111,11 @@ void * aaf_get_propertyValue( aafObject *Obj, aafPID_t pid, const aafUID_t *type
 		 */
 
 		aafIndirect_t *Indirect = value;
+
+		if ( len < sizeof(aafUID_t) + 1 ) {
+			error( "Indirect value is too short" );
+			return NULL;
+		}
 
 		if ( aafUIDCmp( &Indirect->TypeDef, &AAFTypeID_String ) && ((uint16_t*)value)[(len/2)-1] != 0x0000 ) {
 			error( "Object %s Indirect::string property 0x%04x (%s) does not end with NULL",
@@ -1448,6 +1473,11 @@ static int retrieveObjectTree( AAF_Data *aafd )
 		}
 	}
 
+	if ( !AAFHeaderVal || !AAFMetaDcVal ) {
+		error( "Missing Root::Header or Root::MetaDictionary." );
+		goto err;
+	}
+
 	PDef = aafclass_getPropertyDefinitionByID( aafd->Root->Class, PID_Root_MetaDictionary );
 
 	/* Start recursive parsing of /Root/Header/{*} */
@@ -1568,7 +1598,16 @@ static aafClass * retrieveMetaDictionaryClass( AAF_Data *aafd, aafObject *Target
 	aafClass *ParentClass = NULL;
 
 	if ( Parent != ClassDef ) {
+
+		/* TxSound: dos clases danadas pueden decir que cada una es madre de la otra */
+		if ( aafd->classDepth > 64 ) {
+			error( "Loop in the Class dictionary" );
+			return NULL;
+		}
+
+		aafd->classDepth++;
 		ParentClass = retrieveMetaDictionaryClass( aafd, Parent );
+		aafd->classDepth--;
 	}
 	else if ( aafUIDCmp( ClassID, &AAFClassID_InterchangeObject ) == 0 &&
 	          aafUIDCmp( ClassID, &AAFClassID_MetaDefinition    ) == 0 &&
@@ -1723,6 +1762,12 @@ static aafClass * retrieveMetaDictionaryClass( AAF_Data *aafd, aafObject *Target
 
 static aafObject * newObject( AAF_Data *aafd, cfbNode *Node, aafClass *Class, aafObject *Parent )
 {
+	/* TxSound: cada objeto tiene su nodo. Muchos mas objetos que nodos es un arbol que da vueltas */
+	if ( aafd->objectCount++ > 2ULL * aafd->cfbd->nodes_cnt + 16 ) {
+		error( "Loop in the Object tree" );
+		return NULL;
+	}
+
 	aafObject *Obj = calloc( 1, sizeof(aafObject) );
 
 	if ( !Obj ) {
@@ -1731,6 +1776,13 @@ static aafObject * newObject( AAF_Data *aafd, cfbNode *Node, aafClass *Class, aa
 	}
 
 	Obj->Name       = cfb_w16toUTF8( Node->_ab, Node->_cb );
+
+	if ( !Obj->Name ) {
+		error( "Could not read the Node name" );
+		free( Obj );
+		return NULL;
+	}
+
 	Obj->aafd       = aafd;
 	Obj->Class      = Class;
 	Obj->Node       = Node;
@@ -2113,7 +2165,12 @@ static int retrieveProperty( AAF_Data *aafd, aafObject *Obj, aafPropertyDef *Def
 
 	Prop->len = p->_length;
 
-	Prop->val = malloc( p->_length );
+	/*
+	 * TxSound: con ceros de sobra detras. Los textos acaban siempre, y leer un valor danado como si
+	 * fuera de otro tipo no se sale. Una referencia debil lleva hasta 255 bytes de identificador.
+	 */
+	Prop->val = calloc( 1, (size_t)p->_length + ((p->_storedForm == SF_STRONG_OBJECT_REFERENCE ||
+	                                              p->_storedForm == SF_DATA || p->_storedForm == SF_DATA_STREAM) ? 64 : 320) );
 
 	if ( !Prop->val ) {
 		error( "Out of memory" );
@@ -2149,6 +2206,16 @@ static int retrieveProperty( AAF_Data *aafd, aafObject *Obj, aafPropertyDef *Def
 static int retrieveObjectProperties( AAF_Data *aafd, aafObject *Obj )
 {
 	int rc = 0;
+
+	/* TxSound: un arbol danado puede dar vueltas y acabar con la pila */
+	int depth = 0;
+
+	for ( aafObject *up = Obj; up != NULL; up = up->Parent ) {
+		if ( ++depth > 128 ) {
+			error( "Object tree is too deep" );
+			return -1;
+		}
+	}
 
 	aafByte_t *propStream = getNodeProperties( aafd, Obj->Node );
 
@@ -2288,22 +2355,26 @@ static aafByte_t * getNodeProperties( AAF_Data *aafd, cfbNode *Node )
 
 	/*
 	 *  Ensures PropHeader + all PropEntries + all PropValues matches the Stream size.
-	 *  TODO : is the following test important ?
+	 *  TxSound: si no cuadra, el archivo esta danado y leer las propiedades se saldria.
 	 */
 
-/*
-	uint32_t prop_sz = sizeof(aafPropertyIndexHeader_t);
+	aafPropertyIndexHeader_t PropHeader;
 
-	uint32_t i = 0;
+	memcpy( &PropHeader, stream, sizeof(aafPropertyIndexHeader_t) );
 
-	for ( i = 0; i < ((aafPropertyIndexHeader_t*)stream)->_entryCount; i++ )
-		prop_sz += (((aafPropertyIndexEntry_t*)(stream+((sizeof(aafPropertyIndexEntry_t)*i)+sizeof(aafPropertyIndexHeader_t))))->_length) + sizeof(aafPropertyIndexEntry_t);
+	uint64_t prop_sz = sizeof(aafPropertyIndexHeader_t) + (uint64_t)PropHeader._entryCount * sizeof(aafPropertyIndexEntry_t);
 
-	if ( prop_sz != stream_sz )
-		warning( L"Stream length (%lu Bytes) does not match property length (%u Bytes).",
-			stream_sz,
-			prop_sz );
-*/
+	for ( uint32_t i = 0; i < PropHeader._entryCount && prop_sz <= stream_sz; i++ ) {
+		aafPropertyIndexEntry_t PropEntry;
+		memcpy( &PropEntry, stream + sizeof(aafPropertyIndexHeader_t) + (sizeof(aafPropertyIndexEntry_t) * i), sizeof(aafPropertyIndexEntry_t) );
+		prop_sz += PropEntry._length;
+	}
+
+	if ( prop_sz > stream_sz ) {
+		error( "Properties (%"PRIu64" bytes) do not fit in their stream (%"PRIu64" bytes)", prop_sz, stream_sz );
+		free( stream );
+		return NULL;
+	}
 
 	return stream;
 }
@@ -2333,6 +2404,14 @@ static aafStrongRefSetHeader_t * getStrongRefSetList( AAF_Data *aafd, cfbNode *N
 		return NULL;
 	}
 
+	const aafStrongRefSetHeader_t *Header = (const aafStrongRefSetHeader_t*)stream;
+
+	if ( sizeof(aafStrongRefSetHeader_t) + (uint64_t)Header->_entryCount * (sizeof(aafStrongRefSetEntry_t) + Header->_identificationSize) > stream_sz ) {
+		error( "StrongReferenceSet Index does not fit in its stream" );
+		free( stream );
+		return NULL;
+	}
+
 	return (aafStrongRefSetHeader_t*)stream;
 }
 
@@ -2356,6 +2435,14 @@ static aafByte_t * getStrongRefVectorList( AAF_Data *aafd, cfbNode *Node, aafObj
 			aaf_get_ObjectPath( Parent ),
 			refName );
 
+		free( refName );
+
+		return NULL;
+	}
+
+	if ( sizeof(aafStrongRefVectorHeader_t) + (uint64_t)((const aafStrongRefVectorHeader_t*)stream)->_entryCount * sizeof(aafStrongRefVectorEntry_t) > stream_sz ) {
+		error( "StrongReferenceVector Index does not fit in its stream" );
+		free( stream );
 		return NULL;
 	}
 

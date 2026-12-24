@@ -144,7 +144,7 @@ static int cfb_retrieveNodes( CFB_Data *cfbd );
 
 static cfbSID_t getNodeCount( CFB_Data *cfbd );
 
-static cfbSID_t cfb_getIDByNode( CFB_Data *cfbd, cfbNode *node );
+
 
 
 
@@ -309,6 +309,11 @@ int cfb_load_file( CFB_Data **cfbd_p, const char *file )
 		error( "Could not retrieve CFB Nodes." );
 		cfb_release( cfbd_p );
 		return -1;
+	}
+
+	/* TxSound: el nombre de un nodo siempre acaba en cero, aunque el archivo este danado */
+	for ( cfbSID_t n = 0; n < cfbd->nodes_cnt; n++ ) {
+		cfbd->nodes[n]._ab[(sizeof(cfbd->nodes[n]._ab) / sizeof(cfbd->nodes[n]._ab[0])) - 1] = 0;
 	}
 
 
@@ -638,6 +643,11 @@ unsigned char * cfb_getMiniSector( CFB_Data *cfbd, cfbSectorID_t id )
 	uint64_t      offset = 0;
 	uint32_t      i      = 0;
 
+	if ( fatId >= cfbd->fat_sz ) {
+		error( "Mini-stream start is out of the FAT: %u", fatId );
+		goto err;
+	}
+
 	// debug( "Requesting fatID: %u (%u)", fatId, id );
 
 	/* Fat Divisor: allow to guess the number of mini-stream sectors per standard FAT sector */
@@ -711,7 +721,14 @@ uint64_t cfb_getStream( CFB_Data *cfbd, cfbNode *node, unsigned char **stream, u
 		return 0;
 	}
 
-	*stream = calloc( 1, stream_len );
+	/* TxSound: un tamano mayor que el propio archivo solo puede ser un dano */
+	if ( stream_len > cfbd->file_sz ) {
+		error( "Stream length (%"PRIu64") is bigger than the file", stream_len );
+		return 0;
+	}
+
+	/* 64 bytes a cero de sobra: quien lee una cabecera no se sale aunque el flujo venga corto */
+	*stream = calloc( 1, stream_len + 64 );
 
 	if ( !(*stream) ) {
 		error( "Out of memory" );
@@ -740,8 +757,12 @@ uint64_t cfb_getStream( CFB_Data *cfbd, cfbNode *node, unsigned char **stream, u
 			memcpy( *stream+offset, buf, cpy_sz );
 
 			free( buf );
+			buf = NULL;
 
 			offset += (1ULL<<cfbd->hdr->_uMiniSectorShift);
+
+			if ( offset >= stream_len )
+				break;
 		}
 	}
 	else {
@@ -754,8 +775,12 @@ uint64_t cfb_getStream( CFB_Data *cfbd, cfbNode *node, unsigned char **stream, u
 			memcpy( *stream+offset, buf, cpy_sz );
 
 			free( buf );
+			buf = NULL;
 
 			offset += (1ULL<<cfbd->hdr->_uSectorShift);
+
+			if ( offset >= stream_len )
+				break;
 		}
 	}
 
@@ -808,12 +833,14 @@ int cfb__foreachSectorInStream( CFB_Data *cfbd, cfbNode *node, unsigned char **b
 	if ( stream_sz < cfbd->hdr->_ulMiniSectorCutoff ) {
 		/* Mini-Stream */
 		*buf       = cfb_getMiniSector( cfbd, *sectID );
+		if ( !*buf ) return 0;
 		*bytesRead = (1ULL<<cfbd->hdr->_uMiniSectorShift);
 		*sectID    = cfbd->miniFat[*sectID];
 	}
 	else {
 		/* Stream */
 		*buf       = cfb_getSector( cfbd, *sectID );
+		if ( !*buf ) return 0;
 		*bytesRead = (1ULL<<cfbd->hdr->_uSectorShift);
 		*sectID    = cfbd->fat[*sectID];
 	}
@@ -850,6 +877,19 @@ static int cfb_retrieveFileHeader( CFB_Data *cfbd )
 	if ( cfbd->hdr->_uSectorShift != 9 &&
 	     cfbd->hdr->_uSectorShift != 12 )
 	{
+		goto err;
+	}
+
+	/* TxSound: las tablas no pueden ocupar mas que el archivo, y siempre hay al menos una FAT */
+	uint64_t maxSect = (cfbd->file_sz >> cfbd->hdr->_uSectorShift) + 1;
+
+	if ( cfbd->hdr->_uMiniSectorShift != 6 ||
+	     cfbd->hdr->_csectFat == 0 ||
+	     cfbd->hdr->_csectFat     > maxSect ||
+	     cfbd->hdr->_csectDif     > maxSect ||
+	     cfbd->hdr->_csectMiniFat > maxSect )
+	{
+		error( "CFB header does not match the file size." );
 		goto err;
 	}
 
@@ -949,6 +989,10 @@ static int cfb_retrieveDiFAT( CFB_Data *cfbd )
 		}
 
 		// debug( "Retrieved DiFAT[%i]", id );
+
+		if ( offset + sectorSize > DiFAT_sz * sizeof(cfbSectorID_t) ) {
+			break;
+		}
 
 		memcpy( (unsigned char*)DiFAT+offset, buf, sectorSize );
 
@@ -1073,6 +1117,9 @@ static int cfb_retrieveMiniFAT( CFB_Data * cfbd )
 		return -1;
 	}
 
+	cfbd->miniFat    = miniFat;
+	cfbd->miniFat_sz = miniFat_sz;
+
 
 	unsigned char *buf    = NULL;
 	cfbSectorID_t  id     = cfbd->hdr->_sectMiniFatStart;
@@ -1084,16 +1131,18 @@ static int cfb_retrieveMiniFAT( CFB_Data * cfbd )
 			return -1;
 		}
 
+		if ( offset + (1ULL<<cfbd->hdr->_uSectorShift) > miniFat_sz * sizeof(cfbSectorID_t) ) {
+			warning( "MiniFAT chain is longer than expected" );
+			free( buf );
+			break;
+		}
+
 		memcpy( (unsigned char*)miniFat+offset, buf, (1ULL<<cfbd->hdr->_uSectorShift) );
 
 		free( buf );
 
 		offset += (1ULL<<cfbd->hdr->_uSectorShift);
 	}
-
-
-	cfbd->miniFat    = miniFat;
-	cfbd->miniFat_sz = miniFat_sz;
 
 
 	return 0;
@@ -1132,6 +1181,9 @@ static int cfb_retrieveNodes( CFB_Data *cfbd )
 		return -1;
 	}
 
+	/* TxSound: ya es de cfbd, y cfb_release() lo libera tambien si algo falla */
+	cfbd->nodes = node;
+
 	unsigned char *buf = NULL;
 	cfbSectorID_t  id  = cfbd->hdr->_sectDirStart;
 	cfbSID_t       i   = 0;
@@ -1144,6 +1196,11 @@ static int cfb_retrieveNodes( CFB_Data *cfbd )
 			if ( buf == NULL ) {
 				error( "Error retrieving Directory sector %u (0x%08x).", id, id );
 				return -1;
+			}
+
+			if ( i + 4 > cfbd->nodes_cnt ) {
+				free( buf );
+				break;
 			}
 
 			memcpy( &node[i++], buf,     CFB_NODE_SIZE );
@@ -1161,6 +1218,11 @@ static int cfb_retrieveNodes( CFB_Data *cfbd )
 			if ( buf == NULL ) {
 				error( "Error retrieving Directory sector %u (0x%08x).", id, id );
 				return -1;
+			}
+
+			if ( i + 32 > cfbd->nodes_cnt ) {
+				free( buf );
+				break;
 			}
 
 			memcpy( &node[i++], buf,      CFB_NODE_SIZE );
@@ -1224,8 +1286,6 @@ static int cfb_retrieveNodes( CFB_Data *cfbd )
 		}
 	}
 
-
-	cfbd->nodes = node;
 
 	return 0;
 }
@@ -1327,7 +1387,13 @@ cfbNode * cfb_getNodeByPath( CFB_Data *cfbd, const char *path, cfbSID_t id )
 
 	char *ab = NULL;
 
-	while ( 1 ) {
+	for ( cfbSID_t steps = 0; ; steps++ ) {
+
+		/* TxSound: mas pasos que nodos es un arbol danado que da vueltas */
+		if ( steps > cfbd->nodes_cnt ) {
+			error( "Loop in the Node tree" );
+			return NULL;
+		}
 
 		if ( id >= cfbd->nodes_cnt ) {
 			error( "Out of range Node index %d, max %u.", id, cfbd->nodes_cnt );
@@ -1335,6 +1401,10 @@ cfbNode * cfb_getNodeByPath( CFB_Data *cfbd, const char *path, cfbSID_t id )
 		}
 
 		ab = cfb_w16toUTF8( cfbd->nodes[id]._ab, cfbd->nodes[id]._cb );
+
+		if ( !ab ) {
+			return NULL;
+		}
 
 		int rc = 0;
 
@@ -1398,9 +1468,13 @@ cfbNode * cfb_getChildNode( CFB_Data *cfbd, const char *name, cfbNode *startNode
 {
 	int rc = 0;
 
-	cfbSID_t id = cfb_getIDByNode( cfbd, &cfbd->nodes[startNode->_sidChild] );
+	if ( !name || !startNode ) {
+		return NULL;
+	}
 
-	if ( id == UINT_MAX ) {
+	cfbSID_t id = startNode->_sidChild;
+
+	if ( id >= cfbd->nodes_cnt ) {
 		error( "Could not retrieve id by node" );
 		return NULL;
 	}
@@ -1412,14 +1486,18 @@ cfbNode * cfb_getChildNode( CFB_Data *cfbd, const char *name, cfbNode *startNode
 		return NULL;
 	}
 
-	while ( 1 ) {
+	for ( cfbSID_t steps = 0; ; steps++ ) {
 
-		if ( id >= cfbd->nodes_cnt ) {
+		/* TxSound: mas pasos que nodos es un arbol danado que da vueltas */
+		if ( id >= cfbd->nodes_cnt || steps > cfbd->nodes_cnt ) {
 			error( "Out of range Node index %u, max %u.", id, cfbd->nodes_cnt );
 			return NULL;
 		}
 
 		char *nodename = cfb_w16toUTF8( cfbd->nodes[id]._ab, cfbd->nodes[id]._cb );
+
+		if ( !nodename )
+			return NULL;
 
 		if ( cfbd->nodes[id]._cb == nameUTF16Len )
 			rc = strcmp( name, nodename );
@@ -1468,20 +1546,6 @@ cfbNode * cfb_getChildNode( CFB_Data *cfbd, const char *name, cfbNode *startNode
 
 
 
-static cfbSID_t cfb_getIDByNode( CFB_Data *cfbd, cfbNode *node )
-{
-	cfbSID_t id = 0;
-
-	for ( ; id < cfbd->nodes_cnt; id++ ) {
-		if ( node == &cfbd->nodes[id] ) {
-			return id;
-		}
-	}
-
-	return UINT_MAX;
-}
-
-
 
 /**
  * Loops through each FAT sector in the Directory chain
@@ -1506,6 +1570,12 @@ static cfbSID_t getNodeCount( CFB_Data *cfbd )
 		id = cfbd->fat[id];
 
 		cnt += ( 1<<cfbd->hdr->_uSectorShift );
+
+		/* TxSound: el directorio no puede ocupar mas que el archivo: es una cadena que da vueltas */
+		if ( cnt > cfbd->file_sz + ( 1ULL<<cfbd->hdr->_uSectorShift ) ) {
+			error( "Loop in the Directory chain" );
+			break;
+		}
 	}
 
 	return cnt / sizeof(cfbNode);

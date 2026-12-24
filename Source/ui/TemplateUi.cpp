@@ -1,4 +1,5 @@
 #include "TemplateUi.h"
+#include "Notice.h"
 
 namespace txs::TemplateUi
 {
@@ -27,7 +28,7 @@ void askName (AppContext& ctx, const juce::String& title, const juce::String& te
         auto go = [=]
         {
             if (const auto r = save (profile, name); r.failed())
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, title, r.getErrorMessage());
+                txs::notice (juce::MessageBoxIconType::WarningIcon, title, r.getErrorMessage());
             else if (onDone)
                 onDone();
         };

@@ -1,0 +1,134 @@
+// «TxStudioUiTests cambio» (0.56.1): cerrar una sesion y abrir otra cuando algo va mal o hay algo en marcha.
+#include "Tarjeta.h"
+#include "Vigilante.h"
+#if JUCE_WINDOWS
+ #include <share.h>
+#endif
+#include "engine/Autosave.h"
+#include "engine/Recorder.h"
+#include "engine/StudioEngine.h"
+#include "engine/TrackHelpers.h"
+#include "ui/MainComponent.h"
+
+using namespace txs;
+
+int pruebasCambio()
+{
+    const char* app = "TxSound Studio Pruebas Cambio";
+    ajustesSinTarjeta (app);
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (juce::String ("txstudio-cambio-") + juce::Uuid().toString());
+    dir.createDirectory();
+    auto esperar = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+
+    {
+        StudioEngine studio (app);
+        studio.setSessionsFolder (dir);
+        juce::ApplicationCommandManager commands;
+        MainComponent main (studio, commands);
+        main.setBounds (-6000, 6000, 1400, 860);
+        main.addToDesktop (juce::ComponentPeer::windowIsTemporary | juce::ComponentPeer::windowIgnoresKeyPresses);
+        main.setVisible (true);
+        Autosave::setMinutes (studio.getEngine(), 0.0);
+
+        // --- Los avisos del motor y de JUCE, en espanol
+        ver (TRANS ("Cancel") == "Cancelar" && TRANS ("Recording error - disk space is getting dangerously low!").startsWith ("Queda muy poco sitio"), "cambio: los avisos del motor salen en espanol", TRANS ("Cancel"));
+        ver (TRANS ("Unable to save edit \"XEDTX\" to file: XFNX").contains ("\nXFNX\n"), "cambio: el de no poder guardar, con su archivo");
+        ver (TRANS ("Marker") == "Marker" && TRANS ("Take") == "Take", "cambio: lo que se guarda en la sesion no se traduce");
+
+        ver (studio.createSession ("Uno", "voz", "25", 0).wasOk(), "cambio: primera sesion");
+        const auto uno = studio.getSessionFile();
+        studio.closeSession();
+        ver (studio.createSession ("Dos", "voz", "25", 0).wasOk(), "cambio: segunda sesion");
+        const auto dos = studio.getSessionFile();
+        auto primera = [&] { return TrackHelpers::getAudioTracks (*studio.getEdit()).getFirst(); };
+
+       #if JUCE_WINDOWS
+        // --- No se puede guardar al cambiar (otro programa tiene el archivo): el cambio no se pierde
+        {
+            ver (studio.openSession (uno).wasOk(), "cambio: vuelve a la primera");
+            esperar (400);
+            studio.saveSession();
+            studio.getEdit()->getUndoManager().beginNewTransaction();
+            primera()->setName ("Nombre sin guardar");
+            esperar (50);
+            const auto antes = uno.loadFileAsString();
+            const int avisos = Vigilante::cerrados;
+            Vigilante::esperados = true;
+            Vigilante::gracia = 500;
+
+            {
+                auto* ocupado = _wfsopen (uno.getFullPathName().toWideCharPointer(), L"rb", _SH_DENYRW);        // abierto sin dejar que nadie mas lo toque
+                const std::unique_ptr<FILE, int (*) (FILE*)> suelta (ocupado, [] (FILE* f) { return f != nullptr ? std::fclose (f) : 0; });
+                ver (ocupado != nullptr, "cambio: el archivo esta ocupado");
+                ver (studio.openSession (dos).wasOk() && studio.getSessionFile() == dos, "cambio: aunque no se pueda guardar, se abre la otra");
+            }
+
+            Vigilante::esperados = false;
+            Vigilante::gracia = 8000;
+            ver (Vigilante::cerrados > avisos, "cambio: avisa de que no se ha podido guardar");
+            ver (uno.loadFileAsString() == antes, "cambio: el archivo de la sesion sigue entero");
+            const auto copia = Autosave::pending (uno);
+            ver (copia.has_value() && copia->file.loadFileAsString().contains ("Nombre sin guardar"), "cambio: lo que no se ha guardado queda en una copia, pendiente de recuperar");
+            ver (Autosave::recover (uno).wasOk() && studio.openSession (uno).wasOk() && primera()->getName() == "Nombre sin guardar", "cambio: y se recupera al volver a abrirla");
+            studio.closeSession();
+            ver (! Autosave::pending (uno), "cambio: guardada bien, no queda nada pendiente");
+        }
+       #endif
+
+        // --- Cambiar de sesion mientras se graba: la toma queda en la suya
+        {
+            Tarjeta tarjeta (studio.getEngine());
+            ver (studio.openSession (uno).wasOk(), "cambio: abre para grabar");
+            auto& e = *studio.getEdit();
+            e.getTransport().ensureContextAllocated (true);
+            esperar (300);
+            tarjeta.fijo = 0.25f;
+            tarjeta.conectar (e.getTransport().getCurrentPlaybackContext());
+            auto pista = primera();
+            auto& dm = studio.getEngine().getDeviceManager();
+            if (dm.getNumWaveInDevices() > 0) TrackHelpers::assignInput (*pista, dm.getWaveInDevice (0));
+            TrackHelpers::setArmed (*pista, true);
+            esperar (200);
+            const auto audiosDos = dos.getSiblingFile ("Audio").getNumberOfChildFiles (juce::File::findFiles);
+            e.getTransport().record (false);
+            esperar (900);
+            ver (e.getTransport().isRecording(), "cambio: grabando");
+            const auto r = studio.openSession (dos);
+            tarjeta.stopThread (3000);
+            esperar (300);
+            ver (r.wasOk() && studio.getSessionFile() == dos && ! studio.getEdit()->getTransport().isRecording(), "cambio: se abre otra sin parar antes, y no sigue grabando", r.getErrorMessage());
+            ver (dos.getSiblingFile ("Audio").getNumberOfChildFiles (juce::File::findFiles) == audiosDos, "cambio: en la nueva no entra nada");
+            ver (studio.openSession (uno).wasOk(), "cambio: y se vuelve");
+            auto clip = dynamic_cast<te::WaveAudioClip*> (primera()->getClips().getFirst());
+            ver (clip != nullptr && clip->getOriginalFile().isAChildOf (uno.getParentDirectory()) && clip->getAudioFile().getLength() > 0.5, "cambio: la toma quedo guardada en su sesion",
+                 clip != nullptr ? juce::String (clip->getAudioFile().getLength(), 2) + " s" : juce::String ("sin clip"));
+        }
+
+        // --- Muchas veces seguidas, reproduciendo
+        {
+            bool bien = true;
+
+            for (int i = 0; i < 8; ++i)
+            {
+                bien = studio.openSession (i % 2 == 0 ? dos : uno).wasOk() && bien;
+                studio.getEdit()->getTransport().play (false);
+                esperar (60);
+            }
+
+            ver (bien, "cambio: ocho cambios seguidos reproduciendo");
+            studio.closeSession();
+            ver (studio.openSession (dir.getChildFile ("no-esta.txstudio")).failed() && studio.getEdit() == nullptr, "cambio: una que no existe, lo dice");
+            const auto rota = dir.getChildFile ("rota.txstudio");
+            rota.replaceWithText (uno.loadFileAsString().substring (0, 300));
+            ver (studio.openSession (uno).wasOk() && studio.openSession (rota).failed() && studio.getSessionFile() == uno, "cambio: si la otra esta danada, la abierta no se cierra");
+        }
+
+        studio.closeSession();
+        main.removeFromDesktop();
+        studio.getEngine().getPropertyStorage().getPropertiesFile().clear();
+    }
+
+    dir.deleteRecursively();
+    std::printf (fallos ? "\n%d fallos\n" : "\nTodo bien\n", fallos);
+    return fallos;
+}

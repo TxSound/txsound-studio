@@ -1,4 +1,5 @@
 #include "MixerView.h"
+#include "Notice.h"
 #include "PluginCatalog.h"
 #include "InstrumentPanel.h"
 #include "InputMonitorButton.h"
@@ -298,7 +299,7 @@ namespace
             ? T ("Una pista no puede enviarse a sí misma.")
             : T ("«") + to.getName() + T ("» ya recibe la señal de «") + from.getName()
               + T ("» (directamente o a través de otros buses). Conectarlas formaría un bucle de realimentación, así que no se ha cambiado nada.");
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Conexión no permitida"), msg);
+        txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Conexión no permitida"), msg);
     }
 
     struct SendRow : public juce::Component
@@ -523,7 +524,7 @@ namespace
                 if (options[i].type == Routing::Output::Type::group && g != nullptr)
                     warnLoop (*track, *g);
                 else
-                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Salida"),
+                    txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Salida"),
                                                             T ("No se ha podido usar esa salida."));
             }
 
@@ -612,7 +613,7 @@ public:
         repaint();
         if (const auto p = PluginCatalog::dropped (ctx.studio.getEngine(), d.description))
             if (const auto problem = PluginCatalog::put (ctx, *p, track.get()); problem.isNotEmpty())
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, p->name, problem);
+                txs::notice (juce::MessageBoxIconType::InfoIcon, p->name, problem);
     }
     void paintOverChildren (juce::Graphics& g) override                 { if (dropping) { g.setColour (txui::accent); g.drawRect (getLocalBounds(), 3); } }
     bool dropping = false;
@@ -1101,7 +1102,7 @@ public:
         repaint();
         if (const auto p = PluginCatalog::dropped (ctx.studio.getEngine(), d.description))
             if (const auto problem = PluginCatalog::put (ctx, *p, nullptr, true); problem.isNotEmpty())
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, p->name, problem);
+                txs::notice (juce::MessageBoxIconType::InfoIcon, p->name, problem);
     }
     void paintOverChildren (juce::Graphics& g) override                 { if (dropping) { g.setColour (txui::accent); g.drawRect (getLocalBounds(), 3); } }
     bool dropping = false;

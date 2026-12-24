@@ -1,4 +1,5 @@
 #include "InfoBar.h"
+#include "Notice.h"
 #include "EditView.h"
 
 namespace txs
@@ -189,7 +190,7 @@ void InfoBar::typed (bool isStart)
 
     if (! t)
     {
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Seleccionar por TC"), error);
+        txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Seleccionar por TC"), error);
         return refresh();
     }
 

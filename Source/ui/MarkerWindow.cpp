@@ -1,4 +1,5 @@
 #include "MarkerWindow.h"
+#include "Notice.h"
 #include "Dialogs.h"
 #include "TrackColours.h"
 
@@ -70,7 +71,7 @@ void editMarker (AppContext& ctx, te::MarkerClip& mk, std::function<void()> onDo
 
         if (error.isNotEmpty())
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Marcador"), error);
+            txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Marcador"), error);
             return;
         }
 

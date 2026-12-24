@@ -281,6 +281,46 @@ int pruebasVideo()
         const auto roto = carpeta.getChildFile ("roto.mp4");
         roto.replaceWithText ("esto no es un video");
         ver (VideoFile::open (roto, error) == nullptr && error.isNotEmpty(), "un archivo que no es video: lo dice");
+
+        // Danados: cortados, con un trozo a cero o con bytes cambiados. Se ve lo que se pueda, pero no se cierra ni se queda pensando
+        {
+            juce::MemoryBlock bueno;
+            original.loadFileAsData (bueno);
+            juce::Random azar (20261224);
+            int abren = 0, no = 0, sinTexto = 0, lento = 0;
+            const int n = (int) bueno.getSize();
+
+            for (int k = 0; k < 90; ++k)
+            {
+                auto m = bueno;
+                if (k % 3 == 0)         for (int b = 1 + azar.nextInt (40); --b >= 0;) m[(size_t) azar.nextInt (n)] = (char) azar.nextInt (256);
+                else if (k % 3 == 1)    std::memset (static_cast<char*> (m.getData()) + azar.nextInt (n - 700), 0, 700);
+                else                    m.setSize ((size_t) (64 + azar.nextInt (n - 64)));
+                roto.replaceWithData (m.getData(), m.getSize());
+
+                const auto antes = juce::Time::getMillisecondCounter();
+                error.clear();
+                if (auto v = VideoFile::open (roto, error))
+                {
+                    ++abren;
+                    for (int f : { 0, 50, 99, 3, -1, 100000 }) v->frame (f);
+                }
+                else
+                {
+                    ++no;
+                    if (error.isEmpty()) ++sinTexto;
+                }
+                if (k % 6 == 0)
+                {
+                    juce::Array<juce::File> sacados;
+                    VideoFile::extractAudio (roto, carpeta.getChildFile ("Roto"), sacados, {});
+                }
+                lento = juce::jmax (lento, (int) (juce::Time::getMillisecondCounter() - antes));
+            }
+
+            ver (abren > 10 && no > 5 && sinTexto == 0, "90 videos danados: ninguno cierra Studio, y si no se abre lo dice", juce::String (abren) + " abren, " + juce::String (no) + " no, " + juce::String (sinTexto) + " sin texto");
+            ver (lento < 5000, "ni lo dejan parado", juce::String (lento) + " ms el peor");
+        }
     }
    #endif
 

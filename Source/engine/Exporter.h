@@ -96,6 +96,9 @@ struct Result
     juce::StringArray warnings;
 };
 
+/** Solo para pruebas: a partir de ese byte, escribir en el archivo final falla, como con el disco lleno. */
+inline juce::int64 diskFullAtForTests = -1;
+
 /** Exporta un trabajo. Si se cancela o falla a medias, no queda ningun archivo incompleto. */
 Result run (te::Edit&, const Job&);
 

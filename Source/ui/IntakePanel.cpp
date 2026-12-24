@@ -1,4 +1,5 @@
 #include "IntakePanel.h"
+#include "Notice.h"
 #include "AafImportPanel.h"
 #include "VideoImport.h"
 #include "engine/SessionTimecode.h"
@@ -17,7 +18,7 @@ const char* const folderKey = "txIntakeFolder";
 
 void tell (const juce::String& text)
 {
-    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Proyecto desde carpeta o zip"), text);
+    txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Proyecto desde carpeta o zip"), text);
 }
 
 /** Lo largo: sacar el zip, leer el AAF y mirar el video. Al acabar lo pone en la sesion. Se borra solo. */

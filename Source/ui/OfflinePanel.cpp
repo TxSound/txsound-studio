@@ -1,4 +1,5 @@
 #include "OfflinePanel.h"
+#include "Notice.h"
 #include "ClipRepairPanel.h"
 #include "PluginHosting.h"
 #include "PluginPicker.h"
@@ -765,7 +766,7 @@ void OfflinePanel::applyFavourite (AppContext& ctx, const juce::Array<te::AudioC
         }
 
     if (problem.isNotEmpty())
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, f.name, problem);
+        txs::notice (juce::MessageBoxIconType::WarningIcon, f.name, problem);
 }
 
 void OfflinePanel::saveFavourite (int bank, int slot, const juce::String& name)

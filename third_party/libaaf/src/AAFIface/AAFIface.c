@@ -478,7 +478,7 @@ aafPosition_t aafi_getClipLength( AAF_Iface *aafi, aafiAudioClip *audioClip, aaf
 			return aafi_convertUnit( audioClip->len, audioClip->track->edit_rate, samplerate );
 		}
 
-		return aafi_convertUnit( audioClip->len, audioClip->track->edit_rate, smallestEssenceFile->samplerateRational );
+		return ( smallestEssenceFile ) ? aafi_convertUnit( audioClip->len, audioClip->track->edit_rate, smallestEssenceFile->samplerateRational ) : audioClip->len;
 	}
 
 	aafPosition_t clipLen = 0;
@@ -559,9 +559,10 @@ int aafi_getAudioEssencePointerChannelCount( aafiAudioEssencePointer *essencePoi
 	 * channel count equals pointers count.
 	 */
 
-	// if ( !essencePointerList ) {
-	// 	return 0;
-	// }
+	/* TxSound: un clip puede apuntar a un audio que no esta en el archivo */
+	if ( !essencePointerList || !essencePointerList->essenceFile ) {
+		return 0;
+	}
 
 	int essencePointerCount = 0;
 	aafiAudioEssencePointer *essencePointer = NULL;

@@ -1,4 +1,5 @@
 #include "TransportBar.h"
+#include "Notice.h"
 
 namespace txs
 {
@@ -72,7 +73,7 @@ TransportBar::TransportBar (AppContext& c) : ctx (c)
                                                                           : SessionTc::parse (*e, counter.getText(), error))
             e->getTransport().setPosition (te::TimePosition::fromSeconds (*t));
         else
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Ir a un TC"), error);
+            txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Ir a un TC"), error);
     };
 
     counterSub.setInterceptsMouseClicks (true, false);

@@ -1,4 +1,5 @@
 #include "PluginManagerPanel.h"
+#include "Notice.h"
 #include "engine/PluginTypes.h"
 
 namespace txs
@@ -176,7 +177,7 @@ void PluginManagerPanel::finished (const PluginScan::Result& r)
     progress();
     rebuild();
     if (! r.failed.empty() || ! r.found.isEmpty() || ! r.cancelled)
-        juce::AlertWindow::showMessageBoxAsync (r.failed.empty() ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon, "Plugins", describe (r));
+        txs::notice (r.failed.empty() ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon, "Plugins", describe (r));
 }
 
 void PluginManagerPanel::chooseFolders()

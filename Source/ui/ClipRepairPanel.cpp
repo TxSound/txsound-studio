@@ -1,4 +1,5 @@
 #include "ClipRepairPanel.h"
+#include "Notice.h"
 #include "UiScale.h"
 #include "engine/UserPresets.h"
 
@@ -1020,7 +1021,7 @@ void ClipRepairPanel::leave (bool keep)
                     continue;
 
                 if (auto r = ClipRepair::apply (*t.clip, s.file, s.repaired); r.failed())
-                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, ClipRepair::nameOf (settings.kind), r.getErrorMessage());
+                    txs::notice (juce::MessageBoxIconType::WarningIcon, ClipRepair::nameOf (settings.kind), r.getErrorMessage());
 
                 used.addIfNotAlreadyThere (s.repaired);
                 used.addIfNotAlreadyThere (t.clip->getOriginalFile());      // la suma a mono, si la lleva

@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "Notice.h"
 #include "PluginHosting.h"
 #include "PluginWindow.h"
 #include "VideoImport.h"
@@ -54,7 +55,7 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
 
         if (! start)
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Nueva sesión"),
+            txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Nueva sesión"),
                 T ("El inicio «") + startTc.trim() + T ("» no es un timecode válido. Escribe HH:MM:SS:FF, por ejemplo 00:00:00:00."));
             return;
         }
@@ -62,7 +63,7 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
         auto r = studio.createSession (name, templateId, rateId, *start);
 
         if (r.failed())
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Nueva sesión"), r.getErrorMessage());
+            txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Nueva sesión"), r.getErrorMessage());
     };
 
     startScreen.onOpen = [this] (const juce::File& f) { open (f); };
@@ -140,7 +141,7 @@ MainComponent::~MainComponent()
 void MainComponent::openNow (const juce::File& f)
 {
     if (const auto r = studio.openSession (f); r.failed())
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Abrir sesión"), r.getErrorMessage());
+        txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Abrir sesión"), r.getErrorMessage());
 }
 
 void MainComponent::open (const juce::File& chosen)
@@ -154,7 +155,7 @@ void MainComponent::open (const juce::File& chosen)
 
         if (f == juce::File())
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Abrir una copia"),
+            txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Abrir una copia"),
                 T ("No se ha podido escribir en la carpeta de la sesión. Comprueba que hay sitio en el disco."));
             return;
         }
@@ -204,7 +205,7 @@ void MainComponent::askRecovery (const juce::File& f, const Autosave::Copy& copy
         {
             if (const auto r = Autosave::recover (f); r.failed())
             {
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Recuperar sesión"), r.getErrorMessage());
+                txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Recuperar sesión"), r.getErrorMessage());
                 return;
             }
         }
@@ -254,7 +255,7 @@ juce::PopupMenu MainComponent::copiesMenu()
                 return;
 
             if (auto e = safe->studio.getEdit(); e != nullptr && e->getTransport().isRecording())
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Abrir una copia"), T ("Antes hay que terminar de grabar."));
+                txs::notice (juce::MessageBoxIconType::InfoIcon, T ("Abrir una copia"), T ("Antes hay que terminar de grabar."));
             else
                 safe->open (f);
         });
@@ -585,7 +586,7 @@ void MainComponent::newFromFolder (const juce::File& f)
     {
         if (sp == nullptr) return;
         sp->commands.invokeDirectly (Cmd::zoomToFit, true);
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Proyecto preparado"), s);
+        txs::notice (juce::MessageBoxIconType::InfoIcon, T ("Proyecto preparado"), s);
     };
 
     if (f != juce::File())             IntakeUi::show (ctx, f, h);
@@ -1212,19 +1213,19 @@ bool MainComponent::perform (const InvocationInfo& info)
             // Entra (tambien al vuelo) o sale sin parar la reproduccion; al salir se guarda la sesion
             if (auto r = studio.getRecorder())
                 if (auto msg = r->press(); msg.isNotEmpty())
-                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Grabar"), msg);
+                    txs::notice (juce::MessageBoxIconType::InfoIcon, T ("Grabar"), msg);
             break;
 
         case Cmd::togglePunch:
             if (auto msg = Recorder::setPunch (*e, ! Recorder::isPunchOn (*e)); msg.isNotEmpty())
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Pinchazo in/out"), msg);
+                txs::notice (juce::MessageBoxIconType::InfoIcon, T ("Pinchazo in/out"), msg);
             break;
 
         case Cmd::returnToStart:    tc.setPosition (te::TimePosition()); break;
 
         case Cmd::toggleLoop:
             if (auto msg = Recorder::setLoop (*e, ! tc.looping); msg.isNotEmpty())
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Ciclo"), msg);
+                txs::notice (juce::MessageBoxIconType::InfoIcon, T ("Ciclo"), msg);
             break;
 
         case Cmd::toggleClick:      e->clickTrackEnabled = ! e->clickTrackEnabled; break;
@@ -1283,7 +1284,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::recoverLast:
             if (auto r = studio.getRecorder())
                 if (auto msg = r->recoverLast(); msg.isNotEmpty())
-                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Grabación retrospectiva"), msg);
+                    txs::notice (juce::MessageBoxIconType::InfoIcon, T ("Grabación retrospectiva"), msg);
             break;
         case Cmd::clipToStart:      editView.moveClipsTo (EditView::Place::start); break;
         case Cmd::clipToEnd:        editView.moveClipsTo (EditView::Place::end); break;

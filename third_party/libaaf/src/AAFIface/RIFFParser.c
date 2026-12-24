@@ -197,6 +197,7 @@ int laaf_riff_parseAudioFile( struct RIFFAudioFile *RIFFAudioFile, enum RIFF_PAR
 			     chunk.ckid[3] == ' ' )
 			{
 				struct wavFmtChunk wavFmtChunk;
+				memset( &wavFmtChunk, 0, sizeof(wavFmtChunk) );
 
 				bytesRead = readerCallback( (unsigned char*)&wavFmtChunk, pos, sizeof(wavFmtChunk), user1, user2, user3 );
 
@@ -221,7 +222,7 @@ int laaf_riff_parseAudioFile( struct RIFFAudioFile *RIFFAudioFile, enum RIFF_PAR
 			     chunk.ckid[2] == 't' &&
 			     chunk.ckid[3] == 'a' )
 			{
-				if ( RIFFAudioFile->channels > 0 && RIFFAudioFile->sampleSize > 0 ) {
+				if ( RIFFAudioFile->channels > 0 && RIFFAudioFile->sampleSize >= 8 ) {
 					RIFFAudioFile->sampleCount = chunk.cksz / RIFFAudioFile->channels / (RIFFAudioFile->sampleSize / 8);
 				}
 
@@ -240,6 +241,7 @@ int laaf_riff_parseAudioFile( struct RIFFAudioFile *RIFFAudioFile, enum RIFF_PAR
 			     chunk.ckid[3] == 'M' )
 			{
 				struct aiffCOMMChunk aiffCOMMChunk;
+				memset( &aiffCOMMChunk, 0, sizeof(aiffCOMMChunk) );
 
 				bytesRead = readerCallback( (unsigned char*)&aiffCOMMChunk, pos, sizeof(aiffCOMMChunk), user1, user2, user3 );
 
@@ -270,7 +272,8 @@ int laaf_riff_parseAudioFile( struct RIFFAudioFile *RIFFAudioFile, enum RIFF_PAR
 				 * However in AAF (AIFCDescriptor::Summary), numSampleFrames is often null,
 				 * so we must extract samplecount out of SSND chunk, like we do with wav DATA chunk.
 				 */
-				uint64_t sampleCount = chunk.cksz / RIFFAudioFile->channels / (RIFFAudioFile->sampleSize / 8);
+				uint64_t sampleCount = ( RIFFAudioFile->channels > 0 && RIFFAudioFile->sampleSize >= 8 ) ?
+				                       chunk.cksz / RIFFAudioFile->channels / (RIFFAudioFile->sampleSize / 8) : 0;
 
 				if ( RIFFAudioFile->sampleCount > 0 && RIFFAudioFile->sampleCount != sampleCount ) {
 					debug( "Sample count retrieved from COMM chunk (%"PRIu64") does not match SSND chunk (%"PRIu64")", RIFFAudioFile->sampleCount, sampleCount );

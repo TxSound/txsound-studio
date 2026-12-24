@@ -1,4 +1,5 @@
 #include "ShortcutEditor.h"
+#include "Notice.h"
 #include "Dialogs.h"
 
 namespace txs
@@ -156,7 +157,7 @@ ShortcutEditor::ShortcutEditor (AppContext& c, std::function<void()> changedFn)
                               [this] (const juce::FileChooser& f)
         {
             if (f.getResult() != juce::File() && ! Shortcuts::exportOwn (current, f.getResult()))
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Atajos", T ("No se ha podido guardar el archivo."));
+                txs::notice (juce::MessageBoxIconType::WarningIcon, "Atajos", T ("No se ha podido guardar el archivo."));
         });
     };
     importButton.onClick = [this]
@@ -169,7 +170,7 @@ ShortcutEditor::ShortcutEditor (AppContext& c, std::function<void()> changedFn)
             if (const auto id = Shortcuts::importOwn (f.getResult()); id.isNotEmpty())
                 choose (id);
             else
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Atajos", T ("Ese archivo no es un perfil de atajos de Studio."));
+                txs::notice (juce::MessageBoxIconType::WarningIcon, "Atajos", T ("Ese archivo no es un perfil de atajos de Studio."));
         });
     };
 

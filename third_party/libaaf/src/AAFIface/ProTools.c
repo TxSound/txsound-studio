@@ -68,6 +68,17 @@ static const char PROTOOLS_CLIP_NAME_SAMPLE_ACCURATE_EDIT_ZH_TW[] = "\xe7\xb2\xb
 
 
 
+/* TxSound: un clip al que le falta su audio no se puede comparar ni unir con los de al lado */
+static int has_essence( const aafiTimelineItem *item )
+{
+	if ( !item || item->type != AAFI_AUDIO_CLIP || !item->data )
+		return 0;
+
+	const aafiAudioClip *clip = (const aafiAudioClip*)item->data;
+
+	return clip->essencePointerList && clip->essencePointerList->essenceFile && clip->essencePointerList->essenceFile->name;
+}
+
 static int is_rendered_fade( const char *clipName );
 static int is_sample_accurate_edit( const char *clipName );
 static int remove_sampleAccurateEditClip( AAF_Iface *aafi, aafiAudioTrack *audioTrack, aafiTimelineItem *saeItem );
@@ -137,7 +148,7 @@ static int remove_sampleAccurateEditClip( AAF_Iface *aafi, aafiAudioTrack *audio
 	aafiAudioClip *saeClip = saeItem->data;
 
 	if ( saeItem->prev ) {
-		if ( saeItem->prev->type == AAFI_AUDIO_CLIP ) {
+		if ( has_essence( saeItem->prev ) ) {
 
 			aafiAudioClip *leftClip = saeItem->prev->data;
 
@@ -172,7 +183,7 @@ static int remove_sampleAccurateEditClip( AAF_Iface *aafi, aafiAudioTrack *audio
 	}
 
 	if ( saeItem->next ) {
-		if ( saeItem->next->type == AAFI_AUDIO_CLIP ) {
+		if ( has_essence( saeItem->next ) ) {
 
 			aafiAudioClip *rightClip = saeItem->next->data;
 
@@ -229,7 +240,7 @@ static int replace_clipFade( AAF_Iface *aafi, aafiAudioTrack *audioTrack, aafiTi
 	aafiAudioClip    *nextClip  = NULL;
 
 
-	if ( prevItem1 && prevItem1->type == AAFI_AUDIO_CLIP ) {
+	if ( prevItem1 && has_essence( prevItem1 ) ) {
 
 		prevClip = prevItem1->data;
 
@@ -241,7 +252,7 @@ static int replace_clipFade( AAF_Iface *aafi, aafiAudioTrack *audioTrack, aafiTi
 
 				remove_sampleAccurateEditClip( aafi, audioTrack, prevItem1 );
 
-				if ( prevItem2 && prevItem2->type == AAFI_AUDIO_CLIP ) {
+				if ( prevItem2 && has_essence( prevItem2 ) ) {
 
 					aafiAudioClip *prevClip2 = prevItem2->data;
 
@@ -266,7 +277,7 @@ static int replace_clipFade( AAF_Iface *aafi, aafiAudioTrack *audioTrack, aafiTi
 		}
 	}
 
-	if ( nextItem1 && nextItem1->type == AAFI_AUDIO_CLIP ) {
+	if ( nextItem1 && has_essence( nextItem1 ) ) {
 
 		nextClip = nextItem1->data;
 
@@ -278,7 +289,7 @@ static int replace_clipFade( AAF_Iface *aafi, aafiAudioTrack *audioTrack, aafiTi
 
 				remove_sampleAccurateEditClip( aafi, audioTrack, nextItem1 );
 
-				if ( nextItem2 && nextItem2->type == AAFI_AUDIO_CLIP ) {
+				if ( nextItem2 && has_essence( nextItem2 ) ) {
 
 					aafiAudioClip *nextClip2 = nextItem2->data;
 
@@ -438,7 +449,7 @@ int protools_post_processing( AAF_Iface *aafi ) {
 
 			aafiTimelineItem *audioItemNext = audioItem->next;
 
-			if ( audioItem->type != AAFI_AUDIO_CLIP ) {
+			if ( !has_essence( audioItem ) ) {
 				audioItem = audioItemNext;
 				continue;
 			}

@@ -55,6 +55,7 @@ using namespace txs;
 
 void crearDemo (const juce::File&);
 int pruebasPlugins (const juce::File& capturas);       // PluginsTests.cpp (desactivar y buscar plugins)
+int pruebasCambio();                                   // CambioTests.cpp (cambiar de proyecto en mal momento)
 int pruebasTextos (const juce::File& capturas);        // TextosTests.cpp (pista de textos, guion y transcripcion)
 int pruebasMedios (const juce::File& capturas);        // MediosTests.cpp (navegador de medios)
 int pruebasOffline (const juce::File& capturas);       // OfflineTests.cpp (procesado offline directo)
@@ -145,6 +146,9 @@ int main (int argc, char** argv)
 
     if (argc > 1 && juce::String (argv[1]) == "textos")
         return pruebasTextos (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
+
+    if (argc > 1 && juce::String (argv[1]) == "cambio")
+        return pruebasCambio();
 
     if (argc > 1 && juce::String (argv[1]) == "medios")
         return pruebasMedios (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());

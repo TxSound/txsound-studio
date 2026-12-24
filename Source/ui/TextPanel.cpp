@@ -1,4 +1,5 @@
 #include "TextPanel.h"
+#include "Notice.h"
 #include "engine/SessionTimecode.h"
 #include "engine/TrackHelpers.h"
 
@@ -69,7 +70,7 @@ struct ScriptBox : public juce::Component
                 if (sp == nullptr || f.getResult() == juce::File()) return;
                 juce::StringArray lines;
                 if (auto r = ScriptText::read (f.getResult(), lines); r.failed())
-                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, f.getResult().getFileName(), r.getErrorMessage());
+                    txs::notice (juce::MessageBoxIconType::WarningIcon, f.getResult().getFileName(), r.getErrorMessage());
                 else
                 {
                     sp->box.setText (lines.joinIntoString ("\n"), juce::dontSendNotification);

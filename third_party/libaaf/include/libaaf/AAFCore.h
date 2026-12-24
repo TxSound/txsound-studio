@@ -393,6 +393,13 @@ typedef struct aafObject
 
 
 	/**
+	 * TxSound: se esta leyendo ahora mismo. Volver a el es una referencia que da vueltas.
+	 */
+
+	int                      busy;
+
+
+	/**
 	 * Pointer to the next Object in Set/Vector
 	 */
 
@@ -621,6 +628,9 @@ typedef struct _aafData
 
 
 	struct aafLog *log;
+
+	uint64_t    objectCount; /* TxSound: topes contra archivos danados que dan vueltas */
+	uint32_t    classDepth;
 
 } AAF_Data;
 

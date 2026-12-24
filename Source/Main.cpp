@@ -4,6 +4,7 @@
 */
 
 #include "engine/StudioEngine.h"
+#include "ui/Notice.h"
 #include "ui/MainComponent.h"
 #include "ui/FloatingWindow.h"
 #include "ui/PluginWindow.h"
@@ -115,7 +116,7 @@ public:
 
             if (e->getTransport().isRecording() || juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0)
             {
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, tx::T ("Abrir sesión"),
+                txs::notice (juce::MessageBoxIconType::InfoIcon, tx::T ("Abrir sesión"),
                     tx::T ("No se ha abierto «") + file.getFileNameWithoutExtension()
                       + tx::T ("»: antes hay que terminar de grabar o cerrar la ventana que está abierta."));
                 return true;

@@ -1,4 +1,5 @@
 #include "VideoImport.h"
+#include "Notice.h"
 #include "engine/VideoFile.h"
 #include "engine/SessionTimecode.h"
 #include "engine/TrackHelpers.h"
@@ -16,7 +17,7 @@ namespace
 
     void warn (const juce::String& text)
     {
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Importar vídeo"), text);
+        txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Importar vídeo"), text);
     }
 
     /** DNxHR SQ gasta lo mismo en todos los cuadros: 606 208 bytes a 1920 x 1080. */

@@ -402,7 +402,8 @@ juce::Result read (const juce::File& aaf, const juce::File& mediaFolder, Documen
     d.log = handle->log;
 
     if (! ok || aafi->Audio == nullptr)
-        return juce::Result::fail (T ("No se puede leer ") + aaf.getFileName() + ". " + (d.log.isEmpty() ? juce::String() : d.log[d.log.size() - 1]));
+        return juce::Result::fail (T ("No se puede leer ") + aaf.getFileName() + T (": está dañado o incompleto. Vuelve a exportarlo desde el programa de origen.")
+                                     + (d.log.isEmpty() ? juce::String() : " (" + d.log[d.log.size() - 1].trim().trimCharactersAtEnd (".") + ")"));
 
     if (auto sequence = text (aafi->compositionName); sequence.isNotEmpty())
         d.name = sequence;

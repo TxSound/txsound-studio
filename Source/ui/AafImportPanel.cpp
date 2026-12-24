@@ -1,4 +1,5 @@
 #include "AafImportPanel.h"
+#include "Notice.h"
 #include "engine/AafSort.h"
 #include "engine/Routing.h"
 #include "engine/TrackHelpers.h"
@@ -11,7 +12,7 @@ namespace
 {
     void tell (juce::MessageBoxIconType icon, const juce::String& text)
     {
-        juce::AlertWindow::showMessageBoxAsync (icon, T ("Importar AAF"), text);
+        txs::notice (icon, T ("Importar AAF"), text);
     }
 
     const char* const sortingKey = "txAafProfile";          // «-»: pista a pista

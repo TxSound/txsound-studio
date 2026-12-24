@@ -316,7 +316,29 @@ static int parse_SourceMob( AAF_Iface *aafi, aafObject *SourceMob, td *__ptd )
  *                             `--> StaticMobSlot
  */
 
+static int parse_MobSlotContent( AAF_Iface *aafi, aafObject *MobSlot, td *__ptd );
+
+/*
+ * TxSound: un clip apunta a otra pista, que puede tener clips que apuntan a otra... En un archivo
+ * danado pueden acabar apuntando a una de las que se estan leyendo. Se corta ahi.
+ */
 static int parse_MobSlot( AAF_Iface *aafi, aafObject *MobSlot, td *__ptd )
+{
+	if ( MobSlot->busy || __ptd->lv > 512 ) {
+		error( "MobSlot references itself" );
+		return -1;
+	}
+
+	MobSlot->busy = 1;
+	int rc = parse_MobSlotContent( aafi, MobSlot, __ptd );
+	MobSlot->busy = 0;
+
+	return rc;
+}
+
+
+
+static int parse_MobSlotContent( AAF_Iface *aafi, aafObject *MobSlot, td *__ptd )
 {
 	struct trace_dump __td;
 	__td_set(__td, __ptd, 1);
@@ -989,6 +1011,14 @@ static int parse_SourceClip( AAF_Iface *aafi, aafObject *SourceClip, td *__ptd )
 
 			if ( aafi->ctx.TopLevelCompositionMob == ParentMob /*!parentMobUsageCode || aafUIDCmp( parentMobUsageCode, &AAFUsage_TopLevel )*/ ) {
 
+				/* TxSound: sin pista, o sin el primer canal de un clip multicanal, no hay donde ponerlo */
+				if ( !aafi->ctx.current_track ||
+				     ( aafi->ctx.current_clip_is_combined && aafi->ctx.current_combined_clip_channel_num > 0 && !aafi->ctx.current_clip ) )
+				{
+					TRACE_OBJ_ERROR( aafi, SourceClip, &__td, "SourceClip has no track or no first channel" );
+					return -1;
+				}
+
 				if ( aafi->ctx.current_clip_is_combined &&
 				     aafi->ctx.current_combined_clip_channel_num > 0 )
 				{
@@ -1027,7 +1057,8 @@ static int parse_SourceClip( AAF_Iface *aafi, aafObject *SourceClip, td *__ptd )
 						return -1;
 					}
 
-					if ( aafMobIDCmp( aafi->ctx.current_clip->essencePointerList->essenceFile->masterMobID, sourceID ) &&
+					if ( aafi->ctx.current_clip->essencePointerList && aafi->ctx.current_clip->essencePointerList->essenceFile &&
+					     aafMobIDCmp( aafi->ctx.current_clip->essencePointerList->essenceFile->masterMobID, sourceID ) &&
 					     aafi->ctx.current_clip->essencePointerList->essenceFile->masterMobSlotID == *SourceMobSlotID )
 					{
 						/*
@@ -3274,6 +3305,14 @@ static int retrieve_ControlPoints( AAF_Iface *aafi, aafObject *Points, aafRation
 
 	if ( Points->Header->_entryCount != i ) {
 		warning( "ControlPoints _entryCount (%i) does not match iteration (%i).", Points->Header->_entryCount, i );
+
+		/* TxSound: sin ningun punto no hay automatizacion que devolver */
+		if ( i == 0 ) {
+			free( *times );  *times  = NULL;
+			free( *values ); *values = NULL;
+			return -1;
+		}
+
 		return (int)i;
 	}
 
@@ -3294,7 +3333,7 @@ int aafi_retrieveData( AAF_Iface *aafi )
 	__td.fn = __LINE__;
 	__td.pfn = 0;
 	__td.lv = 0;
-	__td.ll = calloc( 1024, sizeof(int) );
+	__td.ll = calloc( 4096, sizeof(int) );
 	if ( !__td.ll ) {
 		error( "Out of memory" );
 		return -1;

@@ -1,4 +1,5 @@
 #include "Dialogs.h"
+#include "Notice.h"
 #include "OfflinePanel.h"
 #include "engine/OfflineChain.h"
 #include "engine/PreRecord.h"
@@ -1119,7 +1120,7 @@ namespace
                 onCreated (made.getFirst());
 
             if (made.size() < wanted)
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Nuevas pistas",
+                txs::notice (juce::MessageBoxIconType::InfoIcon, "Nuevas pistas",
                     T ("Se han creado ") + juce::String (made.size()) + " de " + juce::String (wanted) + T (": se ha llegado al máximo de pistas de efectos."));
 
             close();
@@ -1303,7 +1304,7 @@ namespace Dialogs
 
             if (! start)
             {
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Timecode de la sesión"),
+                txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Timecode de la sesión"),
                     T ("«") + text + T ("» no es un timecode válido a ") + T (rate.name) + T (". No se ha cambiado nada."));
                 return;
             }
@@ -1313,7 +1314,7 @@ namespace Dialogs
             const auto r = SessionTc::change (*ed, rate, *start, keep);
 
             if (r.failed())
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Timecode de la sesión"),
+                txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Timecode de la sesión"),
                                                         r.getErrorMessage());
         }), true);
     }
@@ -1332,7 +1333,7 @@ namespace Dialogs
             s << T ("\n\nVídeo: este programa usa bibliotecas del proyecto FFmpeg con licencia LGPLv3 (LICENCIA-FFMPEG.txt).\n") << ff;
         s << T ("\n\nAAF: usa LibAAF, de Adrien Gesta-Fline, con licencia GPLv2 o posterior (LICENCIA-LIBAAF.txt).");
         juce::ignoreUnused (ctx);
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Acerca de"), s);
+        txs::notice (juce::MessageBoxIconType::InfoIcon, T ("Acerca de"), s);
     }
 }
 

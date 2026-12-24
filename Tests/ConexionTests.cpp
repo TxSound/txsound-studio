@@ -279,6 +279,41 @@ int pruebasConexion (const juce::File& capturas)
         ver (ConnectStation::hasVoice (*pista ("Voz en off")), "connect: su voz entra en la pista de esta sesion");
         grabar ("Voz en off", 0.3f);
 
+        // Cambiar de proyecto sin parar de grabar: lo grabado se queda en el suyo, y la conexion ni se entera
+        {
+            auto conectada = c.getSender();
+            TrackHelpers::setArmed (*pista ("Voz en off"), true);
+            const auto tomas = pista ("Voz en off")->getClips().size();
+            studio.getEdit()->getTransport().setPosition (seg (20.0));
+            PF::voz = 0.35f;
+            esperar (200);
+            studio.getEdit()->getTransport().record (false);
+            esperar (800);
+            ver (studio.getEdit()->getTransport().isRecording(), "connect: graba para cambiar sin parar");
+            const auto audios = a.getSiblingFile ("Audio").getNumberOfChildFiles (juce::File::findFiles);
+            ver (studio.openSession (a).wasOk() && ! studio.getEdit()->getTransport().isRecording(), "connect: se cambia de proyecto grabando");
+            esperar (300);
+            ver (c.getSender() == conectada && c.isOpen() && PF::vivos == 4 && a.getSiblingFile ("Audio").getNumberOfChildFiles (juce::File::findFiles) == audios, "connect: la conexion es la misma, y en el otro proyecto no entra nada");
+            tarjeta.pico = 0.0f;
+            esperar (200);
+            ver (std::abs (tarjeta.pico - 0.35f) < 0.03f || tarjeta.pico > 0.05f, "connect: y se la sigue oyendo", juce::String (tarjeta.pico.load(), 3));
+
+            for (int i = 0; i < 6; ++i)
+            {
+                studio.openSession (i % 2 == 0 ? b : a);
+                studio.getEdit()->getTransport().play (false);
+                esperar (40);
+            }
+            ver (c.getSender() == conectada && c.isOpen() && PF::vivos == 4, "connect: seis cambios seguidos y sigue abierta", juce::String (PF::vivos.load()));
+
+            PF::voz = 0.0f;
+            studio.openSession (b);
+            ver (pista ("Voz en off") != nullptr && pista ("Voz en off")->getClips().size() == tomas + 1, "connect: la toma a medias esta en su proyecto", juce::String (pista ("Voz en off")->getClips().size()));
+            studio.getEdit()->getTransport().stop (false, false);
+            TrackHelpers::setArmed (*pista ("Voz en off"), false);
+            esperar (200);
+        }
+
         // Elegir otra pista, o ninguna: la sesion lo recuerda
         c.setVoiceTrack (*studio.getEdit(), pista ("Música"));
         ver (c.getVoiceTrack (*studio.getEdit()) == pista ("Música") && ! ConnectStation::hasVoice (*pista ("Voz en off")), "connect: se elige otra pista, y solo una la tiene");

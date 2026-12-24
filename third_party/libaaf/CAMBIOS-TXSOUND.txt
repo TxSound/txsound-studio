@@ -10,3 +10,14 @@ Cambios (23-12-2026):
   - src/AAFIface/AAFIEssenceFile.c: al sacar audio, la ruta de destino se abre en UTF-8 (con fopen fallaba con acentos).
   - src/AAFIface/AAFIEssenceFile.c: ya no se intenta abrir la ruta original tal cual; lo hace Studio, que no va por su
     cuenta a servidores de red que vengan escritos en el AAF.
+
+Cambios (24-12-2026), contra archivos dañados. El original se fiaba de los tamaños y enlaces escritos en el archivo:
+  - src/LibCFB/LibCFB.c: las tablas, los flujos y los índices se comprueban contra el tamaño del archivo; las cadenas y el
+    árbol de nodos que dan vueltas se cortan; los nombres siempre acaban en cero.
+  - src/AAFCore/AAFCore.c: las propiedades e índices que no caben en su flujo se rechazan; un valor guardado como objeto no
+    se lee como texto ni al revés; tope de objetos y de profundidad; una referencia débil no se compara fuera de su tamaño.
+  - src/AAFIface/AAFIParser.c, AAFIface.c y ProTools.c: un clip sin su audio, sin pista o que apunta a sí mismo ya no cierra
+    el programa.
+  - src/AAFIface/AAFIEssenceFile.c y RIFFParser.c: con audio incrustado más corto que su cabecera se pedía una copia de
+    tamaño negativo; y con 0 canales o menos de 8 bits se dividía por cero.
+  Comprobado con AddressSanitizer: más de 3.000 archivos dañados al azar, a partir de los ejemplos, sin accesos indebidos.

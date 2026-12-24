@@ -367,6 +367,23 @@ int pruebasExportar()
                  cuando == 0 ? "cancelar durante el render: no queda nada" : "cancelar al guardar: no queda nada", rc.error);
         }
 
+        // --- El disco se llena justo al final: se dice, y no queda un archivo cortado que parezca bueno
+        for (auto tipo : { Exporter::Type::wav, Exporter::Type::aiff, Exporter::Type::flac, Exporter::Type::ogg, Exporter::Type::mp3 })
+        {
+            if (tipo == Exporter::Type::mp3 && ! Mp3::available()) continue;
+            Exporter::Job c;
+            c.folder = dir.getChildFile ("Lleno");
+            c.format.type = tipo;
+            const auto entero = Exporter::run (e, c);
+            const auto cuanto = entero.files.empty() ? 0 : entero.files[0].file.getSize();
+            c.folder.deleteRecursively();
+            Exporter::diskFullAtForTests = cuanto - 20;
+            const auto r = Exporter::run (e, c);
+            Exporter::diskFullAtForTests = -1;
+            ver (entero.ok && cuanto > 1000 && ! r.ok && ! r.cancelled && r.error.contains ("sitio en el disco") && r.files.empty() && c.folder.getNumberOfChildFiles (juce::File::findFilesAndDirectories) == 0,
+                 ("disco lleno al final, " + Exporter::extension (c.format) + ": lo dice y no deja nada").toRawUTF8(), juce::String (cuanto) + " " + r.error);
+        }
+
         // --- La cola
         j.cycles = { c1->itemID, c2->itemID };
         j.replace = false;

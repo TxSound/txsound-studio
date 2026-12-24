@@ -1,4 +1,5 @@
 #include "StudioEngine.h"
+#include "EngineTexts.h"
 #include "InputMonitor.h"
 #include "SessionGuard.h"
 #include "AafSort.h"
@@ -161,6 +162,7 @@ namespace
 //==============================================================================
 StudioEngine::StudioEngine (const juce::String& settingsName)
 {
+    EngineTexts::install();
     Controllers::openOnlyChosenPorts();
     engine = std::make_unique<te::Engine> (settingsName,
                                            std::make_unique<StudioUIBehaviour> (*this),
@@ -457,6 +459,11 @@ void StudioEngine::closeSession (bool save)
     automation->finishAll();
     if (save) saveSession();
     else      Autosave::discardPending (getSessionFile());
+
+    // No se ha podido guardar y se cierra igual: lo hecho queda en una copia, y al abrirla otra vez se ofrece recuperarlo
+    if (save && autosave != nullptr && edit->hasChangedSinceSaved())
+        autosave->copyNow();
+
     autosave.reset();
     auto& props = engine->getPropertyStorage().getPropertiesFile();
     props.removeValue (openSessionKey);

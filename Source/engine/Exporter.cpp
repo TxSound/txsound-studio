@@ -189,6 +189,27 @@ double rateFor (const Format& f)
     return std::fmod (f.rate, 44100.0) == 0.0 ? 44100.0 : 48000.0;
 }
 
+/** Los escritores terminan el archivo al destruirse (la cabecera, el final de un FLAC o de un MP3) y ya no pueden decir si
+    ese ultimo trozo no ha cabido. Escriben a traves de este, y el archivo lo cierra Studio y lo comprueba. */
+struct Through final : juce::OutputStream
+{
+    Through (juce::FileOutputStream& f, bool& bad) : to (f), failed (bad) {}
+
+    void flush() override                               { to.flush(); }
+    bool setPosition (juce::int64 p) override           { return to.setPosition (p); }
+    juce::int64 getPosition() override                  { return to.getPosition(); }
+
+    bool write (const void* data, size_t n) override
+    {
+        const bool full = diskFullAtForTests >= 0 && to.getPosition() + (juce::int64) n > diskFullAtForTests;
+        failed = full || ! to.write (data, n) || failed;
+        return ! failed;
+    }
+
+    juce::FileOutputStream& to;
+    bool& failed;
+};
+
 using Progress = std::function<bool (double)>;     // false: cancelar
 
 /** Del intermedio al archivo final: ganancia, mono, dither y formato. Se escribe con otro nombre y se renombra al acabar. */
@@ -199,21 +220,25 @@ juce::String convert (const juce::File& source, const Format& f, const juce::Str
     fm.registerBasicFormats();
     std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (source));
 
-    if (reader == nullptr)
-        return T ("No se ha podido leer el render intermedio.");
+    // Si el disco se lleno al escribirlo, puede estar corto o sin acabar aunque se deje abrir
+    if (reader == nullptr || reader->lengthInSamples <= 0
+         || source.getSize() < reader->lengthInSamples * (juce::int64) reader->numChannels * (juce::int64) reader->bitsPerSample / 8)
+        return T ("El render intermedio no está completo. Comprueba que hay sitio en el disco: ") + source.getParentDirectory().getParentDirectory().getFullPathName();
 
     const auto partial = r.file.getSiblingFile (r.file.getFileName() + ".parcial");
     partial.deleteFile();
     const int bits = bitsFor (f), chans = f.mono ? 1 : 2;
     juce::String error;
     float peak = 0.0f;
+    bool cut = false;
 
     {
-        auto out = partial.createOutputStream();
+        auto disk = partial.createOutputStream();
 
-        if (out == nullptr)
+        if (disk == nullptr)
             return writeError;
 
+        std::unique_ptr<juce::OutputStream> out = std::make_unique<Through> (*disk, cut);
         std::unique_ptr<juce::AudioFormatWriter> writer;
 
         if (f.type == Type::mp3)
@@ -225,6 +250,7 @@ juce::String convert (const juce::File& source, const Format& f, const juce::Str
         if (writer == nullptr)
         {
             out.reset();
+            disk.reset();
             partial.deleteFile();
             return T ("Formato de archivo no admitido: ") + describe (f);
         }
@@ -264,7 +290,16 @@ juce::String convert (const juce::File& source, const Format& f, const juce::Str
             else if (! progress ((double) pos / (double) reader->lengthInSamples))
                 error = "cancelado";
         }
+
+        writer.reset();                 // lo ultimo se escribe aqui
+        disk->flush();
+
+        if (error.isEmpty() && (cut || disk->getStatus().failed()))
+            error = writeError;
     }
+
+    if (error == writeError)
+        error << T ("\nComprueba que hay sitio en el disco.");
 
     r.seconds = (double) reader->lengthInSamples / reader->sampleRate;
     r.silent = peak <= 1.0e-6f;

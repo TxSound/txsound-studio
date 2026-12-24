@@ -450,7 +450,8 @@ int aafi_extractAudioEssenceFile( AAF_Iface *aafi, aafiAudioEssenceFile *audioEs
 	sourceFileOffset += pcmByteOffset;
 
 
-	if ( (datasz - audioEssenceFile->pcm_audio_start_offset) < (pcmByteLength + sourceFileOffset) ) {
+	if ( audioEssenceFile->pcm_audio_start_offset > datasz || sourceFileOffset > datasz ||
+	     (datasz - audioEssenceFile->pcm_audio_start_offset) < (pcmByteLength + sourceFileOffset) ) {
 		error( "Requested audio range (%"PRIi64" bytes) is bigger than source audio size (%"PRIu64" bytes)",
 			(pcmByteLength + sourceFileOffset),
 			datasz - audioEssenceFile->pcm_audio_start_offset );
@@ -749,13 +750,17 @@ int aafi_parse_audio_essence( AAF_Iface *aafi, aafiAudioEssenceFile *audioEssenc
 	unsigned char *dataStream = NULL;
 	FILE *fp = NULL;
 	struct RIFFAudioFile RIFFAudioFile;
+	size_t summarySize = 0;
 
 
 	/* try audioEssenceFile->summary first, for both embedded and external */
 
 	if ( audioEssenceFile->summary ) {
 
-		rc = laaf_riff_parseAudioFile( &RIFFAudioFile, RIFF_PARSE_AAF_SUMMARY, &embeddedAudioDataReaderCallback, audioEssenceFile->summary->val, &audioEssenceFile->summary->len, aafi, aafi->log );
+		/* TxSound: len es de 16 bits y el lector espera un size_t */
+		summarySize = audioEssenceFile->summary->len;
+
+		rc = laaf_riff_parseAudioFile( &RIFFAudioFile, RIFF_PARSE_AAF_SUMMARY, &embeddedAudioDataReaderCallback, audioEssenceFile->summary->val, &summarySize, aafi, aafi->log );
 
 		if ( rc < 0 ) {
 
@@ -906,8 +911,9 @@ static size_t embeddedAudioDataReaderCallback( unsigned char *buf, size_t offset
 		return RIFF_READER_ERROR;
 	}
 
-	if ( offset+reqlen > datasz ) {
-		reqlen = datasz - (offset+reqlen);
+	/* TxSound: el original restaba al reves y pedia una copia enorme */
+	if ( reqlen > datasz - offset ) {
+		reqlen = datasz - offset;
 	}
 
 	memcpy( buf, data+offset, reqlen );

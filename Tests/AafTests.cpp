@@ -645,6 +645,66 @@ int pruebasAaf (const juce::File& ejemplosDeLibAAF)
         ver (SessionTc::startText (*otra) == "00:59:30:00" && std::abs (Video::clips (*otra)[0].start() - 2.0) < 1.0e-9, "la sesion empieza en el TC elegido, no en el del AAF", SessionTc::startText (*otra));
     }
 
+    // --- AAF danados: cortados, con un sector a cero o con bytes cambiados. Se leen o se dice que no, pero nunca se cierra Studio
+    {
+        const auto roto = dir.getChildFile ("roto.aaf");
+        juce::Random azar (20261224);
+        int leidos = 0, rechazados = 0, sinTexto = 0, raros = 0, montados = 0;
+        const auto ejemplos = juce::File (juce::String (TXS_TEST_DATA) + "/aaf").findChildFiles (juce::File::findFiles, false, "*.aaf");
+        const auto antes = juce::Time::getMillisecondCounter();
+
+        for (int i = 0; i < 240; ++i)
+        {
+            juce::MemoryBlock m;
+            ejemplos[i % ejemplos.size()].loadFileAsData (m);
+            const auto n = (int) m.getSize();
+
+            switch (i % 4)
+            {
+                case 0:  for (int k = 1 + azar.nextInt (30); --k >= 0;) m[(size_t) azar.nextInt (n)] = (char) azar.nextInt (256); break;
+                case 1:  std::memset (static_cast<char*> (m.getData()) + 512 * azar.nextInt (n / 512), 0, 512); break;
+                case 2:  m.setSize ((size_t) (512 + azar.nextInt (n - 512))); break;
+                default: for (int k = 1 + azar.nextInt (5); --k >= 0;)
+                         {
+                             const juce::uint32 malo[] { 0xffffffff, 0x7fffffff, 0xfffffffe, 1u << 20 };
+                             std::memcpy (static_cast<char*> (m.getData()) + 4 * azar.nextInt (n / 4), &malo[azar.nextInt (4)], 4);
+                         }
+            }
+
+            roto.replaceWithData (m.getData(), m.getSize());
+            Aaf::Document d;
+            const auto r = Aaf::read (roto, {}, d);
+
+            if (r.failed())
+            {
+                ++rechazados;
+                if (! r.getErrorMessage().contains ("roto.aaf")) ++sinTexto;
+                continue;
+            }
+
+            ++leidos;
+            for (auto& t : d.tracks) for (auto& c : t.clips)
+                if (! std::isfinite (c.start) || ! std::isfinite (c.length) || c.length <= 0.0 || c.start < 0.0 || c.start + c.length > 100.0 * 3600.0) ++raros;
+
+            if (i % 8 == 0 || i % 8 == 3)       // y montarlo tampoco lo cierra
+            {
+                Aaf::Prepared p;
+                if (Aaf::prepare (engine, d, dir.getChildFile ("Rotos"), true, p, siempre).wasOk())
+                {
+                    auto e = te::createEmptyEdit (engine, dir.getChildFile ("Roto.txstudio"));
+                    SessionTc::setup (*e, *tc::findRate ("25"), 0);
+                    Aaf::apply (*e, d, p, { 0.0, true, true, true });
+                    ++montados;
+                }
+            }
+        }
+
+        ver (leidos > 20 && rechazados > 20 && montados > 10, "240 AAF danados: ninguno cierra Studio", juce::String (leidos) + " leidos, " + juce::String (rechazados) + " rechazados, "
+             + juce::String (montados) + " montados en " + juce::String (juce::Time::getMillisecondCounter() - antes) + " ms");
+        ver (sinTexto == 0, "los rechazados dicen que archivo es", juce::String (sinTexto));
+        ver (raros == 0, "ningun clip en un sitio imposible", juce::String (raros));
+    }
+
     dir.deleteRecursively();
     return fallos;
 }

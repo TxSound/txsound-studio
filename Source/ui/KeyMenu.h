@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppContext.h"
+#include "Notice.h"
 #include "engine/Routing.h"
 #include "engine/Sidechain.h"
 
@@ -91,10 +92,10 @@ inline void showNewKeyBus (te::Plugin& plugin)
         p->edit.getUndoManager().beginNewTransaction (T ("Nuevo bus de llave"));
 
         if (Sidechain::newKeyBus (*p, w->getTextEditorContents ("name").trim(), chosen, pre, &skipped) == nullptr)
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Nuevo bus de llave"),
+            txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Nuevo bus de llave"),
                                                     T ("No se ha podido crear el bus (no quedan buses de efectos libres)."));
         else if (! skipped.isEmpty())
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, T ("Nuevo bus de llave"),
+            txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Nuevo bus de llave"),
                                                     T ("Creado. Sin envío desde: ") + skipped.joinIntoString (", ")
                                                     + T (" (ya tienen todos sus envíos ocupados)."));
     }), true);
