@@ -469,7 +469,7 @@ juce::Result process (juce::AudioBuffer<float>& b, double sr, double from, Range
 
     for (auto& s : steps)
     {
-        if (stop && stop()) return juce::Result::fail ({});
+        if (stop && stop()) return juce::Result::fail (T ("Cancelado."));
         if (progress) progress ((double) at++ / (double) steps.size());
         if (! s.on) continue;
 
@@ -529,11 +529,11 @@ juce::Result process (juce::AudioBuffer<float>& b, double sr, double from, Range
                 return juce::Result::fail (T ("Falta el plugin ") + s.name);
 
             if (! runPlugin (b, sr, from, p->second, stop))
-                return juce::Result::fail ({});
+                return juce::Result::fail (T ("Cancelado."));
         }
     }
 
-    return stop && stop() ? juce::Result::fail ({}) : juce::Result::ok();
+    return stop && stop() ? juce::Result::fail (T ("Cancelado.")) : juce::Result::ok();
 }
 
 //==============================================================================
@@ -565,6 +565,7 @@ struct Service::Job : juce::ThreadPoolJob
     JobStatus runJob() override
     {
         result = work();
+        cancelled = result.failed() && shouldExit();
         finished = true;
         return jobHasFinished;
     }
@@ -625,7 +626,7 @@ struct Service::Job : juce::ThreadPoolJob
     std::map<juce::String, Live> plugins;
     Analysis analysis;
     juce::Result result { juce::Result::ok() };
-    std::atomic<bool> finished { false };
+    std::atomic<bool> finished { false }, cancelled { false };
 };
 
 static Service* current = nullptr;
@@ -769,7 +770,7 @@ void Service::check()
             made.addIfNotAlreadyThere (j->dest);
             analyses[i->first] = std::move (j->analysis);
         }
-        else if (j->result.getErrorMessage().isNotEmpty())
+        else if (! j->cancelled)            // interrumpido no es un error: si hace falta, se vuelve a pedir
             errors[i->first] = j->result.getErrorMessage();
 
         i = jobs.erase (i);

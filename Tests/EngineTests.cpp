@@ -11,6 +11,7 @@
 #include "engine/HuiSurface.h"
 #include "engine/StudioMackie.h"
 #include "Pila.h"
+#include "Vigilante.h"
 #include "engine/FaderCalibrator.h"
 #include "MackieEmulator.h"
 #include "Comun.h"
@@ -686,6 +687,11 @@ int main (int argc, char** argv)
 
     if (que == "oir" && argc > 2)
         return oirCarpeta (juce::File (juce::String::fromUTF8 (argv[2])));
+
+    const Vigilante vigilante (que.isEmpty() ? 1800 : 300);
+
+    if (que == "vigilante")
+        return pruebasVigilante (argc > 2) ? 1 : 0;
 
     if (que.isEmpty() || que == "base")
         pruebasBase();

@@ -7,6 +7,9 @@ namespace txs
 using tx::T;
 static constexpr double rate = 16000.0;
 
+// Siempre con texto: a un Result::fail vacio JUCE le pone «Unknown Error»
+static juce::Result stopped()               { return juce::Result::fail (T ("Transcripción cancelada.")); }
+
 Transcriber::Tools Transcriber::Tools::find (te::Engine& engine)
 {
     const auto app = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getParentDirectory();
@@ -37,11 +40,20 @@ Transcriber::Tools Transcriber::Tools::find (te::Engine& engine)
 
 Transcriber::~Transcriber()
 {
-    cancelPendingUpdate();
+    cancel();
     stopThread (15000);
+    cancelPendingUpdate();
 }
 
-void Transcriber::cancel()                  { signalThreadShouldExit(); }
+/** Tambien cierra el programa: el hilo esta esperando a que escriba algo y, si no, tardaria en enterarse. */
+void Transcriber::cancel()
+{
+    cancelled = true;
+    signalThreadShouldExit();
+    const juce::ScopedLock sl (processLock);
+    if (process.isRunning()) process.kill();
+}
+
 juce::String Transcriber::getStage() const  { const juce::ScopedLock sl (lock); return stage; }
 void Transcriber::setStage (const juce::String& s) { const juce::ScopedLock sl (lock); stage = s; }
 
@@ -82,6 +94,7 @@ juce::Result Transcriber::start (te::Edit& e, const Tools& t, const juce::Array<
     if (! folder.createDirectory()) return juce::Result::fail (T ("No se puede escribir en la carpeta temporal."));
 
     progress = 0.0;
+    cancelled = false;
     startThread (juce::Thread::Priority::low);
     return juce::Result::ok();
 }
@@ -96,7 +109,7 @@ juce::Result Transcriber::mix (Job& j)
 
     for (auto& p : j.pieces)
     {
-        if (threadShouldExit()) return juce::Result::fail ({});
+        if (threadShouldExit()) return stopped();
         std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (p.file));
         if (r == nullptr) continue;
 
@@ -115,7 +128,7 @@ juce::Result Transcriber::mix (Job& j)
 
         for (int n = 0; n < total;)
         {
-            if (threadShouldExit()) return juce::Result::fail ({});
+            if (threadShouldExit()) return stopped();
             in.clear();
             r->read (&in, 0, size, at, true, true);
             auto* x = in.getWritePointer (0);
@@ -157,8 +170,12 @@ juce::Result Transcriber::listen (bool gpu)
     if (hint.isNotEmpty()) a.addArray ({ "--prompt", hint });
     for (auto& j : jobs) a.addArray ({ "-f", j.wav.getFullPathName() });
 
-    juce::ChildProcess p;
-    if (! p.start (a, juce::ChildProcess::wantStdErr)) return juce::Result::fail (T ("No se puede abrir el programa de transcripción."));
+    auto& p = process;
+    {
+        const juce::ScopedLock sl (processLock);
+        if (threadShouldExit()) return stopped();
+        if (! p.start (a, juce::ChildProcess::wantStdErr)) return juce::Result::fail (T ("No se puede abrir el programa de transcripción."));
+    }
 
     juce::String line, last;
     double before = 0.0;
@@ -168,7 +185,7 @@ juce::Result Transcriber::listen (bool gpu)
     {
         char b[512];
         const int n = p.readProcessOutput (b, sizeof (b));      // se queda esperando hasta que escribe algo o termina
-        if (threadShouldExit()) { p.kill(); return juce::Result::fail ({}); }
+        if (threadShouldExit()) { p.kill(); return stopped(); }
         if (n <= 0) { if (! p.isRunning()) break; wait (20); continue; }
 
         line << juce::String::fromUTF8 (b, n);
@@ -190,7 +207,7 @@ juce::Result Transcriber::listen (bool gpu)
     p.waitForProcessToFinish (5000);
     bool complete = p.getExitCode() == 0;
     for (auto& j : jobs) complete = complete && j.wav.getSiblingFile (j.wav.getFileName() + ".json").existsAsFile();
-    return complete ? juce::Result::ok() : juce::Result::fail (T ("La transcripción no ha terminado bien.") + (last.isNotEmpty() ? "\n" + last : juce::String()));
+    return complete ? juce::Result::ok() : juce::Result::fail (T ("La transcripción no ha terminado bien.") + (last.isNotEmpty() ? T ("\n\nEl programa de transcripción dice: ") + last : juce::String()));
 }
 
 void Transcriber::run()
@@ -228,6 +245,7 @@ void Transcriber::run()
 void Transcriber::handleAsyncUpdate()
 {
     stopThread (5000);
+    if (cancelled) { result = stopped(); done.clear(); }        // tambien si justo habia terminado
     if (onFinish) onFinish (result, std::move (done));
     done.clear();
 }
