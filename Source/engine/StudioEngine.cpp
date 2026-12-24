@@ -3,6 +3,7 @@
 #include "SessionGuard.h"
 #include "AafSort.h"
 #include "MeterTapPlugin.h"
+#include "OfflineChain.h"
 #include "PluginShelf.h"
 #include "Templates.h"
 #include "UserTemplates.h"
@@ -380,6 +381,7 @@ void StudioEngine::attachEdit (std::unique_ptr<te::Edit> newEdit)
     nameRecordings();
 
     ClipGain::makeUnique (*edit);
+    offline = std::make_unique<OfflineChain::Service> (*edit);
     Video::upgrade (*edit, [] (const juce::File& f) -> std::optional<Video::Info>
     {
         juce::String error;
@@ -449,6 +451,8 @@ void StudioEngine::closeSession (bool save)
 
     talkback->stop();
     edit->getTransport().stop (false, true);
+    if (OfflineChain::beforeSave) OfflineChain::beforeSave();
+    if (offline != nullptr) offline->check();
     cancelPendingUpdate();
     automation->finishAll();
     if (save) saveSession();
@@ -470,6 +474,7 @@ void StudioEngine::closeSession (bool save)
     auto old = std::move (edit);
     sendSynchronousChangeMessage();
     SessionGuard::releaseAll();
+    offline.reset();
     monitor.reset();
     old.reset();
 }

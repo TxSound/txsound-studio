@@ -32,6 +32,7 @@ En `Source/edu/Shortcuts.cpp`, la primera parte de cada perfil es lo que sale en
   Ctrl+Mayús+S, Guardar sesión como. Alt+Mayús+K, teclado MIDI en pantalla.
 
 - **Todos (0.45):** Mayús + I pone la pista elegida en «Entrada» (se oye siempre lo que entra) o la devuelve a «Auto».
+- **Todos (0.51):** F7 abre el procesado offline directo del clip elegido.
 
 ## Teclado español (0.42)
 

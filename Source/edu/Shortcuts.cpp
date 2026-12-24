@@ -48,6 +48,7 @@ namespace
             { Cmd::waveTaller,      KP (KP::upKey, ctrl | alt, 0) },
             { Cmd::waveShorter,     KP (KP::downKey, ctrl | alt, 0) },
             { Cmd::talkback,        KP (KP::F6Key) },
+            { Cmd::offlineProcess,  KP (KP::F7Key) },
             { Cmd::guide,           KP (KP::F1Key) },
             { Cmd::channelEditor,   KP ('e', alt | shift, 0) },
             { Cmd::midiKeyboard,    KP ('k', alt | shift, 0) },

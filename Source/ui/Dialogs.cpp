@@ -1,4 +1,6 @@
 #include "Dialogs.h"
+#include "OfflinePanel.h"
+#include "engine/OfflineChain.h"
 #include "engine/PreRecord.h"
 #include "engine/VideoFile.h"
 #include "AggregatePanel.h"
@@ -1169,19 +1171,69 @@ namespace Dialogs
         launch (new SettingsComponent (ctx, tab, std::move (onProfileChanged)), T ("Ajustes"), ctx.lnf);
     }
 
+    /** Espera a que acabe el procesado offline (F7) de los clips: si no, saldria el audio de antes. */
+    struct ProcessingWait : private juce::Timer
+    {
+        ProcessingWait (AppContext& c, std::function<void()> f)
+            : ctx (c), then (std::move (f)), window (new juce::AlertWindow (T ("Procesando clips"), T ("Antes de exportar, Studio termina de recalcular el procesado offline."), juce::MessageBoxIconType::NoIcon))
+        {
+            window->addProgressBarComponent (amount);
+            window->addButton (T ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            window->enterModalState (true, juce::ModalCallbackFunction::create ([this] (int result)
+            {
+                auto next = result == 1 ? then : std::function<void()>();
+                delete this;
+                if (next) next();
+            }), true);
+            startTimer (100);
+        }
+
+        void timerCallback() override
+        {
+            auto s = ctx.edit() != nullptr ? OfflineChain::Service::active() : nullptr;
+            if (s == nullptr)                   { stopTimer(); window->exitModalState (0); return; }
+            amount = s->progress();
+            if (s->numPending() == 0)           { stopTimer(); window->exitModalState (1); }
+        }
+
+        AppContext& ctx;
+        std::function<void()> then;
+        double amount = 0.0;
+        juce::Component::SafePointer<juce::AlertWindow> window;
+    };
+
+    static void whenProcessed (AppContext& ctx, std::function<void()> f)
+    {
+        if (auto p = OfflinePanel::active())
+            p->finish();
+
+        if (auto s = OfflineChain::Service::active())
+        {
+            s->check();
+
+            if (s->numPending() > 0)
+            {
+                new ProcessingWait (ctx, std::move (f));        // se borra sola al cerrarse
+                return;
+            }
+        }
+
+        f();
+    }
+
     void showExport (AppContext& ctx, double start, double end, bool isRange)
     {
         if (ctx.edit() == nullptr)
             return;
 
         ctx.edit()->getTransport().stop (false, false);
-        launch (new ExportComponent (ctx, { start, end, isRange, {} }), "Exportar", ctx.lnf);
+        whenProcessed (ctx, [&ctx, start, end, isRange] { if (ctx.edit() != nullptr) launch (new ExportComponent (ctx, { start, end, isRange, {} }), "Exportar", ctx.lnf); });
     }
 
     void showExportCycle (AppContext& ctx, te::MarkerClip& m)
     {
         m.edit.getTransport().stop (false, false);
-        launch (new ExportComponent (ctx, { 0.0, 0.0, false, m.itemID }), "Exportar", ctx.lnf);
+        whenProcessed (ctx, [&ctx, id = m.itemID] { if (ctx.edit() != nullptr) launch (new ExportComponent (ctx, { 0.0, 0.0, false, id }), "Exportar", ctx.lnf); });
     }
 
     void showShortcuts (AppContext& ctx, const juce::String& profileId)

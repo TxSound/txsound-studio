@@ -650,7 +650,7 @@ void swapBack (te::Edit& e, const Swaps& before)
 juce::File audioFolderOf (const te::Edit& e)        { return audioFolder (e); }
 
 juce::Result rewrite (te::Engine& engine, const juce::File& source, const juce::File& folder, const juce::String& ending, juce::File& result,
-                      const std::function<bool (juce::AudioBuffer<float>&, juce::int64 at, int num)>& change)
+                      const std::function<bool (juce::AudioBuffer<float>&, juce::int64 at, int num)>& change, juce::int64 extra)
 {
     auto r = open (engine, source);
 
@@ -660,7 +660,7 @@ juce::Result rewrite (te::Engine& engine, const juce::File& source, const juce::
     result = folder.getNonexistentChildFile (source.getFileNameWithoutExtension() + ending, ".wav", false);
     const int chans = (int) r->numChannels;
 
-    return writeWav (result, r->sampleRate, chans, bitsOf (*r), metadata ("TxSound" + ending, SessionTc::fileOriginSeconds (source), r->sampleRate), r->lengthInSamples,
+    return writeWav (result, r->sampleRate, chans, bitsOf (*r), metadata ("TxSound" + ending, SessionTc::fileOriginSeconds (source), r->sampleRate), r->lengthInSamples + extra,
                      [&] (juce::AudioBuffer<float>& b, juce::int64 at, int num) { return r->read (b.getArrayOfWritePointers(), chans, at, num) && change (b, at, num); });
 }
 

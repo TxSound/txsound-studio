@@ -70,8 +70,9 @@ namespace Cmd
         inputMonitor,
         connect,
         newFromFolder, saveTemplate,
+        offlineProcess,
 
-        lastCommand = saveTemplate                  // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        lastCommand = offlineProcess                  // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

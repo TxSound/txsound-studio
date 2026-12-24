@@ -808,7 +808,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo, Cmd::importAaf, Cmd::talkback, Cmd::videoToConnect, Cmd::videoTrack,
                   Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd,
                   Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows, Cmd::guide, Cmd::channelEditor,
-                  Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::newFromFolder, Cmd::saveTemplate, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect });
+                  Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::newFromFolder, Cmd::saveTemplate, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect, Cmd::offlineProcess });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -874,6 +874,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::recoverLast:     set (T ("Recuperar lo último que ha entrado (grabación retrospectiva)"), "Transporte"); break;
         case Cmd::tracksTaller:    set (T ("Pistas más altas"), "Ventana"); break;
         case Cmd::tracksShorter:   set (T ("Pistas más bajas"), "Ventana"); break;
+        case Cmd::offlineProcess:  set (T ("Procesado offline directo…"), "Edición"); break;
         case Cmd::levelVoice:      set (T ("Nivelar voz…"), "Edición"); break;
         case Cmd::declick:         set (T ("De-click…"), "Edición"); break;
         case Cmd::demouth:         set (T ("De-mouth click…"), "Edición"); break;
@@ -1133,6 +1134,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::nextEdge:         editView.jumpToEdge (true); break;
         case Cmd::prevEdge:         editView.jumpToEdge (false); break;
         case Cmd::levelVoice:       editView.levelVoice(); break;
+        case Cmd::offlineProcess:   editView.offlineProcess(); break;
         case Cmd::declick:          editView.repairClicks (ClipRepair::Kind::click); break;
         case Cmd::demouth:          editView.repairClicks (ClipRepair::Kind::mouth); break;
         case Cmd::unrepair:         editView.unrepair(); break;
@@ -1267,6 +1269,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::clipStart); add (Cmd::clipEnd); add (Cmd::prevEdge); add (Cmd::nextEdge);
             m.addSeparator();
             add (Cmd::toggleGrid); add (Cmd::nudgeLeft); add (Cmd::nudgeRight); add (Cmd::toggleGainLine);
+            m.addSeparator();
+            add (Cmd::offlineProcess);
             m.addSeparator();
             add (Cmd::split); add (Cmd::trimStart); add (Cmd::trimEnd); add (Cmd::fadeIn); add (Cmd::fadeOut); add (Cmd::normalize); add (Cmd::levelVoice);
             add (Cmd::declick); add (Cmd::demouth); add (Cmd::unrepair);
