@@ -6,6 +6,7 @@
 #include "AutoLanes.h"
 #include "InfoBar.h"
 #include "VideoLane.h"
+#include "TextLane.h"
 #include "engine/ClipFormat.h"
 #include "MarkerHeader.h"
 #include "engine/MediaIndex.h"
@@ -101,6 +102,7 @@ public:
     void importFrom (const juce::StringArray&, bool toNewTracks);      // en el cursor; varios archivos en una pista: pregunta
     std::function<void (const juce::File&, std::optional<double> time)> onVideoDropped;    // time: soltado en la pista de video
     VideoLane& getVideoLane()                   { return *video; }
+    TextLane& getTextLane()                     { return *texts; }
     std::function<void (const juce::File&)> onAafDropped;
     /** dropped: soltados sobre una pista; el primero va a esa y los demas a pistas nuevas. onTrack: todos en esa, uno detras de
         otro. En cualquier caso, convertidos si la pista es de otro formato. */
@@ -288,6 +290,7 @@ private:
     std::unique_ptr<MarkerHeader> markerHeader;
     std::unique_ptr<Lanes> lanes;
     std::unique_ptr<VideoLane> video;
+    std::unique_ptr<TextLane> texts;
     juce::Component headerHolder;
     juce::OwnedArray<TrackHeader> headers;
     juce::ScrollBar hScroll { false }, vScroll { true };

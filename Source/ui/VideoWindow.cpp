@@ -1,5 +1,6 @@
 #include "VideoWindow.h"
 #include "FloatingWindow.h"
+#include "TextLane.h"
 
 namespace txs
 {
@@ -69,7 +70,7 @@ void VideoTc::addToMenu (juce::PopupMenu& m, juce::PropertiesFile& p, std::funct
 
 //==============================================================================
 VideoView::VideoView (AppContext& c, Video::Deck& d)
-    : ctx (c), props (c.studio.getEngine().getPropertyStorage().getPropertiesFile()), deck (d), tcStyle (VideoTc::load (props))
+    : ctx (c), props (c.studio.getEngine().getPropertyStorage().getPropertiesFile()), deck (d), textStyle (Texts::Style::load (props)), tcStyle (VideoTc::load (props))
 {
     HelpCatalog::tag (*this, "video.view");
     setOpaque (true);
@@ -90,6 +91,13 @@ void VideoView::reloadTimecodeStyle()
     repaint();
 }
 
+void VideoView::reloadTextStyle()
+{
+    textStyle = Texts::Style::load (props);
+    update();
+    repaint();
+}
+
 void VideoView::update()
 {
     auto e = ctx.edit();
@@ -103,7 +111,10 @@ void VideoView::update()
     const auto id = picture.clip.id();
     const auto& frame = picture.frame;
     const bool inside = picture.clip.isValid() && picture.message.isEmpty();
-    const bool nothing = Video::clips (*e).isEmpty();
+    const auto look = Texts::lookAt (*e, now, textStyle);
+    const bool textsChanged = std::exchange (shownTexts, look) != look;
+    const bool nothing = Video::clips (*e).isEmpty() && Texts::items (*e).isEmpty();
+    textsAt = now;
     clip = picture.clip;
 
     // Dentro del video y sin nada listo todavia: se deja lo que habia, sin destello negro
@@ -120,10 +131,13 @@ void VideoView::update()
             shown = frame;
             shownClip = id;
         }
-
-        if (onFrame)
-            onFrame (shown.image, tc);
     }
+
+    // A Connect va con los textos puestos: el locutor los lee sobre la imagen
+    if ((imageChanged || textsChanged) && onFrame)
+        onFrame (look.isEmpty() ? shown.image : Texts::burn (shown.image, *e, now, textStyle), tc);
+
+    imageChanged = imageChanged || textsChanged;
 
     imageChanged = imageChanged || picture.message != message || nothing != empty;
     message = picture.message;
@@ -149,6 +163,13 @@ void VideoView::paint (juce::Graphics& g)
         g.setColour (txui::dim);
         g.setFont (juce::FontOptions (15.0f));
         g.drawFittedText (message.isNotEmpty() ? message : T ("Sin vídeo. Archivo > Importar vídeo…"), getLocalBounds().reduced (20), juce::Justification::centred, 5);
+    }
+
+    if (auto e = ctx.edit(); e != nullptr && shownTexts.isNotEmpty())
+    {
+        const auto all = getLocalBounds().toFloat();
+        const auto image = shown.image.isValid() ? shown.image.getBounds().toFloat() : juce::Rectangle<float> (1280.0f, 720.0f);
+        Texts::draw (g, juce::RectanglePlacement (juce::RectanglePlacement::centred).appliedTo (image, all), *e, textsAt, textStyle);
     }
 
     if (burned.isNotEmpty())
@@ -207,6 +228,10 @@ VideoWindow::VideoWindow (AppContext& c, Video::Deck& d)
         m.addItem (T ("Salir de pantalla completa (Esc)"), full, false, [safe] { if (safe != nullptr) safe->exitFull(); });
         m.addSeparator();
         VideoTc::addToMenu (m, props, [safe] { if (safe != nullptr) { safe->view.reloadTimecodeStyle(); safe->ctx.commands.commandStatusChanged(); } });
+
+        juce::PopupMenu texts;
+        TextLane::addStyleItems (texts, props, [safe] { if (safe != nullptr) safe->view.reloadTextStyle(); });
+        m.addSubMenu (T ("Textos sobre la imagen"), texts);
 
         if (onMenu)
         {

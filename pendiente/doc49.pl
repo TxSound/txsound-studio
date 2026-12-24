@@ -1,0 +1,2 @@
+use strict; use utf8; require "$ENV{T}/doclib.pl";
+entry("0.49.0","c8-reparar","0.48.0","- **0.49.0, Reparar rehecho.** De-click y De-mouth click comparten ventana, en dos pestañas: arriba, dónde están los clics; debajo, el clic elegido de cerca, antes y después. En automático escucha la grabación y elige la sensibilidad. Hay preajustes de fábrica y se guardan los propios. «Nivelar voz» también tiene modo automático y preajustes. Con una locución real: dejarlo en automático y repasar «Solo lo que se quita»; no tienen que oírse trozos de palabra.");
