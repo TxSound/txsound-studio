@@ -71,8 +71,9 @@ namespace Cmd
         connect,
         newFromFolder, saveTemplate,
         offlineProcess,
+        pluginBrowser,
 
-        lastCommand = offlineProcess                  // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        lastCommand = pluginBrowser                   // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

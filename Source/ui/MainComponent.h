@@ -10,6 +10,7 @@
 #include "HelpBar.h"
 #include "Dialogs.h"
 #include "FloatingWindow.h"
+#include "PluginBrowser.h"
 #include "VideoWindow.h"
 #include "GuidePanel.h"
 
@@ -109,6 +110,9 @@ private:
     std::unique_ptr<FloatingWindow> mixerWindow;   // despues de mixerView: se destruye antes
     ChannelEditor channelEditor { ctx };
     std::unique_ptr<FloatingWindow> channelWindow;
+    std::unique_ptr<PluginBrowser> browser;
+    std::unique_ptr<FloatingWindow> browserWindow;  // despues de browser
+    void showBrowser (bool);
     std::unique_ptr<KeyboardPanel> keyboard;
     std::unique_ptr<FloatingWindow> keyboardWindow; // despues de keyboard
     Video::Deck videoDeck;

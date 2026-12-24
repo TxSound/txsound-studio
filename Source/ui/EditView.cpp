@@ -5,6 +5,7 @@
 #include "VoiceLevelPanel.h"
 #include "ClipRepairPanel.h"
 #include "OfflinePanel.h"
+#include "PluginCatalog.h"
 #include "engine/Templates.h"
 #include "SyncKey.h"
 #include "engine/VideoFile.h"
@@ -3861,6 +3862,32 @@ void EditView::filesDropped (const juce::StringArray& files, int x, int y)
     const int idx = lanes->trackIndexAt (p.y);
     importFiles (files, juce::isPositiveAndBelow (idx, tracks.size()) ? tracks[idx] : nullptr,
                  juce::jmax (0.0, xToTime ((float) p.x)), Import::dropped);
+}
+
+bool EditView::isInterestedInDragSource (const SourceDetails& d)    { return ctx.edit() != nullptr && PluginCatalog::isDrag (d.description); }
+
+void EditView::itemDragMove (const SourceDetails& d)
+{
+    const int row = lanes->trackIndexAt (lanes->getLocalPoint (this, d.localPosition).y);
+
+    if (row != drop.row || ! drop.into)
+    {
+        drop = { row, true, false };
+        repaint();
+    }
+}
+
+void EditView::itemDragExit (const SourceDetails&)      { drop = {}; repaint(); }
+
+void EditView::itemDropped (const SourceDetails& d)
+{
+    const int row = lanes->trackIndexAt (lanes->getLocalPoint (this, d.localPosition).y);
+    drop = {};
+    repaint();
+
+    if (const auto p = PluginCatalog::dropped (ctx.studio.getEngine(), d.description))
+        if (const auto problem = PluginCatalog::put (ctx, *p, juce::isPositiveAndBelow (row, tracks.size()) ? tracks[row] : nullptr); problem.isNotEmpty())
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, p->name, problem);
 }
 
 //==============================================================================

@@ -1,10 +1,15 @@
 // «TxStudioUiTests plugins [carpeta]» (0.50): desactivar plugins y buscarlos sin que uno malo pare la busqueda.
 #include "Tarjeta.h"
+#include "engine/Basics.h"
 #include "engine/PluginScan.h"
+#include "engine/PluginTypes.h"
 #include "engine/Templates.h"
 #include "engine/TrackHelpers.h"
 #include "ui/MainComponent.h"
 #include "ui/PluginManagerPanel.h"
+#include "ui/PluginBrowser.h"
+#include "ui/PluginShots.h"
+#include "ui/PluginWindow.h"
 
 using namespace txs;
 
@@ -146,6 +151,85 @@ int pruebasPlugins (const juce::File& capturas)
         auto p = e.getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, ficha ("Filtro", "Casa B", archivo ("Filtro"), 3));
         ver (p != nullptr && dynamic_cast<te::ExternalPlugin&> (*p).isMissing(), "plugins: en una sesion, desactivado no se carga");
         p = nullptr;
+
+        // --- El navegador con imagenes (0.53)
+        {
+            auto sinte = ficha ("Sinte", "Casa D", archivo ("Sinte"), 40);
+            sinte.isInstrument = true;
+            sinte.category = "Instrument|Synth";
+            known.addType (sinte);
+            auto* pista = TrackHelpers::getAudioTracks (e).getFirst();
+            te::AudioTrack* elegida = pista;
+            PluginBrowser nav (ctx, [&elegida] { return elegida; }, [] {});
+            nav.setLookAndFeel (&main.getLookAndFeel());
+            nav.setBounds (0, 0, 780, 560);
+            const auto que = [&] { return nav.shown().joinIntoString (", "); };
+            const int todos2 = nav.shown().size();
+            ver (nav.shown().contains ("Sinte") && nav.shown().contains ("Reverb grande") && ! nav.shown().contains ("Filtro"), "navegador: efectos e instrumentos, sin los desactivados", que());
+            nav.setGroup (PluginBrowser::Group::instruments);
+            ver (nav.shown() == juce::StringArray ("Sinte"), "navegador: solo instrumentos", que());
+            nav.setGroup (PluginBrowser::Group::basics);
+            const int basicos = nav.shown().size();
+            ver (basicos > 5 && basicos < todos2, "navegador: solo los basicos", que());
+            nav.setGroup (PluginBrowser::Group::all);
+            nav.setFilter ({}, "Casa A");
+            ver (nav.shown().size() == 2, "navegador: por fabricante", que());
+            nav.setFilter ({}, {}, PluginTypes::of ("Fx|Reverb", {}, false));
+            const auto reverbs = nav.shown();
+            ver (reverbs.size() >= 1 && reverbs.size() < todos2, "navegador: por tipo de efecto", que());
+
+            // Poner uno: detras de los que haya, con su ventana, y se deshace
+            const int antes = TrackHelpers::getInserts (pista->pluginList).size();
+            const auto fotos = PluginShots::folder (engine);
+            nav.setFilter ({}, "TxSound", PluginTypes::of ("Fx|Dynamics", {}, false));
+            nav.setGroup (PluginBrowser::Group::basics);
+            nav.choose (0);
+            auto puestos = TrackHelpers::getInserts (pista->pluginList);
+            ver (puestos.size() == antes + 1, "navegador: doble clic lo pone en la pista elegida", que());
+
+            if (puestos.size() == antes + 1)
+            {
+                te::Plugin::Ptr nuevo (puestos.getLast());
+                const auto id = PluginShots::idOf (*nuevo);
+                ver (hasta ([&] { return PluginShots::has (engine, id); }, 9000), "navegador: la imagen se saca sola al abrirlo");
+                const auto foto2 = PluginShots::get (engine, id);
+                ver (foto2.isValid() && foto2.getWidth() <= 480 && ! PluginShots::isBlank (foto2), "navegador: y no esta vacia", juce::String (foto2.getWidth()) + "x" + juce::String (foto2.getHeight()));
+                ver (nav.numPictures() >= 1, "navegador: su ficha la lleva");
+                nav.setGroup (PluginBrowser::Group::all);
+                nav.setFilter ({});
+
+                if (capturas != juce::File())
+                {
+                    auto f = capturas.getChildFile ("97-navegador-plugins.png");
+                    f.deleteFile();
+                    juce::FileOutputStream s (f);
+                    juce::PNGImageFormat().writeImageToStream (nav.createComponentSnapshot (nav.getLocalBounds()), s);
+                }
+
+                PluginWindow::closeAll();
+                esperar (300);
+                nuevo = nullptr;
+                puestos.clear();
+                e.getUndoManager().undo();
+                ver (TrackHelpers::getInserts (pista->pluginList).size() == antes, "navegador: se deshace");
+                PluginShots::forget (engine, id);
+                ver (! PluginShots::has (engine, id), "navegador: se puede pedir otra imagen");
+            }
+
+            // Arrastrar, y lo que no se puede
+            const auto uno = PluginCatalog::find (engine, "basic:" + juce::String (Basics::all().front()->type));
+            ver (uno && PluginCatalog::isDrag (PluginCatalog::dragOf (*uno)) && PluginCatalog::dropped (engine, PluginCatalog::dragOf (*uno))->id == uno->id && ! PluginCatalog::isDrag ("otra cosa"), "navegador: lo arrastrado se reconoce");
+            ver (uno && PluginCatalog::put (ctx, *uno, nullptr).isNotEmpty(), "navegador: sin pista, lo dice");
+            for (auto& x : PluginCatalog::all (engine))
+                if (x.instrument) ver (PluginCatalog::put (ctx, x, nullptr, true).isNotEmpty(), "navegador: un instrumento no va al master");
+            for (int i = TrackHelpers::getInserts (pista->pluginList).size(); i < TrackHelpers::maxInserts; ++i)
+                TrackHelpers::insertPluginAt (pista->pluginList, Basics::create (e, Basics::all().front()->type), i, false);
+            ver (uno && PluginCatalog::put (ctx, *uno, pista).isNotEmpty() && TrackHelpers::getInserts (pista->pluginList).size() == TrackHelpers::maxInserts, "navegador: con los cinco inserts llenos, lo dice");
+            PluginWindow::closeAll();
+            nav.setLookAndFeel (nullptr);
+            fotos.deleteRecursively();
+        }
+
         studio.closeSession();
         engine.getPropertyStorage().getPropertiesFile().clear();
     }

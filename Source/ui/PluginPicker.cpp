@@ -76,7 +76,18 @@ void PluginPicker::show (AppContext& ctx, juce::Component& target, juce::String 
     auto p = std::make_unique<PluginPicker> (std::move (title), std::move (items), std::move (scan), nothingScanned,
                                              &ctx.studio.getEngine().getPropertyStorage().getPropertiesFile());
     p->setLookAndFeel (&ctx.lnf);
+    p->setBrowse ([&ctx] { ctx.commands.invokeDirectly (Cmd::pluginBrowser, true); });
     juce::CallOutBox::launchAsynchronously (std::move (p), target.getScreenBounds(), nullptr);
+}
+
+void PluginPicker::setBrowse (std::function<void()> f)
+{
+    browseButton.setButtonText (T ("Ver con imágenes…"));
+    browseButton.setWantsKeyboardFocus (false);
+    browseButton.onClick = [this, f] { close (f); };
+    HelpCatalog::tag (browseButton, "plugins.browser");
+    addAndMakeVisible (browseButton);
+    resized();
 }
 
 void PluginPicker::visibilityChanged()
@@ -307,7 +318,9 @@ void PluginPicker::resized()
     lay (kindButtons, r.removeFromTop (32).withTrimmedTop (5));
     orderRow = r.removeFromTop (29).withTrimmedTop (4);
     lay (orderButtons, orderRow.withTrimmedLeft (62));
-    scanButton.setBounds (r.removeFromBottom (30).withTrimmedTop (4));
+    auto bottom = r.removeFromBottom (30).withTrimmedTop (4);
+    if (browseButton.isVisible()) browseButton.setBounds (bottom.removeFromRight (150).withTrimmedLeft (4));
+    scanButton.setBounds (bottom);
     list.setBounds (r.withTrimmedTop (6).withTrimmedBottom (2));
 }
 

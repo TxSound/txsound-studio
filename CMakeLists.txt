@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.52.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.53.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -213,6 +213,9 @@ set(TXSTUDIO_APP_SOURCES
     Source/ui/MeterStyle.cpp
     Source/ui/PluginWindow.cpp
     Source/ui/PluginPicker.cpp
+    Source/ui/PluginCatalog.cpp
+    Source/ui/PluginShots.cpp
+    Source/ui/PluginBrowser.cpp
     Source/ui/BasicEditor.cpp
     Source/ui/Spectrum.cpp
     Source/ui/ChannelEditor.cpp
