@@ -2,19 +2,26 @@
 # No usa GitHub Actions. Uso (PowerShell normal):
 #   powershell -ExecutionPolicy Bypass -File herramientas\compilar-studio.ps1
 # Parametros opcionales:
-#   -AsioSdk <carpeta>        SDK de ASIO (por defecto W:\CLAUDE\TxSound\asiosdk; si falta, se descarga la copia fijada)
-#   -FFmpeg <carpeta>         FFmpeg LGPL compartido (por defecto W:\CLAUDE\TxSound\ffmpeg-lgpl; si falta, se descarga el fijado)
-#   -Instaladores <carpeta>   salida del instalador (por defecto W:\CLAUDE\TxSound\Instaladores\studio)
+#   -AsioSdk <carpeta>        SDK de ASIO (por defecto <base>\asiosdk; si falta, se descarga la copia fijada)
+#   -FFmpeg <carpeta>         FFmpeg LGPL compartido (por defecto <base>\ffmpeg-lgpl; si falta, se descarga el fijado)
+#   -Instaladores <carpeta>   salida del instalador (por defecto <base>\Instaladores\studio)
+# <base> es la carpeta de TxSound: ver base.ps1 (variable TXSOUND_BASE)
 #   -SoloInstalador           no compila: solo regenera el instalador con lo ya compilado
 param(
-    [string]$AsioSdk = "W:\CLAUDE\TxSound\asiosdk",
-    [string]$FFmpeg = "W:\CLAUDE\TxSound\ffmpeg-lgpl",
-    [string]$Instaladores = "W:\CLAUDE\TxSound\Instaladores\studio",
-    [string]$Logs = "W:\CLAUDE\TxSound\Logs",
+    [string]$AsioSdk = "",
+    [string]$FFmpeg = "",
+    [string]$Instaladores = "",
+    [string]$Logs = "",
     [int]$Paralelo = 4,
     [switch]$SoloInstalador
 )
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "base.ps1")
+if (-not $AsioSdk) { $AsioSdk = Join-Path $TxBase "asiosdk" }
+if (-not $FFmpeg) { $FFmpeg = Join-Path $TxBase "ffmpeg-lgpl" }
+$ordenar = -not $Instaladores
+if ($ordenar) { $Instaladores = Join-Path $TxBase "Instaladores\studio" }
+if (-not $Logs) { $Logs = Join-Path $TxBase "Logs" }
 $repo = Split-Path $PSScriptRoot -Parent
 New-Item -ItemType Directory -Force -Path $Instaladores, $Logs | Out-Null
 
@@ -71,4 +78,4 @@ if ($LASTEXITCODE -ne 0) { throw "Fallo al crear el instalador" }
 Get-Item (Join-Path $Instaladores "TxSound-Studio-Setup-$version.exe") | Select-Object FullName, @{n = "MB"; e = { [math]::Round($_.Length / 1MB, 1) } }
 
 # Las versiones anteriores, a su subcarpeta
-if ($Instaladores -eq "W:\CLAUDE\TxSound\Instaladores\studio") { & (Join-Path $PSScriptRoot "ordenar-instaladores.ps1") }
+if ($ordenar) { & (Join-Path $PSScriptRoot "ordenar-instaladores.ps1") }

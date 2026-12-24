@@ -55,4 +55,4 @@ Desde una ventana de comandos se puede leer un AAF sin abrir Studio:
 `TxStudioEngineTests aaf` usa diez AAF de ejemplo de LibAAF (Premiere, Media Composer y Pro Tools), copiados en
 `Tests/datos/aaf`, y compara cada clip con lo que declara su autor. Con la carpeta `test` de LibAAF como argumento, los usa todos:
 
-    TxStudioEngineTests aaf "W:\CLAUDE\TxSound\libaaf\origen\test"
+    TxStudioEngineTests aaf "<base>\libaaf\origen\test"
