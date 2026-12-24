@@ -12,6 +12,7 @@
 #include "FloatingWindow.h"
 #include "PluginBrowser.h"
 #include "MediaBrowser.h"
+#include "TextPanel.h"
 #include "VideoWindow.h"
 #include "GuidePanel.h"
 
@@ -118,6 +119,10 @@ private:
     std::unique_ptr<MediaBrowser> media;
     std::unique_ptr<FloatingWindow> mediaWindow;
     void showMedia (bool);
+    std::unique_ptr<TextPanel> textPanel;           // sigue vivo con la ventana cerrada: puede estar transcribiendo
+    std::unique_ptr<FloatingWindow> textWindow;
+    void showTexts (bool);
+    void textStyleChanged();
     std::unique_ptr<KeyboardPanel> keyboard;
     std::unique_ptr<FloatingWindow> keyboardWindow; // despues de keyboard
     Video::Deck videoDeck;

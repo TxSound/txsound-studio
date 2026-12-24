@@ -73,8 +73,10 @@ namespace Cmd
         offlineProcess,
         pluginBrowser,
         mediaBrowser,
+        textTrack,
+        textWindow,
 
-        lastCommand = mediaBrowser                    // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        lastCommand = textWindow                      // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

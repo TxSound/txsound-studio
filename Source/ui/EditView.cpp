@@ -1933,6 +1933,7 @@ public:
         midiClip = nullptr;
         grabTime = owner.xToTime ((float) m.x);
         owner.setVideoActive (false);
+        owner.texts->deselect();
 
         if (autoEditor.mouseDown (m))
             return repaint();
@@ -2600,6 +2601,8 @@ EditView::EditView (AppContext& c) : ctx (c)
     lanes = std::make_unique<Lanes> (*this);
     video = std::make_unique<VideoLane> (*this, ctx);
     addChildComponent (*video);
+    texts = std::make_unique<TextLane> (*this, ctx);
+    addChildComponent (*texts);
     addAndMakeVisible (info);
     addAndMakeVisible (toolbar);
     toolbar.onGainChange = [this]
@@ -2642,6 +2645,7 @@ void EditView::editChanged()
     clearTimeSelection();
     lanes->clearThumbnails();
     video->sessionChanged();
+    texts->sessionChanged();
     viewStart = 0.0;
     scrollY = 0;
     rebuildIfNeeded();
@@ -2663,14 +2667,16 @@ void EditView::resized()
     auto bottom = r.removeFromBottom (scrollSize);
     bottom.removeFromLeft (headerWidth);
     hScroll.setBounds (bottom.withTrimmedRight (scrollSize));
-    const int videoHeight = video->wantedHeight();
-    vScroll.setBounds (r.removeFromRight (scrollSize).withTrimmedTop (rulerHeight + videoHeight));
+    const int videoHeight = video->wantedHeight(), textHeight = texts->wantedHeight();
+    vScroll.setBounds (r.removeFromRight (scrollSize).withTrimmedTop (rulerHeight + videoHeight + textHeight));
 
     auto top = r.removeFromTop (rulerHeight);
     markerHeader->setBounds (top.removeFromLeft (headerWidth).withTrimmedRight (1));
     ruler->setBounds (top);
     video->setVisible (videoHeight > 0);
     video->setBounds (r.removeFromTop (videoHeight));
+    texts->setVisible (textHeight > 0);
+    texts->setBounds (r.removeFromTop (textHeight));
 
     headerHolder.setBounds (r.removeFromLeft (headerWidth));
     lanes->setBounds (r);
@@ -3053,13 +3059,14 @@ void EditView::timerCallback()
     ruler->repaint();
     lanes->repaint();
 
-    if (video->wantedHeight() != video->getHeight())        // el primer clip, deshacer, otra altura...
+    if (video->wantedHeight() != video->getHeight() || texts->wantedHeight() != texts->getHeight())      // el primer clip, deshacer, otra altura...
     {
         resized();
         repaint();
     }
 
     video->refresh();
+    texts->refresh();
 
     if (notice.isNotEmpty() && juce::Time::getMillisecondCounter() > noticeUntil)
     {
@@ -3665,6 +3672,10 @@ void EditView::removePlugins()
 
 void EditView::deleteSelection()
 {
+    // Los textos elegidos dejan de estarlo en cuanto se elige otra cosa: si los hay, es lo que se quiere quitar
+    if (texts->hasSelection() && allInSelection().isEmpty() && videoInSelection().isEmpty())
+        return texts->removeSelected();
+
     if (ctx.edit() != nullptr && ! lanes->deleteAutomationRange())
         removeSelection (T ("Eliminar"));
 }

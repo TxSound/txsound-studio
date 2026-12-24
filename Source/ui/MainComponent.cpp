@@ -84,6 +84,8 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
         if (videoWindow != nullptr) videoWindow->getView().reloadTimecodeStyle();
         commands.commandStatusChanged();
     };
+    editView.getTextLane().onStyleChange = [this] { textStyleChanged(); };
+    editView.getTextLane().onPanel = [this] { showTexts (true); };
     editView.onAafDropped = [this] (const juce::File& f) { importAaf (f); };
     UiScale::changes().addChangeListener (this);
     setSize (1400, 860);
@@ -123,6 +125,8 @@ MainComponent::~MainComponent()
     showKeyboard (false);
     showBrowser (false);
     showMedia (false);
+    showTexts (false);
+    textPanel.reset();
     channelEditor.onTrackChange = nullptr;
     channelWindow.reset();
     videoWindow.reset();
@@ -488,7 +492,7 @@ bool MainComponent::sendsVideo() const
 const Connect::Api* MainComponent::videoTarget() const
 {
     auto e = studio.getEdit();
-    return e != nullptr && videoWindow != nullptr && sendsVideo() && ! Video::clips (*e).isEmpty() ? Connect::api (e) : nullptr;
+    return e != nullptr && videoWindow != nullptr && sendsVideo() && ! (Video::clips (*e).isEmpty() && Texts::items (*e).isEmpty()) ? Connect::api (e) : nullptr;
 }
 
 bool MainComponent::isBetweenSessions() const
@@ -765,6 +769,64 @@ void MainComponent::showMedia (bool show)
     commands.commandStatusChanged();
 }
 
+void MainComponent::textStyleChanged()
+{
+    if (videoWindow != nullptr) videoWindow->getView().reloadTextStyle();
+}
+
+void MainComponent::showTexts (bool show)
+{
+    if (! show)
+    {
+        if (textWindow != nullptr)
+        {
+            textWindow->saveState();
+            textWindow->setView (nullptr);
+            textWindow.reset();
+        }
+    }
+    else
+    {
+        if (textPanel == nullptr)
+        {
+            textPanel = std::make_unique<TextPanel> (ctx);
+            textPanel->setLookAndFeel (&lnf);
+            textPanel->onAdd = [this]
+            {
+                if (auto e = studio.getEdit())
+                    if (const auto i = editView.getTextLane().addAt (e->getTransport().getPosition().inSeconds()); i.isValid())
+                    {
+                        textPanel->refresh();
+                        textPanel->selectItem (i.id());
+                    }
+            };
+            textPanel->onSelect = [this] (const juce::String& id)
+            {
+                if (auto e = studio.getEdit()) if (const auto i = Texts::find (*e, id); i.isValid()) editView.getTextLane().select (i, false);
+            };
+            textPanel->onStyleChange = [this]
+            {
+                juce::PopupMenu m;
+                TextLane::addStyleItems (m, studio.getEngine().getPropertyStorage().getPropertiesFile(), [this] { textStyleChanged(); });
+                m.showMenuAsync ({});
+            };
+        }
+
+        if (textWindow == nullptr)
+        {
+            textWindow = std::make_unique<FloatingWindow> (T ("Textos  —  ") + TXSTUDIO_PRODUCT_NAME, "textWindow", studio.getEngine().getPropertyStorage().getPropertiesFile(), commands, juce::Rectangle<int> (780, 600));
+            textWindow->setView (textPanel.get());
+            textWindow->onClose = [this] { juce::MessageManager::callAsync ([sp = juce::Component::SafePointer<MainComponent> (this)] { if (sp != nullptr) sp->showTexts (false); }); };
+        }
+
+        textPanel->refresh();
+        textWindow->setVisible (true);
+        textWindow->toFront (true);
+    }
+
+    commands.commandStatusChanged();
+}
+
 te::AudioTrack* MainComponent::instrumentToPlay()
 {
     auto e = studio.getEdit();
@@ -874,7 +936,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo, Cmd::importAaf, Cmd::talkback, Cmd::videoToConnect, Cmd::videoTrack,
                   Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd,
                   Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows, Cmd::guide, Cmd::channelEditor,
-                  Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::newFromFolder, Cmd::saveTemplate, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect, Cmd::offlineProcess, Cmd::pluginBrowser, Cmd::mediaBrowser });
+                  Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::newFromFolder, Cmd::saveTemplate, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect, Cmd::offlineProcess, Cmd::pluginBrowser, Cmd::mediaBrowser, Cmd::textTrack, Cmd::textWindow });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -896,6 +958,10 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::newFromFolder:   set (T ("Proyecto desde carpeta o zip…"), "Archivo", false); break;
         case Cmd::duplicate:       set (T ("Duplicar"), "Edición"); break;
         case Cmd::duplicateTimes:  set (T ("Duplicar varias veces…"), "Edición"); break;
+        case Cmd::textTrack:       set (T ("Pista de textos"), "Ventana");
+            if (auto e = studio.getEdit()) info.setTicked (Texts::isTrackShown (*e));
+            break;
+        case Cmd::textWindow:      set (T ("Textos, guion y transcripción"), "Ventana"); info.setTicked (textWindow != nullptr); break;
         case Cmd::mediaBrowser:    set (T ("Navegador de medios"), "Ventana"); info.setTicked (mediaWindow != nullptr); break;
         case Cmd::pluginBrowser:   set (T ("Navegador de plugins"), "Ventana"); info.setTicked (browserWindow != nullptr); break;
         case Cmd::midiKeyboard:    set (T ("Teclado MIDI en pantalla"), "Ventana"); info.setTicked (keyboardWindow != nullptr); break;
@@ -1235,6 +1301,8 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::duplicateTimes:   editView.askDuplicate(); break;
         case Cmd::removePlugins:    editView.removePlugins(); break;
         case Cmd::inputMonitor:     editView.toggleInputMonitor(); break;
+        case Cmd::textTrack:        Texts::showTrack (*e, ! Texts::isTrackShown (*e)); break;
+        case Cmd::textWindow:       showTexts (textWindow == nullptr); break;
         case Cmd::mediaBrowser:     showMedia (mediaWindow == nullptr); break;
         case Cmd::pluginBrowser:    showBrowser (browserWindow == nullptr); break;
         case Cmd::midiKeyboard:     showKeyboard (keyboardWindow == nullptr); break;
@@ -1415,7 +1483,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         case 5:
             add (Cmd::toggleMixer); add (Cmd::mixerWindow); add (Cmd::channelEditor); add (Cmd::pluginBrowser); add (Cmd::mediaBrowser); add (Cmd::midiKeyboard); add (Cmd::closePluginWindows);
-            add (Cmd::videoTrack); add (Cmd::videoWindow); add (Cmd::videoTimecode); add (Cmd::videoToConnect);
+            add (Cmd::videoTrack); add (Cmd::videoWindow); add (Cmd::videoTimecode); add (Cmd::textTrack); add (Cmd::textWindow); add (Cmd::videoToConnect);
             m.addSeparator();
             UiScale::addToMenu (m, ctx);
             m.addSeparator();

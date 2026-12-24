@@ -2,6 +2,7 @@
 
 #include "AppContext.h"
 #include "engine/Video.h"
+#include "engine/Texts.h"
 
 namespace txs
 {
@@ -38,7 +39,9 @@ public:
     /** El clip que se esta viendo; no valido: ninguno. */
     const Video::Clip& currentClip() const      { return clip; }
 
-    /** Lo que se esta viendo, cada vez que cambia: imagen limpia (sin el TC) y su timecode. Es la salida pensada para que
+    void reloadTextStyle();                     // como se ven los textos se ha cambiado
+
+    /** Lo que se esta viendo, cada vez que cambia: con los textos, sin el TC, y su timecode. Es la salida pensada para que
         TxSound Connect envie esta misma imagen. En el hilo de la interfaz. */
     std::function<void (const juce::Image&, const juce::String& timecode)> onFrame;
 
@@ -54,7 +57,9 @@ private:
     Video::Clip clip;
     juce::String shownClip;                     // de que clip es la imagen
     Video::Player::Frame shown;
-    juce::String burned, message;
+    juce::String burned, message, shownTexts;
+    Texts::Style textStyle;
+    double textsAt = 0.0;
     VideoTc::Style tcStyle;
     bool wasInside = false, empty = true;
     juce::VBlankAttachment vblank { this, [this] { update(); } };
