@@ -54,6 +54,16 @@ namespace txs::Templates
 
     //==============================================================================
     // Objetivo de sonoridad guardado en la sesion (lo usa la exportacion)
+    /** Los objetivos de entrega de siempre. Los mismos en exportar, normalizar, el procesado offline y los medidores. */
+    struct Loudness { int id; const char* name; float lufs; };
+    inline const std::vector<Loudness>& loudness()
+    {
+        static const std::vector<Loudness> v { { 1, "Emisión TV, EBU R128", -23.0f }, { 5, "Cuña de radio", -18.0f }, { 2, "Podcast / locución", -16.0f },
+                                               { 3, "Música en plataformas", -14.0f }, { 6, "Música urbana", -8.0f } };
+        return v;
+    }
+    inline juce::String loudnessText (const Loudness& l)     { return juce::String::fromUTF8 (l.name) + " (" + juce::String (juce::roundToInt (l.lufs)) + " LUFS)"; }
+
     float getLoudnessTarget (te::Edit&);
     float getTruePeakCeiling (te::Edit&);
     juce::String getLoudnessNorm (te::Edit&);

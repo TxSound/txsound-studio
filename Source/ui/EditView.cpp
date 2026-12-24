@@ -5,6 +5,7 @@
 #include "VoiceLevelPanel.h"
 #include "ClipRepairPanel.h"
 #include "OfflinePanel.h"
+#include "engine/Templates.h"
 #include "SyncKey.h"
 #include "engine/VideoFile.h"
 #include "engine/TrackHelpers.h"
@@ -4778,6 +4779,10 @@ void EditView::normaliseSelection()
                                     "RMS (dBFS)",
                                     Normalize::nameOf (Normalize::Mode::lufs) };
     w->addComboBox ("mode", modes, T ("Tipo"));
+    juce::StringArray usual { T ("Elegir uno habitual…") };
+    for (auto& l : Templates::loudness()) usual.add (Templates::loudnessText (l));
+    w->addComboBox ("usual", usual, T ("Objetivos de sonoridad"));
+    HelpCatalog::tag (*w->getComboBoxComponent ("usual"), "export.loudness");
     w->addTextEditor ("target", juce::String (last.target, 1), T ("Objetivo"));
     w->addComboBox ("mono", { T ("Como el archivo, igual que Nuendo (BS.1770)"), T ("Como suenan en la mezcla (+3 dB)") }, T ("LUFS de los clips mono"));
     w->getComboBoxComponent ("mono")->setSelectedItemIndex (Normalize::monoAsInMix ? 1 : 0, juce::dontSendNotification);
@@ -4791,6 +4796,15 @@ void EditView::normaliseSelection()
         const auto m = (Normalize::Mode) box->getSelectedItemIndex();
         w->getTextEditor ("target")->setText (juce::String (Normalize::defaultTarget (m), 1));
         w->getComboBoxComponent ("mono")->setEnabled (m == Normalize::Mode::lufs);
+    };
+    w->getComboBoxComponent ("usual")->onChange = [w, box]
+    {
+        if (const int i = w->getComboBoxComponent ("usual")->getSelectedItemIndex(); i > 0)
+        {
+            box->setSelectedItemIndex ((int) Normalize::Mode::lufs, juce::dontSendNotification);
+            w->getComboBoxComponent ("mono")->setEnabled (true);
+            w->getTextEditor ("target")->setText (juce::String (Templates::loudness()[(size_t) i - 1].lufs, 1));
+        }
     };
     w->addButton (T ("Normalizar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton (T ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
