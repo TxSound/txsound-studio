@@ -12,6 +12,7 @@
 #include "engine/Monitor.h"
 #include "MonitorControls.h"
 #include "engine/PluginShelf.h"
+#include "engine/Templates.h"
 #include "engine/Routing.h"
 #include "engine/Folders.h"
 #include "AutoLanes.h"
@@ -1132,7 +1133,7 @@ public:
             return tap != nullptr ? tap->getReading (ch) : -100.0f;
         };
 
-        for (auto* l : { &title, &dbLabel, &lufsM, &lufsS, &lufsI, &corrLabel, &normLabel })
+        for (auto* l : std::initializer_list<juce::Label*> { &title, &dbLabel, &lufsM, &lufsS, &lufsI, &corrLabel, &normLabel })
         {
             addAndMakeVisible (l);
             l->setJustificationType (juce::Justification::centredLeft);
@@ -1157,6 +1158,9 @@ public:
         corrLabel.setFont (juce::FontOptions (11.0f));
         normLabel.setFont (juce::FontOptions (10.0f));
         normLabel.setColour (juce::Label::textColourId, txui::dim);
+        normLabel.setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        normLabel.onClick = [this] { showTargets(); };
+        HelpCatalog::tag (normLabel, "mix.target");
 
         startTimerHz (20);
     }
@@ -1268,7 +1272,7 @@ private:
 
             const float target = (float) e->state.getProperty ("txLoudnessTarget", -16.0f);
             MeterStyle::setLoudnessTarget (target);
-            normLabel.setText (T ("Objetivo: ") + juce::String (target, 0) + " LUFS", juce::dontSendNotification);
+            normLabel.setText (T ("Objetivo: ") + juce::String (target, 0) + T (" LUFS ▾"), juce::dontSendNotification);
 
             const float integ = tap->getIntegrated();
             lufsI.setColour (juce::Label::textColourId,
@@ -1282,7 +1286,29 @@ private:
     juce::OwnedArray<InsertSlot> slots;
     DbFader fader;
     LevelMeter meter;
-    juce::Label title, dbLabel, lufsM, lufsS, lufsI, corrLabel, normLabel;
+    /** El objetivo de la sesion: el que colorea los medidores y el que propone exportar. Se elige aqui con un clic. */
+    struct Target : juce::Label
+    {
+        std::function<void()> onClick;
+        void mouseUp (const juce::MouseEvent& e) override       { if (e.mouseWasClicked() && onClick) onClick(); }
+    };
+
+    void showTargets()
+    {
+        auto e = ctx.edit();
+        if (e == nullptr) return;
+        juce::PopupMenu m;
+        m.addSectionHeader (T ("Objetivo de sonoridad"));
+        for (auto& l : Templates::loudness())
+            m.addItem (Templates::loudnessText (l), true, std::abs (Templates::getLoudnessTarget (*e) - l.lufs) < 0.05f, [this, session = e, l]
+            {
+                if (ctx.edit() == session) Templates::setLoudnessTarget (*session, l.lufs, Templates::getTruePeakCeiling (*session), Templates::loudnessText (l));
+            });
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&normLabel).withDeletionCheck (*this));
+    }
+
+    juce::Label title, dbLabel, lufsM, lufsS, lufsI, corrLabel;
+    Target normLabel;
     HardwareOutputBox outBox { ctx, false };
     AutoModeButton autoMode { [this] { return ctx.edit(); }, nullptr };
     int fastTick = 0;

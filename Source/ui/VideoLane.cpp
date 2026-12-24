@@ -44,6 +44,7 @@ void VideoThumbs::clear()
     queue.clear();
     images.clear();
     order.clear();
+    average = 0.0f;
 }
 
 void VideoThumbs::run()
@@ -84,7 +85,10 @@ void VideoThumbs::run()
             source = VideoFile::open (file, error, 256, 144);
         }
 
+        const auto before = juce::Time::getMillisecondCounterHiRes();
         const auto image = source != nullptr ? source->frame (juce::jlimit ((std::int64_t) 0, juce::jmax ((std::int64_t) 0, source->info().frames - 1), r.frame)) : juce::Image();
+        const float spent = (float) (juce::Time::getMillisecondCounterHiRes() - before);
+        average = average + (spent - average) * 0.15f;      // hacen falta unas cuantas lentas: una suelta no cuenta
         const juce::ScopedLock sl (lock);
         const auto key = keyOf (r.file, r.frame);
 
@@ -180,6 +184,17 @@ public:
         for (auto [text, h] : { std::pair (T ("Pequeña"), 46), { T ("Normal"), 66 }, { T ("Grande"), 110 }, { T ("Muy grande"), 180 } })
             heights.addItem (text, true, getHeight() == h, [this, h = h] { lane.setLaneHeight (h); });
         menu.addSubMenu (T ("Altura (o arrastra el borde de abajo)"), heights);
+        auto& p = lane.ctx.studio.getEngine().getPropertyStorage().getPropertiesFile();
+        juce::PopupMenu thumbs;
+        const auto now = VideoThumbs::load (p);
+        for (auto [text, u] : { std::pair (lane.thumbs.isTooSlow() ? T ("Automáticas (ahora no: este vídeo cuesta demasiado)") : T ("Automáticas (no mientras se graba)"), VideoThumbs::Use::automatic),
+                                { T ("Siempre"), VideoThumbs::Use::always }, { T ("Nunca"), VideoThumbs::Use::never } })
+            thumbs.addItem (text, true, now == u, [this, u = u]
+            {
+                VideoThumbs::save (lane.ctx.studio.getEngine().getPropertyStorage().getPropertiesFile(), u);
+                lane.lastLook = {};
+            });
+        menu.addSubMenu (T ("Miniaturas de fotogramas"), thumbs);
         menu.addItem (T ("Ocultar la pista de vídeo"), [this] { lane.ctx.commands.invokeDirectly (Cmd::videoTrack, true); });
         menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
     }
@@ -302,6 +317,11 @@ public:
     /** Tira de imagenes: cada una, la del instante donde empieza. */
     void drawFilm (juce::Graphics& g, te::Edit& e, const Video::Clip& c, juce::Rectangle<float> r, bool on)
     {
+        const auto use = VideoThumbs::load (lane.ctx.studio.getEngine().getPropertyStorage().getPropertiesFile());
+
+        if (use == VideoThumbs::Use::never || (use == VideoThumbs::Use::automatic && (e.getTransport().isRecording() || lane.thumbs.isTooSlow())))
+            return;
+
         const auto info = c.info();
         const auto file = Video::fileOf (e, c);
 

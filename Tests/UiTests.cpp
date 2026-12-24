@@ -2515,6 +2515,17 @@ int main (int argc, char** argv)
                     int claros = 0;
                     for (int q = EditView::headerWidth; q < m.getWidth(); ++q) claros += m.getPixelAt (q, 40).getBrightness() > 0.8f ? 1 : 0;
                     ver (claros > 60, "pista de video: miniaturas del archivo", juce::String (claros));
+
+                    auto& ap = studio.getEngine().getPropertyStorage().getPropertiesFile();
+                    VideoThumbs::save (ap, VideoThumbs::Use::never);
+                    const auto sin = pv.createComponentSnapshot (pv.getLocalBounds());
+                    int quedan = 0;
+                    for (int q = EditView::headerWidth; q < sin.getWidth(); ++q) quedan += sin.getPixelAt (q, 40).getBrightness() > 0.8f ? 1 : 0;
+                    ver (quedan < claros / 2, "pista de video: las miniaturas se pueden quitar", juce::String (quedan));
+                    VideoThumbs::save (ap, VideoThumbs::Use::automatic);
+                    VideoThumbs lenta;
+                    lenta.setAverageForTests (VideoThumbs::slowest + 1.0f);
+                    ver (lenta.isTooSlow(), "pista de video: si cuestan demasiado, se dejan");
                 }
                 commands.invokeDirectly (Cmd::zoomOut, false);
                 commands.invokeDirectly (Cmd::zoomOut, false);

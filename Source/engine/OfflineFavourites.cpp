@@ -25,6 +25,8 @@ Bank factory (int i)
 
     b.items[(size_t) at++] = { "Clear", {}, true };
 
+    b.items[9] = { "Norm -8", { OfflineChain::make ("normalise", { { "mode", 0.0f }, { "target", -8.0f } }) }, false };        // musica urbana
+
     // Quitar golpes y ruidos de boca, y los graves que no son voz
     auto eq = OfflineChain::make ("plugin");
     eq.name = "Ecualizador";

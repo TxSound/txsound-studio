@@ -186,9 +186,7 @@ ExportComponent::ExportComponent (AppContext& c, Selection s) : ctx (c), selecti
     normalise.onClick = [this] { update(); };
     for (auto* c : std::initializer_list<juce::Component*> { &normalise, &preset, &target })
         HelpCatalog::tag (*c, "export.loudness");
-    preset.addItem (T ("Emisión TV, EBU R128 (-23 LUFS / -1 dBTP)"), 1);
-    preset.addItem (T ("Podcast / locución (-16 LUFS / -1 dBTP)"), 2);
-    preset.addItem (T ("Música en plataformas (-14 LUFS / -1 dBTP)"), 3);
+    for (auto& l : Templates::loudness()) preset.addItem (juce::String::fromUTF8 (l.name) + " (" + juce::String (juce::roundToInt (l.lufs)) + " LUFS / -1 dBTP)", l.id);
     preset.addItem ("Personalizada", 4);
     preset.onChange = [this] { applyPreset(); };
     HelpCatalog::tag (tp, "export.truepeak");
@@ -263,8 +261,9 @@ void ExportComponent::show (const std::optional<Exporter::Job>& last)
     normalise.setToggleState (j.normalise, juce::dontSendNotification);
     target.setText (juce::String (j.lufs, 1), juce::dontSendNotification);
     tp.setText (juce::String (j.truePeak, 1), juce::dontSendNotification);
-    preset.setSelectedId (std::abs (j.truePeak + 1.0f) > 0.05f ? 4 : std::abs (j.lufs + 23.0f) < 0.05f ? 1 : std::abs (j.lufs + 16.0f) < 0.05f ? 2
-                            : std::abs (j.lufs + 14.0f) < 0.05f ? 3 : 4, juce::dontSendNotification);
+    int known = 4;
+    if (std::abs (j.truePeak + 1.0f) < 0.05f) for (auto& l : Templates::loudness()) if (std::abs (j.lufs - l.lufs) < 0.05f) known = l.id;
+    preset.setSelectedId (known, juce::dontSendNotification);
     channels.setChecked ([&j] (auto& i) { return i.id.isValid() ? j.tracks.contains (i.id) : j.mix; });
 
     // Si se viene de elegir un tramo o hay marcadores de ciclo, se propone eso
@@ -349,13 +348,8 @@ void ExportComponent::update()
 
 void ExportComponent::applyPreset()
 {
-    switch (preset.getSelectedId())
-    {
-        case 1: target.setText ("-23.0", false); break;
-        case 2: target.setText ("-16.0", false); break;
-        case 3: target.setText ("-14.0", false); break;
-        default: return;
-    }
+    if (preset.getSelectedId() == 4) return;
+    for (auto& l : Templates::loudness()) if (l.id == preset.getSelectedId()) target.setText (juce::String (l.lufs, 1), false);
 
     tp.setText ("-1.0", false);
 }

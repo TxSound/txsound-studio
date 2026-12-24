@@ -21,6 +21,14 @@ public:
     /** Nula si aun no esta (la deja pedida) o si no se puede leer. */
     juce::Image get (const juce::File&, std::int64_t frame);
     int ready() const                           { return count.load(); }        // cambia cuando llega alguna
+
+    /** Automatico: no saca ninguna mientras se graba, y deja de sacarlas si las de este video cuestan demasiado. */
+    enum class Use { automatic, always, never };
+    static Use load (juce::PropertiesFile& p)                   { return (Use) juce::jlimit (0, 2, p.getIntValue ("txVideoThumbs")); }
+    static void save (juce::PropertiesFile& p, Use u)           { p.setValue ("txVideoThumbs", (int) u); }
+    bool isTooSlow() const                                      { return average.load() > slowest; }        // ms por imagen
+    static constexpr float slowest = 300.0f;
+    void setAverageForTests (float ms)                          { average = ms; }
     void clear();                               // suelta tambien el archivo
 
 private:
@@ -33,6 +41,7 @@ private:
     std::map<juce::String, juce::Image> images;
     std::deque<juce::String> order;
     std::atomic<int> count { 0 };
+    std::atomic<float> average { 0.0f };
     static constexpr size_t maxImages = 500, maxQueue = 80;
 };
 
