@@ -2,9 +2,11 @@
 #include "Tarjeta.h"
 #include "engine/Exporter.h"
 #include "engine/Markers.h"
+#include "engine/Mp3.h"
 #include "engine/Routing.h"
 #include "engine/SessionTimecode.h"
 #include "engine/Solo.h"
+#include "engine/Templates.h"
 #include "engine/TrackHelpers.h"
 
 using namespace txs;
@@ -255,7 +257,7 @@ int pruebasExportar()
         Exporter::Job s;
         s.folder = dir.getChildFile ("Sonoridad");
         s.tracks = { mus->itemID };
-        s.normalise = true;
+        s.level = Exporter::Level::loudness;
         s.lufs = -23.0f;
         r2 = Exporter::run (e, s);
         ver (r2.ok && r2.files.size() == 2 && casi (r2.files[0].lufs, -23.0, 0.2), "toda la sesion, mezcla a -23 LUFS", r2.files.empty() ? r2.error : juce::String (r2.files[0].lufs, 2));
@@ -264,6 +266,92 @@ int pruebasExportar()
         s.lufs = -3.0f;
         r2 = Exporter::run (e, s);
         ver (r2.ok && r2.files[0].limitedByPeak && r2.files[0].truePeak <= -0.9f, "el techo de pico real manda", r2.files.empty() ? r2.error : juce::String (r2.files[0].truePeak, 2));
+        if (r2.ok)
+        {
+            // Avisa y no limita: es la misma forma de onda, con ganancia
+            const auto& f0 = r2.files[0];
+            const auto n = Exporter::notes (s, f0);
+            ver (n.size() == 1 && n[0].contains ("No llega a -3.0 LUFS") && casi (f0.lufs + f0.missingDb, -3.0, 0.1), "nivel: si no llega sin pasar del techo, avisa y dice cuanto falta", n.joinIntoString (" | ") + " " + juce::String (f0.missingDb, 2));
+            Exporter::Job plano = s;
+            plano.level = Exporter::Level::none;
+            plano.tracks.clear();
+            plano.format.bits = 32;
+            plano.pattern = "plano";
+            const auto r0 = Exporter::run (e, plano);
+            Exporter::Job alto = plano;
+            alto.level = Exporter::Level::loudness;
+            alto.pattern = "alto";
+            const auto r1 = Exporter::run (e, alto);
+            double peor = 9.0;
+            if (r0.ok && r1.ok)
+            {
+                const auto a = leer (r0.files[0].file), b = leer (r1.files[0].file);
+                const float g = juce::Decibels::decibelsToGain (r1.files[0].gainDb);
+                peor = a.muestras() == b.muestras() ? 0.0 : 9.0;
+                for (int i = 0; peor < 1.0 && i < a.muestras(); ++i) peor = juce::jmax (peor, (double) std::abs (a.audio.getSample (0, i) * g - b.audio.getSample (0, i)));
+                ver (r0.files[0].gainDb == 0.0f && Exporter::notes (plano, r0.files[0]).isEmpty() && r0.files[0].measured, "nivel: sin normalizar, sale como suena y sin avisos");
+            }
+            ver (peor < 1.0e-5, "nivel: no se limita nada, solo ganancia", juce::String (peor, 7));
+
+            // Solo pico: al techo, hacia arriba o hacia abajo, y sin una palabra de sonoridad
+            for (float techo : { -1.0f, -9.0f })
+            {
+                Exporter::Job p = plano;
+                p.level = Exporter::Level::peak;
+                p.truePeak = techo;
+                p.lufs = -23.0f;
+                p.format.bits = 24;
+                p.pattern = "pico";
+                const auto rp = Exporter::run (e, p);
+                ver (rp.ok && casi (rp.files[0].truePeak, techo, 0.05) && Exporter::notes (p, rp.files[0]).isEmpty() && ! rp.files[0].limitedByPeak, "nivel: solo pico, justo al techo y sin avisos de sonoridad",
+                     rp.files.empty() ? rp.error : juce::String (rp.files[0].truePeak, 3) + Exporter::notes (p, rp.files[0]).joinIntoString (" | "));
+                ver (Exporter::describe (e, p).contains ("dBTP") && ! Exporter::describe (e, p).contains ("LUFS"), "nivel: y asi se ve en la cola", Exporter::describe (e, p));
+            }
+
+            // MP3: se mide ya descodificado; avisa solo por encima de 0 dBTP y no toca el nivel
+            ver (Mp3::available(), "MP3: se puede crear");
+            Exporter::Job m = plano;
+            m.level = Exporter::Level::peak;
+            m.format.type = Exporter::Type::mp3;
+            m.format.rate = 96000.0;
+            m.pattern = "comprimido";
+            const auto rm = Exporter::run (e, m);
+            const auto textoM = rm.files.empty() ? rm.error : juce::String (rm.files[0].truePeak, 2) + " dBTP " + juce::String (rm.files[0].lufs, 2) + " LUFS " + Exporter::notes (m, rm.files[0]).joinIntoString (" | ");
+            std::printf ("mp3 a -1: %s\n", textoM.toRawUTF8());
+            ver (rm.ok && rm.files[0].file.hasFileExtension ("mp3") && rm.files[0].measured && casi (rm.files[0].truePeak, -1.0, 0.95) && Exporter::notes (m, rm.files[0]).isEmpty(), "MP3: con techo de -1, mide el pico descodificado y no avisa", textoM);
+            if (rm.ok)
+            {
+                double hz = 0.0; juce::int64 total = 0; int canales = 0;
+                ver (Mp3::decode (rm.files[0].file, [&] (double f, int c) { hz = f; canales = c; }, [&] (juce::AudioBuffer<float>&, int n) { total += n; }) && hz == 48000.0 && canales == 2
+                         && std::abs (total - (juce::int64) std::llround (rm.files[0].seconds * 48000.0)) <= 1152, "MP3: a 48 kHz como mucho y con su duracion", juce::String (hz) + " " + juce::String (total));
+                ver (casi (rm.files[0].gainDb, -1.0 - r0.files[0].truePeak, 0.1), "MP3: con la misma ganancia que tendria el WAV", juce::String (rm.files[0].gainDb, 2));
+            }
+            m.level = Exporter::Level::none;
+            m.pattern = "pasado";
+            m.format.kbps = 192;
+            if (auto mv = e.getMasterVolumePlugin())
+            {
+                const float antes = mv->getVolumeDb();
+                mv->setVolumeDb (antes + 1.5f - r0.files[0].truePeak);
+                const auto rx = Exporter::run (e, m);
+                mv->setVolumeDb (antes);
+                const auto avisos = rx.files.empty() ? juce::StringArray (rx.error) : Exporter::notes (m, rx.files[0]);
+                ver (rx.ok && rx.files[0].truePeak > 0.5f && rx.files[0].gainDb == 0.0f && avisos.size() == 1 && avisos[0].contains ("pasa de 0 dBTP"), "MP3: por encima de 0 dBTP avisa, y no cambia el nivel",
+                     (rx.files.empty() ? juce::String() : juce::String (rx.files[0].truePeak, 2) + " ") + avisos.joinIntoString (" | "));
+            }
+            {
+                // El limite exacto, sin depender del codificador
+                Exporter::FileResult f;
+                f.measured = true;
+                for (auto [pico, avisa] : { std::pair (-1.0f, false), { -0.4f, false }, { -0.01f, false }, { 0.0f, false }, { 0.1f, true } })
+                {
+                    f.truePeak = pico;
+                    ver (Exporter::notes (m, f).isEmpty() == ! avisa, "MP3: entre -1 y 0 es correcto; por encima, avisa", juce::String (pico, 2));
+                }
+            }
+            for (auto& l : Templates::loudness())
+                if (juce::String::fromUTF8 (l.name).contains ("R128")) ver (l.lufs == -23.0f, "EBU R128 sigue en -23 LUFS");
+        }
 
         // --- Cancelar
         for (int cuando : { 0, 1 })
@@ -283,7 +371,7 @@ int pruebasExportar()
         j.cycles = { c1->itemID, c2->itemID };
         j.replace = false;
         j.format = { Exporter::Type::flac, 24, 44100.0, true };
-        j.normalise = true;
+        j.level = Exporter::Level::loudness;
         j.lufs = -19.5f;
         Exporter::addToQueue (e, j);
         s.folder = dir.getChildFile ("Fuera");
@@ -304,7 +392,7 @@ int pruebasExportar()
         auto ciclos = Markers::getCycles (e);
         ver (ciclos.size() == 1 && Markers::note (*ciclos[0]).startsWith ("Falta") && cerca (Markers::endOf (*ciclos[0]), 3.0), "los marcadores de ciclo y sus anotaciones se guardan");
         auto q = Exporter::queue (e);
-        ver (q.size() == 2 && q[0].folder == dir.getChildFile ("Entrega") && q[0].format.type == Exporter::Type::flac && q[0].format.mono && casi (q[0].lufs, -19.5, 0.001)
+        ver (q.size() == 2 && q[0].folder == dir.getChildFile ("Entrega") && q[0].format.type == Exporter::Type::flac && q[0].format.mono && casi (q[0].lufs, -19.5, 0.001) && q[0].level == Exporter::Level::loudness
                  && q[0].cycles.size() == 2 && q[0].tracks.size() == 1 && ! q[0].mix, "la cola se guarda con la sesion");
         ver (Exporter::last (e) && Exporter::last (e)->folder.getFileName() == "Fuera", "y lo ultimo elegido");
         const auto r = Exporter::run (e, q[0]);

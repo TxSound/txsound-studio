@@ -142,6 +142,7 @@ set(TXSTUDIO_S2C_SOURCES
     Source/engine/ClockLink.cpp
     Source/engine/AggregateDevice.cpp
     Source/engine/Exporter.cpp
+    Source/engine/Mp3.cpp
     Source/engine/Automation.cpp
     Source/engine/SurfaceAutomation.cpp
     Source/engine/Sidechain.cpp

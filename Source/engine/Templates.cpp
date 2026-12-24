@@ -13,7 +13,7 @@ using tx::T;
 namespace txs::Templates
 {
 
-static const juce::Identifier loudId ("txLoudnessTarget"), tpId ("txTruePeak"), normId ("txLoudnessNorm"),
+static const juce::Identifier noLoudId ("txNoLoudnessTarget"), loudId ("txLoudnessTarget"), tpId ("txTruePeak"), normId ("txLoudnessNorm"),
                               templateId ("txTemplate");
 
 namespace col
@@ -262,6 +262,15 @@ void setLoudnessTarget (te::Edit& e, float lufs, float tp, const juce::String& n
     e.state.setProperty (loudId, lufs, nullptr);
     e.state.setProperty (tpId, tp, nullptr);
     e.state.setProperty (normId, norm, nullptr);
+    e.state.removeProperty (noLoudId, nullptr);
+}
+
+bool hasLoudnessTarget (te::Edit& e)         { return ! (bool) e.state[noLoudId]; }
+
+void setNoLoudnessTarget (te::Edit& e, float tp)
+{
+    e.state.setProperty (tpId, tp, nullptr);
+    e.state.setProperty (noLoudId, true, nullptr);
 }
 
 } // namespace txs::Templates

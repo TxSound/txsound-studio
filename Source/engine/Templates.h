@@ -68,4 +68,8 @@ namespace txs::Templates
     float getTruePeakCeiling (te::Edit&);
     juce::String getLoudnessNorm (te::Edit&);
     void setLoudnessTarget (te::Edit&, float lufs, float truePeak, const juce::String& norm);
+
+    /** Sesiones sin objetivo de sonoridad: solo cuenta el pico real. */
+    bool hasLoudnessTarget (te::Edit&);
+    void setNoLoudnessTarget (te::Edit&, float truePeak);
 }

@@ -1,6 +1,7 @@
 #include "Exporter.h"
 #include "Markers.h"
 #include "MeterTapPlugin.h"
+#include "Mp3.h"
 #include "Routing.h"
 #include "SessionTimecode.h"
 #include "dsp/Loudness.h"
@@ -170,6 +171,7 @@ std::unique_ptr<juce::AudioFormat> makeFormat (Type t)
         case Type::aiff:    return std::make_unique<juce::AiffAudioFormat>();
         case Type::flac:    return std::make_unique<juce::FlacAudioFormat>();
         case Type::ogg:     return std::make_unique<juce::OggVorbisAudioFormat>();
+        case Type::mp3:     break;          // Mp3::createWriter
     }
 
     return {};
@@ -177,7 +179,14 @@ std::unique_ptr<juce::AudioFormat> makeFormat (Type t)
 
 int bitsFor (const Format& f)
 {
-    return f.type == Type::ogg ? 32 : f.type == Type::wav ? f.bits : juce::jmin (24, f.bits);
+    return f.type == Type::ogg || f.type == Type::mp3 ? 32 : f.type == Type::wav ? f.bits : juce::jmin (24, f.bits);
+}
+
+/** El MP3 no pasa de 48 kHz. */
+double rateFor (const Format& f)
+{
+    if (f.type != Type::mp3)    return f.rate;
+    return std::fmod (f.rate, 44100.0) == 0.0 ? 44100.0 : 48000.0;
 }
 
 using Progress = std::function<bool (double)>;     // false: cancelar
@@ -200,14 +209,19 @@ juce::String convert (const juce::File& source, const Format& f, const juce::Str
     float peak = 0.0f;
 
     {
-        auto format = makeFormat (f.type);
         auto out = partial.createOutputStream();
 
         if (out == nullptr)
             return writeError;
 
-        std::unique_ptr<juce::AudioFormatWriter> writer (format->createWriterFor (out.get(), reader->sampleRate, (unsigned int) chans, bits, meta,
-                                                                                  f.type == Type::ogg ? 9 : f.type == Type::flac ? 5 : 0));
+        std::unique_ptr<juce::AudioFormatWriter> writer;
+
+        if (f.type == Type::mp3)
+            writer = Mp3::createWriter (out.get(), reader->sampleRate, chans, f.kbps);
+        else
+            writer.reset (makeFormat (f.type)->createWriterFor (out.get(), reader->sampleRate, (unsigned int) chans, bits, meta,
+                                                                f.type == Type::ogg ? 9 : f.type == Type::flac ? 5 : 0));
+
         if (writer == nullptr)
         {
             out.reset();
@@ -254,7 +268,7 @@ juce::String convert (const juce::File& source, const Format& f, const juce::Str
 
     r.seconds = (double) reader->lengthInSamples / reader->sampleRate;
     r.silent = peak <= 1.0e-6f;
-    r.clipped = peak > 1.0f && ! (f.type == Type::wav && bits == 32);
+    r.clipped = peak > 1.0f && ! (f.type == Type::wav && bits == 32) && f.type != Type::mp3;     // el MP3 se mide descodificado
 
     if (error.isEmpty() && ! partial.moveFileTo (r.file))
         error = writeError;
@@ -289,17 +303,23 @@ struct FinishJob : te::ThreadPoolJobWithProgress
             {
                 float lufs = 0.0f, peak = 0.0f;
 
-                if (job.normalise)
+                if (job.level != Level::none)
                 {
                     measureFile (i.source, lufs, peak, unused, job.format.mono);
 
-                    if (lufs > -70.0f)
+                    if (job.level == Level::peak)
+                    {
+                        if (peak > -90.0f)
+                            r.gainDb = job.truePeak - peak;
+                    }
+                    else if (lufs > -70.0f)
                     {
                         r.gainDb = job.lufs - lufs;
 
                         // El pico real resultante no puede pasar del techo
                         if (r.gainDb > job.truePeak - peak)
                         {
+                            r.missingDb = r.gainDb - (job.truePeak - peak);
                             r.gainDb = job.truePeak - peak;
                             r.limitedByPeak = true;
                         }
@@ -317,8 +337,9 @@ struct FinishJob : te::ThreadPoolJobWithProgress
             {
                 i.done = true;
 
-                if (i.isMix)
-                    Exporter::measureFile (r.file, r.lufs, r.truePeak, unused);
+                double length = 0.0;
+                Exporter::measureFile (r.file, r.lufs, r.truePeak, length);
+                r.measured = length > 0.0;
 
                 i.source.deleteFile();
                 ++next;
@@ -347,6 +368,36 @@ void FinishJob::measureFile (const juce::File& file, float& lufs, float& truePea
 {
     lufs = truePeakDb = -100.0f;
     lengthSeconds = 0.0;
+
+    if (file.hasFileExtension ("mp3"))
+    {
+        tx::LoudnessMeter meter;
+        TruePeakMeter tp;
+        juce::int64 total = 0;
+        double rate = 0.0;
+
+        const bool ok = Mp3::decode (file, [&] (double r, int chans)
+        {
+            rate = r;
+            meter.prepare (r, chans);
+            tp.prepare (chans);
+        },
+        [&] (juce::AudioBuffer<float>& b, int n)
+        {
+            total += n;
+            meter.process (b.getArrayOfReadPointers(), b.getNumChannels(), n);
+            tp.process (b, n);
+        });
+
+        if (ok)
+        {
+            lengthSeconds = (double) total / rate;
+            lufs = meter.getIntegrated();
+            truePeakDb = juce::Decibels::gainToDecibels (tp.peak, -100.0f);
+        }
+
+        return;
+    }
 
     juce::AudioFormatManager fm;
     fm.registerBasicFormats();
@@ -447,17 +498,18 @@ juce::String mixChannel (const Job& j)      { return j.tracks.isEmpty() ? juce::
 //==============================================================================
 juce::String extension (const Format& f)
 {
-    return f.type == Type::aiff ? ".aif" : f.type == Type::flac ? ".flac" : f.type == Type::ogg ? ".ogg" : ".wav";
+    return f.type == Type::aiff ? ".aif" : f.type == Type::flac ? ".flac" : f.type == Type::ogg ? ".ogg" : f.type == Type::mp3 ? ".mp3" : ".wav";
 }
 
 juce::String describe (const Format& f)
 {
-    juce::String s = f.type == Type::ogg ? "OGG 320 kbps" : (f.type == Type::aiff ? "AIFF " : f.type == Type::flac ? "FLAC " : "WAV ");
+    juce::String s = f.type == Type::ogg ? "OGG 320 kbps" : (f.type == Type::aiff ? "AIFF " : f.type == Type::flac ? "FLAC " : f.type == Type::mp3 ? "MP3 " : "WAV ");
 
-    if (f.type != Type::ogg)
-        s << bitsFor (f) << " bits";
+    if (f.type == Type::mp3)            s << f.kbps << " kbps";
+    else if (f.type != Type::ogg)       s << bitsFor (f) << " bits";
 
-    s << ", " << juce::String (f.rate / 1000.0, std::fmod (f.rate, 1000.0) > 0.0 ? 1 : 0).replaceCharacter ('.', ',') << " kHz";
+    const double rate = rateFor (f);
+    s << ", " << juce::String (rate / 1000.0, std::fmod (rate, 1000.0) > 0.0 ? 1 : 0).replaceCharacter ('.', ',') << " kHz";
     return f.mono ? s + ", mono" : s;
 }
 
@@ -484,8 +536,10 @@ juce::String describe (te::Edit& e, const Job& j)
 
     s << T ("  ·  ") << describe (j.format);
 
-    if (j.mix && j.normalise)
+    if (j.mix && j.level == Level::loudness)
         s << T ("  ·  ") << juce::String (j.lufs, 1) << " LUFS";
+    else if (j.mix && j.level == Level::peak)
+        s << T ("  ·  pico a ") << juce::String (j.truePeak, 1) << " dBTP";
 
     return s + T ("  ·  ") + j.folder.getFileName();
 }
@@ -567,14 +621,44 @@ juce::Array<te::AudioTrack*> stems (te::Edit& e)
 }
 
 //==============================================================================
-Result run (te::Edit& edit, const Job& job)
+juce::StringArray notes (const Job& j, const FileResult& f)
 {
+    juce::StringArray r;
+
+    if (! f.measured)
+        r.add (T ("No se ha podido volver a leer el archivo para medirlo."));
+
+    if (f.channel.isEmpty() && j.level == Level::loudness && f.measured && ! f.silent)
+    {
+        if (f.limitedByPeak)
+            r.add (T ("No llega a ") + juce::String (j.lufs, 1) + T (" LUFS sin pasar del techo de ") + juce::String (j.truePeak, 1) + T (" dBTP. Harían falta ")
+                    + juce::String (f.missingDb, 1) + T (" dB más. No se ha limitado nada: tú decides si pones un limitador en el master."));
+        else if (std::abs (f.lufs - j.lufs) > 1.0f)
+            r.add (T ("Fuera de la tolerancia (±1 LU)"));
+    }
+
+    if (f.clipped)
+        r.add (T ("Pasa de 0 dBFS y recorta: baja el nivel o usa WAV de 32 bits"));
+
+    // Entre el techo y 0 es lo normal: ese margen se deja para la codificacion
+    if (j.format.type == Type::mp3 && f.measured && f.truePeak > 0.0f)
+        r.add (T ("El MP3, ya descodificado, pasa de 0 dBTP y puede distorsionar al escucharlo. El nivel no se ha tocado."));
+
+    return r;
+}
+
+Result run (te::Edit& edit, const Job& asked)
+{
+    Job job (asked);
+    job.format.rate = rateFor (job.format);
     Result result;
     const auto list = pieces (edit, job);
     juce::StringArray empty;
     const auto tracks = tracksOf (edit, job, &empty);
 
-    if (contentEnd (edit) <= 0.0)
+    if (job.format.type == Type::mp3 && ! Mp3::available())
+        result.error = T ("Este Studio no puede crear MP3.");
+    else if (contentEnd (edit) <= 0.0)
         result.error = T ("La sesión está vacía: no hay nada que exportar.");
     else if (list.empty())
         result.error = job.what == What::cycles ? T ("No queda ninguno de los marcadores de ciclo elegidos.") : T ("El tramo está vacío.");
@@ -766,14 +850,15 @@ static Job fromTree (te::Edit& e, const juce::ValueTree& v)
     j.cycles = split (v["cycles"].toString());
     j.mix = v["mix"];
     j.tracks = split (v["tracks"].toString());
-    j.format.type = (Type) juce::jlimit (0, 3, (int) v["type"]);
+    j.format.type = (Type) juce::jlimit (0, 4, (int) v["type"]);
+    j.format.kbps = juce::jlimit (64, 320, (int) v.getProperty ("kbps", 320));
     j.format.bits = v.getProperty ("bits", 24);
     j.format.rate = juce::jlimit (8000.0, 384000.0, (double) v.getProperty ("rate", 48000.0));
     j.format.mono = v["mono"];
     j.folder = loadFolder (e, v["folder"].toString());
     j.pattern = v["pattern"].toString();
     j.replace = v["replace"];
-    j.normalise = v["normalise"];
+    j.level = v.hasProperty ("level") ? (Level) juce::jlimit (0, 2, (int) v["level"]) : (bool) v["normalise"] ? Level::loudness : Level::none;
     j.lufs = v.getProperty ("lufs", -16.0f);
     j.truePeak = v.getProperty ("truePeak", -1.0f);
     return j;
@@ -793,10 +878,12 @@ static juce::ValueTree toTree (te::Edit& e, const Job& j, const juce::Identifier
     v.setProperty ("bits", j.format.bits, nullptr);
     v.setProperty ("rate", j.format.rate, nullptr);
     v.setProperty ("mono", j.format.mono, nullptr);
+    v.setProperty ("kbps", j.format.kbps, nullptr);
     v.setProperty ("folder", storeFolder (e, j.folder), nullptr);
     v.setProperty ("pattern", j.pattern, nullptr);
     v.setProperty ("replace", j.replace, nullptr);
-    v.setProperty ("normalise", j.normalise, nullptr);
+    v.setProperty ("normalise", j.level == Level::loudness, nullptr);        // para las versiones de antes
+    v.setProperty ("level", (int) j.level, nullptr);
     v.setProperty ("lufs", j.lufs, nullptr);
     v.setProperty ("truePeak", j.truePeak, nullptr);
     return v;

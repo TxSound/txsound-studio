@@ -1384,6 +1384,21 @@ int main (int argc, char** argv)
                     ex.addToQueue();
                     ver (Exporter::queue (e).size() == 1 && Exporter::queue (e)[0].tracks.size() == j.tracks.size(), "anadir a la cola");
                     guardar (ex, "22-exportar.png");
+                    {
+                        // Los tres modos de nivel
+                        auto nivel = buscar<juce::ComboBox> (ex, [] (auto& c) { return c.getText().contains ("techo de pico"); });
+                        auto norma = buscar<juce::ComboBox> (ex, [] (auto& c) { return c.getText().contains ("dBTP)"); });
+                        ver (nivel != nullptr && norma != nullptr && norma->isEnabled() && ex.job().level == Exporter::Level::loudness, "exportar: propone la sonoridad de la sesion");
+                        if (nivel != nullptr && norma != nullptr)
+                        {
+                            nivel->setSelectedId (2, juce::sendNotificationSync);
+                            ver (ex.job().level == Exporter::Level::peak && ! norma->isEnabled() && ex.job().truePeak == -1.0f, "exportar: en solo pico, la norma no cuenta y el techo si");
+                            guardar (ex, "22b-exportar-pico.png");
+                            nivel->setSelectedId (3, juce::sendNotificationSync);
+                            ver (ex.job().level == Exporter::Level::none, "exportar: o sin normalizar");
+                            nivel->setSelectedId (1, juce::sendNotificationSync);
+                        }
+                    }
 
                     // Con la ventana de progreso de verdad (se ve un momento en la pantalla): solo si se pide
                     if (argc > 2 && juce::String (argv[2]) == "exportar")

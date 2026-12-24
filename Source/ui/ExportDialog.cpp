@@ -2,6 +2,7 @@
 #include "TemplateUi.h"
 #include "engine/Guide.h"
 #include "engine/Markers.h"
+#include "engine/Mp3.h"
 #include "engine/Routing.h"
 #include "engine/Templates.h"
 
@@ -81,8 +82,11 @@ constexpr FormatChoice formats[] = { { "WAV 24 bits", Exporter::Type::wav, 24 },
                                      { "AIFF 16 bits (con dither)", Exporter::Type::aiff, 16 },
                                      { "FLAC 24 bits", Exporter::Type::flac, 24 },
                                      { "FLAC 16 bits (con dither)", Exporter::Type::flac, 16 },
-                                     { "OGG Vorbis 320 kbps", Exporter::Type::ogg, 32 } };
+                                     { "OGG Vorbis 320 kbps", Exporter::Type::ogg, 32 },
+                                     { "MP3 320 kbps", Exporter::Type::mp3, 320 },
+                                     { "MP3 192 kbps", Exporter::Type::mp3, 192 } };
 constexpr int rates[] = { 44100, 48000, 88200, 96000 };
+constexpr int levelLoudness = 1, levelPeak = 2, levelNone = 3;
 constexpr int bySession = 1, byRange = 2, byLoop = 3, byCycles = 4;
 }
 
@@ -92,7 +96,7 @@ ExportComponent::ExportComponent (AppContext& c, Selection s) : ctx (c), selecti
     jassert (e != nullptr);
 
     for (auto [l, text] : { std::pair (&whatLabel, "Qué piezas"), { &channelLabel, "Qué sale de cada una" }, { &folderLabel, "Carpeta" },
-                            { &patternLabel, "Nombre" }, { &formatLabel, "Formato" }, { &rateLabel, "Frecuencia" }, { &presetLabel, "Norma" },
+                            { &patternLabel, "Nombre" }, { &formatLabel, "Formato" }, { &rateLabel, "Frecuencia" }, { &levelLabel, "Nivel de la mezcla" }, { &presetLabel, "Norma" },
                             { &targetLabel, "Objetivo (LUFS)" }, { &tpLabel, "Techo (dBTP)" }, { &queueLabel, "Cola" } })
     {
         l->setText (T (text), juce::dontSendNotification);
@@ -169,7 +173,8 @@ ExportComponent::ExportComponent (AppContext& c, Selection s) : ctx (c), selecti
     };
 
     for (int i = 0; i < juce::numElementsInArray (formats); ++i)
-        format.addItem (T (formats[i].name), i + 1);
+        if (formats[i].type != Exporter::Type::mp3 || Mp3::available())
+            format.addItem (T (formats[i].name), i + 1);
     for (auto* c : std::initializer_list<juce::Component*> { &format, &rate, &mono })
         HelpCatalog::tag (*c, "export.format");
     for (auto* c : std::initializer_list<juce::Component*> { &folder, &chooseButton, &replace, &revealButton })
@@ -183,8 +188,11 @@ ExportComponent::ExportComponent (AppContext& c, Selection s) : ctx (c), selecti
     replace.onClick = [this] { update(); };
 
     // --- Sonoridad
-    normalise.onClick = [this] { update(); };
-    for (auto* c : std::initializer_list<juce::Component*> { &normalise, &preset, &target })
+    level.addItem (T ("Sonoridad + techo de pico real"), levelLoudness);
+    level.addItem (T ("Solo pico real"), levelPeak);
+    level.addItem (T ("Sin normalizar"), levelNone);
+    level.onChange = [this] { update(); };
+    for (auto* c : std::initializer_list<juce::Component*> { &level, &preset, &target })
         HelpCatalog::tag (*c, "export.loudness");
     for (auto& l : Templates::loudness()) preset.addItem (juce::String::fromUTF8 (l.name) + " (" + juce::String (juce::roundToInt (l.lufs)) + " LUFS / -1 dBTP)", l.id);
     preset.addItem ("Personalizada", 4);
@@ -218,7 +226,7 @@ ExportComponent::ExportComponent (AppContext& c, Selection s) : ctx (c), selecti
     report.setFont (juce::FontOptions (13.5f));
 
     for (auto* comp : std::initializer_list<juce::Component*> { &mixOnly, &allStems, &allTracks, &folder, &chooseButton, &pattern, &tokens, &format, &rate,
-                                                                &mono, &replace, &normalise, &preset, &target, &tp, &queueList, &addButton, &removeButton,
+                                                                &mono, &replace, &level, &preset, &target, &tp, &queueList, &addButton, &removeButton,
                                                                 &exportButton, &queueButton, &revealButton, &templatesButton, &report, &names })
         addAndMakeVisible (comp);
 
@@ -243,7 +251,7 @@ void ExportComponent::show (const std::optional<Exporter::Job>& last)
     else
     {
         j.folder = e->editFileRetriever().getParentDirectory().getChildFile ("Exportaciones");
-        j.normalise = true;
+        j.level = Templates::hasLoudnessTarget (*e) ? Exporter::Level::loudness : Exporter::Level::peak;
         j.lufs = Templates::getLoudnessTarget (*e);
         j.truePeak = Templates::getTruePeakCeiling (*e);
     }
@@ -252,13 +260,14 @@ void ExportComponent::show (const std::optional<Exporter::Job>& last)
     pattern.setText (j.pattern, juce::dontSendNotification);
 
     for (int i = 0; i < juce::numElementsInArray (formats); ++i)
-        if (formats[i].type == j.format.type && (formats[i].bits == j.format.bits || j.format.type == Exporter::Type::ogg))
+        if (formats[i].type == j.format.type && (formats[i].bits == (j.format.type == Exporter::Type::mp3 ? (j.format.kbps > 256 ? 320 : 192) : j.format.bits)
+                                                 || j.format.type == Exporter::Type::ogg))
             format.setSelectedId (i + 1, juce::dontSendNotification);
 
     rate.setSelectedId (juce::roundToInt (j.format.rate), juce::dontSendNotification);
     mono.setToggleState (j.format.mono, juce::dontSendNotification);
     replace.setToggleState (j.replace, juce::dontSendNotification);
-    normalise.setToggleState (j.normalise, juce::dontSendNotification);
+    level.setSelectedId (j.level == Exporter::Level::loudness ? levelLoudness : j.level == Exporter::Level::peak ? levelPeak : levelNone, juce::dontSendNotification);
     target.setText (juce::String (j.lufs, 1), juce::dontSendNotification);
     tp.setText (juce::String (j.truePeak, 1), juce::dontSendNotification);
     int known = 4;
@@ -305,10 +314,17 @@ Exporter::Job ExportComponent::job() const
 
     const auto& f = formats[juce::jmax (0, format.getSelectedId() - 1)];
     j.format = { f.type, f.bits, (double) juce::jmax (44100, rate.getSelectedId()), mono.getToggleState() };
+
+    if (f.type == Exporter::Type::mp3)
+    {
+        j.format.bits = 24;
+        j.format.kbps = f.bits;
+    }
+
     j.folder = destination;
     j.pattern = pattern.getText();
     j.replace = replace.getToggleState();
-    j.normalise = normalise.getToggleState();
+    j.level = level.getSelectedId() == levelLoudness ? Exporter::Level::loudness : level.getSelectedId() == levelPeak ? Exporter::Level::peak : Exporter::Level::none;
     j.lufs = juce::jlimit (-60.0f, 0.0f, target.getText().replaceCharacter (',', '.').getFloatValue());
     j.truePeak = juce::jlimit (-20.0f, 0.0f, tp.getText().replaceCharacter (',', '.').getFloatValue());
     return j;
@@ -319,14 +335,24 @@ void ExportComponent::update()
     auto e = ctx.edit();
     if (e == nullptr) return;
 
+    // El MP3 no pasa de 48 kHz
+    const bool mp3 = formats[juce::jmax (0, format.getSelectedId() - 1)].type == Exporter::Type::mp3;
+    for (int r : { 88200, 96000 }) rate.setItemEnabled (r, ! mp3);
+    if (mp3 && rate.getSelectedId() > 48000) rate.setSelectedId (rate.getSelectedId() == 88200 ? 44100 : 48000, juce::dontSendNotification);
+
     const auto j = job();
     cycles.setEnabled (what.getSelectedId() == byCycles);
     cycles.setAlpha (cycles.isEnabled() ? 1.0f : 0.45f);
     folder.setText (destination.getFullPathName(), juce::dontSendNotification);
-    normalise.setEnabled (j.mix);
+    level.setEnabled (j.mix);
+    tp.setEnabled (j.mix && j.level != Exporter::Level::none);
 
+    for (auto* c : std::initializer_list<juce::Component*> { &preset, &target })
+        c->setEnabled (j.mix && j.level == Exporter::Level::loudness);
+
+    // Lo que no cuenta en este modo se ve apagado
     for (auto* c : std::initializer_list<juce::Component*> { &preset, &target, &tp })
-        c->setEnabled (j.mix && j.normalise);
+        c->setAlpha (c->isEnabled() ? 1.0f : 0.4f);
 
     const auto files = Exporter::preview (*e, j);
     juce::String s;
@@ -375,8 +401,11 @@ void ExportComponent::remember (const Exporter::Job& j)
     {
         Exporter::setLast (*e, j);
 
-        if (j.normalise)
+        // Lo que se entrega es tambien lo que miran los medidores
+        if (j.mix && j.level == Exporter::Level::loudness)
             Templates::setLoudnessTarget (*e, j.lufs, j.truePeak, preset.getText());
+        else if (j.mix && j.level == Exporter::Level::peak)
+            Templates::setNoLoudnessTarget (*e, j.truePeak);
     }
 }
 
@@ -454,7 +483,7 @@ void ExportComponent::saveTemplate (bool wholeQueue)
 {
     const auto jobs = wholeQueue ? queue : std::vector<Exporter::Job> { job() };
     const auto session = ctx.studio.getSessionFile();
-    TemplateUi::askName (ctx, T ("Plantilla de exportación"), T ("Guarda las pistas por su nombre, el formato, la carpeta, los nombres de archivo y la sonoridad."), {},
+    TemplateUi::askName (ctx, T ("Plantilla de exportación"), T ("Guarda las pistas por su nombre, el formato, la carpeta, los nombres de archivo y el nivel."), {},
                          [] (const juce::String& p, const juce::String& n)
                          {
                              for (auto& t : UserTemplates::exports()) if (t.profile.equalsIgnoreCase (p) && t.name.equalsIgnoreCase (n)) return true;
@@ -491,23 +520,17 @@ juce::String ExportComponent::reportOf (const Exporter::Job& j, const Exporter::
     {
         s << T ("✔ ") << f.file.getFileName() << "   " << Fmt::minSec (f.seconds);
 
-        if (f.channel.isEmpty())
+        if (f.silent)
+            s << T ("   en silencio");
+        else if (f.measured)
         {
-            s << "   " << juce::String (f.lufs, 1) << " LUFS   " << juce::String (f.truePeak, 1) << " dBTP";
-
-            if (j.normalise)
-            {
-                s << T ("   (ganancia ") << Fmt::db (f.gainDb) << " dB)";
-
-                if (f.limitedByPeak)
-                    s << T ("\n     No llega a ") << juce::String (j.lufs, 1) << T (" LUFS: lo impide el techo de pico real. Usa un limitador en el master.");
-                else if (std::abs (f.lufs - j.lufs) > 1.0f && ! f.silent)
-                    s << T ("\n     ✘ Fuera de la tolerancia (±1 LU)");
-            }
+            if (f.lufs > -70.0f) s << "   " << juce::String (f.lufs, 1) << " LUFS";
+            s << "   " << juce::String (f.truePeak, 1) << " dBTP";
+            if (j.format.type == Exporter::Type::mp3) s << T (" ya descodificado");
+            if (f.channel.isEmpty() && j.level != Exporter::Level::none) s << T ("   (ganancia ") << Fmt::db (f.gainDb) << " dB)";
         }
 
-        if (f.silent)       s << T ("   en silencio");
-        if (f.clipped)      s << T ("\n     ✘ Pasa de 0 dBFS y recorta: baja el nivel o usa WAV de 32 bits");
+        for (auto& n : Exporter::notes (j, f)) s << T ("\n     ✘ ") << n;
         s << "\n";
     }
 
@@ -639,7 +662,7 @@ void ExportComponent::resized()
     l = row(); formatLabel.setBounds (l.removeFromLeft (labelW)); format.setBounds (l.removeFromLeft (230));
     l = row(); rateLabel.setBounds (l.removeFromLeft (labelW)); rate.setBounds (l.removeFromLeft (110)); l.removeFromLeft (12); mono.setBounds (l);
     l = row(); l.removeFromLeft (labelW); replace.setBounds (l);
-    normalise.setBounds (row());
+    l = row(); levelLabel.setBounds (l.removeFromLeft (labelW)); level.setBounds (l.removeFromLeft (260));
     l = row(); presetLabel.setBounds (l.removeFromLeft (labelW)); preset.setBounds (l);
     l = row(); targetLabel.setBounds (l.removeFromLeft (labelW)); target.setBounds (l.removeFromLeft (70));
     l.removeFromLeft (20); tpLabel.setBounds (l.removeFromLeft (100)); tp.setBounds (l.removeFromLeft (70));
