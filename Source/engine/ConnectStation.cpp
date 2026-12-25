@@ -81,6 +81,8 @@ ConnectStation::ConnectStation (te::Engine& e)
     const auto v = juce::JSON::parse (engine.getPropertyStorage().getPropertiesFile().getValue (settingsKey));
     settings.openAtStart = v.getProperty ("openAtStart", false);
     settings.chooseTrack = v.getProperty ("chooseTrack", true);
+    settings.toTalent = (Direction) juce::jlimit (0, 2, (int) v.getProperty ("toTalent", 0));
+    settings.toTalentDb = juce::jlimit (minDb, maxDb, (float) v.getProperty ("toTalentDb", 0.0f));
 
     for (int i = 0; i < numWho; ++i)
     {
@@ -107,6 +109,8 @@ void ConnectStation::setSettings (const Settings& s)
     auto* o = new juce::DynamicObject();
     o->setProperty ("openAtStart", s.openAtStart);
     o->setProperty ("chooseTrack", s.chooseTrack);
+    o->setProperty ("toTalent", (int) s.toTalent);
+    o->setProperty ("toTalentDb", settings.toTalentDb = juce::jlimit (minDb, maxDb, s.toTalentDb));
 
     for (int i = 0; i < numWho; ++i)
     {
@@ -116,7 +120,36 @@ void ConnectStation::setSettings (const Settings& s)
 
     engine.getPropertyStorage().getPropertiesFile().setValue (settingsKey, juce::JSON::toString (juce::var (o), true));
     updateGains();
+    sendDirection (isRecording());
     sendChangeMessage();
+}
+
+//==============================================================================
+bool ConnectStation::isRecording() const
+{
+    auto e = getEdit ? getEdit() : nullptr;
+    return e != nullptr && e->getTransport().isRecording();
+}
+
+static bool opensTo (const ConnectStation::Settings& s, bool recording)
+{
+    return s.toTalent == ConnectStation::Direction::open || (s.toTalent == ConnectStation::Direction::automatic && ! recording);
+}
+
+bool ConnectStation::canSetDirection() const    { return Connect::hasDirectionLevel (Connect::api (getEdit ? getEdit() : nullptr)); }
+bool ConnectStation::isDirectionOpen() const    { return ! canSetDirection() || opensTo (settings, isRecording()); }
+
+/** Se repite con el reloj: al volver a conectar, Connect empieza con todo abierto. */
+void ConnectStation::sendDirection (bool recording)
+{
+    if (auto a = Connect::api (getEdit ? getEdit() : nullptr); Connect::hasDirectionLevel (a))
+        a->directionToTalent (opensTo (settings, recording) ? juce::Decibels::decibelsToGain (settings.toTalentDb) : 0.0f);
+}
+
+void ConnectStation::recordingStarts()
+{
+    if (isOpen())
+        sendDirection (true);
 }
 
 //==============================================================================
@@ -454,6 +487,7 @@ void ConnectStation::timerCallback()
     }
 
     updateGains();
+    sendDirection (isRecording());
 }
 
 void ConnectStation::updateGains()

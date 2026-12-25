@@ -147,7 +147,10 @@ AAF (Premiere, Media Composer, Resolve, Pro Tools)
 - Usa LibAAF, con licencia GPLv2 o posterior (LICENCIA-LIBAAF.txt).
 
 TxSound Connect: hablar y enviar el vídeo
-- Hace falta TxSound Connect 0.8.0 o posterior, con «TxSound Connect Envío» insertado en la sesión.
+- Hace falta TxSound Connect 0.8.0 o posterior; mejor la 0.9.0. No hay que insertar nada en la sesión:
+  botón «Connect» del transporte y «Conectar». La conexión sigue al cambiar de proyecto.
+- Locución oye a Dirección en parada y al reproducir, y no mientras se graba. Se cambia en el panel de
+  Connect (siempre, o nunca), con su nivel. Dirección habla con el botón de su página o en «Abierto».
 - «Hablar» aparece en la barra de transporte. Habla a la vez a Locución, Dirección y Dirección 2.
   También con F6 o con un botón de la controladora (se elige en los ajustes, en la flecha).
 - Puede ser momentáneo (mientras pulsas) o enclavado (una pulsación enciende y otra apaga).

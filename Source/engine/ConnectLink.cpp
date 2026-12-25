@@ -46,7 +46,7 @@ namespace
 
         if (library->open (binaryOf (juce::File (path)).getFullPathName()))
             if (auto get = (const Api* (*) (std::int32_t)) library->getFunction ("txConnectApi"))
-                if (auto a = get (1); a != nullptr && a->version >= 1 && a->size >= (int) sizeof (Api))
+                if (auto a = get (1); a != nullptr && a->version >= 1 && a->size >= (int) offsetof (Api, directionToTalent))
                     m.api = a;
 
         if (m.api == nullptr)
@@ -65,6 +65,11 @@ namespace
 
         return nullptr;
     }
+}
+
+bool hasDirectionLevel (const Api* a)
+{
+    return a != nullptr && a->size >= (int) (offsetof (Api, directionToTalent) + sizeof (a->directionToTalent)) && a->directionToTalent != nullptr;
 }
 
 const Api* api (te::Edit* edit)

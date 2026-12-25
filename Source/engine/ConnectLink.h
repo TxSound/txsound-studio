@@ -20,7 +20,13 @@ struct Api
     void (*talk) (std::int32_t on, float dimDb);
     void (*talkAudio) (const float* mono, std::int32_t frames, double sampleRate);      // hilo de audio
     void (*video) (const std::uint8_t* bgra, std::int32_t width, std::int32_t height, std::int32_t strideBytes, const char* nameUtf8);
+
+    // Desde Connect 0.9.0 (ver hasDirectionLevel): a que nivel oye la Locucion a las dos Direcciones. 0: cerrado
+    void (*directionToTalent) (float gain);
 };
+
+/** Las versiones anteriores no la tienen: la Locucion oye siempre a las Direcciones. */
+bool hasDirectionLevel (const Api*);
 
 enum Who { direction = 1, direction2 = 2, voice = 4 };
 

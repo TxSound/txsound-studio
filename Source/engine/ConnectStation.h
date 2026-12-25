@@ -16,6 +16,10 @@ namespace txs
       En directo suena en los monitores sin pasar por la mezcla: ella se oiria a si misma con retraso.
     - Retorno, uno por Direccion: en los monitores. Ni se graban ni se exportan.
 
+    Las mezclas N-1 las hace Connect, en su propio hilo: a cada uno le envia el programa, las voces de los demas y el talkback, y nunca
+    la suya. No pasan por la sesion, asi que siguen al cambiar de proyecto. Studio decide cuando y a que nivel oye la Locucion a las
+    Direcciones (0.57): cerrado al grabar, para que nadie le hable encima de la toma.
+
     Una sesion de antes, con los plugins de Connect insertados, sigue como estaba: lo que haga la sesion no lo hace Studio.
     Todo en el hilo de la interfaz, menos el audio.
 */
@@ -47,18 +51,27 @@ public:
     //==============================================================================
     enum Who { talent = 0, direction, direction2, numWho };
 
+    enum class Direction { automatic, open, closed };   // automatic: abierta en parada y reproduciendo, cerrada al grabar
+
     struct Settings
     {
         bool openAtStart = false;
         bool chooseTrack = true;                        // en cada sesion, poner su voz en la pista de locucion
         float db[numWho] { 0.0f, 0.0f, 0.0f };          // en los monitores
         bool mute[numWho] { false, false, false };
+        Direction toTalent = Direction::automatic;      // la voz de las Direcciones, hacia la Locucion
+        float toTalentDb = 0.0f;
     };
 
     static constexpr float minDb = -40.0f, maxDb = 12.0f;
     const Settings& getSettings() const                 { return settings; }
     void setSettings (const Settings&);
     float getAndResetPeakDb (Who w)                     { return juce::Decibels::gainToDecibels (peaks[w].exchange (0.0f), -100.0f); }
+    /** La Locucion oye ahora a las Direcciones. */
+    bool isDirectionOpen() const;
+    bool canSetDirection() const;                       // hace falta Connect 0.9.0. Si no, las oye siempre
+    void recordingStarts();                             // lo llama el grabador justo antes de empezar
+
     bool isRateWrong() const;                           // su voz solo llega a 48 kHz
 
     //==============================================================================
@@ -106,6 +119,8 @@ private:
     void audioDeviceStopped() override                  {}
     void timerCallback() override;
     void updateGains();
+    bool isRecording() const;
+    void sendDirection (bool recording);
     const float* takeVoice (int num);                   // hilo de audio: el siguiente trozo de su voz (o silencio)
     void keepState (const char* key, Box&);
     void restoreState (const char* key, Box&);

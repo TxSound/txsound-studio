@@ -41,7 +41,7 @@ struct Window : public juce::DocumentWindow
     }
 };
 
-juce::Component::SafePointer<Window> panelWindow, senderWindow, voiceWindow;
+juce::Component::SafePointer<Window> panelWindow, senderWindow, voiceWindow, adviceWindow;
 
 void showEditor (juce::Component::SafePointer<Window>& w, juce::AudioPluginInstance* plugin, const juce::String& title, juce::Component* owner)
 {
@@ -99,9 +99,60 @@ void ConnectPanel::show (AppContext& ctx)
     panelWindow = new Window ("TxSound Connect", new ConnectPanel (ctx), false, owner);
 }
 
+namespace
+{
+/** «Studio ya lo hace»: no bloquea, y abre el panel si se quiere. */
+struct Advice : public juce::Component
+{
+    explicit Advice (AppContext& c)
+    {
+        text.setText (T ("Has puesto un plugin de Connect en la sesión. Funciona, pero no hace falta: Studio tiene su propia conexión, "
+                         "que no se corta al cambiar de proyecto. Lo que haga este plugin no lo hará Studio."), juce::dontSendNotification);
+        text.setColour (juce::Label::textColourId, txui::text);
+        text.setJustificationType (juce::Justification::topLeft);
+        text.setMinimumHorizontalScale (1.0f);
+        panel.setButtonText (T ("Abrir el panel de Connect"));
+        keep.setButtonText (T ("Dejarlo así"));
+        panel.onClick = [this, &c] { ConnectPanel::show (c); shut(); };
+        keep.onClick = [this] { shut(); };
+        for (juce::Component* x : std::initializer_list<juce::Component*> { &text, &panel, &keep }) addAndMakeVisible (x);
+        setSize (460, 150);
+    }
+
+    void shut()
+    {
+        if (auto w = findParentComponentOfClass<juce::DocumentWindow>())
+            w->closeButtonPressed();
+    }
+
+    void paint (juce::Graphics& g) override     { g.fillAll (juce::Colour (0xff1a1d21)); }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (16);
+        auto b = r.removeFromBottom (30);
+        panel.setBounds (b.removeFromRight (210));
+        b.removeFromRight (10);
+        keep.setBounds (b.removeFromRight (120));
+        text.setBounds (r);
+    }
+
+    juce::Label text;
+    juce::TextButton panel, keep;
+};
+} // namespace
+
+void ConnectPanel::advise (AppContext& ctx)
+{
+    if (adviceWindow != nullptr)
+        return adviceWindow->toFront (false);
+
+    adviceWindow = new Window ("TxSound Connect", new Advice (ctx), false, juce::TopLevelWindow::getActiveTopLevelWindow());
+}
+
 void ConnectPanel::closeWindows()
 {
-    for (auto w : { &senderWindow, &voiceWindow, &panelWindow })
+    for (auto w : { &senderWindow, &voiceWindow, &adviceWindow, &panelWindow })
         w->deleteAndZero();
 }
 
@@ -209,9 +260,29 @@ ConnectPanel::ConnectPanel (AppContext& c) : ctx (c)
         HelpCatalog::tag (r.mute, "connect.level");
     }
 
+    // La Locucion oye a las Direcciones
+    label (hearsLabel, T ("Locución oye a Dirección"), txui::text);
+    label (hearsNow, {}, txui::dim);
+    hears.addItem (T ("Sí, menos al grabar"), 1);
+    hears.addItem (T ("Siempre"), 2);
+    hears.addItem (T ("No"), 3);
+    hears.onChange = [this] { storeLevels(); };
+    hearsLevel.setSliderStyle (juce::Slider::LinearHorizontal);
+    hearsLevel.setTextBoxStyle (juce::Slider::TextBoxRight, false, 76, 24);
+    hearsLevel.setRange (ConnectStation::minDb, ConnectStation::maxDb, 0.5);
+    hearsLevel.setDoubleClickReturnValue (true, 0.0);
+    hearsLevel.textFromValueFunction = [] (double v) { return Fmt::db ((float) v) + " dB"; };
+    hearsLevel.onValueChange = [this] { storeLevels(); };
+
+    for (juce::Component* x : std::initializer_list<juce::Component*> { &hears, &hearsLevel })
+    {
+        addAndMakeVisible (x);
+        HelpCatalog::tag (*x, "connect.hears");
+    }
+
     load();
     startTimerHz (20);
-    setSize (600, 476);
+    setSize (600, 560);
 }
 
 void ConnectPanel::toggle()
@@ -281,6 +352,9 @@ void ConnectPanel::storeLevels()
         v.db[i] = (float) rows[i].level.getValue();
         v.mute[i] = rows[i].mute.getToggleState();
     }
+
+    v.toTalent = (ConnectStation::Direction) juce::jmax (0, hears.getSelectedId() - 1);
+    v.toTalentDb = (float) hearsLevel.getValue();
 
     s->setSettings (v);
 }
@@ -365,8 +439,19 @@ void ConnectPanel::load()
 
             rows[i].mute.setToggleState (v.mute[i], juce::dontSendNotification);
         }
+
+        if (! hears.isPopupActive())
+            hears.setSelectedId ((int) v.toTalent + 1, juce::dontSendNotification);
+
+        if (! hearsLevel.isMouseButtonDown())
+            hearsLevel.setValue (v.toTalentDb, juce::dontSendNotification);
     }
 
+    const bool can = ! on || s->canSetDirection();
+    hears.setEnabled (can);
+    hearsLevel.setEnabled (can && hears.getSelectedId() != 3);
+    hearsNow.setText (! can ? T ("Siempre abierta: para cambiarlo, actualiza a TxSound Connect 0.9.0.")
+                      : ! on ? juce::String() : s->isDirectionOpen() ? T ("Ahora: abierta") : T ("Ahora: cerrada"), juce::dontSendNotification);
     fillTracks();
     links.setEnabled (on);
     voice.setEnabled (on);
@@ -433,6 +518,14 @@ void ConnectPanel::resized()
     track.setBounds (line);
     r.removeFromTop (4);
     chooseTrack.setBounds (r.removeFromTop (26).withTrimmedLeft (140));
+    r.removeFromTop (12);
+
+    line = r.removeFromTop (28);
+    hearsLabel.setBounds (line.removeFromLeft (190));
+    hears.setBounds (line.removeFromLeft (170));
+    line.removeFromLeft (10);
+    hearsLevel.setBounds (line);
+    hearsNow.setBounds (r.removeFromTop (24).withTrimmedLeft (190));
     r.removeFromTop (12);
     levelLabel.setBounds (r.removeFromTop (22));
 

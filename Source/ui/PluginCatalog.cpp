@@ -1,4 +1,5 @@
 #include "PluginCatalog.h"
+#include "ConnectPanel.h"
 #include "PluginHosting.h"
 #include "engine/Basics.h"
 #include "engine/PluginShelf.h"
@@ -63,7 +64,12 @@ void create (AppContext& ctx, const Entry& entry, std::function<void (te::Plugin
     PluginHosting::load (entry.name, ctx.edit() != nullptr ? juce::TopLevelWindow::getActiveTopLevelWindow() : nullptr, [&ctx, d = *entry.vst, done]
     {
         if (auto e = ctx.edit())
+        {
             done (e->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d));
+
+            if (d.name.startsWith ("TxSound Connect"))
+                ConnectPanel::advise (ctx);
+        }
     });
 }
 

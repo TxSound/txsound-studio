@@ -1,5 +1,6 @@
 #include "Recorder.h"
 #include "PreRecord.h"
+#include "ConnectStation.h"
 #include "Takes.h"
 #include "ClipGain.h"
 #include "TrackHelpers.h"
@@ -318,6 +319,9 @@ void Recorder::recordingAboutToStart (te::InputDeviceInstance& in, te::EditItemI
 
     if (auto t = Talkback::current())
         t->recordingStarts();       // el automatico se cierra ya, sin esperar a su reloj
+
+    if (auto c = ConnectStation::current())
+        c->recordingStarts();       // y Direccion deja de oirse en la Locucion
 
     before.clear();
     startTimer (100);

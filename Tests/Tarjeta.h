@@ -70,7 +70,7 @@ float nivel (const juce::AudioBuffer<float>& b, double a, double z)
 struct Tarjeta : juce::Thread
 {
     static constexpr int bloque = 480;
-    static constexpr double velocidad = 3.0;
+    static inline double velocidad = 3.0;
     const int salidas;
 
     explicit Tarjeta (te::Engine& e, int numSalidas = 2) : Thread ("Tarjeta simulada"), salidas (numSalidas), io (e.getDeviceManager().getHostedAudioDeviceInterface())

@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 24 dic 2026 · Versión en curso: **0.56.1** (rama `c16-revision`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 24 dic 2026 · Versión en curso: **0.57.0** (rama `d3-connect-n1`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -36,6 +36,9 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - **Avisos:** los del motor salían en inglés. Además, unos cincuenta avisos detenían el programa por dentro hasta pulsar OK, el mismo defecto de «Unknown Error»; ya no.
   - **Pruebas nuevas:** 240 AAF y 90 vídeos dañados, disco lleno en los cinco formatos, cambiar de proyecto grabando (también la voz de Connect) y una batería propia, `cambio`.
   - Probar: importar los AAF de trabajo de siempre y ver que entran igual que antes.
+- **0.57.0, la Locución oye a la Dirección.** Con Connect 0.9.0. Panel de Connect > «Locución oye a Dirección»: «Sí, menos al grabar», «Siempre» o «No», con su nivel. Sin insertar plugins y sin cortarse al cambiar de proyecto. Quién oye a quién, y cómo se ha medido: `docs/CONNECT-QUIEN-OYE-A-QUIEN.md`.
+  - Si se inserta a mano un plugin de Connect, avisa sin bloquear y ofrece abrir el panel.
+  - Probar con gente real: que la Dirección ponga su micro en «Abierto» (entra en «Pulsar»), hablar en parada, grabar una toma mientras habla y comprobar que la Locución no la oye hasta parar.
 - **Plugins TxSound: Bypass en su propia ventana y objetivo de −8 LUFS.** Rama `bypass` en cada repositorio. DeNoise, Ducker, FX, Medidor de Entrega, Pitch y Trigger, 1.4.0; Channel Strip, Módulos y Smooth, 1.3.0; EQ Cloner, EQ Gráfica, Masterizador y Rack, 1.1.0. Botón «Bypass» abajo a la izquierda: sale la entrada tal cual, con el mismo retraso y sin clic. Va aparte del bypass de la ranura del programa y se puede automatizar («Bypass del plugin»). Probar en Nuendo: que al ponerlo no salte ni se desplace el sonido, y abrir una sesión anterior con algún plugin en bypass. En el Masterizador y en el Medidor de Entrega, destino nuevo «Música urbana (−8)»; el Medidor lleva además «Cuña de radio (−18)». Si tienes tu propio `perfiles.json` en el Medidor, los nuevos no salen en él.
 
 ## Tanda A (notas de la prueba de Chema): qué probar

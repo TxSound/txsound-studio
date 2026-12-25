@@ -37,6 +37,7 @@ public:
     void resized() override;
 
     static void show (AppContext&);                     // en una ventana que no bloquea Studio
+    static void advise (AppContext&);                   // se ha puesto a mano un plugin de Connect: avisa sin bloquear
     static void closeWindows();                         // esa y las de los plugins
 
     /** Con la cuenta de quien hay. Hilo de la interfaz. */
@@ -56,6 +57,9 @@ private:
     juce::Label status, trackLabel, levelLabel, warning;
     juce::ComboBox track;
     juce::ToggleButton chooseTrack, atStart;
+    juce::Label hearsLabel, hearsNow;                   // la Locucion oye a las Direcciones
+    juce::ComboBox hears;
+    juce::Slider hearsLevel;
     Row rows[ConnectStation::numWho];
     std::vector<te::EditItemID> trackIds;
     juce::String shownTracks, problem;

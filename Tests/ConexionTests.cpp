@@ -17,6 +17,7 @@ struct Enlace
 {
     static inline std::atomic<int> quienes { 7 }, imagenes { 0 }, paradas { 0 };
     static inline bool negra = false;
+    static inline std::atomic<float> haciaLocucion { -1.0f };
 
     static const Connect::Api* api()
     {
@@ -27,7 +28,8 @@ struct Enlace
                 if (px == nullptr) { ++paradas; return; }
                 ++imagenes;
                 negra = juce::ByteOrder::littleEndianInt (px + paso * (h / 2) + 4 * (w / 2)) % 0x1000000 == 0;
-            } };
+            },
+            [] (float g) { haciaLocucion = g; } };
         return &a;
     }
 };
@@ -188,7 +190,7 @@ int pruebasConexion (const juce::File& capturas)
             panel.setLookAndFeel (&main.getLookAndFeel());
             ver (panel.statusText().contains (T ("Dirección 2")), "connect: el panel dice quien esta", panel.statusText());
             juce::ComboBox* lista = nullptr;
-            for (auto h : panel.getChildren()) if (auto x = dynamic_cast<juce::ComboBox*> (h)) lista = x;
+            for (auto h : panel.getChildren()) if (auto x = dynamic_cast<juce::ComboBox*> (h); x != nullptr && HelpCatalog::findTag (x) == "connect.track") lista = x;
             ver (lista != nullptr && lista->getText() == T ("Locución") && lista->getNumItems() == 4, "connect: y en que pista entra", lista != nullptr ? lista->getText() : juce::String());
             foto (panel, "82-connect-panel.png");
             panel.setLookAndFeel (nullptr);
@@ -217,6 +219,71 @@ int pruebasConexion (const juce::File& capturas)
         PF::dir1 = PF::dir2 = 0.0f;
         ajustes.mute[ConnectStation::direction2] = false;
         c.setSettings (ajustes);
+
+        // --- La Locucion oye a las Direcciones: abierta en parada y al reproducir, cerrada al grabar
+        {
+            auto& tr = studio.getEdit()->getTransport();
+            auto nivel = [&] { esperar (120); return Enlace::haciaLocucion.load(); };
+            auto cerca = [] (float x, float y) { return std::abs (x - y) < 0.005f; };
+            ver (c.canSetDirection() && cerca (nivel(), 1.0f) && c.isDirectionOpen(), "connect: en parada, la Locucion oye a Direccion");
+            tr.play (false);
+            ver (cerca (nivel(), 1.0f), "connect: y al reproducir");
+            tr.stop (false, false);
+            TrackHelpers::setArmed (*pista ("Locución"), true);
+            auto graba = [&]
+            {
+                tr.setPosition (seg (30.0));
+                esperar (200);
+                Enlace::haciaLocucion = -1.0f;
+                tr.record (false);
+                esperar (500);
+                const float g = Enlace::haciaLocucion;
+                const bool si = tr.isRecording();
+                tr.stop (true, false);
+                esperar (200);
+                return si ? g : -2.0f;
+            };
+            const float grabando = graba();
+            ver (cerca (grabando, 0.0f) && cerca (nivel(), 1.0f), "connect: al grabar se cierra, y al parar se abre", juce::String (grabando));
+            auto v = c.getSettings();
+            v.toTalentDb = -6.0f;
+            c.setSettings (v);
+            ver (cerca (nivel(), 0.501f), "connect: a su nivel", juce::String (Enlace::haciaLocucion.load()));
+            v.toTalent = ConnectStation::Direction::open;
+            c.setSettings (v);
+            const float siempre = graba();
+            ver (cerca (siempre, 0.501f), "connect: siempre abierta, tambien al grabar", juce::String (siempre));
+            v.toTalent = ConnectStation::Direction::closed;
+            c.setSettings (v);
+            ver (cerca (nivel(), 0.0f) && ! c.isDirectionOpen(), "connect: y cerrada a mano");
+            v.toTalent = ConnectStation::Direction::automatic;
+            v.toTalentDb = 0.0f;
+            c.setSettings (v);
+            TrackHelpers::setArmed (*pista ("Locución"), false);
+
+            static Connect::Api vieja = *Enlace::api();
+            vieja.size = (int) offsetof (Connect::Api, directionToTalent);
+            Connect::setTestApi (&vieja);
+            Enlace::haciaLocucion = -1.0f;
+            ver (cerca (nivel(), -1.0f) && ! c.canSetDirection() && c.isDirectionOpen(), "connect: con un Connect anterior no se llama a lo que no tiene, y se sabe que esta abierta");
+            Connect::setTestApi (Enlace::api());
+        }
+
+        // --- Un plugin de Connect puesto a mano: avisa, sin bloquear
+        {
+            HelpCatalog ayuda;
+            AppContext ct { studio, commands, ayuda, main.getLookAndFeel() };
+            const int antesVentanas = juce::TopLevelWindow::getNumTopLevelWindows(), modales = juce::ModalComponentManager::getInstance()->getNumModalComponents();
+            if (auto q = juce::ModalComponentManager::getInstance()->getModalComponent (0)) std::printf ("       ya habia: %s\n", q->getName().toRawUTF8());
+            ConnectPanel::advise (ct);
+            ConnectPanel::advise (ct);
+            esperar (50);
+            ver (juce::TopLevelWindow::getNumTopLevelWindows() == antesVentanas + 1 && juce::ModalComponentManager::getInstance()->getNumModalComponents() == modales, "connect: el aviso sale una vez y no bloquea", juce::String (antesVentanas) + " " + juce::String (juce::TopLevelWindow::getNumTopLevelWindows()) + " " + juce::String (juce::ModalComponentManager::getInstance()->getNumModalComponents()));
+            for (int i = 0; i < juce::TopLevelWindow::getNumTopLevelWindows(); ++i)
+                if (auto w = juce::TopLevelWindow::getTopLevelWindow (i); w->getName() == "TxSound Connect") foto (*w, "83-connect-aviso.png");
+            ConnectPanel::closeWindows();
+            esperar (50);
+        }
 
         // --- Grabar, y cambiar de sesion
         auto grabar = [&] (const char* nombre, float valor)
@@ -294,6 +361,8 @@ int pruebasConexion (const juce::File& capturas)
             ver (studio.openSession (a).wasOk() && ! studio.getEdit()->getTransport().isRecording(), "connect: se cambia de proyecto grabando");
             esperar (300);
             ver (c.getSender() == conectada && c.isOpen() && PF::vivos == 4 && a.getSiblingFile ("Audio").getNumberOfChildFiles (juce::File::findFiles) == audios, "connect: la conexion es la misma, y en el otro proyecto no entra nada");
+            esperar (100);
+            ver (std::abs (Enlace::haciaLocucion - 1.0f) < 0.005f, "connect: tras cambiar de proyecto grabando, la Locucion vuelve a oir a Direccion");
             tarjeta.pico = 0.0f;
             esperar (200);
             ver (std::abs (tarjeta.pico - 0.35f) < 0.03f || tarjeta.pico > 0.05f, "connect: y se la sigue oyendo", juce::String (tarjeta.pico.load(), 3));
@@ -389,4 +458,124 @@ int pruebasConexion (const juce::File& capturas)
     dir.deleteRecursively();
     std::printf (fallos ? "\n%d fallos\n" : "\nTodo bien\n", fallos);
     return fallos;
+}
+
+//==============================================================================
+// «TxStudioUiTests conexionreal <plugin.vst3>» (0.57): Studio con el Connect de verdad, y personas de verdad (navegadores) al otro lado.
+// Lo lleva pruebas\probar.ps1 -Caso studio, de TxSound Connect, por la entrada: una orden por linea y una respuesta que empieza por «> ».
+// El plugin es el de pruebas: solo en este PC, sin tunel y sin la configuracion del usuario.
+#include <deque>
+#include <iostream>
+#include <mutex>
+#include <sstream>
+#include <thread>
+
+int conexionDeVerdad (const juce::File& plugin)
+{
+    const char* app = "TxSound Studio Pruebas Conexion Real";
+    ajustesSinTarjeta (app);
+    Tarjeta::velocidad = 1.0;
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("txstudio-conexion-real-" + juce::Uuid().toString());
+    dir.createDirectory();
+
+    static std::mutex m;
+    static std::deque<std::string> ordenes;
+    std::thread ([] { for (std::string l; std::getline (std::cin, l);) { std::lock_guard<std::mutex> g (m); ordenes.push_back (l); }
+                      std::lock_guard<std::mutex> g (m); ordenes.push_back ("fin"); }).detach();
+
+    {
+        StudioEngine studio (app);
+        auto& engine = studio.getEngine();
+        auto& c = *ConnectStation::current();
+        studio.setSessionsFolder (dir);
+        Tarjeta tarjeta (engine);
+        juce::ApplicationCommandManager commands;
+        MainComponent main (studio, commands);
+        main.setBounds (0, 0, 1400, 860);
+        auto& pm = engine.getPluginManager();
+        juce::OwnedArray<juce::PluginDescription> hay;
+        for (auto f : pm.pluginFormatManager.getFormats())
+            if (f->getName() == "VST3") pm.knownPluginList.scanAndAddFile (plugin.getFullPathName(), false, hay, *f);
+
+        const auto tono = escribir (dir.getChildFile ("programa.wav"), 60.0, [] (double t) { return 0.1f * (float) std::sin (juce::MathConstants<double>::twoPi * 440.0 * t); });
+        juce::File sesiones[2];
+        for (int i = 0; i < 2; ++i)
+        {
+            const juce::String n = i == 0 ? "Uno" : "Dos";
+            sesiones[i] = dir.getChildFile (n).getChildFile (n + ".txstudio");
+            sesiones[i].getParentDirectory().createDirectory();
+            auto e = te::createEmptyEdit (engine, sesiones[i]);
+            for (auto t : te::getAudioTracks (*e)) e->deleteTrack (t);
+            auto p = TrackHelpers::addAudioTrack (*e, false, "Totales");
+            p->insertWaveClip ("Programa", tono, { { seg (0.0), seg (60.0) }, {} }, false);
+            TrackHelpers::addAudioTrack (*e, false, juce::String::fromUTF8 ("Locución"));
+            te::EditFileOperations (*e).save (false, true, false);
+        }
+        auto voz = [&] { for (auto t : te::getAudioTracks (*studio.getEdit())) if (ConnectStation::hasVoice (*t)) return t; return (te::AudioTrack*) nullptr; };
+        // Nivel en dB de cada tono (programa, Locucion, Direccion, Direccion 2), en el segundo del medio
+        auto tonos = [] (const juce::AudioBuffer<float>& b)
+        {
+            juce::String r;
+            const int n = juce::jmin (48000, b.getNumSamples()), i0 = (b.getNumSamples() - n) / 2;
+            for (double hz : { 440.0, 700.0, 1000.0, 1300.0 })
+            {
+                double s = 0, k = 0;
+                for (int i = 0; i < n; ++i)
+                {
+                    const double a = juce::MathConstants<double>::twoPi * hz * i / 48000.0, w = 0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * i / n);
+                    s += w * b.getSample (0, i0 + i) * std::sin (a);
+                    k += w * b.getSample (0, i0 + i) * std::cos (a);
+                }
+                r << juce::String (juce::Decibels::gainToDecibels (n > 0 ? 4.0 * std::sqrt (s * s + k * k) / n : 0.0, -200.0), 1) << " ";
+            }
+            return r.trim();
+        };
+
+        for (bool fin = false; ! fin;)
+        {
+            esperar (10);
+            std::string l;
+            { std::lock_guard<std::mutex> g (m); if (! ordenes.empty()) { l = ordenes.front(); ordenes.pop_front(); } }
+            if (l.empty()) continue;
+            std::istringstream is (l);
+            std::string o;
+            is >> o;
+            juce::String r = "ok";
+            auto e = studio.getEdit();
+
+            if (o == "abrir")           { r = c.open(); if (! tarjeta.isThreadRunning()) tarjeta.startThread(); }
+            else if (o == "sesion")     { int n = 0; is >> n; r = studio.openSession (sesiones[n]).wasOk() ? "ok" : "fallo"; esperar (200); if (auto t = voz()) TrackHelpers::setArmed (*t, true); }
+            else if (o == "cerrar")     studio.closeSession();
+            else if (o == "play")       { e->getTransport().setPosition (seg (0.0)); e->getTransport().play (false); }
+            else if (o == "stop")       { e->getTransport().stop (false, false); esperar (300); }
+            else if (o == "graba")      { e->getTransport().setPosition (seg (1.0)); e->getTransport().record (false); esperar (400); r = e->getTransport().isRecording() ? "ok" : "fallo"; }
+            else if (o == "modo")       { int n = 0; float db = 0; is >> n >> db; auto s = c.getSettings(); s.toTalent = (ConnectStation::Direction) n; s.toTalentDb = db; c.setSettings (s); }
+            else if (o == "toma")       // lo ultimo grabado en la pista de su voz
+            {
+                r = "nada";
+                if (auto t = voz(); t != nullptr && ! t->getClips().isEmpty())
+                    if (auto w = dynamic_cast<te::WaveAudioClip*> (t->getClips().getLast()))
+                        if (std::unique_ptr<juce::AudioFormatReader> x (te::AudioFileUtils::createReaderFor (engine, w->getAudioFile().getFile())); x != nullptr)
+                        {
+                            juce::AudioBuffer<float> b (1, (int) x->lengthInSamples);
+                            x->read (&b, 0, b.getNumSamples(), 0, true, false);
+                            r = tonos (b);
+                        }
+            }
+            else if (o == "borratoma")  { if (auto t = voz()) while (! t->getClips().isEmpty()) t->getClips().getLast()->removeFromParent(); }
+            else if (o == "exporta")    r = tonos (mezcla (*e, dir.getChildFile ("mezcla.wav"), 0.0, 3.0));
+            else if (o == "fin")        fin = true;
+
+            if (! fin) std::cout << "> " << r << std::endl;
+        }
+
+        c.close();
+        tarjeta.stopThread (2000);
+        studio.closeSession();
+        engine.getPropertyStorage().getPropertiesFile().clear();
+    }
+
+    dir.deleteRecursively();
+    std::cout << "> cerrado" << std::endl;
+    return 0;
 }
