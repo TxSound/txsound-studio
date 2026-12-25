@@ -35,6 +35,9 @@ public:
 
     te::PluginList& getPlugins()                { return plugins; }
 
+    /** Pone, quita o cambia lo que trae a la escucha las pistas de referencia que haya (Reference.h). */
+    void updateReferences();
+
     /** Retraso que anaden los inserts activos, en segundos. */
     double getLatency();
 

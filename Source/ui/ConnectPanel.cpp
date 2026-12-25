@@ -1,3 +1,4 @@
+#include "engine/Reference.h"
 #include "ConnectPanel.h"
 #include "WindowOwner.h"
 #include "engine/Routing.h"
@@ -382,7 +383,7 @@ void ConnectPanel::fillTracks()
 
     if (e != nullptr && s != nullptr)
         for (auto t : te::getAudioTracks (*e))
-            if (! TrackHelpers::isInstrumentTrack (*t) && Routing::isSourceTrack (*t))
+            if (! TrackHelpers::isInstrumentTrack (*t) && Routing::isSourceTrack (*t) && ! Reference::is (*t))
             {
                 ids.push_back (t->itemID);
                 names.add (t->getName());

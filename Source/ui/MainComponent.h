@@ -49,6 +49,9 @@ public:
 
     // ApplicationCommandTarget
     juce::ApplicationCommandTarget* getNextCommandTarget() override     { return nullptr; }
+    /** Una referencia nueva con ese archivo, al principio de la sesion. Devuelve el problema, si lo hay. */
+    juce::String addReference (int slot, const juce::File&);
+    void chooseReference (int slot);
     void getAllCommands (juce::Array<juce::CommandID>&) override;
     void getCommandInfo (juce::CommandID, juce::ApplicationCommandInfo&) override;
     bool perform (const InvocationInfo&) override;

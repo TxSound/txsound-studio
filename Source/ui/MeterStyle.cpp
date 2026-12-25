@@ -1,3 +1,4 @@
+#include "engine/Reference.h"
 #include "MeterStyle.h"
 #include "Dialogs.h"
 #include "LevelMeter.h"
@@ -370,7 +371,7 @@ void fit (AppContext& ctx, const std::vector<Channel>& channels)
     std::vector<TrackGain::Item> items;
 
     for (auto& c : channels)
-        if (const auto l = look (c); c.edit == e && l.target)
+        if (const auto l = look (c); c.edit == e && l.target && (c.track == nullptr || ! Reference::is (*c.track)))
             items.push_back ({ c.track, l.unit->kind, *l.target });
 
     if (e == nullptr || items.empty())

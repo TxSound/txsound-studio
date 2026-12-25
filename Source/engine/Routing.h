@@ -78,7 +78,7 @@ te::AudioTrack* sendDestination (te::AuxSendPlugin&);
 
 struct Output
 {
-    enum class Type { master, group, device, keyOnly };     // keyOnly: no suena, solo hace de llave (FX y grupos)
+    enum class Type { master, group, device, keyOnly, reference };     // keyOnly: no suena, solo hace de llave (FX y grupos)
     Type type = Type::master;
     juce::String id;        // grupo: itemID; salida: ID del dispositivo
     juce::String label;

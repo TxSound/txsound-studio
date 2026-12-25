@@ -1,3 +1,4 @@
+#include "Reference.h"
 #include "StudioEngine.h"
 #include "EngineTexts.h"
 #include "InputMonitor.h"
@@ -144,6 +145,9 @@ namespace
         bool interpolateAutomation() override                            { return false; }
         bool areClipSlotsEnabled() override                              { return false; }
 
+        // El de Tracktion para el master y la escucha es 4, y ahi cuentan los internos: no dejaba llenar los cinco huecos
+        te::EditLimits getEditLimits() override                          { te::EditLimits l; l.maxNumMasterPlugins = 16; return l; }
+
         // En Sustituir, lo que habia en la pista no se oye mientras se graba encima
         bool muteTrackContentsWhilstRecording() override                 { return Recorder::shouldMuteWhileRecording(); }
 
@@ -186,6 +190,7 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
     engine->getPluginManager().createBuiltInType<MeterTapPlugin>();
     engine->getPluginManager().createBuiltInType<MonitorControlPlugin>();
     engine->getPluginManager().createBuiltInType<ConnectSendPlugin>();
+    engine->getPluginManager().createBuiltInType<ReferencePlugin>();
     Monitor::install();
     Monitor::load (*engine);
     engine->getPluginManager().createBuiltInType<ClipGainPlugin>();

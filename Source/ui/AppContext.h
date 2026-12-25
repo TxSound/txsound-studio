@@ -24,6 +24,9 @@ struct AppContext
     std::function<juce::Array<te::AudioTrack*>()> selectedTracks = {};
     std::function<void (te::AudioTrack&, juce::ModifierKeys)> pickTrack = {};
 
+    /** Elige un archivo y lo pone en una pista de referencia nueva (0, 1 o 2). La pone la ventana principal. */
+    std::function<void (int)> chooseReference = {};
+
     te::Edit* edit() const                  { return studio.getEdit(); }
     te::SelectionManager& selection() const { return studio.getSelectionManager(); }
 };

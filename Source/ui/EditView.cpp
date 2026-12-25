@@ -1,3 +1,4 @@
+#include "engine/Reference.h"
 #include "EditView.h"
 #include "Notice.h"
 #include "TrackList.h"
@@ -433,6 +434,8 @@ public:
 
         if (Routing::isKeyOnly (t))
             format.setText (T ("LLAVE · NO SUENA"), juce::dontSendNotification);
+        else if (Reference::is (t))
+            format.setText (T ("REFERENCIA ") + Reference::letter (Reference::slotOf (t)) + T (" · SOLO ESCUCHA"), juce::dontSendNotification);
         else switch (Routing::kind (t))
         {
             case Routing::Kind::fx:          format.setText (T ("FX · ESTÉREO"), juce::dontSendNotification); break;
@@ -511,6 +514,10 @@ public:
                     Automation::pressMute (*t);
             timerCallback();
         };
+
+        if (Reference::is (t))          // ni se graba ni entra en el solo: se elige en el Control Room
+            for (juce::Component* b : std::initializer_list<juce::Component*> { &arm, &solo, &mute, monitor.get() })
+                if (b != nullptr) b->setVisible (false);
 
         startTimerHz (10);
         timerCallback();
@@ -2819,7 +2826,7 @@ void EditView::rebuildIfNeeded()
         newTracks = Folders::visibleTracks (*e);
 
         for (auto t : newTracks)
-            sig << t->itemID.toString() << (Folders::isFolder (*t) ? (Folders::isCollapsed (*t) ? "+" : "-") : "") << Folders::depth (*t)
+            sig << t->itemID.toString() << (Folders::isFolder (*t) ? (Folders::isCollapsed (*t) ? "+" : "-") : "") << Folders::depth (*t) << (Reference::is (*t) ? "r" : "")
                 << Automation::lanes (*t).joinIntoString ("|") << ";";
     }
 

@@ -1,3 +1,4 @@
+#include "engine/Reference.h"
 #include "MainComponent.h"
 #include "Notice.h"
 #include "PluginHosting.h"
@@ -38,6 +39,7 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
         else if (m.isCtrlDown())    editView.toggleTrackSelection (t);
         else                        editView.selectTrack (&t);
     };
+    ctx.chooseReference = [this] (int slot) { chooseReference (slot); };
     addChildComponent (editView);
     addChildComponent (mixerView);
     addAndMakeVisible (helpBar);
@@ -920,6 +922,39 @@ void MainComponent::addTrack (bool stereo)
 }
 
 //==============================================================================
+void MainComponent::chooseReference (int slot)
+{
+    auto chooser = std::make_shared<juce::FileChooser> (T ("Elige el audio de referencia"), juce::File::getSpecialLocation (juce::File::userDocumentsDirectory), "*.wav;*.aif;*.aiff;*.mp3;*.flac;*.ogg;*.m4a");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [sp = juce::Component::SafePointer<MainComponent> (this), e = studio.getEdit(), slot, chooser] (const juce::FileChooser& fc)
+                          {
+                              if (sp != nullptr && e != nullptr && sp->studio.getEdit() == e && fc.getResult().existsAsFile())
+                                  if (const auto problem = sp->addReference (slot, fc.getResult()); problem.isNotEmpty())
+                                      txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Pista de referencia"), problem);
+                          });
+}
+
+juce::String MainComponent::addReference (int slot, const juce::File& file)
+{
+    auto e = studio.getEdit();
+    if (e == nullptr) return T ("Abre antes una sesión.");
+    if (slot < 0) slot = Reference::firstFree (*e);
+    if (slot < 0) return T ("Ya están las tres: A, B y C. Quita una antes.");
+
+    MediaPiece piece;
+    piece.file = file;
+    piece.out = 1.0e6;          // entero
+    e->getUndoManager().beginNewTransaction ("Pista de referencia");
+    auto t = Reference::find (*e, slot);
+    const bool fresh = t == nullptr;
+    if (fresh) t = Reference::add (*e, slot);
+    if (t == nullptr) return T ("No se puede crear la pista.");
+
+    const auto problem = editView.placeMedia (piece, t, 0.0);
+    if (problem.isNotEmpty() && fresh) e->deleteTrack (t);
+    return problem;
+}
+
 void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
 {
     c.addArray ({ Cmd::newSession, Cmd::openSession, Cmd::saveSession, Cmd::closeSession, Cmd::exportMix,
@@ -944,7 +979,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo, Cmd::importAaf, Cmd::talkback, Cmd::videoToConnect, Cmd::videoTrack,
                   Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd,
                   Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows, Cmd::guide, Cmd::channelEditor,
-                  Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::newFromFolder, Cmd::saveTemplate, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect, Cmd::offlineProcess, Cmd::pluginBrowser, Cmd::mediaBrowser, Cmd::textTrack, Cmd::textWindow });
+                  Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::newFromFolder, Cmd::saveTemplate, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect, Cmd::offlineProcess, Cmd::pluginBrowser, Cmd::mediaBrowser, Cmd::textTrack, Cmd::textWindow, Cmd::addReferenceTrack });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -969,6 +1004,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::textTrack:       set (T ("Pista de textos"), "Ventana");
             if (auto e = studio.getEdit()) info.setTicked (Texts::isTrackShown (*e));
             break;
+        case Cmd::addReferenceTrack: set (T ("Nueva pista de referencia…"), "Pista"); info.setActive (hasEdit && Reference::firstFree (*studio.getEdit()) >= 0); break;
         case Cmd::textWindow:      set (T ("Textos, guion y transcripción"), "Ventana"); info.setTicked (textWindow != nullptr); break;
         case Cmd::mediaBrowser:    set (T ("Navegador de medios"), "Ventana"); info.setTicked (mediaWindow != nullptr); break;
         case Cmd::pluginBrowser:   set (T ("Navegador de plugins"), "Ventana"); info.setTicked (browserWindow != nullptr); break;
@@ -1310,6 +1346,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::removePlugins:    editView.removePlugins(); break;
         case Cmd::inputMonitor:     editView.toggleInputMonitor(); break;
         case Cmd::textTrack:        Texts::showTrack (*e, ! Texts::isTrackShown (*e)); break;
+        case Cmd::addReferenceTrack: ctx.chooseReference (-1); break;
         case Cmd::textWindow:       showTexts (textWindow == nullptr); break;
         case Cmd::mediaBrowser:     showMedia (mediaWindow == nullptr); break;
         case Cmd::pluginBrowser:    showBrowser (browserWindow == nullptr); break;
@@ -1429,7 +1466,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::addTracks);
             m.addSeparator();
             add (Cmd::addMonoTrack); add (Cmd::addStereoTrack); add (Cmd::addInstrumentTrack);
-            add (Cmd::addFxTrack); add (Cmd::addGroupTrack); add (Cmd::addFolderTrack);
+            add (Cmd::addFxTrack); add (Cmd::addGroupTrack); add (Cmd::addFolderTrack); add (Cmd::addReferenceTrack);
             m.addSeparator();
             add (Cmd::trackList); add (Cmd::hideTracks); add (Cmd::showAllTracks);
             m.addSeparator();

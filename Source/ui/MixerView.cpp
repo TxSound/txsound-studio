@@ -1,3 +1,5 @@
+#include "engine/Reference.h"
+#include "ReferenceSelector.h"
 #include "MixerView.h"
 #include "Notice.h"
 #include "PluginCatalog.h"
@@ -493,6 +495,9 @@ namespace
                     if (options[i].type == Routing::Output::Type::keyOnly)
                         addSectionHeading (T ("Llave"));
 
+                    if (options[i].type == Routing::Output::Type::reference && options[i - 1].type != Routing::Output::Type::reference)
+                        addSectionHeading (T ("Referencia (solo escucha)"));
+
                     addItem (T ("→ ") + options[i].label + (options[i].loop ? T ("   (bucle)") : juce::String()), i + 1);
                 }
             }
@@ -746,6 +751,16 @@ public:
         }
 
 
+        if (Reference::is (*track))         // ni entrada, ni envios, ni solo: solo llega a la escucha
+        {
+            for (juce::Component* b : std::initializer_list<juce::Component*> { &input, &arm, &solo, &mute, monitor.get() })
+                if (b != nullptr) b->setVisible (false);
+            for (auto s : sends) s->setVisible (false);
+            routeInfo.setText (T ("solo escucha"), juce::dontSendNotification);
+            routeInfo.setVisible (true);
+            HelpCatalog::tag (routeInfo, "track.reference");
+        }
+
         addAndMakeVisible (name);
         name.setJustificationType (juce::Justification::centred);
         name.setFont (juce::FontOptions (12.0f, juce::Font::bold));
@@ -957,8 +972,9 @@ private:
         if (fastTick++ % 3 != 0)
             return;
 
-        const auto l = MeterStyle::look (channel());
+        auto l = MeterStyle::look (channel());
         detector.setOwnKind (l.own ? std::optional (l.unit->kind) : std::nullopt);
+        if (Reference::is (*track)) l.target.reset();       // se iguala con la mezcla, no con un objetivo
         if (updateFit (fitButton, gainLabel, l, TrackGain::get (track->pluginList))) resized();
 
         if (const bool on = ctx.selectedTracks != nullptr && ctx.selectedTracks().size() > 1 && ctx.selectedTracks().contains (track.get()); on != chosen)
@@ -1451,6 +1467,7 @@ public:
 
         addAndMakeVisible (buttons);
         addAndMakeVisible (outBox);
+        addAndMakeVisible (references);
 
         for (auto* l : { &title, &dbLabel, &latency })
         {
@@ -1481,6 +1498,8 @@ public:
         title.setBounds (r.removeFromBottom (22));
         r.removeFromBottom (4);
         buttons.setBounds (r.removeFromBottom (22));
+        r.removeFromBottom (4);
+        references.setBounds (r.removeFromBottom (ReferenceSelector::height));
         r.removeFromBottom (4);
         outBox.setBounds (r.removeFromBottom (22));
         r.removeFromBottom (4);
@@ -1532,6 +1551,7 @@ private:
     LevelMeter meter;
     MonitorButtons buttons { ctx };
     HardwareOutputBox outBox { ctx, true };
+    ReferenceSelector references { ctx };
     juce::Label title, dbLabel, latency;
 };
 
@@ -1669,7 +1689,7 @@ void MixerView::rebuildIfNeeded()
 
     if (e != nullptr)
         for (auto t : Folders::visibleTracks (*e))      // las carpetas plegadas ocultan su contenido
-            sig << t->itemID.toString() << ";";
+            sig << t->itemID.toString() << (Reference::is (*t) ? "r" : "") << ";";
 
     if (sig == signature)
         return;

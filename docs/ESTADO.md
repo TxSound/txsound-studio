@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 25 dic 2026 · Versión en curso: **0.59.0** (rama `e1-medidores-por-pista`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 25 dic 2026 · Versión en curso: **0.60.0** (rama `e2-pistas-de-referencia`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -46,6 +46,12 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - Al acabar, un resumen dice qué ha entrado, qué hay que revisar y qué no va en la línea de tiempo (documentos, archivos dañados y otros). Queda entero en «Resumen de la importación.txt».
   - Si no viene ningún AAF, los audios se reparten como antes, por su carpeta y su timecode.
   - Probar con zips de trabajo reales: que cada vídeo quede con su AAF y que el resumen cuadre con lo que traía el zip.
+- **0.60.0, pistas de referencia** (rama `e2-pistas-de-referencia`). Hasta tres, A, B y C. Pista > Nueva pista de referencia, o clic en una letra sin usar del Control Room, y se elige el archivo: entra entero, al principio de la sesión. También vale dar a una pista de audio la salida «Referencia A».
+  - **Selector Mezcla / A / B / C** en el Control Room, con un fundido de 30 ms y en el mismo punto de la sesión. Otro clic en la misma letra vuelve a la mezcla. Al abrir una sesión se oye siempre la mezcla.
+  - **Igualar:** la primera vez mide enteras la mezcla y la referencia, y pone esta con los mismos LUFS. Una floja no se sube más allá de 0 dBFS, y se ve «(tope)». Si cambia mucho la mezcla: clic derecho en la letra > Medir otra vez. No se vuelve a medir sola.
+  - Llega a la escucha detrás de lo que se envía por Connect y antes de la corrección de sala. No pasa por el master, no alarga la exportación ni se puede exportar, no admite envíos ni se arma.
+  - **Arreglado de paso:** el Control Room enseñaba cinco huecos, pero solo cabían dos plugins; en el master pasaba algo parecido. El límite era de Tracktion y contaba los internos.
+  - Probar: con altavoces, que al cambiar no se note ningún clic, y con una sesión larga, cuánto tarda en medir. Ojo: en una versión anterior, una referencia se abriría como pista normal y sonaría en el master.
 - **0.59.0, medidores por canal** (rama `e1-medidores-por-pista`). Clic derecho en el medidor de una pista, un grupo o el master: su unidad, su objetivo y tres preajustes (Percusión, pico -10 dBFS; Instrumentos, RMS -18 dBFS; Master, LUFS con el objetivo de la sesión). Una raya marca el objetivo y el color cambia al llegar. Se guarda en la sesión y en la plantilla. Con varias pistas elegidas vale para todas; ahora se eligen también en el mezclador, con clic y Ctrl + clic en su nombre.
   - **Ajustar al objetivo:** botón que solo sale en los canales con objetivo. Mide la pista entera como suena y mueve su ganancia de entrada, que va antes de los plugins. El fader no se toca y un Ctrl+Z lo quita. Con compresores vuelve a medir hasta llegar; si un limitador no deja, lo dice. Pico y PPM: el valor más alto. RMS, K y VU: la media sin los silencios. LUFS: la integrada.
   - La ganancia de entrada es un plugin interno (`engine/TrackGain`) que solo existe donde se usa: las sesiones de antes no llevan ninguno.

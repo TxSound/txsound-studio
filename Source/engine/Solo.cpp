@@ -1,5 +1,6 @@
 #include "Solo.h"
 #include "Routing.h"
+#include "Reference.h"
 #include "Sidechain.h"
 #include <set>
 
@@ -8,6 +9,7 @@ namespace txs::Solo
 
 static const juce::Identifier txSoloSafe ("txSoloSafe");
 static const juce::Identifier txKeyOnly ("txKeyOnly");      // Routing: bus "solo llave"
+static const juce::Identifier txReference ("txReference");  // Reference: su salida es la escucha
 
 namespace
 {
@@ -141,6 +143,14 @@ void install()
         if (at == nullptr)
             return;
 
+        // Una referencia no suena en la mezcla nunca: llega a la escucha por su lado
+        if (Reference::is (*at))
+        {
+            audible = Reference::isMeasuring();
+            silently = true;
+            return;
+        }
+
         // Bus "solo llave": se procesa siempre (su llave tiene que llegar) y no suena; puesto en solo, se oye
         if (Routing::isKeyOnly (*at) && ! (anySolo && at->isSolo (false) && ! at->isMuted (true)))
         {
@@ -245,7 +255,7 @@ static bool matters (const juce::ValueTree& v)
 
 void Watcher::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& id)
 {
-    if (v.hasType (te::IDs::TRACK) ? id == txSoloSafe || id == txKeyOnly
+    if (v.hasType (te::IDs::TRACK) ? id == txSoloSafe || id == txKeyOnly || id == txReference
                                    : id == te::IDs::sidechainSourceID ? true
                                    : v.hasType (te::IDs::PLUGIN) ? matters (v) && (id == te::IDs::busNum || id == te::IDs::volume)
                                                                  : matters (v))
@@ -258,6 +268,7 @@ void Watcher::valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree& c, int) 
 void Watcher::handleAsyncUpdate()
 {
     refresh (edit);     // sin solo es barato, y hace falta al deshacer un "solo llave"
+    Reference::refresh (edit);
 }
 
 } // namespace txs::Solo

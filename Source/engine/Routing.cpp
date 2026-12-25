@@ -1,3 +1,4 @@
+#include "Reference.h"
 #include "Routing.h"
 #include "Monitor.h"
 #include "Sidechain.h"
@@ -222,7 +223,7 @@ te::AuxSendPlugin* addSend (te::AudioTrack& source, te::AudioTrack& fxTrack)
 {
     const int bus = fxBus (fxTrack);
 
-    if (bus < 0 || getSends (source).size() >= maxSends || createsLoop (source, fxTrack))
+    if (bus < 0 || Reference::is (source) || getSends (source).size() >= maxSends || createsLoop (source, fxTrack))
         return nullptr;
 
     auto& edit = source.edit;
@@ -342,6 +343,9 @@ Output currentOutput (te::AudioTrack& t)
     if (isKeyOnly (t))
         return { Output::Type::keyOnly, {}, "Solo llave" };
 
+    if (const int s = Reference::slotOf (t); s >= 0)
+        return { Output::Type::reference, juce::String (s), "Referencia " + Reference::letter (s) };
+
     if (auto dest = out.getDestinationTrack())
     {
         o.type = Output::Type::group;
@@ -384,6 +388,10 @@ juce::Array<Output> outputsFor (te::AudioTrack& t)
 
     if (! isSourceTrack (t))
         r.add ({ Output::Type::keyOnly, {}, "Solo llave" });
+    else if (! TrackHelpers::isInstrumentTrack (t))
+        for (int i = 0; i < Reference::slots; ++i)
+            if (auto other = Reference::find (t.edit, i); other == nullptr || other == &t)
+                r.add ({ Output::Type::reference, juce::String (i), "Referencia " + Reference::letter (i) });
 
     return r;
 }
@@ -406,6 +414,19 @@ bool setOutput (te::AudioTrack& t, const Output& o)
     if (o.type == Output::Type::keyOnly && isSourceTrack (t))
         return false;
 
+    if (o.type == Output::Type::reference)
+    {
+        const bool was = Reference::is (t);
+        if (was) Reference::set (t, -1);
+        return Reference::set (t, o.id.getIntValue());
+    }
+
+    if (Reference::is (t))              // deja de serlo al darle otra salida; no al meterla en una carpeta
+    {
+        if (o.type == Output::Type::group) return false;
+        Reference::set (t, -1);
+    }
+
     if (! setOutputTo (t, o))
         return false;
 
@@ -420,6 +441,7 @@ static bool setOutputTo (te::AudioTrack& t, const Output& o)
     switch (o.type)
     {
         case Output::Type::master:
+        case Output::Type::reference:
         case Output::Type::keyOnly:     // sigue en el grafo, por el master, para que su llave llegue; no suena (Solo.cpp)
             out.setOutputToDefaultDevice (false);
             return true;

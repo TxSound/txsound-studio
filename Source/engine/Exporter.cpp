@@ -1,3 +1,4 @@
+#include "Reference.h"
 #include "Exporter.h"
 #include "Markers.h"
 #include "MeterTapPlugin.h"
@@ -482,7 +483,9 @@ void FinishJob::measureFile (const juce::File& file, float& lufs, float& truePea
 double contentEnd (te::Edit& e)
 {
     double end = 0.0;
-    for (auto t : te::getAudioTracks (e)) end = juce::jmax (end, t->getLength().inSeconds());
+    for (auto t : te::getAudioTracks (e))
+        if (! Reference::is (*t))           // una referencia mas larga no alarga la mezcla
+            end = juce::jmax (end, t->getLength().inSeconds());
     return end;
 }
 
@@ -494,7 +497,7 @@ juce::Array<te::AudioTrack*> tracksOf (te::Edit& e, const Job& j, juce::StringAr
     juce::Array<te::AudioTrack*> r;
 
     for (auto t : te::getAudioTracks (e))       // en el orden de la sesion
-        if (j.tracks.contains (t->itemID))
+        if (j.tracks.contains (t->itemID) && ! Reference::is (*t))
         {
             if (! Routing::isSourceTrack (*t) || ! t->getClips().isEmpty())     r.add (t);
             else if (empty != nullptr)                                          empty->add (t->getName());
@@ -654,7 +657,7 @@ juce::Array<te::AudioTrack*> stems (te::Edit& e)
     juce::Array<te::AudioTrack*> r;
 
     for (auto t : te::getAudioTracks (e))
-        if (const auto o = Routing::currentOutput (*t).type; o != Routing::Output::Type::group && o != Routing::Output::Type::keyOnly)
+        if (const auto o = Routing::currentOutput (*t).type; o != Routing::Output::Type::group && o != Routing::Output::Type::keyOnly && o != Routing::Output::Type::reference)
             r.add (t);
 
     return r;
@@ -841,11 +844,8 @@ Heard listen (te::Edit& edit, const juce::String& title, double rate, const std:
 {
     const double end = contentEnd (edit);
 
-    if (end <= 0.0)
-        return Heard::all;
-
     // Lo que ocupan las pistas pedidas. Un grupo, una FX o el master suenan con las demas: la sesion entera
-    double from = end, to = 0.0;
+    double from = std::numeric_limits<double>::max(), to = 0.0;
 
     for (auto t : te::getAudioTracks (edit))
         if (tracks.count (t->itemID) > 0)

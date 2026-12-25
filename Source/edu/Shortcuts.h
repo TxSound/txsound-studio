@@ -75,8 +75,9 @@ namespace Cmd
         mediaBrowser,
         textTrack,
         textWindow,
+        addReferenceTrack,
 
-        lastCommand = textWindow                      // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        lastCommand = addReferenceTrack               // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

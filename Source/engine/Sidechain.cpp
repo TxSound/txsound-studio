@@ -1,5 +1,6 @@
 #include "Sidechain.h"
 #include "Routing.h"
+#include "Reference.h"
 
 namespace txs::Sidechain
 {
@@ -128,7 +129,7 @@ juce::Array<te::AudioTrack*> keyBusCandidates (te::Plugin& p)
         return r;
 
     for (auto t : te::getAudioTracks (p.edit))
-        if (t != owner && ! Routing::isKeyOnly (*t) && ! Routing::reaches (*owner, *t))
+        if (t != owner && ! Reference::is (*t) && ! Routing::isKeyOnly (*t) && ! Routing::reaches (*owner, *t))
             r.add (t);
 
     return r;

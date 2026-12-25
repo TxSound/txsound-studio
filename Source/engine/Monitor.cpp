@@ -1,6 +1,7 @@
 #include "Monitor.h"
 #include "MeterDetector.h"
 #include "ConnectStation.h"
+#include "Reference.h"
 #include "ui/Text.h"
 
 using tx::T;
@@ -26,7 +27,7 @@ namespace
     bool isInternal (const juce::ValueTree& v)
     {
         const auto type = v[te::IDs::type].toString();
-        return type == MonitorControlPlugin::xmlTypeName || type == ConnectSendPlugin::xmlTypeName;
+        return type == MonitorControlPlugin::xmlTypeName || type == ConnectSendPlugin::xmlTypeName || type == ReferencePlugin::xmlTypeName;
     }
 
     float targetGain()
@@ -105,7 +106,47 @@ Monitor::Monitor (te::Edit& e) : edit (e), state (te::IDs::MASTERPLUGINS), plugi
 
     state.addListener (this);
     instances()[&edit] = this;
+    Reference::listen (edit, -1);
+    Reference::refresh (edit);
     edit.restartPlayback();
+}
+
+void Monitor::updateReferences()
+{
+    // Detras de lo que va a Connect y delante de los inserts: A, B y C, las que haya
+    int at = 1;
+
+    for (int i = 0; i < Reference::slots; ++i)
+    {
+        auto t = Reference::find (edit, i);
+        auto old = state.getChildWithProperty ("txRefSlot", i);
+
+        if (t != nullptr && old.isValid() && te::EditItemID::fromProperty (old, te::IDs::sidechainSourceID) == t->itemID)
+        {
+            ++at;
+            continue;
+        }
+
+        if (old.isValid())  state.removeChild (old, nullptr);
+        if (t == nullptr)   continue;
+
+        juce::ValueTree v (te::IDs::PLUGIN), wires (te::IDs::SIDECHAINCONNECTIONS);
+        v.setProperty (te::IDs::type, ReferencePlugin::xmlTypeName, nullptr);
+        v.setProperty ("txRefSlot", i, nullptr);
+        v.setProperty (te::IDs::sidechainSourceID, t->itemID, nullptr);
+        te::EditItemID::readOrCreateNewID (edit, v);
+
+        for (int c = 0; c < 4; ++c)         // 0 y 1: la mezcla; 2 y 3: la referencia
+        {
+            juce::ValueTree w (te::IDs::SIDECHAINCONNECTION);
+            w.setProperty (te::IDs::srcChan, c, nullptr);
+            w.setProperty (te::IDs::dstChan, c, nullptr);
+            wires.appendChild (w, nullptr);
+        }
+
+        v.appendChild (wires, nullptr);
+        state.addChild (v, at++, nullptr);
+    }
 }
 
 Monitor::~Monitor()
