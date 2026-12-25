@@ -41,7 +41,7 @@
 
 **Perfil privado:** comprobado. Solo aparece porque está tu carpeta en `Documentos\TxSound Studio\Perfiles`. El programa no lleva nada de él, y en un PC sin esa carpeta no sale. Ojo: una sesión repartida con ese perfil sí guarda su nombre.
 
-**Ramas:** Studio, `d1-perfil-privado`, `d3-connect-n1`, `d4-importar-todo`, `d5-memoria` `d6-manual`, `e1-medidores-por-pista`, `e2-pistas-de-referencia` y `e3-cierre`, que las lleva todas. Connect, `mezclas-n1`. Hub, `hub-catalogo-0.1.8`. Channel Strip, `muestra-aspecto`. Nada está en `main`.
+**Ramas:** Studio, `d1-perfil-privado`, `d3-connect-n1`, `d4-importar-todo`, `d5-memoria`, `d6-manual`, `e1-medidores-por-pista`, `e2-pistas-de-referencia` y `e3-cierre`, que las lleva todas. Connect, `mezclas-n1`. Hub, `hub-catalogo-0.1.8`. Channel Strip, `muestra-aspecto`. Nada está en `main`.
 
 ---
 
