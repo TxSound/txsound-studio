@@ -46,7 +46,7 @@ Aprende al guardar la sesión: mira qué clips del reparto están ahora en otra 
 
 Son sesiones normales sin clips, marcadores, vídeo ni automatización: quedan las pistas, sus colores, los plugins con sus ajustes, las salidas, los envíos y el objetivo de sonoridad. Se guardan con Archivo > Guardar como plantilla… y salen en la pantalla de inicio.
 
-«Desde carpeta o zip…» crea una sesión con una plantilla y mete dentro lo que haya en la carpeta: el AAF, con el reparto del perfil; el vídeo, en su pista; y los audios sueltos, en la pista que les toque por su nombre o por cómo suenan. El zip se descomprime en la carpeta de la sesión y no se modifica.
+«Desde carpeta o zip…» crea una sesión con una plantilla y mete dentro todo lo que haya en la carpeta. Los AAF van uno detrás de otro, con el reparto del perfil, un marcador con su nombre y su vídeo. Los audios que ningún AAF usa quedan en pistas propias, en silencio y en color de aviso; si no hay ningún AAF, cada audio va a la pista que le toque por su nombre o por cómo suena. Al terminar, un resumen dice qué ha entrado, dónde y qué revisar. El zip se descomprime en la carpeta de la sesión y no se modifica.
 
 ## Plantillas de exportación
 

@@ -68,7 +68,9 @@ int pruebasMaterial (const juce::File& capturas)
             auto f = capturas.getChildFile (n);
             f.deleteFile();
             juce::FileOutputStream s (f);
-            juce::PNGImageFormat().writeImageToStream (que.createComponentSnapshot (que.getLocalBounds()), s);
+            juce::Image i (juce::Image::RGB, que.getWidth(), que.getHeight(), true, juce::SoftwareImageType());
+            { juce::Graphics g (i); g.fillAll (juce::Colour (0xff1b1e23)); g.drawImageAt (que.createComponentSnapshot (que.getLocalBounds()), 0, 0); }
+            juce::PNGImageFormat().writeImageToStream (i, s);
         };
         auto pista = [&] (const char* n) { for (auto t : te::getAudioTracks (*studio.getEdit())) if (t->getName() == u (n)) return t; return (te::AudioTrack*) nullptr; };
 
