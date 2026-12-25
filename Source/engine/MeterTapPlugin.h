@@ -55,6 +55,7 @@ public:
     /** Pico (dBFS) desde la ultima lectura. */
     float getAndResetPeak (int channel);
     float getReading (int channel) const    { return detector.get (channel); }     // segun la unidad de los medidores
+    void setMeterKind (std::optional<MeterDetector::Kind> k)    { detector.setOwnKind (k); }
     float getMomentary() const          { return loudness.getMomentary(); }
     float getShortTerm() const          { return loudness.getShortTerm(); }
     float getIntegrated() const         { return loudness.getIntegrated(); }

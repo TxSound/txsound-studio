@@ -11,6 +11,7 @@
 #include "engine/TrackHelpers.h"
 #include "engine/MeterTapPlugin.h"
 #include "engine/Monitor.h"
+#include "engine/TrackGain.h"
 #include "MonitorControls.h"
 #include "engine/PluginShelf.h"
 #include "engine/Templates.h"
@@ -598,6 +599,34 @@ void MixerView::showPluginMenu (AppContext& ctx, juce::Component& target, te::Pl
 //==============================================================================
 //  Tira de canal
 //==============================================================================
+/** «Ajustar al objetivo» y la ganancia de entrada: solo se ven en los canales que los usan. */
+static void setUp (juce::TextButton& b, std::function<void()> f)
+{
+    b.setButtonText (T ("Ajustar al objetivo"));
+    b.setWantsKeyboardFocus (false);
+    b.onClick = std::move (f);
+    HelpCatalog::tag (b, "mix.fit");
+}
+
+static void setUp (juce::Label& l)
+{
+    l.setJustificationType (juce::Justification::centred);
+    l.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+    l.setColour (juce::Label::textColourId, txui::accent);
+    HelpCatalog::tag (l, "mix.inputGain");
+}
+
+/** true: algo aparece o desaparece, y hay que recolocar. */
+static bool updateFit (juce::TextButton& b, juce::Label& g, const MeterStyle::Look& l, float gain)
+{
+    const bool aim = l.own && l.target, any = std::abs (gain) >= 0.05f;
+    const bool changed = aim != b.isVisible() || any != g.isVisible();
+    b.setVisible (aim);
+    g.setVisible (any);
+    g.setText ("G " + Fmt::db (gain), juce::dontSendNotification);
+    return changed;
+}
+
 class MixerView::ChannelStrip : public juce::Component,
                                 public juce::DragAndDropTarget,
                                 private juce::Timer
@@ -615,7 +644,11 @@ public:
             if (const auto problem = PluginCatalog::put (ctx, *p, track.get()); problem.isNotEmpty())
                 txs::notice (juce::MessageBoxIconType::InfoIcon, p->name, problem);
     }
-    void paintOverChildren (juce::Graphics& g) override                 { if (dropping) { g.setColour (txui::accent); g.drawRect (getLocalBounds(), 3); } }
+    void paintOverChildren (juce::Graphics& g) override
+    {
+        if (dropping) { g.setColour (txui::accent); g.drawRect (getLocalBounds(), 3); }
+        else if (chosen) { g.setColour (juce::Colours::white.withAlpha (0.8f)); g.drawRoundedRectangle (getLocalBounds().reduced (2).toFloat(), 6.0f, 1.5f); }
+    }
     bool dropping = false;
 
     ChannelStrip (AppContext& c, te::AudioTrack& t, std::function<void()> scan) : ctx (c), track (&t)
@@ -676,8 +709,13 @@ public:
         dbLabel.setFont (juce::FontOptions (11.0f));
 
         HelpCatalog::tag (meter, "mix.meter");
-        meter.onMenu = [this] { MeterStyle::showMenu (ctx); };
+        meter.onMenu = [this] { MeterStyle::showMenu (ctx, channel(), meter); };
+        meter.look = [this] { return MeterStyle::look (channel()); };
         addAndMakeVisible (meter);
+        setUp (fitButton, [this] { MeterStyle::fit (ctx, MeterStyle::channelsFor (ctx, channel())); });
+        addChildComponent (fitButton);
+        setUp (gainLabel);
+        addChildComponent (gainLabel);
 
         for (juce::TextButton* b : { &arm, static_cast<juce::TextButton*> (&solo), &mute })
         {
@@ -711,7 +749,7 @@ public:
         addAndMakeVisible (name);
         name.setJustificationType (juce::Justification::centred);
         name.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-        name.setInterceptsMouseClicks (false, false);   // clic derecho: menu de la tira (color)
+        name.setInterceptsMouseClicks (false, false);   // clic: elegir la pista; clic derecho: menu de la tira (color)
 
         if (auto vp = track->getVolumePlugin())
         {
@@ -762,7 +800,11 @@ public:
     void mouseDown (const juce::MouseEvent& m) override
     {
         if (! m.mods.isPopupMenu())
+        {
+            if (name.getBounds().contains (m.getPosition()) && ctx.pickTrack != nullptr)
+                ctx.pickTrack (*track, m.mods);
             return;
+        }
 
         juce::PopupMenu menu;
         TrackColours::addToMenu (menu, *track, &name);
@@ -829,13 +871,17 @@ public:
         r.removeFromTop (2);
         pan.setBounds (r.removeFromTop (30).reduced (0, 2));
 
-        dbLabel.setBounds (r.removeFromTop (16));
+        auto line = r.removeFromTop (16);
+        if (gainLabel.isVisible()) gainLabel.setBounds (line.removeFromLeft (line.getWidth() / 2));
+        dbLabel.setBounds (line);
+        if (fitButton.isVisible()) fitButton.setBounds (r.removeFromBottom (20).withTrimmedTop (3));
         auto faderArea = r.reduced (0, 0);
         meter.setBounds (faderArea.removeFromRight (MeterStyle::channelWidth()));
         fader.setBounds (faderArea);
     }
 
     te::AudioTrack* getTrack() const { return track.get(); }
+    MeterStyle::Channel channel() const                          { return { &track->edit, track.get() }; }
 
     void setOnEdit (std::function<void (te::AudioTrack&)> f)      { onEdit = std::move (f); editButton.setVisible (onEdit != nullptr); resized(); }
     void setOnInsert (std::function<bool (te::Plugin&)> f)        { for (auto s : slots) s->onOpen = f; }
@@ -910,6 +956,16 @@ private:
 
         if (fastTick++ % 3 != 0)
             return;
+
+        const auto l = MeterStyle::look (channel());
+        detector.setOwnKind (l.own ? std::optional (l.unit->kind) : std::nullopt);
+        if (updateFit (fitButton, gainLabel, l, TrackGain::get (track->pluginList))) resized();
+
+        if (const bool on = ctx.selectedTracks != nullptr && ctx.selectedTracks().size() > 1 && ctx.selectedTracks().contains (track.get()); on != chosen)
+        {
+            chosen = on;        // varias elegidas: se ve cuales, como en Edicion
+            repaint();
+        }
 
         name.setText ((Folders::isFolder (*track) ? (Folders::isCollapsed (*track) ? T ("▸ ") : T ("▾ ")) : juce::String())
                        + track->getName(), juce::dontSendNotification);
@@ -993,7 +1049,9 @@ private:
     te::LevelMeasurer::Client levelClient;
     juce::Array<te::WaveInputDevice*> inputs;
     int inputTick = 0, fastTick = 0;
-    bool autoMuted = false;
+    bool autoMuted = false, chosen = false;
+    juce::TextButton fitButton;
+    juce::Label gainLabel;
     AutoModeButton autoMode { [this] { return track != nullptr ? &track->edit : nullptr; }, track.get() };
 
     juce::ComboBox input;
@@ -1134,8 +1192,13 @@ public:
         addAndMakeVisible (autoMode);
 
         HelpCatalog::tag (meter, "mix.meter");
-        meter.onMenu = [this] { MeterStyle::showMenu (ctx); };
+        meter.onMenu = [this] { MeterStyle::showMenu (ctx, { ctx.edit(), nullptr }, meter); };
+        meter.look = [this] { return MeterStyle::look ({ ctx.edit(), nullptr }); };
         addAndMakeVisible (meter);
+        setUp (fitButton, [this] { MeterStyle::fit (ctx, { { ctx.edit(), nullptr } }); });
+        addChildComponent (fitButton);
+        setUp (gainLabel);
+        addChildComponent (gainLabel);
         meter.source = [this] (int ch)
         {
             if (auto e = ctx.edit())
@@ -1244,8 +1307,11 @@ public:
             corrBar = r.removeFromTop (12);
             r.removeFromTop (6);
         }
-        dbLabel.setBounds (r.removeFromTop (18));
+        auto line = r.removeFromTop (18);
+        if (gainLabel.isVisible()) gainLabel.setBounds (line.removeFromLeft (line.getWidth() / 2));
+        dbLabel.setBounds (line);
 
+        if (fitButton.isVisible()) fitButton.setBounds (r.removeFromBottom (22).withTrimmedTop (3));
         auto faderArea = r.reduced (0, 2);
         meter.setBounds (faderArea.removeFromRight (juce::jmax (46, MeterStyle::channelWidth())));
         fader.setBounds (faderArea);
@@ -1279,8 +1345,12 @@ private:
             slots[i]->setEnabled (i <= inserts.size());
         }
 
+        const auto l = MeterStyle::look ({ e, nullptr });
+        if (updateFit (fitButton, gainLabel, l, TrackGain::get (e->getMasterPluginList()))) resized();
+
         if (auto tap = MeterTapPlugin::findOnMaster (*e))
         {
+            tap->setMeterKind (l.own ? std::optional (l.unit->kind) : std::nullopt);
             auto fmt = [] (float v) { return v <= -69.0f ? T ("—") : juce::String (v, 1); };
             lufsM.setText ("M   " + fmt (tap->getMomentary()) + " LUFS", juce::dontSendNotification);
             lufsS.setText ("S   " + fmt (tap->getShortTerm()) + " LUFS", juce::dontSendNotification);
@@ -1305,6 +1375,8 @@ private:
     juce::OwnedArray<InsertSlot> slots;
     DbFader fader;
     LevelMeter meter;
+    juce::TextButton fitButton;
+    juce::Label gainLabel;
     /** El objetivo de la sesion: el que colorea los medidores y el que propone exportar. Se elige aqui con un clic. */
     struct Target : juce::Label
     {

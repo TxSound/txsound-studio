@@ -3,6 +3,7 @@
 #include <juce_core/juce_core.h>
 #include <array>
 #include <atomic>
+#include <optional>
 #include "KWeighting.h"
 
 namespace txs
@@ -11,8 +12,8 @@ namespace txs
 /**
     Lo que leen los medidores cuando no es el pico: RMS, K-System, sonoridad (LUFS), VU y PPM (0.28).
 
-    Una por medidor. La alimenta el hilo de audio y no reserva memoria. Solo calcula el tipo elegido en ese momento, que es
-    el mismo para todos los medidores.
+    Una por medidor. La alimenta el hilo de audio y no reserva memoria. Solo calcula el tipo elegido en ese momento: el
+    general o, si su canal tiene uno propio (0.59), ese.
       - rms: ventana de 300 ms. Un seno lee 3 dB menos que su pico.
       - kSystem: ventana de 600 ms, +3 dB (AES-17): un seno lee su pico, como pide el K-System.
       - vu: aguja de 300 ms con un 1 a 1,5 % de rebase (IEC 60268-17). Un seno lee su pico.
@@ -27,6 +28,7 @@ public:
 
     static void setKind (Kind k)                { kindInUse() = k; }
     static Kind kind()                          { return kindInUse(); }
+    void setOwnKind (std::optional<Kind> k)     { own = k ? (int) *k : -1; }      // sin nada: el general
     static bool isLoudness (Kind k)             { return k == Kind::momentary || k == Kind::shortTerm; }
 
     /** Hilo de audio. r puede ser nullptr (mono). gain: ganancia que se aplicara despues. */
@@ -40,6 +42,8 @@ public:
 
 private:
     static std::atomic<Kind>& kindInUse()       { static std::atomic<Kind> k { Kind::peak }; return k; }
+
+    std::atomic<int> own { -1 };
 
     void start (Kind, double sampleRate);
     void finishSlot();

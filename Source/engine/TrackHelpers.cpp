@@ -3,6 +3,7 @@
 #include "MeterTapPlugin.h"
 #include "Monitor.h"
 #include "Automation.h"
+#include "TrackGain.h"
 #include "ConnectStation.h"
 
 namespace txs::TrackHelpers
@@ -241,6 +242,7 @@ bool isUserInsert (te::Plugin& p)
         && dynamic_cast<MonitorControlPlugin*> (&p) == nullptr
         && dynamic_cast<ConnectSendPlugin*> (&p) == nullptr
         && dynamic_cast<AutoMutePlugin*> (&p) == nullptr
+        && dynamic_cast<TrackGainPlugin*> (&p) == nullptr
         && dynamic_cast<te::AuxSendPlugin*> (&p) == nullptr      // envios: van en su propia seccion
         && dynamic_cast<te::AuxReturnPlugin*> (&p) == nullptr    // retorno de una pista FX
         && ! (bool) p.state.getProperty (txInstrumentId, false);

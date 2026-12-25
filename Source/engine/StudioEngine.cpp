@@ -4,6 +4,7 @@
 #include "SessionGuard.h"
 #include "AafSort.h"
 #include "MeterTapPlugin.h"
+#include "TrackGain.h"
 #include "OfflineChain.h"
 #include "PluginShelf.h"
 #include "Templates.h"
@@ -189,6 +190,7 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
     Monitor::load (*engine);
     engine->getPluginManager().createBuiltInType<ClipGainPlugin>();
     engine->getPluginManager().createBuiltInType<AutoMutePlugin>();
+    engine->getPluginManager().createBuiltInType<TrackGainPlugin>();
     Basics::install (engine->getPluginManager());
     Solo::install();
     InputMonitor::install();

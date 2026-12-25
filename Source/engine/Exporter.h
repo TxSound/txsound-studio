@@ -1,6 +1,8 @@
 #pragma once
 
 #include <tracktion_engine/tracktion_engine.h>
+#include <functional>
+#include <map>
 #include <optional>
 #include <vector>
 
@@ -98,6 +100,12 @@ struct Result
 
 /** Solo para pruebas: a partir de ese byte, escribir en el archivo final falla, como con el disco lleno. */
 inline juce::int64 diskFullAtForTests = -1;
+
+/** Escucha la sesion entera sin escribir archivos: le pasa a cada uno la senal de su pista (tras sus plugins y su fader) o,
+    a «master», la mezcla. Va mas deprisa que el tiempo real y con barra de progreso. */
+using Listener = std::function<void (const float* left, const float* right, int num)>;
+enum class Heard { all, cancelled, failed };
+Heard listen (te::Edit&, const juce::String& title, double rate, const std::map<te::EditItemID, Listener>& tracks, const Listener& master);
 
 /** Exporta un trabajo. Si se cancela o falla a medias, no queda ningun archivo incompleto. */
 Result run (te::Edit&, const Job&);

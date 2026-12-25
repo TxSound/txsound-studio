@@ -73,7 +73,8 @@ void MeterDetector::finishSlot()
 
 void MeterDetector::process (const float* l, const float* r, int num, double sampleRate, float gain)
 {
-    const auto k = kind();
+    const int mine = own;
+    const auto k = mine >= 0 ? (Kind) mine : kind();
 
     if (l == nullptr || num <= 0 || sampleRate <= 0.0)
         return;

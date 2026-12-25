@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.58.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.59.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -148,6 +148,7 @@ set(TXSTUDIO_S2C_SOURCES
     Source/engine/Sidechain.cpp
     Source/engine/ClipLevel.cpp
     Source/engine/NewTracks.cpp
+    Source/engine/TrackGain.cpp
     Source/engine/Solo.cpp
     Source/engine/Grid.cpp
     Source/engine/ClipOps.cpp
@@ -355,7 +356,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     # Interfaz completa con raton simulado dentro del programa (ventana fuera de la pantalla)
     juce_add_console_app(TxStudioUiTests PRODUCT_NAME "TxStudioUiTests")
     txs_recurso_al_dia(TxStudioUiTests)
-    target_sources(TxStudioUiTests PRIVATE Tests/UiTests.cpp Tests/GuiaTests.cpp Tests/InstrumentosTests.cpp Tests/RatonReal.cpp Tests/PistasTests.cpp Tests/ConexionTests.cpp Tests/MaterialTests.cpp Tests/PluginsTests.cpp Tests/OfflineTests.cpp Tests/MediosTests.cpp Tests/TextosTests.cpp Tests/CambioTests.cpp Tests/MemoriaTests.cpp Tests/ManualTests.cpp Tests/EdicionTests.cpp ${TXSTUDIO_APP_SOURCES})
+    target_sources(TxStudioUiTests PRIVATE Tests/UiTests.cpp Tests/GuiaTests.cpp Tests/InstrumentosTests.cpp Tests/RatonReal.cpp Tests/PistasTests.cpp Tests/ConexionTests.cpp Tests/MaterialTests.cpp Tests/PluginsTests.cpp Tests/OfflineTests.cpp Tests/MediosTests.cpp Tests/TextosTests.cpp Tests/CambioTests.cpp Tests/MemoriaTests.cpp Tests/ManualTests.cpp Tests/NivelesTests.cpp Tests/EdicionTests.cpp ${TXSTUDIO_APP_SOURCES})
     target_include_directories(TxStudioUiTests PRIVATE Source common/Source)
     target_compile_definitions(TxStudioUiTests PRIVATE ${_txdefs} JUCE_ASIO=0)
     if(MSVC)    # simbolos: si se cierra de golpe, la pila dice donde
@@ -372,7 +373,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     target_link_libraries(TxStudioUiTests PRIVATE txs_libaaf)
     add_test(NAME TxStudioUiTests COMMAND TxStudioUiTests)
     add_test(NAME TxStudioGuideTests COMMAND TxStudioUiTests guia)
-    foreach(suite pistas conexion material plugins offline medios textos cambio memoria manual vigilante)
+    foreach(suite pistas conexion material plugins offline medios textos cambio memoria manual niveles vigilante)
         add_test(NAME TxStudioUi_${suite} COMMAND TxStudioUiTests ${suite})
         set_tests_properties(TxStudioUi_${suite} PROPERTIES RUN_SERIAL TRUE)
     endforeach()

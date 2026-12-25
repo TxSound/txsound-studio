@@ -31,6 +31,13 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
     juce::LookAndFeel::setDefaultLookAndFeel (&lnf);
 
     addAndMakeVisible (transport);
+    ctx.selectedTracks = [this] { return editView.getSelectedTracks(); };
+    ctx.pickTrack = [this] (te::AudioTrack& t, juce::ModifierKeys m)
+    {
+        if (m.isShiftDown())        editView.selectTracksTo (t);
+        else if (m.isCtrlDown())    editView.toggleTrackSelection (t);
+        else                        editView.selectTrack (&t);
+    };
     addChildComponent (editView);
     addChildComponent (mixerView);
     addAndMakeVisible (helpBar);

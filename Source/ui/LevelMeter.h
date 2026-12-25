@@ -18,6 +18,7 @@ public:
     LevelMeter();
 
     std::function<float (int channel)> source, reading;
+    std::function<MeterStyle::Look()> look;             // sin ella, lo general
     std::function<int()> numChannels = [] { return 2; };
 
     void paint (juce::Graphics&) override;
@@ -31,6 +32,8 @@ public:
 private:
     void timerCallback() override;
     int bars() const;                                   // la sonoridad es una sola, de los dos canales
+
+    MeterStyle::Look current() const    { return look ? look() : MeterStyle::look(); }
 
     const void* lastUnit = nullptr;
     float maximum = -100.0f;                            // pico mas alto desde el ultimo clic

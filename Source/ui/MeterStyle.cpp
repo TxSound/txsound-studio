@@ -1,6 +1,9 @@
 #include "MeterStyle.h"
 #include "Dialogs.h"
 #include "LevelMeter.h"
+#include "Notice.h"
+#include "engine/Templates.h"
+#include "engine/TrackGain.h"
 
 namespace txs
 {
@@ -80,7 +83,80 @@ float Unit::toProportion (float db) const
     return db >= knee ? juce::jmap (db, knee, top, kneeAt, 1.0f) : juce::jmap (db, bottom, knee, 0.0f, kneeAt);
 }
 
-juce::PopupMenu unitMenu (std::function<void (juce::String)> choose)
+//==============================================================================
+static const juce::Identifier txMeterUnit ("txMeterUnit"), txMeterTarget ("txMeterTarget");       // en la pista; en la sesion, el master
+
+static juce::ValueTree stateOf (const Channel& c)      { return c.track != nullptr ? c.track->state : c.edit != nullptr ? c.edit->state : juce::ValueTree(); }
+
+Look look()                                             { return { &unit(), false, {}, zones() }; }
+
+Look look (const Channel& c)
+{
+    const auto state = stateOf (c);
+    const auto id = state[txMeterUnit].toString();
+
+    if (id.isNotEmpty())
+        for (auto& u : units())
+            if (id == u.id)
+            {
+                Look l { &u, true, {}, {} };
+                const bool loud = MeterDetector::isLoudness (u.kind);
+
+                if (state.hasProperty (txMeterTarget))
+                    l.target = (float) state[txMeterTarget];
+                else if (loud && Templates::hasLoudnessTarget (*c.edit))
+                    l.target = Templates::getLoudnessTarget (*c.edit);
+
+                if (l.target)
+                    l.zone = loud ? juce::Range<float> (*l.target - 1.0f, *l.target + 1.0f)
+                                  : juce::Range<float> (*l.target - 0.5f, *l.target + 3.0f);        // color de aviso al llegar; el de peligro, 3 dB mas alla
+                else if (loud)
+                    l.zone = { loudnessTarget() - 1.0f, loudnessTarget() + 1.0f };
+                else
+                    l.zone = u.highFrom != u.midFrom ? juce::Range<float> (u.midFrom, u.highFrom) : juce::Range<float> (MeterStyle::get().midFrom, MeterStyle::get().highFrom);
+
+                return l;
+            }
+
+    return look();
+}
+
+void setLook (const Channel& c, const juce::String& id, std::optional<float> target)
+{
+    auto state = stateOf (c);
+    if (! state.isValid()) return;
+    auto* um = &c.edit->getUndoManager();
+
+    if (id.isEmpty()) state.removeProperty (txMeterUnit, um);
+    else              state.setProperty (txMeterUnit, id, um);
+
+    if (target && id.isNotEmpty()) state.setProperty (txMeterTarget, *target, um);
+    else                           state.removeProperty (txMeterTarget, um);
+}
+
+const std::vector<Preset>& presets()
+{
+    static const std::vector<Preset> p {
+        { "Percusión: pico, -10 dBFS",                    "dbfs",  -10.0f },
+        { "Instrumentos: RMS, -18 dBFS",                  "rms",   -18.0f },
+        { "Master: LUFS, el objetivo de la sesión",       "lufss", {} },
+    };
+    return p;
+}
+
+static juce::String numberText (const Unit& u, float db)
+{
+    const float shown = db + (float) u.offset;
+    return juce::String (shown, std::abs (shown - std::round (shown)) < 0.05f ? 0 : 1).replaceCharacter ('.', ',');
+}
+
+juce::String targetText (const Look& l)
+{
+    if (! l.target) return T ("sin objetivo");
+    return numberText (*l.unit, *l.target) + " " + (MeterDetector::isLoudness (l.unit->kind) ? "LUFS" : l.unit->kind == MeterDetector::Kind::rms ? "dBFS" : T (l.unit->label));
+}
+
+juce::PopupMenu unitMenu (std::function<void (juce::String)> choose, const Unit* chosen)
 {
     juce::PopupMenu m;
     juce::String group ("-");
@@ -93,7 +169,7 @@ juce::PopupMenu unitMenu (std::function<void (juce::String)> choose)
             m.addSectionHeader (group.isEmpty() ? T ("Pico") : T (u.group));
         }
 
-        m.addItem (T (u.name), true, &unit() == &u, [choose, id = juce::String (u.id)] { choose (id); });
+        m.addItem (T (u.name), true, (chosen != nullptr ? chosen : &unit()) == &u, [choose, id = juce::String (u.id)] { choose (id); });
     }
 
     return m;
@@ -136,11 +212,11 @@ static bool isPalette (const Palette& p)
 
 static const char* widthNames[] { "Estrecho", "Ancho", "Muy ancho" };
 
-void showMenu (AppContext& ctx)
+static void addGeneral (AppContext& ctx, juce::PopupMenu& menu, bool channel)
 {
     auto& props = ctx.studio.getEngine().getPropertyStorage().getPropertiesFile();
     auto change = [&props] (auto edit) { auto s = get(); edit (s); set (s, props); };
-    juce::PopupMenu menu, widths, colours;
+    juce::PopupMenu widths, colours;
 
     for (int i = 0; i < 3; ++i)
         widths.addItem (widthNames[i], true, get().width == i, [change, i] { change ([i] (auto& s) { s.width = i; }); });
@@ -152,11 +228,175 @@ void showMenu (AppContext& ctx)
         });
 
     menu.addSubMenu ("Ancho de los medidores", widths);
-    menu.addSubMenu ("Unidades", unitMenu ([change] (juce::String id) { change ([id] (auto& s) { s.unit = id; }); }));
+    menu.addSubMenu (channel ? T ("Unidades de los demás canales") : juce::String ("Unidades"), unitMenu ([change] (juce::String id) { change ([id] (auto& s) { s.unit = id; }); }));
     menu.addSubMenu ("Colores", colours);
     menu.addSeparator();
     menu.addItem (T ("Ajustes de medidores…"), [&ctx] { Dialogs::showSettings (ctx, Dialogs::SettingsTab::meters, {}); });
+}
+
+void showMenu (AppContext& ctx)
+{
+    juce::PopupMenu menu;
+    addGeneral (ctx, menu, false);
     menu.showMenuAsync ({});
+}
+
+//==============================================================================
+std::vector<Channel> channelsFor (AppContext& ctx, Channel c)
+{
+    std::vector<Channel> r;
+
+    if (c.track != nullptr && ctx.selectedTracks != nullptr)
+        if (const auto chosen = ctx.selectedTracks(); chosen.contains (c.track))
+            for (auto t : chosen) r.push_back ({ &t->edit, t });
+
+    if (r.empty()) r.push_back (c);
+    return r;
+}
+
+/** Lo que se guarda en un menu o en una ventana: las pistas se cogen, para que no desaparezcan mientras. */
+struct Held
+{
+    explicit Held (AppContext& c, const std::vector<Channel>& l) : ctx (c), list (l), edit (l.front().edit)
+    {
+        for (auto& i : list) if (i.track != nullptr) tracks.add (i.track);
+    }
+
+    bool alive() const
+    {
+        if (ctx.edit() != edit) return false;
+        for (auto& t : tracks) if (te::findTrackForID (*edit, t->itemID) != t) return false;
+        return true;
+    }
+
+    AppContext& ctx;
+    std::vector<Channel> list;
+    te::Edit* edit;
+    juce::ReferenceCountedArray<te::AudioTrack> tracks;
+};
+
+static void apply (const Held& h, const juce::String& unit, std::optional<float> target)
+{
+    if (! h.alive()) return;
+    h.edit->getUndoManager().beginNewTransaction (T ("Medidor del canal"));
+    for (auto& c : h.list) setLook (c, unit, target);
+}
+
+static te::PluginList& pluginsOf (const Channel& c)     { return c.track != nullptr ? c.track->pluginList : c.edit->getMasterPluginList(); }
+
+static void askNumber (const juce::String& title, const juce::String& text, const juce::String& now, std::function<void (float)> then)
+{
+    auto* w = new juce::AlertWindow (title, text, juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("v", now);
+    w->addButton (T ("Aceptar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton (T ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([w, then] (int r)
+    {
+        const auto t = w->getTextEditorContents ("v").trim().replaceCharacter (',', '.').replace (juce::String::fromUTF8 ("−"), "-");
+        if (r != 0 && t.containsAnyOf ("0123456789")) then (t.getFloatValue());
+    }), true);
+}
+
+void showMenu (AppContext& ctx, Channel c, juce::Component& target)
+{
+    if (c.edit == nullptr) return showMenu (ctx);
+
+    const Held h (ctx, channelsFor (ctx, c));
+    const auto l = look (c);
+    const bool loud = MeterDetector::isLoudness (l.unit->kind);
+    const auto unitId = juce::String (l.unit->id);
+    juce::PopupMenu menu, unitsOfIt, targets, ready;
+
+    menu.addSectionHeader (h.list.size() > 1 ? juce::String (h.list.size()) + T (" pistas elegidas") : c.track != nullptr ? c.track->getName() : juce::String ("Master"));
+
+    unitsOfIt.addItem (T ("La general (") + T (unit().label) + ")", true, ! l.own, [h] { apply (h, {}, {}); });
+    for (juce::PopupMenu::MenuItemIterator i (unitMenu ([h] (juce::String id) { apply (h, id, {}); }, l.own ? l.unit : nullptr)); i.next();)
+    {
+        auto item = i.getItem();
+        if (! l.own) item.isTicked = false;
+        unitsOfIt.addItem (item);
+    }
+
+    const bool pinned = l.own && stateOf (c).hasProperty (txMeterTarget);
+    if (loud) targets.addItem (T ("El de la sesión"), true, l.own && ! pinned, [h, unitId] { apply (h, unitId, {}); });
+    else      targets.addItem (T ("Sin objetivo"), true, ! l.target, [h, unitId] { apply (h, unitId, {}); });
+
+    using Kind = MeterDetector::Kind;
+    const std::vector<float> values = loud ? std::vector<float> { -8.0f, -14.0f, -16.0f, -18.0f, -23.0f, -27.0f }
+                                    : l.unit->kind == Kind::peak || l.unit->kind == Kind::ppmDin ? std::vector<float> { -3.0f, -6.0f, -10.0f, -12.0f, -18.0f }
+                                    : l.unit->kind == Kind::rms ? std::vector<float> { -12.0f, -16.0f, -18.0f, -20.0f, -23.0f }
+                                    : std::vector<float> { (float) -l.unit->offset };
+    for (float v : values)
+        targets.addItem (targetText ({ l.unit, true, v, {} }), true, pinned && std::abs (*l.target - v) < 0.05f, [h, unitId, v] { apply (h, unitId, v); });
+
+    targets.addSeparator();
+    targets.addItem (T ("Otro valor…"), [h, unitId, u = l.unit, now = l.target ? numberText (*l.unit, *l.target) : juce::String()]
+    {
+        askNumber (T ("Objetivo del medidor"), T (u->name), now, [h, unitId, u] (float v) { apply (h, unitId, juce::jlimit (-60.0f, 0.0f, v - (float) u->offset)); });
+    });
+
+    for (auto& p : presets())
+        ready.addItem (T (p.name), true, l.own && unitId == p.unit && (p.target ? pinned && std::abs (*l.target - *p.target) < 0.05f : ! pinned),
+                       [h, &p] { apply (h, p.unit, p.target); });
+
+    menu.addSubMenu (T ("Unidad: ") + (l.own ? T (l.unit->label) : T ("la general")), unitsOfIt);
+    menu.addSubMenu (T ("Objetivo: ") + targetText (l), targets);
+    menu.addSubMenu (T ("Preajustes"), ready);
+    menu.addItem (T ("Ajustar al objetivo"), std::any_of (h.list.begin(), h.list.end(), [] (auto& x) { return look (x).target.has_value(); }), false,
+                  [h] { if (h.alive()) fit (h.ctx, h.list); });
+
+    const float gain = TrackGain::get (pluginsOf (c));
+    auto setGain = [h] (float db)
+    {
+        if (! h.alive()) return;
+        h.edit->getUndoManager().beginNewTransaction (T ("Ganancia de entrada"));
+        for (auto& x : h.list) TrackGain::set (pluginsOf (x), db);
+    };
+    menu.addItem (T ("Ganancia de entrada: ") + Fmt::db (gain).replaceCharacter ('.', ',') + T (" dB…"), [setGain, gain]
+    {
+        askNumber (T ("Ganancia de entrada"), T ("Antes de los plugins, aparte del fader. De -24 a 24 dB:"), juce::String (gain, 1).replaceCharacter ('.', ','), setGain);
+    });
+    if (std::any_of (h.list.begin(), h.list.end(), [] (auto& x) { return TrackGain::get (pluginsOf (x)) != 0.0f; }))
+        menu.addItem (T ("Quitar la ganancia de entrada"), [setGain] { setGain (0.0f); });
+
+    menu.addSeparator();
+    addGeneral (ctx, menu, true);
+    menu.showMenuAsync (juce::PopupMenu::Options().withDeletionCheck (target));
+}
+
+void fit (AppContext& ctx, const std::vector<Channel>& channels)
+{
+    auto e = ctx.edit();
+    std::vector<TrackGain::Item> items;
+
+    for (auto& c : channels)
+        if (const auto l = look (c); c.edit == e && l.target)
+            items.push_back ({ c.track, l.unit->kind, *l.target });
+
+    if (e == nullptr || items.empty())
+        return;
+
+    if (e->getTransport().isRecording())
+        return notice (juce::MessageBoxIconType::InfoIcon, T ("Ajustar al objetivo"), T ("Se está grabando. Para primero la grabación."));
+
+    const auto r = TrackGain::fit (*e, items);
+
+    if (r.cancelled) return;
+    if (r.failed)
+        return notice (juce::MessageBoxIconType::WarningIcon, T ("Ajustar al objetivo"), T ("No se ha podido medir. No se ha cambiado nada."));
+
+    juce::StringArray silent, stuck;
+    for (auto& o : r.items)
+        if (o.silent)       silent.add (o.name);
+        else if (o.stuck)   stuck.add (o.name + T (": se queda en ") + juce::String (o.after, 1).replaceCharacter ('.', ',') + T (", con ") + Fmt::db (o.gain).replaceCharacter ('.', ',') + " dB");
+
+    juce::String text;
+    if (! silent.isEmpty()) text << T ("No suena nada, y no se han tocado: ") << silent.joinIntoString (", ") << T (".\nMira si están en silencio, o si hay otra pista en solo.");
+    if (! stuck.isEmpty())
+        text << (text.isEmpty() ? "" : "\n\n") << T ("No llegan al objetivo:\n") << stuck.joinIntoString ("\n")
+             << T ("\nLa ganancia no pasa de 24 dB, y un limitador o un compresor pueden no dejar subir más. Para eso está el fader.");
+    if (text.isNotEmpty())
+        notice (juce::MessageBoxIconType::InfoIcon, T ("Ajustar al objetivo"), text);
 }
 } // namespace MeterStyle
 

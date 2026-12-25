@@ -12,7 +12,7 @@ LevelMeter::LevelMeter()
 
 int LevelMeter::bars() const
 {
-    return MeterDetector::isLoudness (MeterStyle::unit().kind) ? 1 : juce::jlimit (1, 2, numChannels ? numChannels() : 2);
+    return MeterDetector::isLoudness (current().unit->kind) ? 1 : juce::jlimit (1, 2, numChannels ? numChannels() : 2);
 }
 
 void LevelMeter::timerCallback()
@@ -20,7 +20,7 @@ void LevelMeter::timerCallback()
     if (! source)
         return;
 
-    auto& unit = MeterStyle::unit();
+    auto& unit = *current().unit;
     const bool peaks = unit.kind == MeterDetector::Kind::peak || ! reading;
     const bool peakLine = unit.kind == MeterDetector::Kind::rms || unit.kind == MeterDetector::Kind::kSystem;    // la raya: el pico
 
@@ -96,7 +96,8 @@ std::vector<int> LevelMeter::marks (const MeterStyle::Unit& unit, float height)
 void LevelMeter::paint (juce::Graphics& g)
 {
     auto& style = MeterStyle::get();
-    auto& unit = MeterStyle::unit();
+    const auto shown = current();
+    auto& unit = *shown.unit;
     auto full = getLocalBounds().toFloat();
     const bool roomy = full.getWidth() >= 44.0f;
 
@@ -119,7 +120,7 @@ void LevelMeter::paint (juce::Graphics& g)
     g.fillRoundedRectangle (r, 2.0f);
 
     const int n = bars();
-    const auto zone = MeterStyle::zones();
+    const auto zone = shown.zone;
     auto inner = r.reduced (2.0f);
     const float clipH = 5.0f;
     auto clipArea = inner.removeFromTop (clipH);
@@ -171,6 +172,16 @@ void LevelMeter::paint (juce::Graphics& g)
         const float hy = bar.getBottom() - bar.getHeight() * unit.toProportion (hold[c]);
         g.setColour (juce::Colours::white.withAlpha (0.85f));
         g.fillRect (bar.getX(), hy, w, 1.5f);
+    }
+
+    // El objetivo de este canal
+    if (shown.own && shown.target)
+    {
+        const float y = inner.getBottom() - inner.getHeight() * unit.toProportion (*shown.target);
+        g.setColour (juce::Colour (0xff0b0d10));
+        g.fillRect (inner.getX(), y - 1.5f, inner.getWidth(), 3.0f);
+        g.setColour (txui::accent);
+        g.fillRect (r.getX(), y - 0.75f, r.getWidth(), 1.5f);
     }
 
     // Escala

@@ -46,12 +46,42 @@ namespace MeterStyle
     juce::Range<float> zones();
     void setLoudnessTarget (float lufs);
 
-    juce::PopupMenu unitMenu (std::function<void (juce::String id)> choose);
+    //==============================================================================
+    // Un canal con lo suyo (0.59). Se guarda en la pista o, el del master, en la sesion; sin nada, vale lo general.
+
+    /** Un canal: una pista, un grupo... o el master de la sesion (track, nullptr). */
+    struct Channel { te::Edit* edit = nullptr; te::AudioTrack* track = nullptr; };
+
+    struct Look
+    {
+        const Unit* unit = nullptr;
+        bool own = false;                               // ha elegido su unidad
+        std::optional<float> target;                    // dBFS o LUFS: el suyo o, en LUFS, el de la sesion
+        juce::Range<float> zone;                        // donde cambia de color
+    };
+    Look look();                                        // lo general
+    Look look (const Channel&);
+
+    /** unit vacia: vuelve a lo general. Sin target: en LUFS, el objetivo de la sesion; en las demas, ninguno. */
+    void setLook (const Channel&, const juce::String& unit, std::optional<float> target);
+
+    struct Preset { const char* name; const char* unit; std::optional<float> target; };
+    const std::vector<Preset>& presets();
+
+    juce::String targetText (const Look&);              // «-10 dBFS», en la escala de su unidad
+    juce::PopupMenu unitMenu (std::function<void (juce::String id)> choose, const Unit* current = nullptr);
     int channelWidth();                                 // ancho del medidor de un canal, con su escala
     juce::ChangeBroadcaster& changes();
 
     /** Menu del clic derecho en un medidor. */
     void showMenu (AppContext&);
+
+    /** El mismo, con lo de ese canal delante. Con varias pistas elegidas, si es una de ellas, vale para todas. */
+    void showMenu (AppContext&, Channel, juce::Component& target);
+    std::vector<Channel> channelsFor (AppContext&, Channel);
+
+    /** Mide esos canales y mueve su ganancia de entrada, nunca el fader. Avisa solo si alguno no llega. */
+    void fit (AppContext&, const std::vector<Channel>&);
 }
 
 /** Ajustes > Medidores, con una muestra al lado. */

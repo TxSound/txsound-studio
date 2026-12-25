@@ -20,6 +20,10 @@ struct AppContext
     HelpCatalog& help;
     juce::LookAndFeel& lnf;
 
+    /** Las pistas elegidas en Edicion, y elegir una (con Ctrl o Mayus, varias). Las pone la ventana principal. */
+    std::function<juce::Array<te::AudioTrack*>()> selectedTracks = {};
+    std::function<void (te::AudioTrack&, juce::ModifierKeys)> pickTrack = {};
+
     te::Edit* edit() const                  { return studio.getEdit(); }
     te::SelectionManager& selection() const { return studio.getSelectionManager(); }
 };

@@ -50,11 +50,12 @@ struct TruePeakMeter
 };
 
 //==============================================================================
-/** La senal de una pista durante el render, a un WAV intermedio de 32 bits en coma flotante. */
+/** La senal de una pista durante el render, a un WAV intermedio de 32 bits en coma flotante o a quien la escucha. */
 struct Tap
 {
     juce::File file;
     std::unique_ptr<juce::AudioFormatWriter> writer;
+    Listener listener;
     juce::int64 startSample = 0, remaining = 0, toDrop = 0;
     bool inGraph = false, failed = false;
 
@@ -79,7 +80,7 @@ struct Tap
     /** Desde el hilo del render, un bloque detras de otro. */
     void write (juce::int64 blockStart, const float* left, const float* right, int n)
     {
-        if (writer == nullptr || blockStart < startSample)      // todavia calentando los plugins
+        if ((writer == nullptr && listener == nullptr) || blockStart < startSample)      // todavia calentando los plugins
             return;
 
         const int skip = (int) juce::jmin ((juce::int64) n, toDrop);
@@ -90,8 +91,12 @@ struct Tap
             return;
 
         const float* chans[] = { left + skip, right + skip };
-        failed = ! writer->writeFromFloatArrays (chans, 2, num) || failed;
         remaining -= num;
+
+        if (listener != nullptr)
+            return listener (chans[0], chans[1], num);
+
+        failed = ! writer->writeFromFloatArrays (chans, 2, num) || failed;
     }
 };
 
@@ -830,6 +835,93 @@ Result run (te::Edit& edit, const Job& asked)
 
     result.ok = result.error.isEmpty() && ! result.cancelled;
     return result;
+}
+
+Heard listen (te::Edit& edit, const juce::String& title, double rate, const std::map<te::EditItemID, Listener>& tracks, const Listener& master)
+{
+    const double end = contentEnd (edit);
+
+    if (end <= 0.0)
+        return Heard::all;
+
+    // Lo que ocupan las pistas pedidas. Un grupo, una FX o el master suenan con las demas: la sesion entera
+    double from = end, to = 0.0;
+
+    for (auto t : te::getAudioTracks (edit))
+        if (tracks.count (t->itemID) > 0)
+        {
+            if (! Routing::isSourceTrack (*t)) { from = 0.0; to = end; }
+            for (auto c : t->getClips())
+            {
+                from = juce::jmin (from, c->getPosition().getStart().inSeconds());
+                to = juce::jmax (to, c->getPosition().getEnd().inSeconds());
+            }
+        }
+
+    if (master != nullptr) { from = 0.0; to = end; }
+    from = juce::jmax (0.0, from);
+
+    if (to <= from)
+        return Heard::all;
+
+    juce::TemporaryFile temp (".wav");
+    te::Renderer::Parameters p (edit);
+    p.destFile = temp.getFile();
+    p.audioFormat = edit.engine.getAudioFileFormatManager().getWavFormat();
+    p.bitDepth = master != nullptr ? 32 : 16;       // sin master, el archivo no se usa: el menor
+    p.sampleRateForAudio = rate;
+    p.blockSizeForAudio = 512;
+    p.time = { te::TimePosition::fromSeconds (from), te::TimePosition::fromSeconds (to) };
+    p.tracksToDo = te::toBitSet (te::getAllTracks (edit));
+    p.usePlugins = true;
+    p.useMasterPlugins = master != nullptr;
+    p.canRenderInMono = false;
+    p.checkNodesForAudio = false;
+
+    std::map<te::EditItemID, Tap> taps;
+
+    for (auto& [id, listener] : tracks)
+    {
+        auto& tap = taps[id];
+        tap.listener = listener;
+        tap.startSample = te::toSamples (p.time.getStart(), rate);
+        tap.remaining = te::toSamples (p.time.getLength(), rate);
+    }
+
+    juce::File rendered;
+    {
+        edit.getTransport().stop (false, true);
+        const te::Edit::ScopedRenderStatus soloRender (edit, true);
+        const ScopedTaps scoped (taps);
+        rendered = te::Renderer::renderToFile (title, p);
+    }
+
+    if (auto tap = MeterTapPlugin::findOnMaster (edit))
+        tap->resetIntegrated();
+
+    if (! rendered.existsAsFile())
+        return Heard::cancelled;
+
+    if (master != nullptr)
+    {
+        juce::AudioFormatManager fm;
+        fm.registerBasicFormats();
+        std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (rendered));
+
+        if (reader == nullptr)
+            return Heard::failed;
+
+        juce::AudioBuffer<float> b (2, blockSize);
+
+        for (juce::int64 pos = 0; pos < reader->lengthInSamples; pos += blockSize)
+        {
+            const int n = (int) juce::jmin ((juce::int64) blockSize, reader->lengthInSamples - pos);
+            reader->read (&b, 0, n, pos, true, true);
+            master (b.getReadPointer (0), b.getReadPointer (1), n);
+        }
+    }
+
+    return Heard::all;
 }
 
 void measureFile (const juce::File& f, float& lufs, float& truePeakDb, double& seconds)
