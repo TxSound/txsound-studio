@@ -2,6 +2,7 @@
 #include "Notice.h"
 #include "AafImportPanel.h"
 #include "VideoImport.h"
+#include "engine/Markers.h"
 #include "engine/SessionTimecode.h"
 #include "engine/Templates.h"
 #include "engine/UserTemplates.h"
@@ -21,128 +22,430 @@ void tell (const juce::String& text)
     txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Proyecto desde carpeta o zip"), text);
 }
 
-/** Lo largo: sacar el zip, leer el AAF y mirar el video. Al acabar lo pone en la sesion. Se borra solo. */
+/** Pone en la sesion todo lo que trae un trabajo, por orden, y cuenta donde ha quedado. Regla (0.58): nada se queda fuera.
+    Los AAF, uno detras de otro, cada uno con su video y un marcador con su nombre; los videos sin AAF, despues; y los audios que no usa
+    ningun AAF, en silencio y en pistas propias. Vive mientras dura la cadena de importaciones. */
+struct Placer : public std::enable_shared_from_this<Placer>
+{
+    struct Aafs { juce::String path; std::shared_ptr<Aaf::Document> doc; juce::String error; int video = -1; juce::String doubt; bool says = false; };      // says: el AAF lo nombra
+    struct Videos { juce::String path; VideoImport::Prepared prepared; juce::String error; bool withAudio = false, paired = false; };
+
+    explicit Placer (AppContext& c) : ctx (c), session (c.studio.getSessionFile()) {}
+
+    AppContext& ctx;
+    Intake::Contents contents;
+    juce::String profile;
+    IntakeUi::Hooks hooks;
+    juce::File session, root;
+    std::vector<Aafs> aafs;                 // solo los que tienen clips
+    std::vector<Videos> videos;
+    juce::StringArray entered, doubts, review, notPlaced;      // doubts: lo que puede estar mal puesto; va antes que lo demas
+    juce::StringArray silentVideos, otherTc;
+
+    static bool saysVideo (const Aaf::Document& d, const juce::String& path)
+    {
+        const auto n = path.replaceCharacter ('\\', '/').fromLastOccurrenceOf ("/", false, false);
+        return d.video && (d.video->file.getFileName().equalsIgnoreCase (n) || d.video->name.equalsIgnoreCase (n)
+                           || Aaf::pathOf (d.video->original).fromLastOccurrenceOf ("/", false, false).equalsIgnoreCase (n));
+    }
+
+    void start()
+    {
+        for (auto& v : videos)
+            if (v.error.isNotEmpty()) notPlaced.add (T ("Vídeo ") + v.path + ": " + v.error);
+
+        for (auto& f : contents.documents) notPlaced.add (T ("Documento: ") + root.getChildFile (f).getFullPathName());
+        for (auto& f : contents.others)    notPlaced.add (T ("Otro archivo, que Studio no abre: ") + f);
+
+        if (aafs.empty()) withoutAaf(); else nextAaf();
+    }
+
+private:
+    static constexpr double gap = 10.0;     // entre una pieza y la siguiente
+    double at = 0.0;                        // donde empieza la siguiente
+    size_t index = 0;
+    bool anyVideo = false;
+
+    te::Edit* edit() const      { return ctx.studio.getSessionFile() == session ? ctx.edit() : nullptr; }
+    juce::String tcOf (double t) const { return SessionTc::format (*ctx.edit(), t); }
+
+    static juce::String stem (const juce::String& path)     { return juce::File::createLegalFileName (path.replaceCharacter ('\\', '/').fromLastOccurrenceOf ("/", false, false)).upToLastOccurrenceOf (".", false, false); }
+
+    /** En un cuadro justo: el video siempre empieza en uno. */
+    void leaveGapAfter (te::Edit& e, double end)            { at = Video::toFrame (e, std::ceil (end + gap)); }
+
+    double putVideo (te::Edit& e, Videos& v, double start, const juce::String& newSessionStart = {})
+    {
+        VideoImport::apply (e, v.prepared, start, newSessionStart);
+        Video::showTrack (e, true);
+        anyVideo = true;
+        if (v.prepared.info.audioChannels > 0 && ! v.withAudio) silentVideos.add (v.path);
+        return start + v.prepared.info.seconds();
+    }
+
+    //==============================================================================
+    void nextAaf()
+    {
+        auto* e = edit();
+        if (e == nullptr) return;
+        if (index >= aafs.size()) return spareAudio();
+
+        auto& a = aafs[index];
+        AafImportPanel::Options o;
+        o.profile = profile;
+        o.where.start = at;
+        o.where.sessionAtStart = index == 0;
+        if (index == 0) o.where.startTc = a.doc->startTc;
+        o.where.video = a.video < 0;                    // mejor el que viene en la carpeta que la ruta del otro equipo
+
+        AafImport::start (ctx, a.doc, o, [self = shared_from_this()] (const AafImport::Outcome& r) { self->aafDone (r); });
+    }
+
+    void aafDone (const AafImport::Outcome& r)
+    {
+        auto* e = edit();
+        if (e == nullptr) return;
+        auto& a = aafs[index];
+
+        if (r.cancelled)
+        {
+            juce::StringArray left;
+            for (size_t i = index; i < aafs.size(); ++i) left.add (aafs[i].path);
+            for (auto& v : videos) if (v.error.isEmpty() && (! v.paired || ! isPlaced (v))) left.add (v.path);
+            doubts.insert (0, T ("Has cancelado a medias. No se ha puesto: ") + left.joinIntoString (", ") + T (", ni los audios que no usa ningún AAF."));
+            return finish();
+        }
+
+        if (! r.ok)
+        {
+            // Su video no se pierde: va con los que no tienen AAF
+            notPlaced.add ("AAF " + a.path + ": " + r.error);
+            if (a.video >= 0) videos[(size_t) a.video].paired = false;
+            aafs.erase (aafs.begin() + (std::ptrdiff_t) index);
+            return nextAaf();
+        }
+
+        juce::String line;
+        double end = at + a.doc->end();
+        for (auto& m : a.doc->markers) end = juce::jmax (end, at + m.start + m.length);
+        Markers::add (*e, at, stem (a.path));
+        line << "AAF " << a.path << T (" · desde ") << tcOf (at);
+
+        if (index > 0 && juce::String (a.doc->rate.id) != SessionTc::rate (*e).id)
+            review.add ("AAF " + a.path + T (": va a ") + juce::String::fromUTF8 (a.doc->rate.name) + T (" y la sesión, a ") + juce::String::fromUTF8 (SessionTc::rate (*e).name)
+                        + T (". Suena igual, pero su timecode no coincide."));
+
+        if (a.video >= 0)
+        {
+            auto& v = videos[(size_t) a.video];
+            double start = at;
+
+            if (a.says && a.doc->video->start >= 0.0 && a.doc->video->start < a.doc->end())
+                start += a.doc->video->start;
+            else if (const auto from = tc::parse (a.doc->startTc.toStdString(), a.doc->rate), own = tc::parse (v.prepared.info.startTc.toStdString(), a.doc->rate);
+                     from && own && v.prepared.info.startTc.isNotEmpty())
+            {
+                const double d = tc::frameToSeconds (*own - *from, a.doc->rate);
+                if (d >= 0.0 && d < a.doc->end()) start += d;
+                else otherTc.add (v.path);
+            }
+
+            end = juce::jmax (end, putVideo (*e, v, start));
+            placed.push_back (a.video);
+            line << T (" · vídeo ") << v.path;
+            if (a.doubt.isNotEmpty()) doubts.add (T ("Comprueba que el vídeo ") + v.path + T (" es el del AAF ") + a.path + ": " + a.doubt + ".");
+        }
+        else if (a.doc->video && a.doc->video->file.existsAsFile())
+        {
+            anyVideo = true;
+            for (auto& k : Video::clips (*e)) end = juce::jmax (end, k.end());
+            line << T (" · vídeo ") << a.doc->video->file.getFileName();
+        }
+        else if (! videos.empty())
+            doubts.add ("AAF " + a.path + T (": se ha quedado sin vídeo."));
+
+        entered.add (line);
+        if (r.sorted.isNotEmpty()) entered.add ("    " + r.sorted);
+
+        // Los audios que faltan, juntos; su ruta esta en el informe del AAF
+        juce::StringArray lost;
+        for (auto& s : a.doc->sources) if (s.missing()) lost.addIfNotAlreadyThere (s.name);
+        if (! lost.isEmpty())
+            doubts.add ("AAF " + a.path + T (": falta audio, y sus clips están en su sitio pero sin sonido: ") + lost.joinIntoString (", ")
+                        + T (". Detalle en ") + r.report.getRelativePathFrom (session.getParentDirectory()) + ".");
+        for (auto& w : r.warnings) if (! w.startsWith (T ("Falta el archivo "))) review.add (stem (a.path) + ": " + w);
+        leaveGapAfter (*e, end);
+        ++index;
+        nextAaf();
+    }
+
+    std::vector<int> placed;
+    bool isPlaced (const Videos& v) const       { return std::find (placed.begin(), placed.end(), (int) (&v - videos.data())) != placed.end(); }
+
+    //==============================================================================
+    /** Los audios que no usa ningun AAF. */
+    void spareAudio()
+    {
+        auto* e = edit();
+        if (e == nullptr) return;
+        juce::Array<juce::File> rest;
+        for (auto& a : contents.audios) rest.add (root.getChildFile (a));
+        for (auto& a : aafs) rest = Intake::unused (*a.doc, rest, root);
+
+        auto doc = std::make_shared<Aaf::Document>();
+        const auto bad = Intake::asSpare (*e, rest, *doc);
+        unreadable (bad);
+        for (auto& f : bad) rest.removeAllInstancesOf (f);
+        if (doc->numClips() == 0) return loneVideos();
+
+        AafImportPanel::Options o;
+        o.where.markers = o.where.video = false;
+        AafImport::start (ctx, doc, o, [self = shared_from_this(), doc, rest] (const AafImport::Outcome& r)
+        {
+            if (self->edit() == nullptr) return;
+
+            if (! r.ok)
+                self->notPlaced.add (T ("Audios que no usa ningún AAF: ") + self->pathsOf (rest) + (r.cancelled ? T (". Lo has cancelado.") : ": " + r.error));
+            else
+            {
+                self->entered.add (T ("Audios que no usa ningún AAF, cada uno en su pista, al principio, en silencio y en naranja: ") + self->pathsOf (rest));
+                self->doubts.add (T ("Escucha los audios en naranja: pueden ser Totales doblados u otra versión. Quita el Mute de los que valgan y borra el resto."));
+                for (auto& f : rest)
+                    if (const auto tc = SessionTc::fileOriginSeconds (f); tc && *tc > 0.0)
+                        self->review.add (f.getFileName() + T (" lleva timecode propio, ") + tc::toString (tc::nearestFrame (*tc, SessionTc::rate (*self->edit())), SessionTc::rate (*self->edit())) + T (", y se ha puesto al principio."));
+                for (auto& w : r.warnings) self->review.add (w);
+            }
+
+            self->loneVideos();
+        });
+    }
+
+    juce::String pathsOf (const juce::Array<juce::File>& files) const
+    {
+        juce::StringArray s;
+        for (auto& f : files) s.add (f.getRelativePathFrom (root));
+        return s.joinIntoString (", ");
+    }
+
+    void unreadable (const juce::Array<juce::File>& files)
+    {
+        for (auto& f : files) notPlaced.add (T ("Audio que no se puede leer: ") + f.getRelativePathFrom (root));
+    }
+
+    /** Los videos que no son de ningun AAF, detras de todo lo demas. */
+    void loneVideos()
+    {
+        auto* e = edit();
+        if (e == nullptr) return;
+
+        for (auto& v : videos)
+            if (v.error.isEmpty() && ! v.paired)
+            {
+                Markers::add (*e, at, stem (v.path));
+                entered.add (T ("Vídeo ") + v.path + T (", sin AAF · desde ") + tcOf (at));
+                doubts.add (T ("El vídeo ") + v.path + T (" no es de ningún AAF: está detrás de los demás."));
+                leaveGapAfter (*e, putVideo (*e, v, at));
+            }
+
+        finish();
+    }
+
+    //==============================================================================
+    /** Sin AAF: el TC lo pone el primer video, y antes que los audios, que si llevan TC van a su sitio. */
+    void withoutAaf()
+    {
+        auto* e = edit();
+        if (e == nullptr) return;
+        bool first = true;
+
+        for (auto& v : videos)
+        {
+            if (v.error.isNotEmpty()) continue;
+            const auto& info = v.prepared.info;
+            double start = 0.0;
+
+            if (! first)
+            {
+                // En su TC, si no pisa a otro video. Si no, detras
+                const auto own = Video::originStart (*e, info);
+                bool free = own && info.startTc.isNotEmpty() && *own >= 0.0 && *own < 3600.0;
+                for (auto& k : Video::clips (*e)) free = free && (k.end() <= *own + 0.001 || k.start() >= *own + info.seconds() - 0.001);
+                if (free) start = *own; else { leaveGapAfter (*e, Video::end (*e)); start = at; }
+            }
+
+            const double end = putVideo (*e, v, start, first ? info.startTc : juce::String());
+            if (videos.size() > 1) Markers::add (*e, start, stem (v.path));
+            entered.add (T ("Vídeo ") + v.path + T (" · desde ") + tcOf (start));
+            at = juce::jmax (at, end);
+            first = false;
+        }
+
+        // Venia un AAF que no se puede usar: no se sabe que son los audios
+        if (! contents.aafs.isEmpty()) return spareThenFinish();
+
+        juce::Array<juce::File> audios;
+        for (auto& a : contents.audios) audios.add (root.getChildFile (a));
+        auto doc = std::make_shared<Aaf::Document>();
+        unreadable (Intake::fromLoose (*e, audios, *doc));
+        if (doc->numClips() == 0) return finish();
+
+        AafImportPanel::Options o;
+        o.profile = profile;
+        AafImport::start (ctx, doc, o, [self = shared_from_this(), audios] (const AafImport::Outcome& r)
+        {
+            if (r.ok) { self->entered.add (T ("Audios: ") + r.sorted); for (auto& w : r.warnings) self->review.add (w); }
+            else      self->notPlaced.add (T ("Audios: ") + self->pathsOf (audios) + (r.cancelled ? T (". Lo has cancelado.") : ": " + r.error));
+            self->finish();
+        });
+    }
+
+    void spareThenFinish()
+    {
+        for (auto& v : videos) v.paired = true;         // ya estan puestos
+        spareAudio();
+    }
+
+    //==============================================================================
+    void finish()
+    {
+        if (edit() == nullptr) return;
+        ctx.studio.saveSession();
+        if (! otherTc.isEmpty())      review.add (T ("Vídeos con otro timecode que el de su AAF, puestos a su principio: ") + otherTc.joinIntoString (", "));
+        if (! silentVideos.isEmpty()) review.add (T ("Vídeos que traen audio propio, que no se ha puesto: ") + silentVideos.joinIntoString (", ") + T (". Para tenerlo, Archivo > Importar vídeo, con «Traer también su audio»."));
+        doubts.addArray (review);
+        review = doubts;
+        if (anyVideo && hooks.onVideo) hooks.onVideo();
+
+        auto list = [] (const juce::StringArray& s, int most)
+        {
+            juce::String r;
+            for (int i = 0; i < s.size() && i < most; ++i)
+                r << "\n" << (s[i].startsWith (" ") ? juce::String() : juce::String::fromUTF8 ("· "))
+                  << (s[i].length() > 260 && most < 1000 ? s[i].substring (0, 257) + T ("…") : s[i]);
+            if (s.size() > most) r << "\n" << T ("…y ") << s.size() - most << T (" más.");
+            return r;
+        };
+        auto text = [&] (int most)
+        {
+            juce::String r;
+            r << T ("HA ENTRADO") << (entered.isEmpty() ? "\n" + T ("Nada.") : list (entered, most));
+            r << "\n\n" << T ("REVISA") << (review.isEmpty() ? "\n" + T ("Nada: todo está claro.") : list (review, most));
+            if (! notPlaced.isEmpty()) r << "\n\n" << T ("NO VA EN LA LÍNEA DE TIEMPO") << list (notPlaced, most);
+            return r;
+        };
+
+        const auto file = session.getParentDirectory().getChildFile (T ("Resumen de la importación.txt"));
+        const bool saved = file.replaceWithText (T ("Material: ") + contents.source.getFileName() + "\n\n" + text (100000), false, false, "\r\n");
+        if (hooks.onDone) hooks.onDone (text (8) + (saved ? "\n\n" + T ("Queda escrito entero en «") + file.getFileName() + T ("», en la carpeta de la sesión.") : juce::String()));
+    }
+};
+
+/** Lo largo: sacar el zip, leer los AAF, mirar los videos y emparejarlos. Al acabar lo pone en la sesion. Se borra solo. */
 struct Bringer : public juce::ThreadWithProgressWindow
 {
     Bringer (AppContext& c, const Intake::Contents& x, const juce::String& p, IntakeUi::Hooks h)
         : ThreadWithProgressWindow (T ("Preparando el material"), true, true, 10000, T ("Cancelar")),
-          ctx (c), contents (x), profile (p), hooks (std::move (h)), session (c.studio.getSessionFile())
+          ctx (c), job (std::make_shared<Placer> (c))
     {
-        setStatusMessage (contents.zip ? T ("Sacando el material del zip…") : T ("Leyendo el material…"));
+        job->contents = x;
+        job->profile = p;
+        job->hooks = std::move (h);
+        setStatusMessage (x.zip ? T ("Sacando el material del zip…") : T ("Leyendo el material…"));
     }
 
     void run() override
     {
+        auto& contents = job->contents;
+        auto& root = job->root;
         root = contents.source;
 
         if (contents.zip)
         {
-            root = session.getParentDirectory().getNonexistentChildFile ("Material", {}, false);
+            root = job->session.getParentDirectory().getNonexistentChildFile ("Material", {}, false);
             result = Intake::unpack (contents, root, [this] (double p) { setProgress (p * 0.9); return ! threadShouldExit(); });
             if (result.failed()) return;
         }
 
         setProgress (-1.0);
 
-        if (! contents.aafs.isEmpty())
+        for (auto& path : contents.aafs)
         {
-            setStatusMessage (T ("Leyendo el AAF y buscando su audio…"));
-            aafResult = Aaf::read (root.getChildFile (contents.aafs[0]), root, *doc);
+            if (threadShouldExit()) return;
+            setStatusMessage (T ("Leyendo ") + path + T (" y buscando su audio…"));
+            auto doc = std::make_shared<Aaf::Document>();
+            const auto r = Aaf::read (root.getChildFile (path), root, *doc);
+
+            if (r.failed())                 job->notPlaced.add ("AAF " + path + ": " + r.getErrorMessage());
+            else if (doc->numClips() == 0)  job->notPlaced.add ("AAF " + path + T (": no tiene clips de audio."));
+            else                            job->aafs.push_back ({ path, doc, {}, -1, {} });
         }
 
-        if (! contents.videos.isEmpty() && ! threadShouldExit())
+        std::vector<Intake::Piece> a, v;
+        std::vector<int> which;
+
+        for (auto& path : contents.videos)
         {
-            // Sin mas audio que el suyo, el del video tambien
-            const bool alone = contents.aafs.isEmpty() && contents.audios.isEmpty();
-            setStatusMessage (T ("Mirando el vídeo…"));
-            videoResult = VideoImport::prepare (root.getChildFile (contents.videos[0]), session.getParentDirectory(), false, alone, video,
-                                                [this] (double, const juce::String&) { return ! threadShouldExit(); });
+            if (threadShouldExit()) return;
+            setStatusMessage (T ("Mirando ") + path + T ("…"));
+            Placer::Videos x;
+            x.path = path;
+            const auto r = VideoImport::prepare (root.getChildFile (path), job->session.getParentDirectory(), false, false, x.prepared,
+                                                 [this] (double, const juce::String&) { return ! threadShouldExit(); });
+            if (r.failed())                             x.error = r.getErrorMessage();
+            else if (x.prepared.info.frames <= 0)       x.error = T ("no se puede abrir.");
+            else { v.push_back ({ root.getChildFile (path).getFileName(), x.prepared.info.seconds(), {} }); which.push_back ((int) job->videos.size()); }
+            job->videos.push_back (std::move (x));
         }
+
+        for (auto& d : job->aafs)
+        {
+            juce::String own;
+            if (d.doc->video) own = d.doc->video->file != juce::File() ? d.doc->video->file.getFileName() : Aaf::pathOf (d.doc->video->original).fromLastOccurrenceOf ("/", false, false);
+            a.push_back ({ root.getChildFile (d.path).getFileName(), d.doc->end(), own });
+        }
+
+        const auto pairs = Intake::match (a, v);
+        for (size_t i = 0; i < pairs.size(); ++i)
+            if (pairs[i].video >= 0)
+            {
+                job->aafs[i].video = which[(size_t) pairs[i].video];
+                job->aafs[i].doubt = pairs[i].doubt;
+                auto& chosen = job->videos[(size_t) job->aafs[i].video];
+                chosen.paired = true;
+
+                if (auto& own = job->aafs[i].doc->video)
+                {
+                    job->aafs[i].says = Placer::saysVideo (*job->aafs[i].doc, chosen.path);
+                    own->file = root.getChildFile (chosen.path);        // y no se avisa de que falta el otro
+                }
+            }
+
+        // El audio de un video, solo si no hay otro que sea el suyo
+        for (auto& x : job->videos)
+            if (! x.paired && x.error.isEmpty() && x.prepared.info.audioChannels > 0 && (! job->aafs.empty() || contents.audios.isEmpty()))
+            {
+                setStatusMessage (T ("Sacando el audio de ") + x.path + T ("…"));
+                VideoImport::Prepared p;
+                const auto r = VideoImport::prepare (root.getChildFile (x.path), job->session.getParentDirectory(), false, true, p,
+                                                     [this] (double, const juce::String&) { return ! threadShouldExit(); });
+                if (threadShouldExit()) return;
+                if (r.wasOk()) { x.prepared = p; x.withAudio = true; }
+                else           job->review.add (T ("No se ha podido sacar el audio del vídeo ") + x.path + ": " + r.getErrorMessage());
+            }
     }
 
     void threadComplete (bool cancelled) override
     {
         const std::unique_ptr<Bringer> self (this);
-        auto* e = ctx.edit();
 
-        if (cancelled || e == nullptr || ctx.studio.getSessionFile() != session) return;
+        if (cancelled || ctx.edit() == nullptr || ctx.studio.getSessionFile() != job->session) return;
         if (result.failed()) return tell (result.getErrorMessage());
-
-        juce::StringArray done, notes;
-        juce::Array<juce::File> audios;
-        for (auto& a : contents.audios) audios.add (root.getChildFile (a));
-
-        const bool hasVideo = videoResult.wasOk() && video.info.frames > 0;
-        if (! contents.videos.isEmpty() && ! hasVideo)
-            notes.add (T ("No se puede abrir el vídeo ") + contents.videos[0] + (videoResult.failed() ? ": " + videoResult.getErrorMessage() : juce::String (".")));
-        if (contents.videos.size() > 1) notes.add (T ("Hay más de un vídeo: se ha puesto ") + contents.videos[0] + ".");
-        if (contents.aafs.size() > 1)   notes.add (T ("Hay más de un AAF: se ha importado ") + contents.aafs[0] + ".");
-        for (auto& d : contents.documents) notes.add (T ("Documento: ") + root.getChildFile (d).getFullPathName());
-
-        const bool withAaf = ! contents.aafs.isEmpty() && aafResult.wasOk() && doc->numClips() > 0;
-        if (! contents.aafs.isEmpty() && ! withAaf)
-            notes.add (contents.aafs[0] + ": " + (aafResult.failed() ? aafResult.getErrorMessage() : T ("no tiene clips de audio.")));
-
-        // Sin AAF, el TC lo pone el video, y antes que los audios: los que llevan TC van a su sitio
-        auto putVideo = [ctxp = &ctx, v = video] (bool ownStart)
-        {
-            auto* ed = ctxp->edit();
-            const auto origin = Video::originStart (*ed, v.info);
-            const bool start = ownStart && v.info.startTc.isNotEmpty();
-            VideoImport::apply (*ed, v, start ? 0.0 : origin && *origin >= 0.0 && *origin < 3600.0 ? *origin : 0.0, start ? v.info.startTc : juce::String());
-            Video::showTrack (*ed, true);
-        };
-
-        AafImportPanel::Options o;
-        o.profile = profile;
-
-        if (withAaf)
-        {
-            o.where.sessionAtStart = true;
-            o.where.startTc = doc->startTc;
-            o.where.video = ! hasVideo;                 // mejor el que viene en la carpeta que la ruta del otro equipo
-            if (const auto rest = Intake::unused (*doc, audios); ! rest.isEmpty())
-                notes.add (T ("El AAF no usa estos audios, y no se han puesto: ") + names (rest));
-        }
-        else
-        {
-            if (hasVideo) { putVideo (true); done.add (T ("Vídeo: ") + contents.videos[0]); }
-            *doc = {};
-            Intake::fromLoose (*e, audios, *doc);
-        }
-
-        auto finish = [ctxp = &ctx, h = hooks, s = session, done, notes, putVideo, withAaf, hasVideo, videoName = contents.videos[0]] (const juce::String& summary) mutable
-        {
-            if (ctxp->edit() == nullptr || ctxp->studio.getSessionFile() != s) return;
-            if (withAaf && hasVideo) { putVideo (false); done.add (T ("Vídeo: ") + videoName); }
-            if (summary.isNotEmpty()) done.insert (0, summary);
-            ctxp->studio.saveSession();
-            if (hasVideo && h.onVideo) h.onVideo();
-            if (h.onDone) h.onDone (done.joinIntoString ("\n") + (notes.isEmpty() ? juce::String() : "\n\n" + notes.joinIntoString ("\n")));
-        };
-
-        if (doc->numClips() == 0) return finish ({});
-        AafImport::start (ctx, doc, o, {}, finish);
-    }
-
-    static juce::String names (const juce::Array<juce::File>& files)
-    {
-        juce::StringArray s;
-        for (auto& f : files) s.add (f.getFileName());
-        const int more = s.size() - 5;
-        if (more > 0) s.removeRange (5, more);
-        return s.joinIntoString (", ") + (more > 0 ? T (" y ") + juce::String (more) + T (" más") : juce::String()) + ".";
+        job->start();
     }
 
     AppContext& ctx;
-    const Intake::Contents contents;
-    const juce::String profile;
-    const IntakeUi::Hooks hooks;
-    const juce::File session;
-    juce::File root;
-    std::shared_ptr<Aaf::Document> doc = std::make_shared<Aaf::Document>();
-    VideoImport::Prepared video;
-    juce::Result result { juce::Result::ok() }, aafResult { juce::Result::ok() }, videoResult { juce::Result::ok() };
+    const std::shared_ptr<Placer> job;
+    juce::Result result { juce::Result::ok() };
 };
 } // namespace
 
@@ -163,7 +466,7 @@ IntakePanel::IntakePanel (AppContext& c, const Intake::Contents& x) : ctx (c), c
     style (nameLabel, T ("Nombre"), txui::text, 14.0f);
     style (templateLabel, T ("Plantilla"), txui::text, 14.0f);
     style (sortLabel, T ("Reparto"), txui::text, 14.0f);
-    style (note, T ("Crea la sesión con la plantilla y pone cada clip en su pista. Con un AAF, la sesión toma su timecode y sus fps. "
+    style (note, T ("Crea la sesión con la plantilla y pone todo lo que trae, cada clip en su pista. Con un AAF, la sesión toma su timecode y sus fps. Si hay varios, van uno detrás de otro. "
                     "La carpeta o el zip de origen no se tocan."), txui::dim, 13.0f);
 
     auto& props = ctx.studio.getEngine().getPropertyStorage().getPropertiesFile();

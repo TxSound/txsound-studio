@@ -31,6 +31,43 @@ void sortInto (Contents& c, const juce::String& path)
     else if (juce::StringArray ({ ".mov", ".mp4", ".m4v", ".mxf", ".avi", ".mkv", ".mpg", ".mpeg", ".mts", ".wmv", ".webm" }).contains (x)) c.videos.add (path);
     else if (juce::StringArray ({ ".wav", ".wave", ".bwf", ".aif", ".aiff", ".aifc", ".flac", ".ogg", ".mp3" }).contains (x)) c.audios.add (path);
     else if (juce::StringArray ({ ".pdf", ".doc", ".docx", ".txt", ".rtf" }).contains (x)) c.documents.add (path);
+    else if (! path.endsWithChar ('/') && ! path.endsWithChar ('\\')) c.others.add (path);
+}
+
+/** Las palabras de un nombre de archivo: sin tildes, los numeros aparte y sin las que no distinguen una pieza de otra. */
+juce::StringArray words (const juce::String& name)
+{
+    static const juce::StringArray empty ({ "aaf", "video", "vid", "ref", "referencia", "reference", "audio", "final", "def", "definitivo", "master", "copia", "copy",
+                                            "offline", "online", "export", "mezcla", "mix", "mov", "mp4", "mxf", "h264", "prores", "hd", "uhd", "fps", "para", "de", "la", "el", "v" });
+    auto s = name.contains (".") ? name.upToLastOccurrenceOf (".", false, false) : name;
+    s = s.toLowerCase();
+    const auto from = juce::String::fromUTF8 ("áàäâéèëêíìïîóòöôúùüûñç"), to = juce::String ("aaaaeeeeiiiioooouuuunc");
+    s = s.replaceCharacters (from, to).replace ("h264", " ").replace ("h.264", " ");
+
+    juce::StringArray out;
+    juce::String now;
+    auto flush = [&]
+    {
+        if (now.isNotEmpty() && juce::CharacterFunctions::isDigit (now[0]))
+        {
+            now = now.trimCharactersAtStart ("0");
+            if (now.isEmpty()) now = "0";
+        }
+        if (now.isNotEmpty() && ! empty.contains (now)) out.add (now);
+        now = {};
+    };
+
+    for (auto p = s.getCharPointer(); ! p.isEmpty(); ++p)
+    {
+        const auto c = *p;
+        const bool digit = juce::CharacterFunctions::isDigit (c);
+        if (! digit && ! juce::CharacterFunctions::isLetter (c)) { flush(); continue; }
+        if (now.isNotEmpty() && juce::CharacterFunctions::isDigit (now.getLastCharacter()) != digit) flush();
+        now << juce::String::charToString (c);
+    }
+
+    flush();
+    return out;
 }
 
 juce::String count (int n, const char* one, const char* many)       { return juce::String (n) + " " + T (n == 1 ? one : many); }
@@ -120,8 +157,13 @@ juce::Result unpack (const Contents& c, const juce::File& to, const std::functio
     return juce::Result::ok();
 }
 
-void fromLoose (te::Edit& e, const juce::Array<juce::File>& files, Aaf::Document& d)
+const juce::Colour spareColour (0xffe08a2c);
+
+namespace
 {
+juce::Array<juce::File> collect (te::Edit& e, const juce::Array<juce::File>& files, Aaf::Document& d, bool spare)
+{
+    juce::Array<juce::File> unreadable;
     d.name = T ("Audios");
     d.rate = SessionTc::rate (e);
     d.startTc = SessionTc::startText (e);
@@ -131,7 +173,7 @@ void fromLoose (te::Edit& e, const juce::Array<juce::File>& files, Aaf::Document
     for (auto& f : files)
     {
         std::unique_ptr<juce::AudioFormatReader> r (formats.createReaderFor (f));
-        if (r == nullptr || r->lengthInSamples == 0) continue;
+        if (r == nullptr || r->lengthInSamples == 0) { unreadable.add (f); continue; }
 
         Aaf::Source s;
         s.name = f.getFileName();
@@ -145,25 +187,109 @@ void fromLoose (te::Edit& e, const juce::Array<juce::File>& files, Aaf::Document
         c.length = (double) r->lengthInSamples / r->sampleRate;
         c.audio = { { (int) d.sources.size(), 0 } };
 
-        if (const auto origin = SessionTc::fileOriginSeconds (f))
+        if (const auto origin = spare ? std::nullopt : SessionTc::fileOriginSeconds (f))
             if (const double at = *origin - SessionTc::startSeconds (e); *origin > 0.0 && at >= 0.0 && at < 3600.0)
                 c.start = at;
 
         Aaf::Track t;
-        t.name = f.getParentDirectory().getFileName();
+        t.name = spare ? f.getFileNameWithoutExtension() : f.getParentDirectory().getFileName();
         t.number = (int) d.tracks.size() + 1;
+        t.muted = spare;
+        if (spare) t.colour = spareColour;
         t.clips = { c };
         d.sources.push_back (std::move (s));
         d.tracks.push_back (std::move (t));
     }
+
+    return unreadable;
+}
+} // namespace
+
+juce::Array<juce::File> fromLoose (te::Edit& e, const juce::Array<juce::File>& files, Aaf::Document& d)     { return collect (e, files, d, false); }
+
+juce::Array<juce::File> asSpare (te::Edit& e, const juce::Array<juce::File>& files, Aaf::Document& d)
+{
+    auto r = collect (e, files, d, true);
+    d.name = T ("Audios sin usar");
+    return r;
 }
 
-juce::Array<juce::File> unused (const Aaf::Document& d, const juce::Array<juce::File>& files)
+juce::Array<juce::File> unused (const Aaf::Document& d, const juce::Array<juce::File>& files, const juce::File& root)
 {
+    auto uses = [&root] (const Aaf::Source& s, const juce::File& f)
+    {
+        return s.file == f || (root != juce::File() && s.file.existsAsFile() && ! s.file.isAChildOf (root) && s.file.getFileName().equalsIgnoreCase (f.getFileName())
+                               && s.file.hasIdenticalContentTo (f));
+    };
+
     juce::Array<juce::File> r;
 
     for (auto& f : files)
-        if (std::none_of (d.sources.begin(), d.sources.end(), [&f] (auto& s) { return s.file == f; })) r.add (f);
+        if (std::none_of (d.sources.begin(), d.sources.end(), [&] (auto& s) { return uses (s, f); })) r.add (f);
+
+    return r;
+}
+
+//==============================================================================
+double likeness (const juce::String& a, const juce::String& b)
+{
+    if (a.upToLastOccurrenceOf (".", false, false).equalsIgnoreCase (b.upToLastOccurrenceOf (".", false, false))) return 1.0;
+    auto x = words (a), y = words (b);
+    if (x.isEmpty() || y.isEmpty()) return 0.0;
+    const int all = x.size() + y.size();
+    int same = 0;
+
+    for (auto& w : x)
+        if (const int i = y.indexOf (w); i >= 0) { ++same; y.remove (i); }
+
+    return 2.0 * same / all;
+}
+
+std::vector<Match> match (const std::vector<Piece>& aafs, const std::vector<Piece>& videos)
+{
+    // El audio de un AAF puede acabar algo antes que la imagen: por eso la duracion es un parecido, no una igualdad
+    auto lasts = [] (const Piece& a, const Piece& v)
+    {
+        if (a.seconds <= 0.0 || v.seconds <= 0.0) return 0.0;
+        const double d = std::abs (a.seconds - v.seconds), longest = juce::jmax (a.seconds, v.seconds);
+        return d <= 0.5 ? 1.0 : d <= juce::jmax (2.0, longest * 0.02) ? 0.8 : d <= longest * 0.1 ? 0.4 : 0.0;
+    };
+    auto says = [] (const Piece& a, const Piece& v) { return a.video.isNotEmpty() && a.video.equalsIgnoreCase (v.name); };
+    auto score = [&] (size_t a, size_t v) { return (says (aafs[a], videos[v]) ? 10.0 : 0.0) + 2.0 * likeness (aafs[a].name, videos[v].name) + lasts (aafs[a], videos[v]); };
+
+    std::vector<Match> r (aafs.size());
+    std::vector<bool> taken (videos.size(), false);
+
+    for (size_t round = 0; round < juce::jmin (aafs.size(), videos.size()); ++round)
+    {
+        int a = -1, v = -1;
+        double best = -1.0;
+
+        for (size_t i = 0; i < aafs.size(); ++i)
+            for (size_t k = 0; k < videos.size(); ++k)
+                if (r[i].video < 0 && ! taken[k] && score (i, k) > best + 1.0e-9) { best = score (i, k); a = (int) i; v = (int) k; }
+
+        taken[(size_t) v] = true;
+        r[(size_t) a].video = v;
+    }
+
+    for (size_t i = 0; i < aafs.size(); ++i)
+    {
+        auto& m = r[i];
+        if (m.video < 0) continue;
+        const auto k = (size_t) m.video;
+        if (says (aafs[i], videos[k])) continue;
+
+        const double name = likeness (aafs[i].name, videos[k].name), time = lasts (aafs[i], videos[k]), mine = score (i, k);
+        bool rival = false;
+        for (size_t o = 0; o < videos.size(); ++o) rival = rival || (o != k && score (i, o) > mine - 0.25);
+        for (size_t o = 0; o < aafs.size(); ++o)   rival = rival || (o != i && score (o, k) > mine - 0.25);
+
+        if (name < 0.3 && time < 0.8)   m.doubt = T ("no coinciden ni el nombre ni la duración");
+        else if (rival)                 m.doubt = T ("hay otro que se le parece igual");
+        else if (time < 0.4)            m.doubt = T ("el nombre coincide, pero la duración no");
+        else if (name < 0.3)            m.doubt = T ("la duración coincide, pero el nombre no");
+    }
 
     return r;
 }

@@ -24,6 +24,26 @@ template <class F> bool hasta (F f, int ms = 20000)
     for (int t = 0; t < ms; t += 50) { if (f()) return true; esperar (50); }
     return f();
 }
+
+/** El video de prueba (4 s) con otra duracion: se cambia la velocidad en las cabeceras del MOV, la de la pelicula y la de la imagen. */
+void videoDe (const juce::File& f, double segundos)
+{
+    juce::MemoryBlock m;
+    juce::File (juce::String::fromUTF8 (TXS_TEST_DATA)).getChildFile ("numerado.mov").loadFileAsData (m);
+    auto* d = static_cast<juce::uint8*> (m.getData());
+    const auto n = (int) m.getSize();
+    auto lento = [&] (int atomo) { auto* p = d + atomo + 4 + 12; const auto t = (juce::uint32) juce::roundToInt (juce::ByteOrder::bigEndianInt (p) * 4.0 / segundos);
+                                   for (int k = 0; k < 4; ++k) p[k] = (juce::uint8) (t >> (24 - 8 * k)); };
+    int ultimo = -1;
+    for (int i = 0; i + 24 < n; ++i)
+    {
+        if (std::memcmp (d + i, "mvhd", 4) == 0) lento (i);
+        if (std::memcmp (d + i, "mdhd", 4) == 0) ultimo = i;
+        if (ultimo > 0 && std::memcmp (d + i, "hdlr", 4) == 0) { if (std::memcmp (d + i + 12, "vide", 4) == 0) lento (ultimo); ultimo = -1; }
+    }
+    f.getParentDirectory().createDirectory();
+    f.replaceWithData (m.getData(), m.getSize());
+}
 } // namespace
 
 int pruebasMaterial (const juce::File& capturas)
@@ -170,7 +190,9 @@ int pruebasMaterial (const juce::File& capturas)
            #if TXS_FFMPEG
             ver (Video::clips (e).size() == 1 && resumen.contains ("pieza.mov"), "material: con el video de la carpeta");
            #endif
-            ver (resumen.contains ("tema.wav") && resumen.contains ("guion.pdf"), "material: dice lo que no ha puesto y donde esta el documento", resumen);
+            ver (resumen.contains ("tema") && resumen.contains ("guion.pdf"), "material: dice donde esta el audio de mas y el documento", resumen);
+            auto t = pista ("tema");
+            ver (t != nullptr && t->getClips().size() == 1 && t->isMuted (false), "material: el audio que el AAF no usa, en su pista y en silencio");
         }
         esperar (400);
         foto (main, "91-material-hecho.png");
@@ -206,6 +228,133 @@ int pruebasMaterial (const juce::File& capturas)
         ver (loc != nullptr && mus != nullptr && loc->getClips().size() == 1 && mus->getClips().size() == 1, "material: cada audio, a la pista de su carpeta", resumen);
         if (loc != nullptr && ! loc->getClips().isEmpty())
             ver (std::abs (loc->getClips()[0]->getPosition().getStart().inSeconds() - 12.0) < 0.05, "material: el que lleva TC, a su TC", juce::String (loc->getClips()[0]->getPosition().getStart().inSeconds()));
+
+        // --- Nada se queda fuera (0.58)
+        ver (Intake::likeness ("Spot_20_v2.aaf", "spot 20 FINAL.mov") > 0.6 && Intake::likeness ("spot_20.aaf", "spot_10.mov") < Intake::likeness ("spot_20.aaf", "spot_20s_ref.mov") && Intake::likeness (u ("Campaña.aaf"), "campana.mov") > 0.99
+              && Intake::likeness ("uno.aaf", "dos.mov") == 0.0, "nada fuera: lo que se parecen dos nombres");
+        {
+            using P = Intake::Piece;
+            auto dice = [] (const std::vector<Intake::Match>& r) { juce::String s; for (auto& m : r) s << m.video << (m.doubt.isEmpty() ? "" : "?") << " "; return s.trim(); };
+            ver (dice (Intake::match ({ P { "a20.aaf", 20.0, {} }, P { "a10.aaf", 10.0, {} } }, { P { "a10.mov", 10.2, {} }, P { "a20.mov", 20.0, {} } })) == "1 0", "nada fuera: por nombre y duracion");
+            ver (dice (Intake::match ({ P { "a.aaf", 20.0, {} }, P { "b.aaf", 10.0, {} } }, { P { "x.mov", 10.0, {} }, P { "y.mov", 20.0, {} } })) == "1? 0?", "nada fuera: solo por duracion, y avisa");
+            ver (dice (Intake::match ({ P { "a.aaf", 20.0, {} }, P { "b.aaf", 20.0, {} } }, { P { "x.mov", 20.0, {} }, P { "y.mov", 20.0, {} } })) == "0? 1?", "nada fuera: iguales, por orden y avisa");
+            ver (dice (Intake::match ({ P { "a.aaf", 20.0, "x.mov" }, P { "b.aaf", 20.0, {} } }, { P { "b.mov", 20.0, {} }, P { "x.mov", 90.0, {} } })) == "1 0", "nada fuera: el que nombra el AAF, manda");
+            ver (dice (Intake::match ({ P { "a.aaf", 20.0, {} }, P { "b.aaf", 20.0, {} } }, { P { "b.mov", 20.0, {} } })) == "-1 0", "nada fuera: un AAF sin video");
+            ver (dice (Intake::match ({ P { "a.aaf", 20.0, {} } }, { P { "otra.mov", 90.0, {} } })) == "0?", "nada fuera: uno y uno que no se parecen: se pone y avisa");
+        }
+
+        auto comprimir = [&] (const juce::File& carpeta)
+        {
+            auto z = carpeta.getSiblingFile (carpeta.getFileName() + ".zip");
+            juce::ZipFile::Builder b;
+            for (const auto& f : juce::RangedDirectoryIterator (carpeta, true)) b.addFile (f.getFile(), 5, f.getFile().getRelativePathFrom (carpeta).replaceCharacter ('\\', '/'));
+            { juce::FileOutputStream s (z); b.writeToStream (s, nullptr); }
+            carpeta.deleteRecursively();        // la crea esta prueba
+            return z;
+        };
+        auto traer = [&] (const juce::File& zipDe, const char* nombre)
+        {
+            resumen = {};
+            Intake::Contents x;
+            Intake::look (zipDe, x);
+            studio.createSession (nombre, "spot", "25", 0);
+            IntakeUi::bring (ctx, x, "General", h);
+            const bool bien = hasta ([&] { return resumen.isNotEmpty(); });
+            std::printf ("       --- %s\n%s\n", nombre, resumen.toRawUTF8());
+            return bien;
+        };
+        auto marcador = [&] (const char* n) { for (auto k : Markers::getAll (*studio.getEdit())) if (k->getName() == n) return Markers::timeOf (*k); return -1.0; };
+        auto video = [&] (const char* n) { for (auto& k : Video::clips (*studio.getEdit())) if (Video::fileOf (*studio.getEdit(), k).getFileName() == n) return k.start(); return -1.0; };
+        const auto spot20 = datos.getChildFile ("aaf/PR_Fades.aaf"), spot10 = datos.getChildFile ("aaf/PR_Audio_Levels-noBTM.aaf");     // 21,5 s y 10,9 s
+        auto tono = [] (double t) { return 0.2f * (float) std::sin (t * 3000.0); };
+
+        {
+            auto k = dir.getChildFile ("Dos piezas");
+            k.getChildFile ("AAF").createDirectory();
+            spot20.copyFileTo (k.getChildFile ("AAF/pieza_20.aaf"));
+            spot10.copyFileTo (k.getChildFile ("AAF/pieza_10.aaf"));
+            videoDe (k.getChildFile ("Video/pieza 20 ref.mov"), 21.5);
+            videoDe (k.getChildFile ("Video/pieza 10 ref.mov"), 10.9);
+            escribir (k.getChildFile ("Totales/totales_doblados.wav"), 5.0, tono);
+            k.getChildFile ("proyecto.prproj").replaceWithText ("nada");
+            const auto z1 = comprimir (k);
+            ver (traer (z1, "Dos AAF"), "nada fuera: dos AAF, dos videos y un audio");
+            auto& e = *studio.getEdit();
+            const double uno = marcador ("pieza_10"), dos = marcador ("pieza_20");
+            ver (uno == 0.0 && dos >= 20.0 && dos < 25.0, "nada fuera: un marcador por AAF, separados", juce::String (uno) + " " + juce::String (dos));
+           #if TXS_FFMPEG
+            ver (video ("pieza 10 ref.mov") == uno && std::abs (video ("pieza 20 ref.mov") - dos) < 0.001, "nada fuera: cada video, con su AAF", juce::String (video ("pieza 10 ref.mov")) + " " + juce::String (video ("pieza 20 ref.mov")));
+           #endif
+            int compartidas = 0, antes = 0, luego = 0;
+            juce::StringArray nombres;
+            for (auto t : te::getAudioTracks (e))
+            {
+                nombres.add (t->getName());
+                int a1 = 0, a2 = 0;
+                if (t->getName() != "totales_doblados")
+                    for (auto c1 : t->getClips()) (c1->getPosition().getStart().inSeconds() < dos - 1.0 ? a1 : a2)++;
+                antes += a1; luego += a2;
+                compartidas += a1 > 0 && a2 > 0 ? 1 : 0;
+            }
+            auto repetidas = nombres; repetidas.removeDuplicates (true);
+            ver (antes > 0 && luego > 0 && compartidas > 0 && repetidas.size() == nombres.size(), "nada fuera: comparten las pistas de la plantilla", juce::String (antes) + " " + juce::String (luego) + " | " + nombres.joinIntoString (", "));
+            auto t = pista ("totales_doblados");
+            ver (t != nullptr && t->isMuted (false) && t->getClips().size() == 1 && t->getClips()[0]->getPosition().getStart().inSeconds() == 0.0 && t->getColour() == Intake::spareColour,
+                 "nada fuera: el audio suelto, en su pista, al inicio, en silencio y en color de aviso");
+            ver (resumen.contains ("pieza_10.aaf") && resumen.contains ("pieza_20.aaf") && resumen.contains ("pieza 20 ref.mov") && resumen.contains ("totales_doblados") && resumen.contains ("proyecto.prproj") && ! resumen.contains ("Comprueba que"),
+                 "nada fuera: el resumen lo dice todo, y sin dudas que no hay");
+            ver (studio.getSessionFile().getSiblingFile (u ("Resumen de la importación.txt")).loadFileAsString().contains ("totales_doblados"), "nada fuera: y queda escrito");
+            main.resized();
+            commands.invokeDirectly (Cmd::zoomToFit, false);
+            esperar (400);
+            foto (main, "93-dos-aaf.png");
+        }
+        {
+            auto k = dir.getChildFile ("Video de mas");
+            k.createDirectory();
+            spot10.copyFileTo (k.getChildFile ("pieza_10.aaf"));
+            videoDe (k.getChildFile ("pieza_10.mov"), 10.9);
+            videoDe (k.getChildFile ("cabecera.mov"), 6.0);
+            const auto z2 = comprimir (k);
+            ver (traer (z2, "Video sin AAF"), "nada fuera: un video sin AAF");
+           #if TXS_FFMPEG
+            ver (video ("pieza_10.mov") == 0.0 && video ("cabecera.mov") >= 20.0 && marcador ("cabecera") == video ("cabecera.mov"), "nada fuera: detras de lo demas, con su marcador", juce::String (video ("cabecera.mov")));
+            ver (resumen.contains (u ("cabecera.mov no es de ningún AAF")), "nada fuera: y lo dice");
+           #endif
+        }
+        {
+            auto k = dir.getChildFile ("Otros nombres");
+            k.createDirectory();
+            spot20.copyFileTo (k.getChildFile ("secuencia A.aaf"));
+            spot10.copyFileTo (k.getChildFile ("secuencia B.aaf"));
+            videoDe (k.getChildFile ("render_0001.mov"), 10.9);
+            videoDe (k.getChildFile ("render_0002.mov"), 21.5);
+            const auto z3 = comprimir (k);
+            ver (traer (z3, "Otros nombres"), "nada fuera: nombres que no coinciden");
+           #if TXS_FFMPEG
+            ver (video ("render_0002.mov") == marcador ("secuencia A") && std::abs (video ("render_0001.mov") - marcador ("secuencia B")) < 0.001, "nada fuera: se emparejan por la duracion");
+            ver (resumen.contains ("Comprueba que") && resumen.contains (u ("la duración coincide, pero el nombre no")), "nada fuera: y pide comprobarlo");
+           #endif
+        }
+        {
+            auto k = dir.getChildFile ("AAF roto");
+            k.createDirectory();
+            k.getChildFile ("roto.aaf").replaceWithText ("no es un AAF");
+            spot10.copyFileTo (k.getChildFile ("sano.aaf"));
+            videoDe (k.getChildFile ("pieza.mov"), 6.0);
+            videoDe (k.getChildFile ("pieza dos.mov"), 7.0);
+            escribir (k.getChildFile ("voz/01.wav"), 2.0, tono);
+            escribir (k.getChildFile ("musica/01.wav"), 3.0, tono);
+            k.getChildFile ("vacio.wav").replaceWithText ("nada");
+            const auto z4 = comprimir (k);
+            ver (traer (z4, "AAF roto"), "nada fuera: con un AAF roto y un audio roto");
+            int sueltas = 0;
+            for (auto t : te::getAudioTracks (*studio.getEdit())) sueltas += t->getColour() == Intake::spareColour && t->isMuted (false) ? t->getClips().size() : 0;
+            ver (sueltas == 2 && resumen.contains ("roto.aaf") && resumen.contains ("vacio.wav"), "nada fuera: entra lo demas y dice lo que no se puede leer", juce::String (sueltas));
+           #if TXS_FFMPEG
+            ver (Video::clips (*studio.getEdit()).size() == 2, "nada fuera: y los dos videos");
+           #endif
+        }
 
         // --- Lo que no vale
         auto vacia = dir.getChildFile ("Vacia");

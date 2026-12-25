@@ -65,8 +65,17 @@ namespace AafImport
     void choose (AppContext&, std::function<void()> onVideo);
     void show (AppContext&, const juce::File&, std::function<void()> onVideo);
 
-    /** Sin preguntar nada. onDone: al terminar, con el resumen y los avisos; si se cancela, no se llama. */
-    void start (AppContext&, std::shared_ptr<Aaf::Document>, AafImportPanel::Options, std::function<void()> onVideo, std::function<void (const juce::String&)> onDone);
+    /** Como ha ido. sorted: que hay en cada pista, con reparto automatico. */
+    struct Outcome
+    {
+        bool ok = false, cancelled = false;
+        juce::String error, sorted;
+        juce::StringArray warnings;
+        juce::File report;
+    };
+
+    /** Sin preguntar nada ni ensenar avisos: los da onDone, que se llama siempre, menos si se ha cambiado de sesion. */
+    void start (AppContext&, std::shared_ptr<Aaf::Document>, AafImportPanel::Options, std::function<void (const Outcome&)> onDone);
 }
 
 } // namespace txs

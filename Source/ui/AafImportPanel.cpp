@@ -75,11 +75,17 @@ namespace
             if (cancelled || e == nullptr || ctx.studio.getSessionFile() != session)
             {
                 if (result.wasOk()) prepared.folder.deleteRecursively();        // acabo justo al cancelar
+                if (onDone && e != nullptr && ctx.studio.getSessionFile() == session) { AafImport::Outcome o; o.cancelled = true; onDone (o); }
                 return;
             }
 
             if (result.failed())
-                return onDone ? onDone (result.getErrorMessage()) : tell (juce::MessageBoxIconType::WarningIcon, result.getErrorMessage());
+            {
+                if (! onDone) return tell (juce::MessageBoxIconType::WarningIcon, result.getErrorMessage());
+                AafImport::Outcome o;
+                o.error = result.getErrorMessage();
+                return onDone (o);
+            }
 
             juce::String text, summary;
 
@@ -104,24 +110,23 @@ namespace
             if (options.where.video && doc->video && doc->video->file.existsAsFile() && onVideo)
                 onVideo();
 
+            if (onDone) return onDone ({ true, false, {}, summary, prepared.warnings, report });
+
             if (! prepared.warnings.isEmpty())
             {
                 juce::StringArray first (prepared.warnings);
                 const int more = first.size() - 8;
                 if (more > 0) { first.removeRange (8, more); first.add (T ("…y ") + juce::String (more) + T (" avisos más.")); }
                 const auto rest = T ("\n\nLos clips sin audio están en su sitio. La lista completa está en ") + report.getRelativePathFrom (session.getParentDirectory()) + ".";
-                if (! onDone) return tell (juce::MessageBoxIconType::InfoIcon, T ("Importado, con avisos:\n\n") + first.joinIntoString ("\n") + rest);
-                summary << "\n\n" << first.joinIntoString ("\n") << rest;
+                tell (juce::MessageBoxIconType::InfoIcon, T ("Importado, con avisos:\n\n") + first.joinIntoString ("\n") + rest);
             }
-
-            if (onDone) onDone (summary);
         }
 
         AppContext& ctx;
         const std::shared_ptr<Aaf::Document> doc;
         const AafImportPanel::Options options;
         std::function<void()> onVideo;
-        std::function<void (const juce::String&)> onDone;
+        std::function<void (const AafImport::Outcome&)> onDone;
         const juce::File session;
         Aaf::Prepared prepared;
         AafSort::Kinds kinds;
@@ -153,10 +158,10 @@ namespace
     }
 }
 
-void AafImport::start (AppContext& ctx, std::shared_ptr<Aaf::Document> d, AafImportPanel::Options o, std::function<void()> onVideo, std::function<void (const juce::String&)> onDone)
+void AafImport::start (AppContext& ctx, std::shared_ptr<Aaf::Document> d, AafImportPanel::Options o, std::function<void (const Outcome&)> onDone)
 {
     if (ctx.edit() == nullptr) return;
-    auto* job = new Job (ctx, std::move (d), std::move (o), std::move (onVideo));       // se borra solo al terminar
+    auto* job = new Job (ctx, std::move (d), std::move (o), std::function<void()>());       // se borra solo al terminar
     job->onDone = std::move (onDone);
     job->launchThread();
 }
