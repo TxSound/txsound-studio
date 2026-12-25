@@ -51,6 +51,12 @@ private:
         std::printf ("%s  aviso que nadie cerraba: %s\n", esperados ? "cerrado" : "FALLO", titulo.toRawUTF8());
     }
 
+    static juce::String textoDe (juce::AlertWindow& a)
+    {
+        if (auto h = a.getAccessibilityHandler()) return " | " + h->getTitle().replaceCharacter ('\n', ' ') + " | " + h->getDescription().replaceCharacter ('\n', ' ');
+        return {};
+    }
+
     // Los de JUCE. El reloj sigue en marcha aunque el aviso tenga su propio bucle
     void timerCallback() override
     {
@@ -61,7 +67,7 @@ private:
         if (aviso != visto)         { visto = aviso; desde = juce::Time::getMillisecondCounter(); return; }
         if (juce::Time::getMillisecondCounter() - desde < (juce::uint32) gracia.load()) return;
 
-        apuntar (aviso->getName());
+        apuntar (aviso->getName() + textoDe (*aviso));
         if (! esperados) ++fallos;
         visto = nullptr;
         aviso->exitModalState (0);

@@ -65,6 +65,7 @@ int pruebasGuia (const juce::File& capturas);          // GuiaTests.cpp (Asisten
 int pruebasInstrumento (const juce::String& nombre, bool conFoco);     // InstrumentosTests.cpp
 int pruebasPistas (const juce::File& capturas);        // PistasTests.cpp (0.44)
 int pruebasConexion (const juce::File& capturas);      // ConexionTests.cpp (0.46)
+int pruebasMemoria();                                   // MemoriaTests.cpp (0.58)
 int conexionDeVerdad (const juce::File& plugin);        // y con el plugin de verdad (0.57)
 void ignorarRatonReal();                                // RatonReal.cpp
 
@@ -165,6 +166,8 @@ int main (int argc, char** argv)
 
     if (argc > 1 && juce::String (argv[1]) == "conexion")
         return pruebasConexion (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
+    if (argc > 1 && juce::String (argv[1]) == "memoria")
+        return pruebasMemoria();
     if (argc > 2 && juce::String (argv[1]) == "conexionreal")
         return conexionDeVerdad (juce::File (juce::String::fromUTF8 (argv[2])));
     if (argc > 1 && juce::String (argv[1]) == "guia")
