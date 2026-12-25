@@ -1,6 +1,6 @@
 # TxSound Studio: manual para alumnos
 
-Versión 0.58.0. Cada capítulo son pasos cortos: hazlos en orden con el programa abierto. Las capturas y los pasos se han comprobado en el programa.
+Versión 0.60.0. Cada capítulo son pasos cortos: hazlos en orden con el programa abierto. Las capturas y los pasos se han comprobado en el programa.
 
 Las teclas son las de fábrica (perfil de Pro Tools). Se cambian en **Archivo > Ajustes > Atajos**. Si no sabes qué es algo, pasa el ratón por encima: la barra de abajo lo explica y dice cómo se llama en Pro Tools y en Nuendo.
 
@@ -79,6 +79,28 @@ Pulsa **Mezcla**, arriba a la derecha.
 4. **Música que baja sola:** en las plantillas Spot de TV, Podcast y Cuña ya está preparado con TxSound Ducker. Tiene que estar instalado.
 5. **Grupos:** en Spot de TV, cada pista va a su «Stem». Mueve el fader del stem para subir o bajar todo ese grupo.
 6. **Mira el nivel** en el Master, en LUFS. El objetivo sale debajo.
+
+### Un objetivo para cada pista
+
+![Medidor con objetivo](manual/11-objetivo.png)
+
+1. Clic derecho en el medidor de la pista y elige un **preajuste**: **Percusión** (pico, -10 dBFS), **Instrumentos** (RMS, -18 dBFS) o **Master** (LUFS, el de la sesión). También puedes elegir tú la **unidad** y el **objetivo**.
+2. Una raya marca el objetivo en el medidor. El color cambia al llegar.
+3. Pulsa **Ajustar al objetivo**. Studio mide la pista entera y mueve su **ganancia de entrada**, que va antes de los plugins. El fader no se toca. Verás la ganancia encima, por ejemplo «G +6.0».
+4. Si no te gusta, **Ctrl + Z**.
+
+**Varias a la vez:** clic en el nombre de una pista y Ctrl + clic en las demás. Lo que elijas en una vale para todas.
+
+### Comparar con un tema acabado
+
+![Referencia A](manual/12-referencia.png)
+
+1. **Pista > Nueva pista de referencia…** y elige el archivo. Caben tres: A, B y C.
+2. En el **Control Room**, a la derecha, pulsa **A**. Oyes la referencia en el mismo punto. Pulsa **Mezcla** para volver.
+3. **Igualar** pone la referencia al mismo volumen que tu mezcla, en LUFS. La primera vez tarda, porque mide las dos. Así no te engaña la que suena más fuerte.
+4. Si cambias mucho la mezcla: clic derecho en la letra > **Medir otra vez la mezcla y la referencia**.
+
+La referencia no se exporta ni se oye por Connect. Es solo para ti.
 
 **Dim, Mono y Mute**, arriba, solo cambian tus altavoces. No afectan a lo que exportas. Pulsa Mono de vez en cuando: si algo desaparece, hay un problema de fase.
 

@@ -4,6 +4,9 @@
 
 **Qué hay nuevo**
 
+- **Medidores por pista (0.59.0):** clic derecho en el medidor de una pista, un grupo o el master: su unidad, su objetivo y tres preajustes. «Ajustar al objetivo» mide la pista y mueve su ganancia de entrada, nunca el fader.
+- **Pistas de referencia (0.60.0):** hasta tres, A, B y C, con un selector en el Control Room. Se igualan en LUFS con la mezcla, y se puede quitar. No se exportan ni van por Connect.
+- **Control Room y master:** ya caben los cinco plugins que se ven. Antes, en el Control Room solo entraban dos.
 - **Connect:** la Locución oye a las dos Direcciones con el Connect de Studio, sin insertar plugins. Se cierra sola al grabar, y en el panel se puede dejar siempre abierta o cerrarla, con su nivel. Nadie se oye a sí mismo.
 - **Carpeta o zip:** entra todo. Varios AAF seguidos con su marcador y su vídeo, los audios sin usar en silencio y en naranja, y un resumen al final.
 - **Memoria:** lo del 24 a las 18:15 fue una prueba mía sin tope, no Studio. No hay fuga: `docs/MEMORIA-24-DICIEMBRE.md`.
@@ -12,18 +15,23 @@
 
 **Qué instalar**
 
-1. `Instaladores\studio\TxSound-Studio-Setup-0.58.0.exe`
+1. `Instaladores\studio\TxSound-Studio-Setup-0.60.0.exe`. La 0.58.0 está en `studio\anteriores`.
 2. `Instaladores\connect\TxSound-Connect-Setup-0.9.0.exe`. Si algo va mal, la 0.8.0 está en `connect\anteriores`.
-3. `Instaladores\hub\TxSound-Hub-Setup-0.1.7.exe`. El 0.1.6 llevaba dentro el catálogo anterior y ya no encontraría Studio ni Connect.
+3. `Instaladores\hub\TxSound-Hub-Setup-0.1.8.exe`. Los anteriores llevan dentro un catálogo viejo y ya no encontrarían Studio.
 
 **Qué probar primero**
 
 1. **Connect con dos personas** (15 min). La Dirección habla en parada, al reproducir y al grabar: la Locución la oye en las dos primeras y no en la tercera. Cambia de proyecto sin colgar. Si no se la oye, mira la página de la Dirección: su micro empieza cerrado, en «Pulsar».
 2. **Un zip de trabajo real** (10 min). Compara el resumen con lo que traía el zip. Fíjate en qué vídeo ha ido con cada AAF y en las pistas naranjas.
-3. Lo de siempre: el punto 1 de abajo.
+3. **Una mezcla real con objetivos** (10 min). Pon Percusión a la batería e Instrumentos al bajo, elige las dos y pulsa «Ajustar al objetivo». Mira que el nivel sea el que esperas de oído y que Ctrl + Z lo quite.
+4. **Un tema acabado de referencia** (10 min). Cambia entre Mezcla y A reproduciendo: sin clics y al mismo volumen. Exporta después y comprueba que no sale.
+5. Lo de siempre: el punto 1 de abajo.
 
 **Qué ha quedado a medias**
 
+- Los medidores y las referencias están probados con tonos, no con música. Falta tu oído, y ver cuánto tarda en medir una sesión larga: mide la sesión entera.
+- Igualar no se repite solo. Si cambias mucho la mezcla, clic derecho en la letra > «Medir otra vez».
+- Una sesión con esto, abierta en la 0.58.0 o anterior, pierde la ganancia de entrada, y la referencia sonaría en el master. No mezcles versiones.
 - Connect está probado con tres navegadores en este PC y un tono por persona. Falta con personas, por internet y con micros. No se ha podido reproducir el fallo tal como te pasó: la 0.8.0 ya enviaba la Dirección a la Locución.
 - Los zips de prueba son inventados. Falta uno real.
 - El emparejado de vídeos cuyo nombre no coincide es por duración: lo pone y avisa.
@@ -33,7 +41,7 @@
 
 **Perfil privado:** comprobado. Solo aparece porque está tu carpeta en `Documentos\TxSound Studio\Perfiles`. El programa no lleva nada de él, y en un PC sin esa carpeta no sale. Ojo: una sesión repartida con ese perfil sí guarda su nombre.
 
-**Ramas:** Studio, `d1-perfil-privado`, `d3-connect-n1`, `d4-importar-todo`, `d5-memoria` y `d6-manual`, que las lleva todas. Connect, `mezclas-n1`. Hub, `hub-catalogo-0.1.7`. Channel Strip, `muestra-aspecto`. Nada está en `main`.
+**Ramas:** Studio, `d1-perfil-privado`, `d3-connect-n1`, `d4-importar-todo`, `d5-memoria` `d6-manual`, `e1-medidores-por-pista`, `e2-pistas-de-referencia` y `e3-cierre`, que las lleva todas. Connect, `mezclas-n1`. Hub, `hub-catalogo-0.1.8`. Channel Strip, `muestra-aspecto`. Nada está en `main`.
 
 ---
 
@@ -43,9 +51,9 @@ Por orden. Lo primero es lo que más conviene confirmar; si algo falla, apunta l
 
 ## 0. Instalar (5 min)
 
-1. `Instaladores\studio\TxSound-Studio-Setup-0.58.0.exe` y `Instaladores\connect\TxSound-Connect-Setup-0.9.0.exe`. Studio lleva dentro todas las anteriores.
+1. `Instaladores\studio\TxSound-Studio-Setup-0.60.0.exe` y `Instaladores\connect\TxSound-Connect-Setup-0.9.0.exe`. Studio lleva dentro todas las anteriores.
 2. `Instaladores\studio\TxSound-Studio-Transcripcion-Setup-1.0.0.exe`. Solo para transcribir. Se instala una vez.
-3. `Instaladores\hub\TxSound-Hub-Setup-0.1.7.exe`.
+3. `Instaladores\hub\TxSound-Hub-Setup-0.1.8.exe`.
 
 Haz las pruebas con una **copia** de una sesión de trabajo, no con la original.
 
@@ -76,9 +84,9 @@ En **Exportar > Nivel de la mezcla**, exporta la misma mezcla en los tres modos 
 3. Transcribe una pista de voz. **Cancela** a medias: se para al momento y no sale ningún aviso. Después déjala terminar.
 4. Con Connect: que quien graba lea los textos desde su sitio.
 
-## 5. Hub 0.1.7 (5 min)
+## 5. Hub 0.1.8 (5 min)
 
-1. La lista enseña las versiones actuales. El Hub instala desde la carpeta `Instaladores` de este equipo, también Studio 0.58.0, Connect 0.9.0 y el complemento de transcripción.
+1. La lista enseña las versiones actuales. El Hub instala desde la carpeta `Instaladores` de este equipo, también Studio 0.60.0, Connect 0.9.0 y el complemento de transcripción.
 2. Entra en la página de licencia y mira que se ve entera, sin cortes.
 
 ## Decisiones tomadas, por si prefieres otra cosa

@@ -10,8 +10,10 @@
 #include "engine/Exporter.h"
 #include "engine/Markers.h"
 #include "engine/Recorder.h"
+#include "engine/Reference.h"
 #include "engine/Routing.h"
 #include "engine/StudioEngine.h"
+#include "engine/TrackGain.h"
 #include "engine/TrackHelpers.h"
 #include "engine/Video.h"
 #include "engine/VideoFile.h"
@@ -19,6 +21,8 @@
 #include "ui/AafImportPanel.h"
 #include "ui/ExportDialog.h"
 #include "ui/MainComponent.h"
+#include "ui/MeterStyle.h"
+#include "ui/ReferenceSelector.h"
 #include "ui/VideoWindow.h"
 
 using namespace txs;
@@ -194,6 +198,51 @@ int pruebasManual (const juce::File& capturas, const juce::File& base)
         esperar (2500);
         foto (main, "06-mezcla.png");
         tr.stop (false, false);
+
+        // Medidor con objetivo, y ajustarlo
+        {
+            Vigilante::gracia = 40000;
+            HelpCatalog ayuda;
+            AppContext ctx { studio, commands, ayuda, main.getLookAndFeel() };
+            bool hay = false;
+            for (auto& p : MeterStyle::presets()) hay = hay || u (p.name).startsWith ("Instrumentos");
+            ver (hay, "manual: preajuste Instrumentos");
+            MeterStyle::setLook ({ &e, loc }, "rms", -18.0f);
+            esperar (400);
+            ver (dentro<juce::TextButton> (main, [] (juce::TextButton& b) { return b.getButtonText() == "Ajustar al objetivo"; }) != nullptr, "manual: sale el boton Ajustar al objetivo");
+            // Medir rehace la reproduccion: la tarjeta simulada se para antes y se vuelve a conectar despues
+            tarjeta.stopThread (2000);
+            auto conectar = [&] { tr.ensureContextAllocated (true); esperar (200); tarjeta.conectar (tr.getCurrentPlaybackContext()); };
+            const float fader = loc->getVolumePlugin()->getVolumeDb();
+            MeterStyle::fit (ctx, { { &e, loc } });
+            ver (std::abs (TrackGain::get (loc->pluginList)) > 0.1f && loc->getVolumePlugin()->getVolumeDb() == fader, "manual: ajusta la entrada y no el fader", juce::String (TrackGain::get (loc->pluginList), 1));
+            conectar();
+            tr.setPosition (seg (0.5));
+            tr.play (false);
+            esperar (2500);
+            foto (main, "11-objetivo.png");
+
+            const auto ref = escribir (dir.getChildFile ("Tema acabado.wav"), 20.0, [] (double t) { return 0.4f * (float) std::sin (t * 1382.3) * (0.7f + 0.3f * (float) std::sin (t * 9.0)); });
+            ver (main.addReference (-1, ref).isEmpty() && Reference::find (e, 0) != nullptr, "manual: referencia A");
+            esperar (400);
+            tr.stop (false, false);
+            tarjeta.stopThread (2000);
+            ver (Reference::needsMeasure (e, 0) && Reference::measure (e, 0, false), "manual: mide la mezcla y la referencia");
+            conectar();
+            tr.setPosition (seg (0.5));
+            tr.play (false);
+            esperar (1500);
+            auto s = dentro<ReferenceSelector> (main);
+            ver (s != nullptr, "manual: selector Mezcla / A / B / C");
+            if (s != nullptr) s->button (0).onClick();
+            ver (Reference::listening() == 0 && Reference::match (e, 0).measured && tr.isPlaying(), "manual: se oye A, igualada", s != nullptr ? s->getInfo() : juce::String());
+            esperar (800);
+            foto (main, "12-referencia.png");
+            Reference::listen (e, -1);
+            tr.stop (false, false);
+            e.deleteTrack (Reference::find (e, 0));
+            Vigilante::gracia = 8000;
+        }
         orden (Cmd::toggleMixer);
 
        #if TXS_FFMPEG
