@@ -177,6 +177,18 @@ void pruebasReparto()
     {
         ver (WorkProfile::wordsOf (u ("LOC_Réf-02b.WAV")).joinIntoString ("|") == "loc|ref|b", "reparto: palabras de un nombre", WorkProfile::wordsOf (u ("LOC_Réf-02b.WAV")).joinIntoString ("|"));
         ver (WorkProfile::names().size() == 1 && WorkProfile::names()[0] == "General", "reparto: de entrada solo esta el perfil General");
+
+        // Un perfil es solo una carpeta de cada equipo: sin ella no queda rastro, ni aunque una sesion o los ajustes lo recuerden
+        {
+            juce::String problema;
+            const auto ausente = WorkProfile::load ("De otro equipo", &problema);
+            ver (ausente.name == "General" && problema.contains ("De otro equipo") && ! WorkProfile::root().exists(), "reparto: un perfil que no esta en este equipo no existe, y no se crea", problema);
+            const auto carpeta = WorkProfile::root().getChildFile ("Privado");
+            carpeta.createDirectory();
+            const bool sale = WorkProfile::names().contains ("Privado");
+            WorkProfile::root().deleteRecursively();
+            ver (sale && WorkProfile::names().size() == 1, "reparto: sale por su carpeta, y sin ella desaparece", WorkProfile::names().joinIntoString (", "));
+        }
         auto p = WorkProfile::load ({});
         struct Caso { const char *clip, *pista, *va; AudioKind suena; };
         using K = AudioKind;
