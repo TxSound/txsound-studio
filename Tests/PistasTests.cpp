@@ -404,6 +404,61 @@ int pruebasPistas (const juce::File& capturas)
             um.undo();
             ver (TrackHelpers::getInserts (ts[0]->pluginList).size() == 2, "y deshacer los devuelve");
 
+            // Los inserts en Mezcla: arrastrar a otra ranura, a otra pista y copiar con Alt; y la seleccion, de ida y vuelta (0.63)
+            {
+                for (auto* q : ts) TrackHelpers::removeInserts ({ q });
+                TrackHelpers::insertPluginAt (ts[0]->pluginList, e.getPluginCache().createNewPlugin (te::LowPassPlugin::xmlTypeName, {}), 0, false);
+                commands.invokeDirectly (Cmd::toggleMixer, false);
+                esperar (700);
+                auto* mez = dentro<MixerView> (main);
+                ver (mez != nullptr, "mezcla: a la vista");
+                auto ranura = [&] (int pistaN, int i) -> juce::Component*
+                {
+                    if (mez == nullptr) return nullptr;
+                    auto* tira = dentro<juce::Component> (*mez, [&] (juce::Component& k) { return k.getProperties()["txTrack"].toString() == ts[pistaN]->itemID.toString(); });
+                    return tira == nullptr ? nullptr : dentro<juce::TextButton> (*tira, [&] (juce::TextButton& k) { return k.getButtonText().startsWith (juce::String::charToString ((juce::juce_wchar) ('A' + i)) + "  "); });
+                };
+                auto lleva = [&] (juce::Component* de, juce::Component* a, int teclas)
+                {
+                    if (de == nullptr || a == nullptr) return;
+                    Dedo dedo { main };
+                    const auto x = main.getLocalPoint (de, de->getLocalBounds().getCentre()).toFloat(), y = main.getLocalPoint (a, a->getLocalBounds().getCentre()).toFloat();
+                    dedo.arrastrar (x.x, x.y, y.x, y.y, teclas);
+                    esperar (500);
+                };
+                lleva (ranura (0, 0), ranura (0, 3), 0);
+                ver (TrackHelpers::insertAt (ts[0]->pluginList, 3) != nullptr && TrackHelpers::insertAt (ts[0]->pluginList, 0) == nullptr, "mezcla: arrastrar un insert a otra ranura");
+                lleva (ranura (0, 3), ranura (1, 1), juce::ModifierKeys::altModifier);
+                ver (TrackHelpers::insertAt (ts[0]->pluginList, 3) != nullptr && TrackHelpers::insertAt (ts[1]->pluginList, 1) != nullptr, "mezcla: con Alt, lo copia a otra pista");
+                lleva (ranura (0, 3), ranura (1, 4), 0);
+                ver (TrackHelpers::getInserts (ts[0]->pluginList).isEmpty() && TrackHelpers::insertAt (ts[1]->pluginList, 4) != nullptr, "mezcla: sin Alt, lo mueve");
+                um.undo();
+                ver (TrackHelpers::insertAt (ts[0]->pluginList, 3) != nullptr, "mezcla: y un deshacer lo devuelve");
+                for (auto* q : ts) TrackHelpers::removeInserts ({ q });
+
+                juce::Array<te::AudioTrack*> extra;
+                for (int i = 0; i < 14; ++i) extra.add (TrackHelpers::addAudioTrack (e, false, "X" + juce::String (i)));
+                esperar (700);
+                auto* visor = mez != nullptr ? dentro<juce::Viewport> (*mez) : nullptr;
+                vista->selectTrack (extra.getLast());
+                esperar (600);
+                ver (visor != nullptr && visor->getViewPositionX() > 0, "seleccion: la elegida en Edicion se trae a la vista en Mezcla", visor != nullptr ? juce::String (visor->getViewPositionX()) : juce::String());
+                if (auto* tira = mez == nullptr ? nullptr : dentro<juce::Component> (*mez, [&] (juce::Component& k) { return k.getProperties()["txTrack"].toString() == extra[12]->itemID.toString(); }))
+                {
+                    Dedo dedo { main };
+                    const auto q = main.getLocalPoint (tira, juce::Point<int> (tira->getWidth() / 2, tira->getHeight() - 14)).toFloat();
+                    dedo.bajar (q.x, q.y);
+                    dedo.soltar (q.x, q.y);
+                }
+                ver (vista->getSelectedTrack() == extra[12], "seleccion: la elegida en Mezcla lo queda en Edicion");
+                for (auto* q : extra) e.deleteTrack (q);
+                esperar (300);
+                vista->selectTrack (ts[0]);
+                vista->scrollToTrack (*ts[0]);
+                commands.invokeDirectly (Cmd::toggleMixer, false);
+                esperar (400);
+            }
+
             // Arrastrar hasta el borde derecho y dejar el raton quieto alli: la vista sigue sola
             const float y0 = (float) main.getLocalPoint (vista, juce::Point<int> (0, EditView::infoHeight)).y;
             auto cab = dentro<juce::Label> (*vista, [] (juce::Label& l) { return l.getText() == "P1"; });

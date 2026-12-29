@@ -666,6 +666,7 @@ static int pruebasBase()
 // Sin argumentos se ejecutan todas; "base", "edicion", "grabacion", "automatizacion" o "mezcla", solo esas (se pueden lanzar a la vez)
 int oirCarpeta (const juce::File&);                       // AafTests.cpp (0.47)
 void pruebasReparto();
+int pruebasRanuras();                                     // RanurasTests.cpp (0.63)
 int pruebasGuion();                                       // GuionTests.cpp (0.62)
 
 int main (int argc, char** argv)
@@ -698,6 +699,9 @@ int main (int argc, char** argv)
 
     if (que.isEmpty() || que == "base")
         pruebasBase();
+
+    if (que.isEmpty() || que == "ranuras")
+        pruebasRanuras();
 
     if (que.isEmpty() || que == "guion")
         pruebasGuion();

@@ -1,5 +1,6 @@
 #pragma once
 // Lo comun a las pruebas con el motor real.
+#include "engine/Routing.h"
 #include <tracktion_engine/tracktion_engine.h>
 #include <cstdio>
 
@@ -49,6 +50,7 @@ struct MotorPruebas : public te::EngineBehaviour
     // Sin abrir la tarjeta de sonido ni los puertos MIDI: las pruebas renderizan sin dispositivos
     bool autoInitialiseDeviceManager() override { return false; }
     bool interpolateAutomation() override { return false; }
+    bool shouldProcessAuxSendWhenTrackIsMuted (te::AuxSendPlugin& s) override { return txs::Routing::sendsWhileSilent (s); }
     bool arePluginsRemappedWhenTempoChanges() override { return false; }
 
     ControlSurfaces getDesiredControlSurfaces() override

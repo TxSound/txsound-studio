@@ -10,6 +10,8 @@
 #include "engine/Basics.h"
 #include "LevelMeter.h"
 #include "MeterStyle.h"
+#include "TrackActions.h"
+#include "engine/TrackTools.h"
 #include "engine/TrackHelpers.h"
 #include "engine/MeterTapPlugin.h"
 #include "engine/Monitor.h"
@@ -197,7 +199,10 @@ namespace
 
     //==========================================================================
     /** Una ranura de insert (A..E). */
-    struct InsertSlot : public juce::TextButton
+    static const juce::String insertDrag ("txInsert:");
+
+    struct InsertSlot : public juce::TextButton,
+                        public juce::DragAndDropTarget
     {
         InsertSlot (AppContext& c, int i, bool master) : ctx (c), index (i), isMaster (master)
         {
@@ -236,7 +241,7 @@ namespace
 
         void clicked (const juce::ModifierKeys& mods) override
         {
-            if (list == nullptr)
+            if (list == nullptr || std::exchange (dragged, false))
                 return;
 
             if (plugin == nullptr)
@@ -266,7 +271,7 @@ namespace
                 m.addItem (T ("Quitar"), [p]
                 {
                     p->edit.getUndoManager().beginNewTransaction (T ("Quitar plugin"));
-                    p->removeFromParent();
+                    TrackHelpers::removeInsert (*p);
                 });
                 m.showMenuAsync ({});
                 return;
@@ -276,8 +281,54 @@ namespace
                 plugin->showWindowExplicitly();
         }
 
+        // Arrastrarlo a otra ranura o a otra pista lo mueve; con Alt, lo copia. La escucha del Control Room va aparte
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            juce::TextButton::mouseDrag (e);
+            if (plugin == nullptr || isMonitor || e.mods.isPopupMenu() || e.getDistanceFromDragStart() < 6) return;
+            if (auto* c = juce::DragAndDropContainer::findParentDragContainerFor (this); c != nullptr && ! c->isDragAndDropActive())
+            {
+                dragged = true;
+                c->startDragging (insertDrag + plugin->itemID.toString(), this);
+            }
+        }
+
+        bool isInterestedInDragSource (const SourceDetails& d) override     { return ! isMonitor && (d.description.toString().startsWith (insertDrag) || PluginCatalog::isDrag (d.description)); }
+        void itemDragEnter (const SourceDetails&) override                  { over = true; repaint(); }
+        void itemDragExit (const SourceDetails&) override                   { over = false; repaint(); }
+
+        void itemDropped (const SourceDetails& d) override
+        {
+            over = false;
+            repaint();
+            auto* e = ctx.edit();
+            if (e == nullptr || list == nullptr) return;
+            juce::String problem, title;
+
+            if (const auto entry = PluginCatalog::dropped (ctx.studio.getEngine(), d.description))
+            {
+                title = entry->name;
+                problem = PluginCatalog::put (ctx, *entry, dynamic_cast<te::AudioTrack*> (list->getOwnerTrack()), isMaster, index);
+            }
+            else if (auto p = e->getPluginCache().getPluginFor (te::EditItemID::fromString (d.description.toString().substring (insertDrag.length()))); p != nullptr && p->getOwnerList() != nullptr)
+            {
+                const bool copy = juce::ModifierKeys::currentModifiers.isAltDown();
+                if (p == plugin && ! copy) return;
+                title = p->getName();
+                e->getUndoManager().beginNewTransaction (T (copy ? "Copiar plugin" : "Mover plugin"));
+                problem = TrackTools::moveInsert (*p, *list, index, isMaster, copy).problem;
+            }
+            if (problem.isNotEmpty()) txs::notice (juce::MessageBoxIconType::InfoIcon, title, problem);
+        }
+
+        void paintOverChildren (juce::Graphics& g) override
+        {
+            if (over) { g.setColour (txui::accent); g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 3.0f, 2.0f); }
+        }
+
         void mouseDown (const juce::MouseEvent& e) override
         {
+            dragged = false;
             if (e.mods.isPopupMenu())
                 clicked (e.mods);
             else
@@ -286,7 +337,7 @@ namespace
 
         AppContext& ctx;
         int index;
-        bool isMaster;
+        bool isMaster, isMonitor = false, dragged = false, over = false;
         te::PluginList* list = nullptr;
         te::Plugin::Ptr plugin;
         std::function<bool (te::Plugin&)> onOpen;
@@ -473,6 +524,8 @@ namespace
 
             options = Routing::outputsFor (*track);
             const auto current = Routing::currentOutput (*track);
+            const bool silent = current.type == Routing::Output::Type::none;
+            setColour (juce::ComboBox::textColourId, silent ? txui::hot : txui::text);
             juce::String sig;
 
             for (auto& o : options)
@@ -491,6 +544,9 @@ namespace
                     if (options[i].type == Routing::Output::Type::device
                          && (i == 0 || options[i - 1].type != Routing::Output::Type::device))
                         addSectionHeading (T ("Salidas de la interfaz"));
+
+                    if (options[i].type == Routing::Output::Type::none)
+                        addSectionHeading (T ("No suena"));
 
                     if (options[i].type == Routing::Output::Type::keyOnly)
                         addSectionHeading (T ("Llave"));
@@ -570,7 +626,7 @@ void MixerView::showPluginMenu (AppContext& ctx, juce::Component& target, te::Pl
             ed->getUndoManager().beginNewTransaction (instrTrack != nullptr ? "Elegir instrumento" : "Insertar plugin");
 
         if (replace != nullptr)
-            replace->removeFromParent();
+            TrackHelpers::removeInsert (*replace);
 
         if (instrTrack != nullptr)
             TrackHelpers::setInstrument (*dynamic_cast<te::AudioTrack*> (instrTrack.get()), p);
@@ -816,7 +872,7 @@ public:
     {
         if (! m.mods.isPopupMenu())
         {
-            if (name.getBounds().contains (m.getPosition()) && ctx.pickTrack != nullptr)
+            if (ctx.pickTrack != nullptr)
                 ctx.pickTrack (*track, m.mods);
             return;
         }
@@ -828,6 +884,12 @@ public:
             t->edit.getUndoManager().beginNewTransaction (T ("Quitar todos los plugins"));
             TrackHelpers::removeInserts ({ t.get() });
         });
+
+        menu.addSeparator();
+        auto set = ctx.selectedTracks != nullptr ? ctx.selectedTracks() : TrackActions::Tracks();
+        if (! set.contains (track.get())) set = { track.get() };
+        TrackActions::addToMenu (menu, ctx, set);
+        menu.addItem (T ("Ocultar solo en Mezcla"), [t = track] { Folders::setHidden (*t, Folders::View::mix, true); });
 
         if (Folders::isFolder (*track))
             menu.addItem (Folders::isCollapsed (*track) ? T ("Desplegar carpeta (doble clic)") : T ("Plegar carpeta (doble clic)"),
@@ -977,9 +1039,9 @@ private:
         if (Reference::is (*track)) l.target.reset();       // se iguala con la mezcla, no con un objetivo
         if (updateFit (fitButton, gainLabel, l, TrackGain::get (track->pluginList))) resized();
 
-        if (const bool on = ctx.selectedTracks != nullptr && ctx.selectedTracks().size() > 1 && ctx.selectedTracks().contains (track.get()); on != chosen)
+        if (const bool on = ctx.selectedTracks != nullptr && ctx.selectedTracks().contains (track.get()); on != chosen)
         {
-            chosen = on;        // varias elegidas: se ve cuales, como en Edicion
+            chosen = on;        // se ve cuales estan elegidas, como en Edicion
             repaint();
         }
 
@@ -1010,12 +1072,13 @@ private:
             instrumentButton.setColour (juce::TextButton::textColourOffId, instr != nullptr ? txui::text : txui::dim.withAlpha (0.6f));
         }
 
-        auto inserts = TrackHelpers::getInserts (track->pluginList);
+        const bool full = TrackHelpers::getInserts (track->pluginList).size() >= TrackHelpers::maxInserts;
 
         for (int i = 0; i < slots.size(); ++i)
         {
-            slots[i]->update (track->pluginList, i < inserts.size() ? inserts[i] : nullptr);
-            slots[i]->setEnabled (i <= inserts.size());
+            auto* p = TrackHelpers::insertAt (track->pluginList, i);
+            slots[i]->update (track->pluginList, p);
+            slots[i]->setEnabled (p != nullptr || ! full);
         }
 
         arm.setToggleState (TrackHelpers::isArmed (*track), juce::dontSendNotification);
@@ -1353,12 +1416,13 @@ private:
         autoMode.update();
         outBox.update();
 
-        auto inserts = TrackHelpers::getInserts (e->getMasterPluginList());
+        const bool full = TrackHelpers::getInserts (e->getMasterPluginList()).size() >= TrackHelpers::maxInserts;
 
         for (int i = 0; i < slots.size(); ++i)
         {
-            slots[i]->update (e->getMasterPluginList(), i < inserts.size() ? inserts[i] : nullptr);
-            slots[i]->setEnabled (i <= inserts.size());
+            auto* p = TrackHelpers::insertAt (e->getMasterPluginList(), i);
+            slots[i]->update (e->getMasterPluginList(), p);
+            slots[i]->setEnabled (p != nullptr || ! full);
         }
 
         const auto l = MeterStyle::look ({ e, nullptr });
@@ -1444,6 +1508,7 @@ public:
         {
             auto s = slots.add (new InsertSlot (ctx, i, true));
             s->onScan = scan;
+            s->isMonitor = true;
             HelpCatalog::tag (*s, "monitor.insert");
             addAndMakeVisible (s);
         }
@@ -1530,12 +1595,13 @@ private:
             fader.setValue (Monitor::get().levelDb, juce::dontSendNotification);
 
         dbLabel.setText (fader.getTextFromValue (fader.getValue()) + " dB", juce::dontSendNotification);
-        auto inserts = TrackHelpers::getInserts (m->getPlugins());
+        const bool full = TrackHelpers::getInserts (m->getPlugins()).size() >= TrackHelpers::maxInserts;
 
         for (int i = 0; i < slots.size(); ++i)
         {
-            slots[i]->update (m->getPlugins(), i < inserts.size() ? inserts[i] : nullptr);
-            slots[i]->setEnabled (i <= inserts.size());
+            auto* p = TrackHelpers::insertAt (m->getPlugins(), i);
+            slots[i]->update (m->getPlugins(), p);
+            slots[i]->setEnabled (p != nullptr || ! full);
         }
 
         const double ms = m->getLatency() * 1000.0;
@@ -1680,6 +1746,28 @@ void MixerView::changeListenerCallback (juce::ChangeBroadcaster*)
 void MixerView::timerCallback()
 {
     rebuildIfNeeded();
+    followSelection();
+}
+
+void MixerView::followSelection()
+{
+    if (ctx.selectedTracks == nullptr || ctx.edit() == nullptr) return;
+
+    juce::Array<te::EditItemID> now;
+    for (auto* t : ctx.selectedTracks()) now.add (t->itemID);
+    if (now == lastChosen) return;
+
+    // La que se acaba de elegir; si ya se ve entera, no se mueve nada
+    for (int i = 0; i < strips.size(); ++i)
+        if (auto* t = strips[i]->getTrack(); t != nullptr && now.contains (t->itemID) && ! lastChosen.contains (t->itemID))
+        {
+            const auto b = strips[i]->getBounds();
+            const auto view = viewport.getViewArea();
+            if (b.getX() < view.getX())                 viewport.setViewPosition (b.getX(), 0);
+            else if (b.getRight() > view.getRight())    viewport.setViewPosition (b.getRight() - view.getWidth(), 0);
+            break;
+        }
+    lastChosen = now;
 }
 
 void MixerView::rebuildIfNeeded()
@@ -1688,8 +1776,8 @@ void MixerView::rebuildIfNeeded()
     juce::String sig;
 
     if (e != nullptr)
-        for (auto t : Folders::visibleTracks (*e))      // las carpetas plegadas ocultan su contenido
-            sig << t->itemID.toString() << (Reference::is (*t) ? "r" : "") << ";";
+        for (auto t : Folders::visibleTracks (*e, Folders::View::mix))      // las carpetas plegadas ocultan su contenido
+            sig << t->itemID.toString() << (Reference::is (*t) ? "r" : "") << (TrackHelpers::isStereo (*t) ? "2" : "1") << ";";
 
     if (sig == signature)
         return;
@@ -1702,7 +1790,7 @@ void MixerView::rebuildIfNeeded()
 
     if (e != nullptr)
     {
-        for (auto t : Folders::visibleTracks (*e))
+        for (auto t : Folders::visibleTracks (*e, Folders::View::mix))
         {
             stripHolder.addAndMakeVisible (strips.add (new ChannelStrip (ctx, *t, scan)));
             strips.getLast()->setOnEdit ([this] (te::AudioTrack& tr) { if (onEditChannel) onEditChannel (tr); });

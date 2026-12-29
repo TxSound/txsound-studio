@@ -42,7 +42,7 @@ private:
     juce::ListBox list;
     juce::TextButton all { T ("Mostrar todas") }, only { T ("Solo las elegidas") }, hide { T ("Ocultar las elegidas") };
 
-    static constexpr int rowH = 24, tickW = 30;
+    static constexpr int rowH = 24, tickW = 30, viewsW = 48;
 };
 
 } // namespace txs

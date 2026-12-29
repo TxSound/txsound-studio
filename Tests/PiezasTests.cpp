@@ -222,7 +222,7 @@ int pruebasPiezas (const juce::File& capturas)
             ver (studio.getSessionFile().getSiblingFile (u ("Qué es cada audio.txt")).loadFileAsString().contains ("dos"), "audios: y queda escrito");
             foto (*panel, "112-audios.png");
             panel->setRole (0, Identify::Role::reference);
-            ver (b->getTrack()->getName() == "Loc referencia" && b->isMuted(), "audios: cambiarlo mueve el clip");
+            ver (b->getTrack()->getName() == "Loc referencia" && ! b->isMuted() && Routing::isNoOutput (*dynamic_cast<te::AudioTrack*> (b->getTrack())), "audios: cambiarlo mueve el clip");
             e.getUndoManager().undo();
             e.getUndoManager().undo();
             ver (t->getClips().size() == 2, "audios: dos deshacer y todo como estaba", juce::String (t->getClips().size()));

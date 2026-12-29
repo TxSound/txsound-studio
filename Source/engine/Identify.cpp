@@ -396,6 +396,7 @@ static juce::Result put (te::Edit& e, Entry& x, const WorkProfile& p)
             target = TrackHelpers::addAudioTrack (e, TrackHelpers::isStereo (*from), used == 0 ? to : to + " " + juce::String (used + 1), d != nullptr ? juce::Colour (d->colour) : juce::Colour());
         }
         if (target == nullptr) return juce::Result::fail (T ("No se puede crear la pista."));
+        if (fresh && x.decision.role == Role::reference) Routing::setOutput (*target, { Routing::Output::Type::none, {}, {} });
         const auto r = ClipFormat::move ({ { clip, target } });
         if (r.failed()) { if (fresh) e.deleteTrack (target); return r; }
         clip->state.setProperty (Aaf::sortedToId, to, um);
@@ -403,6 +404,9 @@ static juce::Result put (te::Edit& e, Entry& x, const WorkProfile& p)
         // Una pista que solo estaba para el, y en silencio: su Mute pasa al clip y se quita la pista vacia de los audios sin usar
         if (from->isMuted (false) && from->getClips().isEmpty()) e.deleteTrack (from);
     }
+
+    // En una pista «Sin salida» no suena: no hace falta callar el clip
+    if (auto* at = dynamic_cast<te::AudioTrack*> (clip->getTrack()); at != nullptr && x.decision.role == Role::reference) x.decision.mute = ! Routing::isNoOutput (*at);
 
     // El silencio y el nivel que ponemos nosotros se pueden quitar luego; los del usuario no se tocan
     const bool ours = clip->state[mutedId];
@@ -446,7 +450,7 @@ juce::String report (te::Edit& e, const std::vector<Entry>& all)
     juce::String s;
     for (auto& x : all)
         s << SessionTc::format (e, x.heard.start) << "  " << x.heard.name << T (" → ") << nameOf (x.decision.role) << T (" · seguridad ") << nameOf (x.decision.trust).toLowerCase()
-          << (x.decision.mute ? T (" · en Mute") : juce::String()) << " · " << x.decision.why << "\n";
+          << (x.decision.mute ? T (" · en Mute") : x.decision.role == Role::reference ? T (" · Sin salida") : juce::String()) << " · " << x.decision.why << "\n";
     return s;
 }
 

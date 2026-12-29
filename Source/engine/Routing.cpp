@@ -8,7 +8,7 @@ namespace txs::Routing
 {
 
 static const juce::Identifier txKindId ("txKind");
-static const juce::Identifier txKeyOnlyId ("txKeyOnly");
+static const juce::Identifier txKeyOnlyId ("txKeyOnly"), txNoOutputId ("txNoOutput");
 static constexpr int maxAuxBuses = 32;
 
 //==============================================================================
@@ -26,6 +26,16 @@ bool isFx (const te::AudioTrack& t)            { return kind (t) == Kind::fx; }
 bool isGroup (const te::AudioTrack& t)         { return kind (t) == Kind::group; }
 bool isSourceTrack (const te::AudioTrack& t)   { auto k = kind (t); return k == Kind::audio || k == Kind::instrument; }
 bool isKeyOnly (const te::AudioTrack& t)       { return ! isSourceTrack (t) && (bool) t.state.getProperty (txKeyOnlyId, false); }
+
+bool isNoOutput (const te::AudioTrack& t)      { return isSourceTrack (t) && (bool) t.state.getProperty (txNoOutputId, false); }
+
+bool sendsWhileSilent (te::AuxSendPlugin& s)
+{
+    auto* t = dynamic_cast<te::AudioTrack*> (s.getOwnerTrack());
+    if (t == nullptr || ! isNoOutput (*t)) return true;
+    auto* to = sendDestination (s);
+    return to != nullptr && isKeyOnly (*to);
+}
 
 static te::AuxReturnPlugin* returnOf (te::AudioTrack& t)
 {
@@ -97,15 +107,18 @@ static te::AudioTrack* addBusTrack (te::Edit& edit, const char* kindName, const 
     return track.get();
 }
 
+int freeBus (te::Edit& edit)
+{
+    int bus = 0;
+    while (bus < maxAuxBuses && findFxTrack (edit, bus) != nullptr) ++bus;
+    return bus < maxAuxBuses ? bus : -1;
+}
+
 te::AudioTrack* addFxTrack (te::Edit& edit, const juce::String& name)
 {
-    // Primer bus aux libre
-    int bus = 0;
+    const int bus = freeBus (edit);
 
-    while (bus < maxAuxBuses && findFxTrack (edit, bus) != nullptr)
-        ++bus;
-
-    if (bus >= maxAuxBuses)
+    if (bus < 0)
         return nullptr;
 
     auto track = addBusTrack (edit, "fx", name.isNotEmpty() ? name : "FX " + juce::String (getFxTracks (edit).size() + 1),
@@ -343,6 +356,9 @@ Output currentOutput (te::AudioTrack& t)
     if (isKeyOnly (t))
         return { Output::Type::keyOnly, {}, "Solo llave" };
 
+    if (isNoOutput (t))
+        return { Output::Type::none, {}, "Sin salida" };
+
     if (const int s = Reference::slotOf (t); s >= 0)
         return { Output::Type::reference, juce::String (s), "Referencia " + Reference::letter (s) };
 
@@ -380,6 +396,8 @@ juce::Array<Output> outputsFor (te::AudioTrack& t)
         if (g != &t)
             r.add ({ Output::Type::group, g->itemID.toString(), g->getName() + (isKeyOnly (*g) ? " (solo llave)" : ""), createsLoop (t, *g) });
 
+    if (isSourceTrack (t)) r.add ({ Output::Type::none, {}, "Sin salida" });
+
     auto master = masterOutput (t.edit.engine), room = Monitor::getOutput (t.edit.engine);
 
     for (auto d : getHardwareOutputs (t.edit.engine))
@@ -398,6 +416,18 @@ juce::Array<Output> outputsFor (te::AudioTrack& t)
 
 static bool setOutputTo (te::AudioTrack&, const Output&);
 
+static void setNoOutput (te::AudioTrack& t, bool on)
+{
+    if (on == (bool) t.state.getProperty (txNoOutputId, false))
+        return;
+
+    if (on) t.state.setProperty (txNoOutputId, true, &t.edit.getUndoManager());
+    else    t.state.removeProperty (txNoOutputId, &t.edit.getUndoManager());
+
+    t.edit.updateMuteSoloStatuses();
+    t.edit.restartPlayback();           // sus envios se deciden al montar el grafo
+}
+
 static void setKeyOnly (te::AudioTrack& t, bool on)
 {
     if (on == (bool) t.state.getProperty (txKeyOnlyId, false))
@@ -414,8 +444,12 @@ bool setOutput (te::AudioTrack& t, const Output& o)
     if (o.type == Output::Type::keyOnly && isSourceTrack (t))
         return false;
 
+    if (o.type == Output::Type::none && ! isSourceTrack (t))
+        return false;
+
     if (o.type == Output::Type::reference)
     {
+        setNoOutput (t, false);
         const bool was = Reference::is (t);
         if (was) Reference::set (t, -1);
         return Reference::set (t, o.id.getIntValue());
@@ -431,6 +465,7 @@ bool setOutput (te::AudioTrack& t, const Output& o)
         return false;
 
     setKeyOnly (t, o.type == Output::Type::keyOnly);
+    setNoOutput (t, o.type == Output::Type::none);
     return true;
 }
 
@@ -442,6 +477,7 @@ static bool setOutputTo (te::AudioTrack& t, const Output& o)
     {
         case Output::Type::master:
         case Output::Type::reference:
+        case Output::Type::none:
         case Output::Type::keyOnly:     // sigue en el grafo, por el master, para que su llave llegue; no suena (Solo.cpp)
             out.setOutputToDefaultDevice (false);
             return true;

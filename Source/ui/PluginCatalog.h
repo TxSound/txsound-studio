@@ -23,7 +23,7 @@ void create (AppContext&, const Entry&, std::function<void (te::Plugin::Ptr)>);
 
 /** Lo pone en la pista, detras de los inserts que haya, o en el master, y abre su ventana. Un instrumento va a la pista de
     instrumento o, si no lo es, a una nueva. Un paso de deshacer. Si no se puede, dice por que. */
-juce::String put (AppContext&, const Entry&, te::AudioTrack*, bool master = false);
+juce::String put (AppContext&, const Entry&, te::AudioTrack*, bool master = false, int slot = -1);        // slot: esa ranura; -1, detras del ultimo
 
 /** Lo que se arrastra desde el navegador. */
 juce::var dragOf (const Entry&);

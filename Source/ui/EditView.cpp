@@ -1,5 +1,6 @@
 #include "engine/Reference.h"
 #include "EditView.h"
+#include "TrackActions.h"
 #include "FormatCheck.h"
 #include "Notice.h"
 #include "TrackList.h"
@@ -435,6 +436,8 @@ public:
 
         if (Routing::isKeyOnly (t))
             format.setText (T ("LLAVE · NO SUENA"), juce::dontSendNotification);
+        else if (Routing::isNoOutput (t))
+            format.setText (T ("SIN SALIDA · NO SUENA"), juce::dontSendNotification);
         else if (Reference::is (t))
             format.setText (T ("REFERENCIA ") + Reference::letter (Reference::slotOf (t)) + T (" · SOLO ESCUCHA"), juce::dontSendNotification);
         else switch (Routing::kind (t))
@@ -445,7 +448,7 @@ public:
             case Routing::Kind::audio:       format.setText (TrackHelpers::isStereo (t) ? T ("ESTÉREO") : "MONO", juce::dontSendNotification); break;
         }
         format.setFont (juce::FontOptions (10.0f));
-        format.setColour (juce::Label::textColourId, txui::dim);
+        format.setColour (juce::Label::textColourId, Routing::isNoOutput (t) ? txui::hot : txui::dim);
         format.setInterceptsMouseClicks (false, false);
         addAndMakeVisible (format);
 
@@ -702,9 +705,16 @@ public:
             for (auto& s : set) if (shown == ! Automation::lanes (*s).isEmpty()) Automation::toggleLanes (*s);
         });
         menu.addSeparator();
+        TrackActions::addToMenu (menu, owner.ctx, owner.tracksFor (*track));
+        menu.addSeparator();
         menu.addItem (T ("Quitar todos los plugins"), std::any_of (all.begin(), all.end(), [] (auto s) { return ! TrackHelpers::getInserts (s->pluginList).isEmpty(); }), false,
                       [o = juce::Component::SafePointer<EditView> (&owner)] { if (o != nullptr) o->removePlugins(); });
         menu.addItem (several ? T ("Ocultar las ") + juce::String (set.size()) + T (" pistas") : T ("Ocultar la pista"), [o = juce::Component::SafePointer<EditView> (&owner)] { if (o != nullptr) o->hideSelectedTracks(); });
+        menu.addItem (T ("Ocultar solo en Edición"), [set, o = juce::Component::SafePointer<EditView> (&owner)]
+        {
+            for (auto& s : set) Folders::setHidden (*s, Folders::View::edit, true);
+            if (o != nullptr) o->visibilityChanged();
+        });
         menu.addItem (T ("Lista de pistas…"), [o = juce::Component::SafePointer<EditView> (&owner)] { if (o != nullptr) o->showTrackList(); });
         menu.addItem (T ("Seleccionar todas las pistas"), [o = juce::Component::SafePointer<EditView> (&owner)] { if (o != nullptr) o->selectAllTracks(); });
         menu.addItem (several ? T ("Eliminar las ") + juce::String (set.size()) + T (" pistas") : T ("Eliminar la pista"), [o = juce::Component::SafePointer<EditView> (&owner)] { if (o != nullptr) o->deleteSelectedTrack(); });
@@ -2828,7 +2838,7 @@ void EditView::rebuildIfNeeded()
 
         for (auto t : newTracks)
             sig << t->itemID.toString() << (Folders::isFolder (*t) ? (Folders::isCollapsed (*t) ? "+" : "-") : "") << Folders::depth (*t) << (Reference::is (*t) ? "r" : "")
-                << Automation::lanes (*t).joinIntoString ("|") << ";";
+                << (Routing::isNoOutput (*t) ? "x" : Routing::isKeyOnly (*t) ? "k" : "") << (TrackHelpers::isStereo (*t) ? "2" : "1") << Automation::lanes (*t).joinIntoString ("|") << ";";
     }
 
     // Altura de cada fila: crece con los carriles de tomas y de automatizacion
@@ -4048,7 +4058,7 @@ void EditView::showAllTracks()
 
 void EditView::revealTrack (te::AudioTrack& t, bool add)
 {
-    Folders::setHidden (t, false);
+    if (Folders::isHidden (t, Folders::View::edit)) Folders::setHidden (t, false);
 
     int d = 0;
     for (auto p = Folders::parentOf (t); p != nullptr && d < 16; p = Folders::parentOf (*p), ++d)
@@ -4058,7 +4068,11 @@ void EditView::revealTrack (te::AudioTrack& t, bool add)
 
     if (add) toggleTrackSelection (t);
     else     selectTrack (&t);
+    scrollToTrack (t);
+}
 
+void EditView::scrollToTrack (te::AudioTrack& t)
+{
     if (const int row = tracks.indexOf (&t); row >= 0)
     {
         if (rowTop (row) < scrollY)                                         scrollY = rowTop (row);

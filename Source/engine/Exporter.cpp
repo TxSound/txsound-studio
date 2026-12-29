@@ -480,11 +480,12 @@ void FinishJob::measureFile (const juce::File& file, float& lufs, float& truePea
 
 //==============================================================================
 /** Final del ultimo clip. Edit::getLength cuenta tambien los marcadores, que pueden ir mas alla. */
-double contentEnd (te::Edit& e)
+double contentEnd (te::Edit& e, const Job* j = nullptr)
 {
     double end = 0.0;
     for (auto t : te::getAudioTracks (e))
-        if (! Reference::is (*t))           // una referencia mas larga no alarga la mezcla
+        // Una referencia mas larga no alarga la mezcla, ni una «Sin salida» que no se exporta
+        if (! Reference::is (*t) && ! (j != nullptr && Routing::isNoOutput (*t) && ! j->tracks.contains (t->itemID)))
             end = juce::jmax (end, t->getLength().inSeconds());
     return end;
 }
@@ -593,7 +594,7 @@ std::vector<Piece> pieces (te::Edit& e, const Job& j)
 
     if (j.what == What::session)
     {
-        if (const double end = contentEnd (e); end > 0.0)
+        if (const double end = contentEnd (e, &j); end > 0.0)
             r.push_back ({ {}, 0.0, end });
     }
     else if (j.what == What::range)
@@ -657,7 +658,7 @@ juce::Array<te::AudioTrack*> stems (te::Edit& e)
     juce::Array<te::AudioTrack*> r;
 
     for (auto t : te::getAudioTracks (e))
-        if (const auto o = Routing::currentOutput (*t).type; o != Routing::Output::Type::group && o != Routing::Output::Type::keyOnly && o != Routing::Output::Type::reference)
+        if (const auto o = Routing::currentOutput (*t).type; o != Routing::Output::Type::group && o != Routing::Output::Type::keyOnly && o != Routing::Output::Type::reference && o != Routing::Output::Type::none)
             r.add (t);
 
     return r;
@@ -701,7 +702,7 @@ Result run (te::Edit& edit, const Job& asked)
 
     if (job.format.type == Type::mp3 && ! Mp3::available())
         result.error = T ("Este Studio no puede crear MP3.");
-    else if (contentEnd (edit) <= 0.0)
+    else if (contentEnd (edit, &job) <= 0.0)
         result.error = T ("La sesión está vacía: no hay nada que exportar.");
     else if (list.empty())
         result.error = job.what == What::cycles ? T ("No queda ninguno de los marcadores de ciclo elegidos.") : T ("El tramo está vacío.");

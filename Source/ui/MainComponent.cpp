@@ -2,6 +2,7 @@
 #include "MainComponent.h"
 #include "Notice.h"
 #include "FormatCheck.h"
+#include "TrackActions.h"
 #include "ScriptPlanPanel.h"
 #include "engine/AafSort.h"
 #include "engine/PieceCopy.h"
@@ -43,6 +44,7 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
         if (m.isShiftDown())        editView.selectTracksTo (t);
         else if (m.isCtrlDown())    editView.toggleTrackSelection (t);
         else                        editView.selectTrack (&t);
+        editView.scrollToTrack (t);
     };
     ctx.chooseReference = [this] (int slot) { chooseReference (slot); };
     addChildComponent (editView);
@@ -1061,7 +1063,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd,
                   Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows, Cmd::guide, Cmd::channelEditor,
                   Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::newFromFolder, Cmd::saveTemplate, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect, Cmd::offlineProcess, Cmd::pluginBrowser, Cmd::mediaBrowser, Cmd::textTrack, Cmd::textWindow, Cmd::addReferenceTrack,
-                  Cmd::togglePreRoll, Cmd::togglePostRoll, Cmd::identifyAudio, Cmd::mountVersions });
+                  Cmd::togglePreRoll, Cmd::togglePostRoll, Cmd::identifyAudio, Cmd::mountVersions,
+                  Cmd::duplicateTrack, Cmd::duplicateTrackEmpty, Cmd::convertTrack });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -1101,6 +1104,9 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::closePluginWindows: set (T ("Cerrar las ventanas de plugins"), "Ventana"); break;
         case Cmd::importToNewTracks: set (T ("Importar audio en pistas nuevas…"), "Archivo"); break;
         case Cmd::trackList:       set (T ("Lista de pistas (ver y ocultar)…"), "Pista"); break;
+        case Cmd::duplicateTrack:  set (T ("Duplicar las pistas elegidas"), "Pista"); break;
+        case Cmd::duplicateTrackEmpty: set (T ("Duplicar las pistas elegidas, sin clips"), "Pista"); break;
+        case Cmd::convertTrack:    set (T ("Convertir de mono a estéreo, o al revés"), "Pista"); break;
         case Cmd::hideTracks:      set (T ("Ocultar las pistas elegidas"), "Pista"); break;
         case Cmd::showAllTracks:   set (T ("Mostrar todas las pistas"), "Pista");
             info.setActive (hasEdit && Folders::numHidden (*studio.getEdit()) > 0);
@@ -1432,6 +1438,9 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::toggleGainLine:   editView.toggleGainLine(); break;
         case Cmd::deleteTrack:      editView.deleteSelectedTrack(); break;
         case Cmd::trackList:        showMixer (false); editView.showTrackList(); break;
+        case Cmd::duplicateTrack:       TrackActions::duplicate (ctx, editView.getSelectedTracks(), true); break;
+        case Cmd::duplicateTrackEmpty:  TrackActions::duplicate (ctx, editView.getSelectedTracks(), false); break;
+        case Cmd::convertTrack:         if (auto* t = editView.getSelectedTrack()) TrackActions::convert (ctx, editView.getSelectedTracks(), ! TrackHelpers::isStereo (*t)); break;
         case Cmd::hideTracks:       editView.hideSelectedTracks(); break;
         case Cmd::showAllTracks:    editView.showAllTracks(); break;
         case Cmd::split:            editView.splitAtCursor(); break;
@@ -1565,6 +1574,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             add (Cmd::addMonoTrack); add (Cmd::addStereoTrack); add (Cmd::addInstrumentTrack);
             add (Cmd::addFxTrack); add (Cmd::addGroupTrack); add (Cmd::addFolderTrack); add (Cmd::addReferenceTrack);
+            m.addSeparator();
+            add (Cmd::duplicateTrack); add (Cmd::duplicateTrackEmpty); add (Cmd::convertTrack);
             m.addSeparator();
             add (Cmd::trackList); add (Cmd::hideTracks); add (Cmd::showAllTracks);
             m.addSeparator();

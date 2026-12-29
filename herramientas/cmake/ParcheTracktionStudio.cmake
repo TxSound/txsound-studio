@@ -279,6 +279,20 @@ function(txs_parche_tracktion_tomas TE_DIR)
     file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
 endfunction()
 
+# «Sin salida» (0.63): la pista no llega a la mezcla, pero exportada sola sale entera. Su toma va antes del silencio.
+function(txs_parche_tracktion_sin_salida TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_sin_salida_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    set(m "    node = makeNode<TrackMutingNode> (std::move (trackMuteState), std::move (node), false);\n\n    if (! params.forRendering)\n")
+    _txs_cambiar("${TE_DIR}/playback/graph/tracktion_EditNodeBuilder.cpp" "${m}"
+                 "    const bool txsTapFirst = params.forRendering && txsRenderTap && (bool) at.state.getProperty (\"txNoOutput\", false);\n\n    if (txsTapFirst)\n        node = txsRenderTap (at, std::move (node));\n\n${m}")
+    _txs_cambiar("${TE_DIR}/playback/graph/tracktion_EditNodeBuilder.cpp" "    else if (txsRenderTap)\n" "    else if (txsRenderTap && ! txsTapFirst)\n")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
 # Exactitud a la muestra (0.9), sobre todo para exportar:
 #   - Render con plugins que retrasan: el primer bloque parcial se escribia desde su principio y no desde donde tocaba
 #     (los primeros milisegundos de la mezcla salian corridos).
@@ -555,6 +569,7 @@ function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     txs_parche_tracktion_medidores("${te}")
     txs_parche_tracktion_tomas("${te}")
     txs_parche_tracktion_tomas_seguras("${te}")
+    txs_parche_tracktion_sin_salida("${te}")
     txs_parche_tracktion_orden("${te}")
     txs_parche_tracktion_muestra("${te}")
     txs_parche_tracktion_retrospectiva("${te}")

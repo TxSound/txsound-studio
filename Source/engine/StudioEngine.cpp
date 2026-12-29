@@ -142,6 +142,8 @@ namespace
         bool areAutoTempoClipsRemappedWhenTempoChanges() override        { return false; }
         bool arePluginsRemappedWhenTempoChanges() override               { return false; }     // y su automatizacion tampoco
 
+        bool shouldProcessAuxSendWhenTrackIsMuted (te::AuxSendPlugin& s) override    { return Routing::sendsWhileSilent (s); }
+
         // Curvas exactas: por defecto Tracktion las trocea cada 10 ms (y rehace todos los trozos con cada cambio)
         bool interpolateAutomation() override                            { return false; }
         bool areClipSlotsEnabled() override                              { return false; }

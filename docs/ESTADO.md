@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 29 dic 2026 · Versión en curso: **0.62.0** (rama `f2-guion-y-zip`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 29 dic 2026 · Versión en curso: **0.63.0** (rama `f3-mezcla-y-pistas`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -46,6 +46,15 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - Al acabar, un resumen dice qué ha entrado, qué hay que revisar y qué no va en la línea de tiempo (documentos, archivos dañados y otros). Queda entero en «Resumen de la importación.txt».
   - Si no viene ningún AAF, los audios se reparten como antes, por su carpeta y su timecode.
   - Probar con zips de trabajo reales: que cada vídeo quede con su AAF y que el resumen cuadre con lo que traía el zip.
+- **0.63.0, mezcla y pistas** (rama `f3-mezcla-y-pistas`). Encargo del 29/12, bloque 2.
+  - **Inserts con ranuras fijas:** se llena cualquiera y se dejan huecos; al quitar uno, los demás no se mueven. En Mezcla, arrastrar un plugin lo cambia de ranura o de pista; con Alt, lo copia. Lleva sus ajustes, su automatización y su llave; si en la pista nueva la llave formaría un bucle, se quita y se dice. En una ranura ocupada de la misma pista se cambian el sitio; en otra pista, empuja a los de abajo. Los del Control Room no se arrastran.
+  - **Selección enlazada:** elegir una pista en Edición la marca en Mezcla y la trae a la vista, y al revés (clic en el fondo del canal o en su nombre). Una pista oculta en Edición no se puede elegir desde Mezcla.
+  - **Duplicar pista,** con o sin clips: menú Pista o clic derecho. La copia queda detrás, sin entrada, sin armar y sin solo. Las carpetas no se duplican.
+  - **«Sin salida»** en el selector de salida: no suena, tampoco en solo ni por sus envíos (salvo a un bus «Solo llave»), y se ve en rojo. La mezcla exportada no la lleva; marcada en la lista de pistas, se exporta sola. No entra en el botón Stems. Una versión anterior no conoce esta salida: ahí la pista sonaría por el master.
+  - La **locución de referencia** de un zip va ahora a su pista «Sin salida», en lugar de en Mute.
+  - **Ocultar solo en Edición o solo en Mezcla:** letras E y M en la lista de pistas, o clic derecho. Ocultar a secas sigue siendo en las dos.
+  - **Convertir de mono a estéreo y al revés:** al pasar a mono se suman los clips estéreo, y al volver recuperan su estéreo. Avisa de los plugins que no admiten el formato.
+  - Probar: arrastrar plugins de otras marcas entre pistas con la sesión sonando, y convertir una pista que lleve un plugin solo estéreo.
 - **0.62.0, guion, zip y cola** (rama `f2-guion-y-zip`). Encargo del 29/12, bloque 4.
   - **El guion se lee por su estructura:** tablas y columnas de PDF y Word, encabezados, duraciones, versiones o cierres, y etiquetas. Antes de montar se enseña y se corrige, en varias líneas a la vez (T, L o N). Avisa si las versiones no cuadran entre duraciones. Lo corregido se aprende en `guiones.json` del perfil, solo en el equipo.
   - **Qué es cada audio** (menú Ventana; tras un zip con guion se abre solo). Transcribe en este equipo cada clip de voz y lo compara con el guion. Tabla con lo decidido, por qué y con qué seguridad; lo dudoso, delante. Cambiar el tipo mueve el clip. Sin transcripción o sin guion, sigue como antes y lo dice.

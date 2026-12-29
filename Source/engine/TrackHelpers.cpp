@@ -97,12 +97,18 @@ te::AudioTrack* addAudioTrack (te::Edit& edit, bool stereo, const juce::String& 
 
     track->setColour (colour.isTransparent() ? defaultColour (tracks.size()) : colour);
 
-    // Primera entrada del formato que no use otra pista
+    assignInput (*track, freeInput (*track, stereo));
+    return track.get();
+}
+
+te::WaveInputDevice* freeInput (te::AudioTrack& track, bool stereo)
+{
+    auto& edit = track.edit;
     auto inputs = getInputsFor (edit.engine, stereo);
     juce::Array<te::WaveInputDevice*> used;
 
     for (auto t : te::getAudioTracks (edit))
-        if (t != track.get())
+        if (t != &track)
             if (auto in = getAssignedInput (*t))
                 used.add (in);
 
@@ -114,8 +120,7 @@ te::AudioTrack* addAudioTrack (te::Edit& edit, bool stereo, const juce::String& 
     if (chosen == nullptr && ! inputs.isEmpty() && ! ConnectStation::isVoice (*inputs.getFirst()))
         chosen = inputs.getFirst();
 
-    assignInput (*track, chosen);
-    return track.get();
+    return chosen;
 }
 
 //==============================================================================
@@ -264,6 +269,64 @@ juce::Array<te::Plugin*> getInserts (te::PluginList& list)
     return result;
 }
 
+static const juce::Identifier txSlotId ("txSlot");
+
+/** Las ranuras de getInserts, por orden: cada una por detras de la anterior y, si hay sitio, donde diga el plugin. */
+static std::vector<int> slotsOf (const juce::Array<te::Plugin*>& inserts)
+{
+    std::vector<int> r;
+    int next = 0;
+    for (int i = 0; i < inserts.size(); ++i)
+    {
+        const int last = juce::jmax (next, maxInserts - (inserts.size() - i));      // que quepan los que faltan
+        next = juce::jlimit (next, last, (int) inserts[i]->state.getProperty (txSlotId, next));
+        r.push_back (next++);
+    }
+    return r;
+}
+
+/** Escribe en cada insert la ranura en la que esta, antes de poner o quitar otro. */
+static void pinSlots (te::PluginList& list)
+{
+    const auto inserts = getInserts (list);
+    const auto slots = slotsOf (inserts);
+    for (int i = 0; i < inserts.size(); ++i)
+        if (! inserts[i]->state.hasProperty (txSlotId) || (int) inserts[i]->state[txSlotId] != slots[(size_t) i])
+            inserts[i]->state.setProperty (txSlotId, slots[(size_t) i], &inserts[i]->edit.getUndoManager());
+}
+
+int slotOf (te::Plugin& p)
+{
+    auto* list = p.getOwnerList();
+    if (list == nullptr) return -1;
+    const auto inserts = getInserts (*list);
+    const int i = inserts.indexOf (&p);
+    return i >= 0 ? slotsOf (inserts)[(size_t) i] : -1;
+}
+
+te::Plugin* insertAt (te::PluginList& list, int slot)
+{
+    const auto inserts = getInserts (list);
+    const auto slots = slotsOf (inserts);
+    for (int i = 0; i < inserts.size(); ++i) if (slots[(size_t) i] == slot) return inserts[i];
+    return nullptr;
+}
+
+int freeSlot (te::PluginList& list)
+{
+    const auto slots = slotsOf (getInserts (list));
+    if (slots.empty()) return 0;
+    if (slots.back() + 1 < maxInserts) return slots.back() + 1;
+    for (int i = 0; i < maxInserts; ++i) if (std::find (slots.begin(), slots.end(), i) == slots.end()) return i;
+    return -1;
+}
+
+void removeInsert (te::Plugin& p)
+{
+    if (auto* list = p.getOwnerList()) pinSlots (*list);
+    p.removeFromParent();
+}
+
 int removeInserts (const juce::Array<te::AudioTrack*>& tracks)
 {
     int n = 0;
@@ -283,14 +346,16 @@ void insertPluginAt (te::PluginList& list, te::Plugin::Ptr plugin, int slot, boo
     if (plugin == nullptr)
         return;
 
+    pinSlots (list);
     auto inserts = getInserts (list);
+    const auto slots = slotsOf (inserts);
     int index = -1;
 
-    if (slot < inserts.size())
-    {
-        index = list.indexOf (inserts[slot]);
-    }
-    else
+    for (int i = 0; i < inserts.size() && index < 0; ++i)
+        if (slots[(size_t) i] >= slot)
+            index = list.indexOf (inserts[i]);
+
+    if (index < 0)
     {
         // Antes del fader (pistas) o antes de la toma de medida (master): inserts pre-fader
         auto all = list.getPlugins();
@@ -315,7 +380,9 @@ void insertPluginAt (te::PluginList& list, te::Plugin::Ptr plugin, int slot, boo
             index = list.size();
     }
 
+    plugin->state.setProperty (txSlotId, juce::jlimit (0, maxInserts - 1, slot), &plugin->edit.getUndoManager());
     list.insertPlugin (plugin, index, nullptr);
+    pinSlots (list);
 }
 
 } // namespace txs::TrackHelpers

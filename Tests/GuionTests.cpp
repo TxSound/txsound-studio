@@ -300,7 +300,7 @@ int pruebasGuion()
         const auto problemas = Identify::apply (e, todo, perfil);
         auto donde = [&] (te::Clip& k) { return k.getTrack() != nullptr ? k.getTrack()->getName() : juce::String(); };
         ver (problemas.isEmpty() && donde (*a) == "Totales" && donde (*b) == "Totales VO" && donde (*c) == "Loc referencia", "sesion: cada clip, a su pista", donde (*a) + ", " + donde (*b) + ", " + donde (*c));
-        ver (c->isMuted() && ! b->isMuted() && std::abs (dynamic_cast<te::AudioClipBase&> (*b).getGainDB() + 12.0f) < 0.01f && std::abs (a->getPosition().getStart().inSeconds()) < 1.0e-6, "sesion: la VO a -12 dB, la referencia en Mute y todo en su sitio");
+        ver (Routing::isNoOutput (*dynamic_cast<te::AudioTrack*> (c->getTrack())) && ! c->isMuted() && ! b->isMuted() && std::abs (dynamic_cast<te::AudioClipBase&> (*b).getGainDB() + 12.0f) < 0.01f && std::abs (a->getPosition().getStart().inSeconds()) < 1.0e-6, "sesion: la VO a -12 dB, la referencia sin salida y todo en su sitio");
         ver (Identify::roleOfTrack ("Totales 2", perfil) == Role::totales && Identify::roleOfTrack ("Totales VO", perfil) == Role::original && Identify::roleOfTrack (u ("Música 3"), perfil) == Role::music && Identify::roleOfTrack ("Loc referencia", perfil) == Role::reference, "sesion: y de la pista se sabe que es");
         const auto total = [&] { int n = 0; for (auto t : te::getAudioTracks (e)) n += t->getClips().size(); return n; };
         ver (total() == 4, "sesion: nada se borra");

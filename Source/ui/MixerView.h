@@ -10,6 +10,7 @@ namespace txs
     R/S/M) y el master con medicion de sonoridad (LUFS) y correlacion.
 */
 class MixerView : public juce::Component,
+                  public juce::DragAndDropContainer,
                   private juce::Timer,
                   private juce::ChangeListener
 {
@@ -46,6 +47,8 @@ private:
     void timerCallback() override;
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void rebuildIfNeeded();
+    void followSelection();                     // elegir una pista en Edicion la trae a la vista
+    juce::Array<te::EditItemID> lastChosen;
 
     AppContext& ctx;
     juce::Viewport viewport;

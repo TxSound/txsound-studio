@@ -239,7 +239,7 @@ void ChannelEditor::addBasic (const char* type)
 
     if (auto p = Basics::create (track->edit, type))
     {
-        TrackHelpers::insertPluginAt (track->pluginList, p, TrackHelpers::getInserts (track->pluginList).size(), false);
+        TrackHelpers::insertPluginAt (track->pluginList, p, juce::jmax (0, TrackHelpers::freeSlot (track->pluginList)), false);
         juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<ChannelEditor> (this), p]        // el boton pulsado se va con esto
         {
             if (safe != nullptr && safe->track != nullptr && p->getOwnerTrack() == safe->track.get()) safe->showPlugin (p.get());
@@ -250,7 +250,7 @@ void ChannelEditor::addBasic (const char* type)
 void ChannelEditor::openPicker (juce::Component& from)
 {
     if (track != nullptr)
-        MixerView::showPluginMenu (ctx, from, track->pluginList, TrackHelpers::getInserts (track->pluginList).size(), false,
+        MixerView::showPluginMenu (ctx, from, track->pluginList, juce::jmax (0, TrackHelpers::freeSlot (track->pluginList)), false,
                                    [this] { if (onScanPluginsRequested) onScanPluginsRequested(); }, nullptr, {},
                                    [safe = juce::Component::SafePointer<ChannelEditor> (this)] (te::Plugin& p)
                                    {
@@ -272,7 +272,7 @@ void ChannelEditor::insertMenu (te::Plugin& pl)
     m.addItem (T ("Quitar"), [p]
     {
         p->edit.getUndoManager().beginNewTransaction (T ("Quitar plugin"));
-        p->removeFromParent();
+        TrackHelpers::removeInsert (*p);
     });
     m.showMenuAsync ({});
 }
@@ -337,7 +337,7 @@ void ChannelEditor::timerCallback()
     }
 
     juce::String now (plugin != nullptr ? plugin->itemID.toString() : "+");
-    for (auto p : inserts) now << "|" << p->itemID.toString() << (p->isEnabled() ? "" : "-");
+    for (auto p : inserts) now << "|" << TrackHelpers::slotOf (*p) << p->itemID.toString() << (p->isEnabled() ? "" : "-");
 
     if (now != tabsNow)
     {
@@ -346,7 +346,7 @@ void ChannelEditor::timerCallback()
 
         for (int i = 0; i < inserts.size(); ++i)
         {
-            auto t = new InsertTab (*inserts[i], i);
+            auto t = new InsertTab (*inserts[i], TrackHelpers::slotOf (*inserts[i]));
             tabs.add (t);
             t->setToggleState (inserts[i] == plugin.get(), juce::dontSendNotification);
             // Al cambiar de insert se rehacen las pestanas: fuera de su propio clic

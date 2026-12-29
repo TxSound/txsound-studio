@@ -26,13 +26,18 @@ void setCollapsed (te::AudioTrack&, bool);
 
 /** Ocultar una pista: deja de verse en Edicion y en Mezcla, con lo que lleve dentro si es una carpeta. Suena igual. Se guarda
     con la sesion, sin deshacer. Al volver a ver una pista se ven tambien las carpetas en las que esta. */
-bool isHidden (const te::AudioTrack&);
-void setHidden (te::AudioTrack&, bool);
-int numHidden (te::Edit&);              // las que no se ven por esto (las de una carpeta plegada no cuentan)
+bool isHidden (const te::AudioTrack&);           // en Edicion y en Mezcla
+void setHidden (te::AudioTrack&, bool);          // en las dos
+
+/** Solo en una de las dos (0.63). */
+enum class View { edit, mix };
+bool isHidden (const te::AudioTrack&, View);
+void setHidden (te::AudioTrack&, View, bool);
+int numHidden (te::Edit&, View = View::edit);              // las que no se ven por esto (las de una carpeta plegada no cuentan)
 
 /** false si esta oculta o si alguna carpeta que la contiene esta plegada u oculta. */
-bool isVisible (const te::AudioTrack&);
-juce::Array<te::AudioTrack*> visibleTracks (te::Edit&);
+bool isVisible (const te::AudioTrack&, View = View::edit);
+juce::Array<te::AudioTrack*> visibleTracks (te::Edit&, View = View::edit);
 
 /** Coloca una pista (con su contenido si es carpeta) detras de «after» (nullptr = la primera) y dentro de
     «parent» (nullptr = fuera de carpetas). Si cambia de carpeta, cambia su salida. false si no se puede

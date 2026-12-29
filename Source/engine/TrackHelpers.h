@@ -70,6 +70,16 @@ namespace txs::TrackHelpers
     int removeInserts (const juce::Array<te::AudioTrack*>&);
     constexpr int maxInserts = 5;   // como Pro Tools: 5 inserts por bloque (A-E)
 
-    /** Inserta un plugin en la posicion de insert 'slot' (0..maxInserts-1). */
+    /** Ranuras fijas (0.63): cada insert guarda la suya y puede haber huecos entre ellos. En la cadena van en ese mismo orden. Los de una
+        sesion antigua, que no la llevan, ocupan las primeras. */
+    int slotOf (te::Plugin&);                                   // -1 si no es un insert
+    te::Plugin* insertAt (te::PluginList&, int slot);           // nullptr: vacia
+    int freeSlot (te::PluginList&);                             // detras del ultimo; si no cabe, el primer hueco; -1: llena
+    void removeInsert (te::Plugin&);                            // los demas se quedan en su ranura
+
+    /** La primera entrada de ese formato que no usa otra pista (nullptr si no hay). */
+    te::WaveInputDevice* freeInput (te::AudioTrack&, bool stereo);
+
+    /** Inserta un plugin en esa ranura. Si esta ocupada, empuja a los de abajo. */
     void insertPluginAt (te::PluginList&, te::Plugin::Ptr, int slot, bool isMaster);
 }

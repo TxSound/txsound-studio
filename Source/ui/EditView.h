@@ -117,6 +117,8 @@ public:
     void showOnlySelectedTracks();              // las elegidas y las carpetas en las que estan
     void showAllTracks();
     void setTrackHidden (te::AudioTrack&, bool);
+    void visibilityChanged();
+    void scrollToTrack (te::AudioTrack&);
     void revealTrack (te::AudioTrack&, bool add);       // la muestra si esta oculta o en una carpeta plegada, la elige y va a ella
     void removePlugins();                       // todos los inserts de las pistas elegidas
     void deleteSelectedTrack();                 // pregunta antes si alguna tiene clips
@@ -262,7 +264,6 @@ private:
     void updateAutoLanes();
     int takesHeight (int row) const             { return juce::isPositiveAndBelow (row, rowTakes.size()) ? rowTakes[row] * takeHeight : 0; }
     void updateScrollBars();
-    void visibilityChanged();
     void showNotice (const juce::String&);
     void moveBlockTo (te::Edit&, const ClipOps::Clips&, double time);       // con los clips de video elegidos; time: el inicio del conjunto
     void zoomTo (double pxPerSecond, double anchorTime, float x);     // anchorTime queda en x

@@ -9,6 +9,7 @@ namespace txs::Solo
 
 static const juce::Identifier txSoloSafe ("txSoloSafe");
 static const juce::Identifier txKeyOnly ("txKeyOnly");      // Routing: bus "solo llave"
+static const juce::Identifier txNoOutput ("txNoOutput");    // Routing: «Sin salida»
 static const juce::Identifier txReference ("txReference");  // Reference: su salida es la escucha
 
 namespace
@@ -151,6 +152,14 @@ void install()
             return;
         }
 
+        // «Sin salida»: no suena nunca, tampoco en solo, pero se procesa (llaves y exportarla sola)
+        if (Routing::isNoOutput (*at))
+        {
+            audible = false;
+            silently = true;
+            return;
+        }
+
         // Bus "solo llave": se procesa siempre (su llave tiene que llegar) y no suena; puesto en solo, se oye
         if (Routing::isKeyOnly (*at) && ! (anySolo && at->isSolo (false) && ! at->isMuted (true)))
         {
@@ -255,7 +264,10 @@ static bool matters (const juce::ValueTree& v)
 
 void Watcher::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& id)
 {
-    if (v.hasType (te::IDs::TRACK) ? id == txSoloSafe || id == txKeyOnly || id == txReference
+    if (v.hasType (te::IDs::TRACK) && id == txNoOutput)
+        edit.restartPlayback();         // tambien al deshacer: sus envios se deciden al montar el grafo
+
+    if (v.hasType (te::IDs::TRACK) ? id == txNoOutput || id == txSoloSafe || id == txKeyOnly || id == txReference
                                    : id == te::IDs::sidechainSourceID ? true
                                    : v.hasType (te::IDs::PLUGIN) ? matters (v) && (id == te::IDs::busNum || id == te::IDs::volume)
                                                                  : matters (v))

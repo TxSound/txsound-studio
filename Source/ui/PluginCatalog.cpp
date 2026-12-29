@@ -73,7 +73,7 @@ void create (AppContext& ctx, const Entry& entry, std::function<void (te::Plugin
     });
 }
 
-juce::String put (AppContext& ctx, const Entry& entry, te::AudioTrack* track, bool master)
+juce::String put (AppContext& ctx, const Entry& entry, te::AudioTrack* track, bool master, int slot)
 {
     auto e = ctx.edit();
 
@@ -106,14 +106,14 @@ juce::String put (AppContext& ctx, const Entry& entry, te::AudioTrack* track, bo
     if (TrackHelpers::getInserts (master ? e->getMasterPluginList() : track->pluginList).size() >= TrackHelpers::maxInserts)
         return T ("Esa pista ya tiene los cinco inserts ocupados.");
 
-    create (ctx, entry, [&ctx, session = e, master, target = te::Track::Ptr (master ? nullptr : track)] (te::Plugin::Ptr p)
+    create (ctx, entry, [&ctx, session = e, master, slot, target = te::Track::Ptr (master ? nullptr : track)] (te::Plugin::Ptr p)
     {
         if (p == nullptr || ctx.edit() != session) return;
         auto* t = dynamic_cast<te::AudioTrack*> (target.get());
         if (t == nullptr && ! master) return;
         auto& list = master ? session->getMasterPluginList() : t->pluginList;
         session->getUndoManager().beginNewTransaction ("Insertar plugin");
-        TrackHelpers::insertPluginAt (list, p, TrackHelpers::getInserts (list).size(), master);
+        TrackHelpers::insertPluginAt (list, p, slot >= 0 ? slot : juce::jmax (0, TrackHelpers::freeSlot (list)), master);
         p->showWindowExplicitly();
     });
     return {};

@@ -3,7 +3,7 @@
 namespace txs::Folders
 {
 
-static const juce::Identifier txFolder ("txFolder"), txParent ("txParent"), txCollapsed ("txCollapsed"), txHidden ("txHidden");
+static const juce::Identifier txFolder ("txFolder"), txParent ("txParent"), txCollapsed ("txCollapsed"), txHidden ("txHidden"), txHiddenEdit ("txHiddenEdit"), txHiddenMix ("txHiddenMix");
 
 static juce::UndoManager* um (te::AudioTrack& t)    { return &t.edit.getUndoManager(); }
 
@@ -65,57 +65,75 @@ juce::Array<te::AudioTrack*> contents (te::AudioTrack& folder)
 bool isCollapsed (const te::AudioTrack& t)  { return isFolder (t) && (bool) t.state.getProperty (txCollapsed, false); }
 void setCollapsed (te::AudioTrack& t, bool c)   { t.state.setProperty (txCollapsed, c, nullptr); }
 
-bool isHidden (const te::AudioTrack& t)     { return (bool) t.state.getProperty (txHidden, false); }
+bool isHidden (const te::AudioTrack& t)     { return isHidden (t, View::edit) && isHidden (t, View::mix); }
+
+bool isHidden (const te::AudioTrack& t, View v)
+{
+    return (bool) t.state.getProperty (txHidden, false) || (bool) t.state.getProperty (v == View::edit ? txHiddenEdit : txHiddenMix, false);
+}
+
+/** Oculta en las dos se guarda como siempre: una version anterior tambien lo entiende. */
+static void store (te::AudioTrack& t, bool edit, bool mix)
+{
+    auto set = [&t] (const juce::Identifier& id, bool on)
+    {
+        if (on)                             t.state.setProperty (id, true, nullptr);
+        else if (t.state.hasProperty (id))  t.state.removeProperty (id, nullptr);
+    };
+    set (txHidden, edit && mix);
+    set (txHiddenEdit, edit && ! mix);
+    set (txHiddenMix, mix && ! edit);
+}
+
+void setHidden (te::AudioTrack& t, View v, bool hidden)
+{
+    auto one = [v] (te::AudioTrack& x, bool h) { store (x, v == View::edit ? h : isHidden (x, View::edit), v == View::mix ? h : isHidden (x, View::mix)); };
+    one (t, hidden);
+
+    int d = 0;
+    for (auto p = parentOf (t); ! hidden && p != nullptr && d < 16; p = parentOf (*p), ++d) one (*p, false);
+}
 
 void setHidden (te::AudioTrack& t, bool hidden)
 {
-    if (hidden)
-    {
-        t.state.setProperty (txHidden, true, nullptr);
-        return;
-    }
-
-    t.state.removeProperty (txHidden, nullptr);
-
-    int d = 0;
-    for (auto p = parentOf (t); p != nullptr && d < 16; p = parentOf (*p), ++d)
-        p->state.removeProperty (txHidden, nullptr);
+    setHidden (t, View::edit, hidden);
+    setHidden (t, View::mix, hidden);
 }
 
-int numHidden (te::Edit& edit)
+int numHidden (te::Edit& edit, View v)
 {
     int n = 0;
 
     for (auto t : te::getAudioTracks (edit))
     {
-        bool hidden = isHidden (*t);
+        bool hidden = isHidden (*t, v);
         int d = 0;
-        for (auto p = parentOf (*t); ! hidden && p != nullptr && d < 16; p = parentOf (*p), ++d) hidden = isHidden (*p);
+        for (auto p = parentOf (*t); ! hidden && p != nullptr && d < 16; p = parentOf (*p), ++d) hidden = isHidden (*p, v);
         n += hidden ? 1 : 0;
     }
 
     return n;
 }
 
-bool isVisible (const te::AudioTrack& t)
+bool isVisible (const te::AudioTrack& t, View v)
 {
-    if (isHidden (t))
+    if (isHidden (t, v))
         return false;
 
     int d = 0;
     for (auto p = parentOf (t); p != nullptr && d < 16; p = parentOf (*p), ++d)
-        if (isCollapsed (*p) || isHidden (*p))
+        if (isCollapsed (*p) || isHidden (*p, v))
             return false;
 
     return true;
 }
 
-juce::Array<te::AudioTrack*> visibleTracks (te::Edit& edit)
+juce::Array<te::AudioTrack*> visibleTracks (te::Edit& edit, View v)
 {
     juce::Array<te::AudioTrack*> r;
 
     for (auto t : te::getAudioTracks (edit))
-        if (isVisible (*t))
+        if (isVisible (*t, v))
             r.add (t);
 
     return r;
