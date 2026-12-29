@@ -28,6 +28,7 @@ struct WorkProfile
     std::vector<Destination> destinations;
     std::map<juce::String, juce::String> learned;       // nombre de clip, sin numeros -> pista
     juce::File folder;
+    float originalUnderDub = -12.0f;                    // Totales de la version original, por debajo de su doblaje («vo_db» en perfil.json)
 
     //==============================================================================
     static juce::File root();

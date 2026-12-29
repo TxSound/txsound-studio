@@ -117,7 +117,7 @@ void EditToolbar::resized()
     };
 
     // Con la interfaz ampliada en una pantalla pequena no cabe todo: sobran los rotulos, no los botones
-    const bool roomy = getWidth() >= 1290, tight = getWidth() < 1170;
+    const bool roomy = getWidth() >= 1330, tight = getWidth() < 1200;
     const int less = getWidth() < 1062 ? 14 : 0;
     for (juce::Component* c : { (juce::Component*) &nudgeLabel, (juce::Component*) &recordLabel })
         c->setVisible (roomy);
@@ -134,9 +134,9 @@ void EditToolbar::resized()
     put (recordMode, 96 - less);
     put (punch, 116);
     put (preRollButton, 62);
-    if (! tight) put (preRoll, 58);
+    if (! tight) put (preRoll, 72);
     put (postRollButton, 66);
-    if (! tight) put (postRoll, 58);
+    if (! tight) put (postRoll, 72);
     put (recover, 84);
     gap();
     put (gainLine, 124 - less);

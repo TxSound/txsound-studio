@@ -2,6 +2,7 @@
 //   TxStudioEngineTests            (trabaja en una carpeta temporal que borra al acabar)
 // No toca los ajustes ni las sesiones de TxSound Studio: usa su propio nombre de motor.
 #include <tracktion_engine/tracktion_engine.h>
+#include "engine/QuietErrors.h"
 #include "engine/SessionTimecode.h"
 #include "engine/Markers.h"
 #include "engine/Routing.h"
@@ -665,9 +666,11 @@ static int pruebasBase()
 // Sin argumentos se ejecutan todas; "base", "edicion", "grabacion", "automatizacion" o "mezcla", solo esas (se pueden lanzar a la vez)
 int oirCarpeta (const juce::File&);                       // AafTests.cpp (0.47)
 void pruebasReparto();
+int pruebasGuion();                                       // GuionTests.cpp (0.62)
 
 int main (int argc, char** argv)
 {
+    txs::QuietErrors::apply (true);          // ninguna prueba se queda esperando un clic
     std::setvbuf (stdout, nullptr, _IONBF, 0);
     juce::SystemStats::setApplicationCrashHandler ([] (void* ep)
     {
@@ -695,6 +698,9 @@ int main (int argc, char** argv)
 
     if (que.isEmpty() || que == "base")
         pruebasBase();
+
+    if (que.isEmpty() || que == "guion")
+        pruebasGuion();
 
     if (que.isEmpty() || que == "reparto")
         pruebasReparto();

@@ -61,6 +61,8 @@ private:
     void chooseFolder();
     void remember (const Exporter::Job&);
     void refreshQueue();
+    void clearQueue (bool onlyDone);
+    bool isDone (const Exporter::Job&) const;
     void removeSelected();
     void templatesMenu();
     void load (const UserTemplates::Entry&);
@@ -83,7 +85,7 @@ private:
     juce::TextEditor pattern, target, tp, report;
     juce::ToggleButton mono { T ("Mono (suma de los dos canales)") }, replace { T ("Sustituir los archivos que ya existan") };
     juce::TextButton mixOnly { "Solo mezcla" }, allStems { "Stems" }, allTracks { "Pistas" }, chooseButton { T ("Cambiar…") }, tokens { T ("Insertar…") },
-                     addButton { T ("Añadir a la cola") }, removeButton { "Quitar de la cola" }, exportButton { "Exportar ahora" },
+                     addButton { T ("Añadir a la cola") }, removeButton { "Quitar de la cola" }, clearDoneButton { "Quitar lo exportado" }, clearButton { "Vaciar cola" }, exportButton { "Exportar ahora" },
                      queueButton { "Exportar la cola" }, templatesButton { T ("Plantillas…") }, revealButton { T ("Mostrar en carpeta") };
     juce::ListBox queueList;
 };

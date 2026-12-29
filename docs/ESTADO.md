@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 29 dic 2026 · Versión en curso: **0.61.0** (rama `f1-fallos`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 29 dic 2026 · Versión en curso: **0.62.0** (rama `f2-guion-y-zip`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -46,12 +46,23 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - Al acabar, un resumen dice qué ha entrado, qué hay que revisar y qué no va en la línea de tiempo (documentos, archivos dañados y otros). Queda entero en «Resumen de la importación.txt».
   - Si no viene ningún AAF, los audios se reparten como antes, por su carpeta y su timecode.
   - Probar con zips de trabajo reales: que cada vídeo quede con su AAF y que el resumen cuadre con lo que traía el zip.
+- **0.62.0, guion, zip y cola** (rama `f2-guion-y-zip`). Encargo del 29/12, bloque 4.
+  - **El guion se lee por su estructura:** tablas y columnas de PDF y Word, encabezados, duraciones, versiones o cierres, y etiquetas. Antes de montar se enseña y se corrige, en varias líneas a la vez (T, L o N). Avisa si las versiones no cuadran entre duraciones. Lo corregido se aprende en `guiones.json` del perfil, solo en el equipo.
+  - **Qué es cada audio** (menú Ventana; tras un zip con guion se abre solo). Transcribe en este equipo cada clip de voz y lo compara con el guion. Tabla con lo decidido, por qué y con qué seguridad; lo dudoso, delante. Cambiar el tipo mueve el clip. Sin transcripción o sin guion, sigue como antes y lo dice.
+  - **Totales de la versión original:** si ya van mezclados bajo el doblaje, en Mute; si no, a -12 dB (`vo_db` en el perfil); en la duda, Mute y aviso. Los -12 dB son sobre el nivel del propio clip. La locución de referencia va en Mute hasta que exista «Sin salida».
+  - **Colocación:** de la duración más larga a la más corta, con sitio para todas las versiones, 5 s entre ellas y un marcador de ciclo exacto en cada una. Sin guion se pregunta cuántas versiones hay.
+  - **Editar > Montar las demás versiones:** copia la primera con pistas, automatización, textos y vídeo. No toca los sitios que ya tienen algo. La automatización del master no se copia.
+  - **Plugins rotos:** al buscarlos o cargarlos ya no sale la ventana de Windows «Imagen incorrecta», ni en Studio ni en las pruebas; el error lo dice Studio. La búsqueda ya iba en otro proceso y con tiempo máximo. Al cargar uno en una sesión no se puede poner tiempo máximo, porque corre dentro de Studio.
+  - **Cola de exportación:** «Vaciar cola» y «Quitar lo exportado».
+  - Comprobado con la transcripción instalada y voces sintéticas en español e inglés: 8 audios de 8 bien, incluida una VO ya mezclada a -14 dB. Las 37 baterías pasan.
+  - Sin comprobar: la carpeta de muestras que nombra el encargo no está en este PC.
+  - Probar: un zip real con su guion, y mirar en la tabla cuántos audios salen bien.
 - **0.61.0, fallos** (rama `f1-fallos`). Encargo del 29/12, bloque 1.
   - **Pre-roll y post-roll.** Dos botones en la barra de edición, cada uno con sus segundos; encendidos se ven, y también están en el menú Transporte. El pre-roll suena antes y graba justo desde el cursor, con pinchazo o sin él; con una selección, reproduce antes y después de ella, se para solo y el cursor vuelve. Con el cursor fuera de la selección se reproduce normal. En una sesión antigua, el pre-roll sigue valiendo solo para el pinchazo hasta que se pulse el botón, y no hay post-roll.
   - **Barra espaciadora en cualquier ventana**, también en las de plugins de otras marcas. No la coge cuando se escribe. Un plugin que dibuja sus propios campos de texto no avisa a Windows de que se está escribiendo: por eso, tras pulsar letras en su ventana, la barra es suya unos segundos (o hasta Intro o Esc). En el navegador de medios, escuchar pasa a Mayús + barra.
   - **Otra frecuencia de muestreo.** Un WAV de 44,1 kHz en una sesión a 48 ya conservaba duración y tono; ahora hay prueba. Al importar algo que no va a la frecuencia o a los bits de la sesión, avisa una vez y ofrece una copia convertida; el original no se toca, y se deshace junto con la importación. En Ajustes > Audio se puede dejar fijo. En vídeo, si los fps no son los de la sesión, una casilla convierte una copia, que dura lo mismo.
   - **Tarjeta que no está.** Si la elegida no se puede abrir, Studio lo dice y ofrece reintentar, elegir otra o seguir sin sonido. No pone otra ni olvida la elegida. Sin elección previa: el ASIO del fabricante, después Windows, y al final los ASIO genéricos y ASIO4ALL.
-  - Baterías: 33 de 35 pasan con ctest; las otras dos, al repetirlas. `plugins` hay que lanzarla directa (`TxStudioUiTests plugins`): desde ctest no recibe respuesta del proceso aparte. `cambio` falló una vez de seis en «si la otra está dañada»; no se ha encontrado la causa.
+  - Baterías: 33 de 35 pasan con ctest; las otras dos, al repetirlas. `plugins` fallaba en ctest porque una ventana de Windows esperaba un clic: arreglado en la 0.62.0. `cambio` falló una vez de seis en «si la otra está dañada»; no se ha encontrado la causa.
   - Probar: apagar la interfaz, abrir Studio, encenderla y pulsar Reintentar. La barra espaciadora con la ventana de varios plugins de otras marcas delante, y escribiendo el nombre de un preset en ellos.
 - **0.60.0, pistas de referencia** (rama `e2-pistas-de-referencia`). Hasta tres, A, B y C. Pista > Nueva pista de referencia, o clic en una letra sin usar del Control Room, y se elige el archivo: entra entero, al principio de la sesión. También vale dar a una pista de audio la salida «Referencia A».
   - **Selector Mezcla / A / B / C** en el Control Room, con un fundido de 30 ms y en el mismo punto de la sesión. Otro clic en la misma letra vuelve a la mezcla. Al abrir una sesión se oye siempre la mezcla.

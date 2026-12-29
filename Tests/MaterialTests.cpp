@@ -25,6 +25,8 @@ template <class F> bool hasta (F f, int ms = 20000)
     return f();
 }
 
+} // namespace
+
 /** El video de prueba (4 s) con otra duracion: se cambia la velocidad en las cabeceras del MOV, la de la pelicula y la de la imagen. */
 void videoDe (const juce::File& f, double segundos)
 {
@@ -44,7 +46,6 @@ void videoDe (const juce::File& f, double segundos)
     f.getParentDirectory().createDirectory();
     f.replaceWithData (m.getData(), m.getSize());
 }
-} // namespace
 
 int pruebasMaterial (const juce::File& capturas)
 {
@@ -282,10 +283,10 @@ int pruebasMaterial (const juce::File& capturas)
             const auto z1 = comprimir (k);
             ver (traer (z1, "Dos AAF"), "nada fuera: dos AAF, dos videos y un audio");
             auto& e = *studio.getEdit();
-            const double uno = marcador ("pieza_10"), dos = marcador ("pieza_20");
-            ver (uno == 0.0 && dos >= 20.0 && dos < 25.0, "nada fuera: un marcador por AAF, separados", juce::String (uno) + " " + juce::String (dos));
+            const double uno = marcador ("pieza_20"), dos = marcador ("pieza_10");       // desde 0.62, primero la mas larga
+            ver (uno == 0.0 && dos >= 26.0 && dos < 30.0, "nada fuera: un marcador por AAF, separados", juce::String (uno) + " " + juce::String (dos));
            #if TXS_FFMPEG
-            ver (video ("pieza 10 ref.mov") == uno && std::abs (video ("pieza 20 ref.mov") - dos) < 0.001, "nada fuera: cada video, con su AAF", juce::String (video ("pieza 10 ref.mov")) + " " + juce::String (video ("pieza 20 ref.mov")));
+            ver (video ("pieza 20 ref.mov") == uno && std::abs (video ("pieza 10 ref.mov") - dos) < 0.001, "nada fuera: cada video, con su AAF", juce::String (video ("pieza 10 ref.mov")) + " " + juce::String (video ("pieza 20 ref.mov")));
            #endif
             int compartidas = 0, antes = 0, luego = 0;
             juce::StringArray nombres;
@@ -320,7 +321,7 @@ int pruebasMaterial (const juce::File& capturas)
             const auto z2 = comprimir (k);
             ver (traer (z2, "Video sin AAF"), "nada fuera: un video sin AAF");
            #if TXS_FFMPEG
-            ver (video ("pieza_10.mov") == 0.0 && video ("cabecera.mov") >= 20.0 && marcador ("cabecera") == video ("cabecera.mov"), "nada fuera: detras de lo demas, con su marcador", juce::String (video ("cabecera.mov")));
+            ver (video ("pieza_10.mov") == 0.0 && video ("cabecera.mov") >= 15.0 && marcador ("cabecera") == video ("cabecera.mov"), "nada fuera: detras de lo demas, con su marcador", juce::String (video ("cabecera.mov")));
             ver (resumen.contains (u ("cabecera.mov no es de ningún AAF")), "nada fuera: y lo dice");
            #endif
         }

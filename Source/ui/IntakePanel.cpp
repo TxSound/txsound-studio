@@ -2,7 +2,10 @@
 #include "Notice.h"
 #include "AafImportPanel.h"
 #include "VideoImport.h"
+#include "ScriptPlanPanel.h"
 #include "engine/Markers.h"
+#include "engine/PieceCopy.h"
+#include "engine/Transcriber.h"
 #include "engine/SessionTimecode.h"
 #include "engine/Templates.h"
 #include "engine/UserTemplates.h"
@@ -41,6 +44,9 @@ struct Placer : public std::enable_shared_from_this<Placer>
     std::vector<Videos> videos;
     juce::StringArray entered, doubts, review, notPlaced;      // doubts: lo que puede estar mal puesto; va antes que lo demas
     juce::StringArray silentVideos, otherTc;
+    std::optional<ScriptPlan::Plan> plan;   // el guion, ya corregido
+    juce::String scriptFile;
+    int versions = 1;                       // de cada duracion, si no hay guion
 
     static bool saysVideo (const Aaf::Document& d, const juce::String& path)
     {
@@ -54,17 +60,182 @@ struct Placer : public std::enable_shared_from_this<Placer>
         for (auto& v : videos)
             if (v.error.isNotEmpty()) notPlaced.add (T ("Vídeo ") + v.path + ": " + v.error);
 
-        for (auto& f : contents.documents) notPlaced.add (T ("Documento: ") + root.getChildFile (f).getFullPathName());
+        if (plan)
+        {
+            if (auto* e = edit()) ScriptPlanUi::store (*e, *plan);
+            versions = plan->versions;
+            juce::StringArray d;
+            for (int x : plan->durations) d.add (juce::String (x) + "\"");
+            entered.add (T ("Guion ") + scriptFile + ": " + (d.isEmpty() ? T ("sin duraciones") : d.joinIntoString (", ")) + " · " + juce::String (versions) + T (versions == 1 ? " versión" : " versiones de cada una"));
+            for (auto& w : plan->warnings) review.add (T ("Guion: ") + w);
+            if (! Transcriber::Tools::find (ctx.studio.getEngine()).isValid())
+                review.add (T ("No está instalada la transcripción: los audios se reparten por su nombre y por cómo suenan, sin cotejarlos con el guion."));
+        }
+        else if (! contents.audios.isEmpty() || ! aafs.empty())
+            review.add (T ("No hay guion que se entienda: los audios se reparten por su nombre y por cómo suenan."));
+
+        for (auto& f : contents.documents) if (f != scriptFile) notPlaced.add (T ("Documento: ") + root.getChildFile (f).getFullPathName());
         for (auto& f : contents.others)    notPlaced.add (T ("Otro archivo, que Studio no abre: ") + f);
 
+        planPieces();
         if (aafs.empty()) withoutAaf(); else nextAaf();
     }
 
 private:
-    static constexpr double gap = 10.0;     // entre una pieza y la siguiente
+    static constexpr double gap = 5.0;      // entre versiones y entre duraciones
     double at = 0.0;                        // donde empieza la siguiente
     size_t index = 0;
     bool anyVideo = false;
+
+    //==============================================================================
+    // Las piezas: primero la duracion mas larga; de cada una, sitio para todas sus versiones
+    struct Slot { double start = 0.0; int seconds = 0, version = 1; bool taken = false; };
+    std::vector<Slot> slots;
+    std::vector<int> slotOf;                // de cada AAF o video suelto, por su orden
+    std::vector<int> missing;               // duraciones del guion sin material
+
+    /** De cuantos segundos es: la del guion que dice su nombre o la que mas se acerca; sin guion, una de las habituales. 0: no se sabe. */
+    int nominal (const juce::String& path, double length) const
+    {
+        const auto name = stem (path);
+        std::vector<int> known { 5, 6, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45, 50, 60, 75, 90, 120, 180 };
+        if (plan && ! plan->durations.empty()) known = plan->durations;
+
+        for (int k : known)                 // el nombre lo dice, y cabe dentro
+        {
+            juce::String now;
+            for (auto c : name + "_")
+                if (juce::CharacterFunctions::isDigit (c)) now << juce::String::charToString (c);
+                else { if (now.isNotEmpty() && now.length() <= 3 && now.getIntValue() == k && std::abs (length - k) <= juce::jmax (1.0, k * 0.35)) return k; now = {}; }
+        }
+
+        int best = 0;
+        double off = plan ? 1.6 : 0.6;
+        for (int k : known) if (std::abs (length - k) < off) { off = std::abs (length - k); best = k; }
+        return best;
+    }
+
+    void planPieces()
+    {
+        auto* e = edit();
+        if (e == nullptr) return;
+        struct Thing { size_t index; int seconds, version; double length; };
+        std::vector<Thing> things;
+
+        if (! aafs.empty())
+            for (size_t i = 0; i < aafs.size(); ++i)
+            {
+                auto& a = aafs[i];
+                double length = a.doc->end();
+                for (auto& m : a.doc->markers) length = juce::jmax (length, m.start + m.length);
+                const double video = a.video >= 0 ? videos[(size_t) a.video].prepared.info.seconds() : 0.0;
+                things.push_back ({ i, nominal (a.path, video > 0.0 ? video : a.doc->end()), ScriptPlan::versionIn (stem (a.path).replaceCharacters ("_-.", "   ")), juce::jmax (length, video) });
+            }
+        else
+            for (size_t i = 0; i < videos.size(); ++i)
+                if (videos[i].error.isEmpty())
+                {
+                    const double length = videos[i].prepared.info.seconds();
+                    things.push_back ({ i, nominal (videos[i].path, length), ScriptPlan::versionIn (stem (videos[i].path).replaceCharacters ("_-.", "   ")), length });
+                }
+
+        auto rank = [] (const Thing& t) { return t.seconds > 0 ? (double) t.seconds : t.length; };
+        std::stable_sort (things.begin(), things.end(), [&] (auto& a, auto& b) { return std::abs (rank (a) - rank (b)) > 0.01 ? rank (a) > rank (b) : a.version < b.version; });
+
+        slotOf.assign (juce::jmax (aafs.size(), videos.size()), -1);
+        std::vector<size_t> order;
+        double t = 0.0;
+        auto next = [&] (double from) { return Video::toFrame (*e, std::ceil ((from + gap) * 1000.0 - 0.5) / 1000.0); };
+
+        for (size_t i = 0; i < things.size();)
+        {
+            size_t end = i + 1;
+            while (end < things.size() && things[i].seconds > 0 && things[end].seconds == things[i].seconds) ++end;
+            double length = things[i].seconds;
+            for (size_t k = i; k < end; ++k) length = juce::jmax (length, things[k].length);
+            const int n = things[i].seconds > 0 ? juce::jmax (versions, (int) (end - i)) : 1;
+            const size_t first = slots.size();
+
+            for (int v = 0; v < n; ++v)
+            {
+                slots.push_back ({ t, things[i].seconds, v + 1, false });
+                t = next (t + length);
+            }
+
+            // Cada uno en su version, si la dice su nombre; los demas, por orden
+            for (int round = 0; round < 2; ++round)
+                for (size_t k = i; k < end; ++k)
+                {
+                    if (slotOf[things[k].index] >= 0) continue;
+                    if (round == 0 && (things[k].version < 1 || things[k].version > n || slots[first + (size_t) things[k].version - 1].taken)) continue;
+                    size_t s = round == 0 ? first + (size_t) things[k].version - 1 : first;
+                    while (slots[s].taken) ++s;
+                    slots[s].taken = true;
+                    slotOf[things[k].index] = (int) s;
+                }
+            i = end;
+        }
+
+        // Duraciones del guion de las que no ha venido nada: su sitio, detras
+        if (plan)
+            for (int d : plan->durations)
+                if (std::none_of (slots.begin(), slots.end(), [d] (auto& s) { return s.seconds == d; }))
+                {
+                    missing.push_back (d);
+                    for (int v = 0; v < versions; ++v) { slots.push_back ({ t, d, v + 1, false }); t = next (t + d); }
+                }
+
+        // Los AAF, en el orden en que quedan: el primero pone el timecode de la sesion
+        if (! aafs.empty())
+        {
+            std::vector<int> index (aafs.size());
+            for (size_t i = 0; i < index.size(); ++i) index[i] = (int) i;
+            std::stable_sort (index.begin(), index.end(), [&] (int a, int b) { return slotOf[(size_t) a] < slotOf[(size_t) b]; });
+            std::vector<Aafs> sorted;
+            std::vector<int> places;
+            for (int i : index) { sorted.push_back (std::move (aafs[(size_t) i])); places.push_back (slotOf[(size_t) i]); }
+            aafs = std::move (sorted);
+            slotOf = places;
+            if (slots[(size_t) slotOf[0]].start > 0.0)      // «V2» sin que haya V1: el primero que hay abre la sesion
+                std::swap (slots[(size_t) slotOf[0]].taken, slots[0].taken), slotOf[0] = 0;
+        }
+        tail = t;
+    }
+
+    double tail = 0.0;                      // donde acaba todo lo reservado
+
+    /** Si algo ha ocupado mas de lo previsto, lo que falta por poner se corre. */
+    void pushAfter (te::Edit& e, int slot, double end)
+    {
+        if (slot + 1 >= (int) slots.size()) { tail = juce::jmax (tail, Video::toFrame (e, end + gap)); return; }
+        const double over = end + gap - slots[(size_t) slot + 1].start;
+        if (over <= 0.05) return;
+        const double shift = Video::toFrame (e, std::ceil (over));
+        for (size_t i = (size_t) slot + 1; i < slots.size(); ++i) slots[i].start += shift;
+        tail += shift;
+    }
+
+    juce::String sourceIn (int slot) const
+    {
+        for (size_t i = 0; i < slotOf.size(); ++i)
+            if (slotOf[i] == slot) return ! aafs.empty() ? (i < aafs.size() ? stem (aafs[i].path) : juce::String()) : stem (videos[i].path);
+        return {};
+    }
+
+    /** Un marcador de ciclo por pieza y version, con su duracion exacta. */
+    void markPieces (te::Edit& e)
+    {
+        juce::StringArray empty;
+        for (int i = 0; i < (int) slots.size(); ++i)
+        {
+            const auto& s = slots[(size_t) i];
+            if (s.seconds <= 0) continue;
+            PieceCopy::addPiece (e, s.start, s.seconds, s.version, sourceIn (i));
+            if (! s.taken) empty.add (juce::String (s.seconds) + "\" V" + juce::String (s.version));
+        }
+        if (! empty.isEmpty())
+            review.add (T ("Sitio reservado, aún vacío, para ") + empty.joinIntoString (", ") + T (". Si salen de la primera: Editar > Montar las demás versiones copiando la primera."));
+    }
 
     te::Edit* edit() const      { return ctx.studio.getSessionFile() == session ? ctx.edit() : nullptr; }
     juce::String tcOf (double t) const { return SessionTc::format (*ctx.edit(), t); }
@@ -88,7 +259,8 @@ private:
     {
         auto* e = edit();
         if (e == nullptr) return;
-        if (index >= aafs.size()) return spareAudio();
+        if (index >= aafs.size()) { at = juce::jmax (at, tail); return spareAudio(); }
+        at = slots[(size_t) slotOf[index]].start;
 
         auto& a = aafs[index];
         AafImportPanel::Options o;
@@ -121,6 +293,8 @@ private:
             // Su video no se pierde: va con los que no tienen AAF
             notPlaced.add ("AAF " + a.path + ": " + r.error);
             if (a.video >= 0) videos[(size_t) a.video].paired = false;
+            slots[(size_t) slotOf[index]].taken = false;
+            slotOf.erase (slotOf.begin() + (std::ptrdiff_t) index);
             aafs.erase (aafs.begin() + (std::ptrdiff_t) index);
             return nextAaf();
         }
@@ -174,7 +348,7 @@ private:
             doubts.add ("AAF " + a.path + T (": falta audio, y sus clips están en su sitio pero sin sonido: ") + lost.joinIntoString (", ")
                         + T (". Detalle en ") + r.report.getRelativePathFrom (session.getParentDirectory()) + ".");
         for (auto& w : r.warnings) if (! w.startsWith (T ("Falta el archivo "))) review.add (stem (a.path) + ": " + w);
-        leaveGapAfter (*e, end);
+        pushAfter (*e, slotOf[index], end);
         ++index;
         nextAaf();
     }
@@ -258,13 +432,19 @@ private:
         if (e == nullptr) return;
         bool first = true;
 
-        for (auto& v : videos)
-        {
-            if (v.error.isNotEmpty()) continue;
-            const auto& info = v.prepared.info;
-            double start = 0.0;
+        // Con varias piezas o versiones, cada video en el sitio de la suya
+        const bool pieces = plan || versions > 1;
+        std::vector<size_t> order;
+        for (size_t i = 0; i < videos.size(); ++i) if (videos[i].error.isEmpty()) order.push_back (i);
+        if (pieces) std::stable_sort (order.begin(), order.end(), [this] (size_t a, size_t b) { return slotOf[a] < slotOf[b]; });
 
-            if (! first)
+        for (auto n : order)
+        {
+            auto& v = videos[n];
+            const auto& info = v.prepared.info;
+            double start = pieces ? slots[(size_t) slotOf[n]].start : 0.0;
+
+            if (! first && ! pieces)
             {
                 // En su TC, si no pisa a otro video. Si no, detras
                 const auto own = Video::originStart (*e, info);
@@ -276,6 +456,7 @@ private:
             const double end = putVideo (*e, v, start, first ? info.startTc : juce::String());
             if (videos.size() > 1) Markers::add (*e, start, stem (v.path));
             entered.add (T ("Vídeo ") + v.path + T (" · desde ") + tcOf (start));
+            if (pieces) pushAfter (*e, slotOf[n], end);
             at = juce::jmax (at, end);
             first = false;
         }
@@ -309,6 +490,7 @@ private:
     void finish()
     {
         if (edit() == nullptr) return;
+        if (! aafs.empty() || plan || versions > 1) markPieces (*edit());
         ctx.studio.saveSession();
         if (! otherTc.isEmpty())      review.add (T ("Vídeos con otro timecode que el de su AAF, puestos a su principio: ") + otherTc.joinIntoString (", "));
         if (! silentVideos.isEmpty()) review.add (T ("Vídeos que traen audio propio, que no se ha puesto: ") + silentVideos.joinIntoString (", ") + T (". Para tenerlo, Archivo > Importar vídeo, con «Traer también su audio»."));
@@ -367,6 +549,19 @@ struct Bringer : public juce::ThreadWithProgressWindow
         }
 
         setProgress (-1.0);
+
+        // El guion: el documento del que salen mas lineas habladas; a igualdad, el que lo dice en su nombre
+        int most = 0;
+        for (auto& path : contents.documents)
+        {
+            if (threadShouldExit()) return;
+            setStatusMessage (T ("Leyendo ") + path + T ("…"));
+            ScriptPlan::Plan p;
+            if (ScriptPlanUi::read (root.getChildFile (path), job->profile, p).failed()) continue;
+            const auto name = path.fromLastOccurrenceOf ("/", false, false).toLowerCase();
+            const int lines = p.spokenText().size() * (name.contains ("guion") || name.contains (juce::String::fromUTF8 ("guión")) || name.contains ("script") || name.contains ("texto") ? 4 : 1);
+            if (lines > most) { most = lines; job->plan = p; job->scriptFile = path; }
+        }
 
         for (auto& path : contents.aafs)
         {
@@ -440,7 +635,13 @@ struct Bringer : public juce::ThreadWithProgressWindow
 
         if (cancelled || ctx.edit() == nullptr || ctx.studio.getSessionFile() != job->session) return;
         if (result.failed()) return tell (result.getErrorMessage());
-        job->start();
+        if (! job->plan || ! job->hooks.checkScript) return job->start();
+        job->hooks.checkScript (job->scriptFile, job->profile, *job->plan, [job = job] (std::optional<ScriptPlan::Plan> p)
+        {
+            job->plan = std::move (p);
+            if (! job->plan) job->scriptFile = {};
+            job->start();
+        });
     }
 
     AppContext& ctx;
@@ -466,6 +667,7 @@ IntakePanel::IntakePanel (AppContext& c, const Intake::Contents& x) : ctx (c), c
     style (nameLabel, T ("Nombre"), txui::text, 14.0f);
     style (templateLabel, T ("Plantilla"), txui::text, 14.0f);
     style (sortLabel, T ("Reparto"), txui::text, 14.0f);
+    style (versionsLabel, T ("Versiones"), txui::text, 14.0f);
     style (note, T ("Crea la sesión con la plantilla y pone todo lo que trae, cada clip en su pista. Con un AAF, la sesión toma su timecode y sus fps. Si hay varios, van uno detrás de otro. "
                     "La carpeta o el zip de origen no se tocan."), txui::dim, 13.0f);
 
@@ -486,6 +688,12 @@ IntakePanel::IntakePanel (AppContext& c, const Intake::Contents& x) : ctx (c), c
     sorting.setSelectedId (juce::jmax (0, profiles.indexOf (props.getValue (profileKey), true)) + 1, juce::dontSendNotification);
     addAndMakeVisible (sorting);
 
+    for (int i = 1; i <= 12; ++i) versions.addItem (juce::String (i) + T (i == 1 ? " versión de cada duración" : " versiones de cada duración"), i);
+    versions.setSelectedId (1, juce::dontSendNotification);
+    if (! contents.documents.isEmpty()) versions.setTooltip (T ("Si el guion lo dice, manda el guion."));
+    addAndMakeVisible (versions);
+    HelpCatalog::tag (versions, "intake.versions");
+
     create.onClick = [this]
     {
         const auto o = getOptions();
@@ -504,12 +712,12 @@ IntakePanel::IntakePanel (AppContext& c, const Intake::Contents& x) : ctx (c), c
     HelpCatalog::tag (*this, "intake");
     HelpCatalog::tag (templates, "start.template");
     HelpCatalog::tag (sorting, "aaf.sort");
-    setSize (560, 330);
+    setSize (560, 372);
 }
 
 IntakePanel::Options IntakePanel::getOptions() const
 {
-    return { name.getText().trim(), ids[templates.getSelectedId() - 1], WorkProfile::names()[sorting.getSelectedId() - 1] };
+    return { name.getText().trim(), ids[templates.getSelectedId() - 1], WorkProfile::names()[sorting.getSelectedId() - 1], versions.getSelectedId() };
 }
 
 void IntakePanel::resized()
@@ -519,7 +727,7 @@ void IntakePanel::resized()
     found.setBounds (r.removeFromTop (24));
     r.removeFromTop (8);
 
-    for (auto [l, c] : { std::pair<juce::Component*, juce::Component*> (&nameLabel, &name), { &templateLabel, &templates }, { &sortLabel, &sorting } })
+    for (auto [l, c] : { std::pair<juce::Component*, juce::Component*> (&nameLabel, &name), { &templateLabel, &templates }, { &sortLabel, &sorting }, { &versionsLabel, &versions } })
     {
         auto row = r.removeFromTop (30);
         l->setBounds (row.removeFromLeft (92).withTrimmedTop (5));
@@ -536,9 +744,12 @@ void IntakePanel::resized()
 }
 
 //==============================================================================
-void IntakeUi::bring (AppContext& ctx, const Intake::Contents& c, const juce::String& profile, Hooks h)
+void IntakeUi::bring (AppContext& ctx, const Intake::Contents& c, const juce::String& profile, Hooks h, int versions)
 {
-    if (ctx.edit() != nullptr) (new Bringer (ctx, c, profile, std::move (h)))->launchThread();
+    if (ctx.edit() == nullptr) return;
+    auto* b = new Bringer (ctx, c, profile, std::move (h));
+    b->job->versions = juce::jmax (1, versions);
+    b->launchThread();
 }
 
 void IntakeUi::show (AppContext& ctx, const juce::File& f, Hooks h)
@@ -551,7 +762,7 @@ void IntakeUi::show (AppContext& ctx, const juce::File& f, Hooks h)
     {
         const auto r = h.createSession (o);
         if (r.failed()) return tell (r.getErrorMessage());
-        bring (ctx, c, o.profile, h);
+        bring (ctx, c, o.profile, h, o.versions);
     };
 
     juce::DialogWindow::LaunchOptions o;

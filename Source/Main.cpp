@@ -3,6 +3,7 @@
     Software libre bajo GPLv3 (motor Tracktion Engine, GPLv3).
 */
 
+#include "engine/QuietErrors.h"
 #include "engine/StudioEngine.h"
 #include "ui/Notice.h"
 #include "ui/MainComponent.h"
@@ -83,6 +84,9 @@ private:
 class Application : public juce::JUCEApplication
 {
 public:
+    /** Lo primero de todo: tambien en el proceso que busca plugins. */
+    Application()                                          { QuietErrors::apply (getCommandLineParameters().contains ("PluginScan")); }
+
     const juce::String getApplicationName() override       { return TXSTUDIO_PRODUCT_NAME; }
     const juce::String getApplicationVersion() override    { return TXSTUDIO_VERSION; }
 

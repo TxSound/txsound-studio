@@ -161,6 +161,9 @@ WorkProfile WorkProfile::load (const juce::String& wanted, juce::String* problem
         }
     }
 
+    if (const auto own = juce::JSON::parse (p.folder.getChildFile (fileName)); own.hasProperty ("vo_db"))
+        p.originalUnderDub = juce::jlimit (-60.0f, 0.0f, (float) own["vo_db"]);
+
     const auto l = juce::JSON::parse (p.folder.getChildFile (learnedName));
 
     if (auto* o = l["clips"].getDynamicObject())
@@ -197,6 +200,7 @@ juce::Result WorkProfile::save() const
     auto* o = new juce::DynamicObject();
     o->setProperty ("version", 1);
     o->setProperty ("reparto", all);
+    o->setProperty ("vo_db", originalUnderDub);
     return write (folder.getChildFile (fileName), juce::var (o));
 }
 

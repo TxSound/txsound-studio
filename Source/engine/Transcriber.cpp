@@ -70,6 +70,20 @@ juce::Result Transcriber::start (te::Edit& e, const Tools& t, const juce::Array<
 
     for (auto& s : sources)
     {
+        if (s.clip.isValid())
+        {
+            if (auto* a = dynamic_cast<te::AudioClipBase*> (te::findClipForID (e, s.clip)))
+            {
+                const auto p = a->getPosition();
+                const auto f = ClipFormat::ownFile (*a);
+                const double speed = a->getSpeedRatio();
+                Job j { s };
+                j.end = p.getLength().inSeconds();
+                if (f.existsAsFile()) { j.pieces.push_back ({ f, 0.0, j.end, p.getOffset().inSeconds() * speed, speed, 1.0f }); jobs.push_back (std::move (j)); }
+            }
+            continue;
+        }
+
         auto* track = dynamic_cast<te::AudioTrack*> (te::findTrackForID (e, s.track));
         if (track == nullptr) continue;
 
@@ -236,7 +250,10 @@ void Transcriber::run()
 
     if (result.wasOk())
         for (auto& j : jobs)
-            done.push_back ({ j.source, readJson (j.wav.getSiblingFile (j.wav.getFileName() + ".json").loadFileAsString()) });
+        {
+            const auto json = j.wav.getSiblingFile (j.wav.getFileName() + ".json").loadFileAsString();
+            done.push_back ({ j.source, readJson (json), languageIn (json) });
+        }
 
     folder.deleteRecursively();
     triggerAsyncUpdate();
@@ -249,6 +266,8 @@ void Transcriber::handleAsyncUpdate()
     if (onFinish) onFinish (result, std::move (done));
     done.clear();
 }
+
+juce::String Transcriber::languageIn (const juce::String& text)      { return juce::JSON::parse (text)["result"]["language"].toString(); }
 
 std::vector<ScriptText::Word> Transcriber::readJson (const juce::String& text)
 {

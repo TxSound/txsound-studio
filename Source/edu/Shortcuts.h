@@ -77,8 +77,9 @@ namespace Cmd
         textWindow,
         addReferenceTrack,
         togglePreRoll, togglePostRoll,
+        identifyAudio, mountVersions,
 
-        lastCommand = togglePostRoll                  // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        lastCommand = mountVersions                   // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

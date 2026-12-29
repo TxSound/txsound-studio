@@ -1,4 +1,5 @@
 #include "PluginScan.h"
+#include "QuietErrors.h"
 #include "ui/Text.h"
 
 using tx::T;
@@ -28,6 +29,7 @@ PluginScan::PluginScan (te::Engine& e) : juce::Thread ("TxSound plugins"), engin
         auto* f = vst3 (engine);
         if (f == nullptr) return true;
         known.removeFromBlacklist (file);
+        QuietErrors::apply();                       // por si un plugin ya cargado lo ha cambiado
         known.scanAndAddFile (file, false, found, *f);
         const bool answered = ! known.getBlacklistedFiles().contains (file);
         known.removeFromBlacklist (file);           // la lista de desactivados es la nuestra

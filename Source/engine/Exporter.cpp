@@ -985,6 +985,7 @@ static Job fromTree (te::Edit& e, const juce::ValueTree& v)
     j.folder = loadFolder (e, v["folder"].toString());
     j.pattern = v["pattern"].toString();
     j.replace = v["replace"];
+    j.done = v["done"];
     j.level = v.hasProperty ("level") ? (Level) juce::jlimit (0, 2, (int) v["level"]) : (bool) v["normalise"] ? Level::loudness : Level::none;
     j.lufs = v.getProperty ("lufs", -16.0f);
     j.truePeak = v.getProperty ("truePeak", -1.0f);
@@ -1047,6 +1048,15 @@ void setLast (te::Edit& e, const Job& j)
     q.removeChild (q.getChildWithName (lastID), nullptr);
     q.appendChild (toTree (e, j, lastID), nullptr);
     e.markAsChanged();
+}
+
+void setDone (te::Edit& e, const juce::String& id)
+{
+    if (auto v = e.state.getChildWithName (queueID).getChildWithProperty ("id", id); v.isValid())
+    {
+        v.setProperty ("done", true, nullptr);
+        e.markAsChanged();
+    }
 }
 
 void removeFromQueue (te::Edit& e, const juce::String& id)

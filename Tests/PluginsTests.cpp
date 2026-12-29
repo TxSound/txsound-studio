@@ -1,4 +1,5 @@
 // «TxStudioUiTests plugins [carpeta]» (0.50): desactivar plugins y buscarlos sin que uno malo pare la busqueda.
+#include "engine/QuietErrors.h"
 #include "Tarjeta.h"
 #include "engine/Basics.h"
 #include "engine/PluginScan.h"
@@ -247,6 +248,7 @@ int pruebasPlugins (const juce::File& capturas)
         juce::File bueno ("C:/Program Files/Common Files/VST3/TxSound Smooth.vst3");
         auto malo = dir.getChildFile ("Roto.vst3");
         malo.replaceWithText ("esto no es un plugin");
+        ver (QuietErrors::isOn(), "plugins: sin ventanas de Windows que esperen un clic");
         PluginScan busca (engine);
         PluginScan::Result r;
         bool fin = false;

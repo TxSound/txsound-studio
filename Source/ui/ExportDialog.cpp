@@ -212,7 +212,7 @@ ExportComponent::ExportComponent (AppContext& c, Selection s) : ctx (c), selecti
     queueList.setRowHeight (26);
     queueList.setColour (juce::ListBox::backgroundColourId, juce::Colour (0xff15181c));
     HelpCatalog::tag (queueList, "export.queue");
-    for (auto* c : { &addButton, &removeButton, &queueButton })
+    for (auto* c : { &addButton, &removeButton, &queueButton, &clearDoneButton, &clearButton })
         HelpCatalog::tag (*c, "export.queue");
     HelpCatalog::tag (templatesButton, "export.templates");
     templatesButton.onClick = [this] { templatesMenu(); };
@@ -220,6 +220,8 @@ ExportComponent::ExportComponent (AppContext& c, Selection s) : ctx (c), selecti
     removeButton.onClick = [this] { removeSelected(); };
     exportButton.onClick = [this] { exportNow(); };
     queueButton.onClick = [this] { exportQueue(); };
+    clearDoneButton.onClick = [this] { clearQueue (true); };
+    clearButton.onClick = [this] { clearQueue (false); };
     revealButton.onClick = [this] { if (reveal != juce::File()) reveal.revealToUser(); };
     revealButton.setEnabled (false);
 
@@ -228,7 +230,7 @@ ExportComponent::ExportComponent (AppContext& c, Selection s) : ctx (c), selecti
     report.setFont (juce::FontOptions (13.5f));
 
     for (auto* comp : std::initializer_list<juce::Component*> { &mixOnly, &allStems, &allTracks, &folder, &chooseButton, &pattern, &tokens, &format, &rate,
-                                                                &mono, &replace, &level, &preset, &target, &tp, &queueList, &addButton, &removeButton,
+                                                                &mono, &replace, &level, &preset, &target, &tp, &queueList, &addButton, &removeButton, &clearDoneButton, &clearButton,
                                                                 &exportButton, &queueButton, &revealButton, &templatesButton, &report, &names })
         addAndMakeVisible (comp);
 
@@ -419,6 +421,22 @@ void ExportComponent::refreshQueue()
     queueList.repaint();
     queueButton.setEnabled (! queue.empty());
     removeButton.setEnabled (! queue.empty());
+    clearButton.setEnabled (! queue.empty());
+    clearDoneButton.setEnabled (std::any_of (queue.begin(), queue.end(), [this] (auto& j) { return isDone (j); }));
+}
+
+bool ExportComponent::isDone (const Exporter::Job& j) const
+{
+    const auto s = status.find (j.id);
+    return s != status.end() ? s->second == T ("Hecho") : j.done;
+}
+
+void ExportComponent::clearQueue (bool onlyDone)
+{
+    auto e = ctx.edit();
+    if (e == nullptr) return;
+    for (auto& j : queue) if (! onlyDone || isDone (j)) { Exporter::removeFromQueue (*e, j.id); status.erase (j.id); }
+    refreshQueue();
 }
 
 void ExportComponent::addToQueue()
@@ -557,7 +575,10 @@ bool ExportComponent::runJob (const Exporter::Job& j)
         Guide::exported (*e);
 
     if (j.id.isNotEmpty())
+    {
+        if (r.ok) Exporter::setDone (*e, j.id);
         status[j.id] = r.ok ? T ("Hecho") : r.cancelled ? T ("Cancelado") : T ("Error");
+    }
 
     report.moveCaretToEnd();
     report.insertTextAtCaret (reportOf (j, r) + "\n");
@@ -585,6 +606,7 @@ void ExportComponent::exportQueue()
         if (! runJob (j))
             break;
 
+    refreshQueue();
     update();
 }
 
@@ -598,7 +620,7 @@ void ExportComponent::paintListBoxItem (int row, juce::Graphics& g, int w, int h
 
     const auto& j = queue[(size_t) row];
     const auto it = status.find (j.id);
-    const auto s = it != status.end() ? it->second : T ("Pendiente");
+    const auto s = it != status.end() ? it->second : T (j.done ? "Hecho" : "Pendiente");
     auto r = juce::Rectangle<int> (8, 0, w - 16, h);
     g.setFont (juce::FontOptions (13.0f));
     g.setColour (s == T ("Hecho") ? txui::ok : s == T ("Error") ? txui::hot : txui::dim);
@@ -634,6 +656,8 @@ void ExportComponent::resized()
     {
         auto head = r.removeFromBottom (26);
         templatesButton.setBounds (head.removeFromRight (130).withTrimmedBottom (3));
+        clearButton.setBounds (head.removeFromRight (116).withTrimmedBottom (3).withTrimmedRight (6));
+        clearDoneButton.setBounds (head.removeFromRight (156).withTrimmedBottom (3).withTrimmedRight (6));
         queueLabel.setBounds (head);
     }
     r.removeFromBottom (4);

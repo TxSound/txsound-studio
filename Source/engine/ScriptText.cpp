@@ -194,7 +194,7 @@ struct Object { Value value; const char* stream = nullptr; };
 struct Font
 {
     std::map<int, juce::String> map;
-    bool twoBytes = false, known = false;
+    bool twoBytes = false, known = false, bold = false;
     std::map<int, double> widths;
     double usual = 0.5;
 };
@@ -244,6 +244,9 @@ struct Matrix
     }
 };
 
+/** Un trozo de renglon, con su sitio en la pagina. */
+struct Chunk { int page = 0; double x0 = 0, x1 = 0, y = 0, tall = 0; juce::String text; bool bold = false; };
+
 struct Document
 {
     const char* data; const char* end;
@@ -254,6 +257,8 @@ struct Document
     double lastX = 0.0, lastY = 0.0, lastSize = 0.0;
     bool any = false, unreadable = false, encrypted = false;
     std::map<int, Font> fonts;
+    std::vector<Chunk> chunks;
+    int pageNumber = 0;
 
     const Value& follow (const Value* v)
     {
@@ -470,6 +475,7 @@ struct Document
     Font readFont (const Value& v)
     {
         Font f;
+        f.bold = juce::String (follow (v.get ("BaseFont")).str).containsIgnoreCase ("bold");
         f.twoBytes = follow (v.get ("Subtype")).isName ("Type0");
 
         if (! f.twoBytes)
@@ -544,17 +550,31 @@ struct Document
         }
 
         any = true;
+        juce::String own;
+        double inkEnd = 0.0, inkStart = -1.0;
         const int step = f->twoBytes ? 2 : 1;
         double x = 0.0;
         for (size_t i = 0; i + (size_t) step <= s.size(); i += (size_t) step)
         {
+            const double before = x;
             const int c = f->twoBytes ? ((juce::uint8) s[i] << 8) | (juce::uint8) s[i + 1] : (juce::uint8) s[i];
             if (auto it = f->map.find (c); it != f->map.end())
-                line << (it->second == juce::String::charToString (0xfb01) ? juce::String ("fi") : it->second == juce::String::charToString (0xfb02) ? juce::String ("fl") : it->second);
+            {
+                const auto shown = it->second == juce::String::charToString (0xfb01) ? juce::String ("fi") : it->second == juce::String::charToString (0xfb02) ? juce::String ("fl") : it->second;
+                line << shown;
+                own << shown;
+            }
             else if (! f->known) unreadable = true;
             auto w = f->widths.find (c);
             x += ((w != f->widths.end() ? w->second : f->usual) * size + charGap + (step == 1 && c == ' ' ? wordGap : 0.0)) * stretch;
+            if (own.isNotEmpty() && ! juce::CharacterFunctions::isWhitespace (own.getLastCharacter()) && own.getLastCharacter() != 0xa0) { inkEnd = x; if (inkStart < 0.0) inkStart = before; }
         }
+        if (inkStart >= 0.0)
+        {
+            auto place = [&] (double along) { return Matrix { 1, 0, 0, 1, along, rise }.after (tm).after (ctm).e; };
+            chunks.push_back ({ pageNumber, place (inkStart), place (inkEnd), at.f, tall, own.replaceCharacter ((juce::juce_wchar) 0xa0, ' ').trim(), f->bold });
+        }
+
         tm = Matrix { 1, 0, 0, 1, x, 0 }.after (tm);
         const auto after = Matrix { 1, 0, 0, 1, 0, rise }.after (tm).after (ctm);
         lastX = after.e;
@@ -658,7 +678,7 @@ struct Document
             return;
         }
 
-        ++count;
+        pageNumber = ++count;
         Bytes b;
         const auto* c = v.get ("Contents");
         if (auto* one = objectOf (c); one != nullptr && one->stream != nullptr) b = contents (*one);
@@ -670,9 +690,224 @@ struct Document
 };
 } // namespace pdf
 
+//==============================================================================
+//  La forma de la pagina: renglones, columnas y tablas
+//==============================================================================
+namespace
+{
+using pdf::Chunk;
+struct Row { std::vector<Chunk> items; double y = 0, tall = 0; };
+struct Gap { double a = 0, b = 0; };
+
+bool ends (const juce::String& t)       { return t.isEmpty() || juce::String (".!?:;").containsChar (t.getLastCharacter()) || t.endsWithChar ((juce::juce_wchar) 0x2026); }
+
+std::vector<Row> rowsOf (std::vector<Chunk> c)
+{
+    std::stable_sort (c.begin(), c.end(), [] (auto& a, auto& b) { return a.y > b.y; });        // en un PDF, y sube
+    std::vector<Row> rows;
+
+    for (auto& k : c)
+    {
+        if (rows.empty() || rows.back().y - k.y > juce::jmax (rows.back().tall, k.tall) * 0.5) rows.push_back ({ {}, k.y, k.tall });
+        rows.back().items.push_back (k);
+        rows.back().tall = juce::jmax (rows.back().tall, k.tall);
+    }
+
+    for (auto& r : rows)
+    {
+        std::stable_sort (r.items.begin(), r.items.end(), [] (auto& a, auto& b) { return a.x0 < b.x0; });
+        std::vector<Chunk> joined;
+        for (auto& k : r.items)
+        {
+            const double gap = joined.empty() ? 0.0 : k.x0 - joined.back().x1;
+            if (! joined.empty() && gap < juce::jmax (k.tall, joined.back().tall) * 1.8)
+            {
+                auto& j = joined.back();
+                if (gap > k.tall * 0.12 && ! j.text.endsWithChar (' ')) j.text << ' ';
+                j.text << k.text;
+                j.x1 = juce::jmax (j.x1, k.x1);
+                j.bold = j.bold && k.bold;
+            }
+            else joined.push_back (k);
+        }
+        r.items = std::move (joined);
+    }
+    return rows;
+}
+
+bool crosses (const Chunk& c, const Gap& g)     { return c.x0 < g.b - 0.01 && c.x1 > g.a + 0.01; }
+
+/** Lo que queda de los huecos si ese renglon los respeta; vacio si pisa alguno del todo. */
+std::vector<Gap> narrowed (const std::vector<Gap>& gaps, const Row& r)
+{
+    std::vector<Gap> out;
+    for (auto g : gaps)
+    {
+        for (auto& c : r.items)
+            if (crosses (c, g))
+            {
+                if (c.x0 > g.a && c.x1 < g.b) { if (c.x0 - g.a > g.b - c.x1) g.b = c.x0; else g.a = c.x1; }     // cae dentro: a un lado
+                else if (c.x0 <= g.a && c.x1 >= g.b) return {};
+                else if (c.x0 <= g.a) g.a = c.x1;
+                else g.b = c.x0;
+            }
+        if (g.b - g.a < r.tall * 0.6) return {};
+        out.push_back (g);
+    }
+    return out;
+}
+
+struct Builder
+{
+    std::vector<Cell>& out;
+    double usual = 10.0;
+    int tables = 0;
+
+    bool isHeading (const Chunk& c) const
+    {
+        const int words = juce::StringArray::fromTokens (c.text, " ", {}).size();
+        return words <= 14 && (c.tall > usual * 1.18 || (c.bold && words <= 10));
+    }
+
+    /** Renglones de una misma columna, en parrafos. */
+    void flow (const std::vector<Chunk>& lines, int table, int column, int* row)
+    {
+        const Chunk* last = nullptr;
+        for (auto& c : lines)
+        {
+            const bool same = last != nullptr && last->y - c.y > 0.0 && last->y - c.y < juce::jmax (last->tall, c.tall) * 1.65 && std::abs (last->tall - c.tall) < 1.0
+                                && last->bold == c.bold && ! ends (out.back().text) && out.back().text.length() > 25;
+            if (same)
+            {
+                auto& t = out.back().text;
+                if (t.endsWithChar ('-') && ! t.endsWith (" -")) t = t.dropLastCharacters (1) + c.text; else t << ' ' << c.text;
+            }
+            else out.push_back ({ c.text, table, row != nullptr ? (*row)++ : 0, column, isHeading (c) });
+            last = &c;
+        }
+    }
+
+    void table (const std::vector<Row>& rows)
+    {
+        // Los huecos que respetan todos los renglones (menos los que van de lado a lado)
+        double left = 1.0e9, right = -1.0e9, tall = 1.0;
+        for (auto& r : rows) for (auto& c : r.items) { left = juce::jmin (left, c.x0); right = juce::jmax (right, c.x1); tall = juce::jmax (tall, c.tall); }
+        std::vector<std::pair<double, double>> ink;
+        for (auto& r : rows) if (r.items.size() > 1) for (auto& c : r.items) ink.push_back ({ c.x0, c.x1 });
+        std::sort (ink.begin(), ink.end());
+        std::vector<Gap> gaps;
+        double reach = left;
+        for (auto& [a, b] : ink) { if (a - reach > tall * 0.6 && reach > left) gaps.push_back ({ reach, a }); reach = juce::jmax (reach, b); }
+        auto columnOf = [&gaps] (const Chunk& c) { int n = 0; for (auto& g : gaps) if (c.x0 >= g.b - 0.01) ++n; return n; };
+        const int id = tables++;
+
+        double words = 0; int n = 0;
+        bool header = rows[0].items.size() > 1;
+        for (size_t i = 0; i < rows.size(); ++i)
+            for (auto& c : rows[i].items)
+            {
+                const int w = juce::StringArray::fromTokens (c.text, " ", {}).size();
+                if (i == 0) header = header && w <= 6;
+                else if (columnOf (c) == 0) { words += w; ++n; }
+            }
+
+        if (n > 0 && words / n > 4.0)       // columnas de texto corrido: cada una por su lado
+        {
+            int row = 0;
+            size_t from = 0;
+            if (header) { for (auto& c : rows[0].items) out.push_back ({ c.text, id, 0, columnOf (c), true }); row = 1; from = 1; }
+            for (int k = 0; k <= (int) gaps.size(); ++k)
+            {
+                std::vector<Chunk> mine;
+                for (size_t i = from; i < rows.size(); ++i) for (auto& c : rows[i].items) if (columnOf (c) == k) mine.push_back (c);
+                flow (mine, header ? id : -1, header ? k : 0, header ? &row : nullptr);
+            }
+            return;
+        }
+
+        // Con la primera columna de etiquetas: cada una empieza una fila
+        int row = -1;
+        std::map<int, size_t> open;         // columna -> su parrafo abierto
+        double y = 0.0;
+        for (auto& r : rows)
+        {
+            const bool starts = row < 0 || columnOf (r.items[0]) == 0 || y - r.y > r.tall * 1.9;
+            if (starts) { ++row; open.clear(); }
+            for (auto& c : r.items)
+            {
+                const int k = columnOf (c);
+                if (auto o = open.find (k); o != open.end() && ! ends (out[o->second].text) && out[o->second].text.length() > 25)
+                {
+                    auto& t = out[o->second].text;
+                    if (t.endsWithChar ('-') && ! t.endsWith (" -")) t = t.dropLastCharacters (1) + c.text; else t << ' ' << c.text;
+                    continue;
+                }
+                out.push_back ({ c.text, id, row, k, isHeading (c) });
+                open[k] = out.size() - 1;
+            }
+            y = r.y;
+        }
+    }
+
+    void page (const std::vector<Row>& rows)
+    {
+        std::vector<Chunk> plain;
+        auto flushPlain = [&] { flow (plain, -1, 0, nullptr); plain.clear(); };
+
+        for (size_t i = 0; i < rows.size();)
+        {
+            if (rows[i].items.size() < 2) { plain.push_back (rows[i].items[0]); ++i; continue; }
+
+            std::vector<Gap> gaps;
+            for (size_t k = 0; k + 1 < rows[i].items.size(); ++k) gaps.push_back ({ rows[i].items[k].x1, rows[i].items[k + 1].x0 });
+            size_t end = i + 1, several = 1;
+            while (end < rows.size() && rows[end - 1].y - rows[end].y < juce::jmax (rows[end].tall, rows[end - 1].tall) * 6.0)
+            {
+                if (auto g = narrowed (gaps, rows[end]); ! g.empty()) { gaps = g; several += rows[end].items.size() > 1 ? 1 : 0; ++end; continue; }
+                // Un rotulo de lado a lado, y la tabla sigue debajo
+                if (rows[end].items.size() == 1 && rows[end].items[0].text.length() < 40 && end + 1 < rows.size() && rows[end + 1].items.size() > 1 && ! narrowed (gaps, rows[end + 1]).empty()) { ++end; continue; }
+                break;
+            }
+            while (end > i + 1 && rows[end - 1].items.size() == 1 && rows[end - 1].items[0].x0 < gaps[0].a && rows[end - 2].y - rows[end - 1].y > rows[end - 1].tall * 2.5) --end;     // un parrafo suelto detras de la tabla
+
+            if (several < 2) { for (auto& c : rows[i].items) plain.push_back (c); ++i; continue; }
+            flushPlain();
+            table ({ rows.begin() + (std::ptrdiff_t) i, rows.begin() + (std::ptrdiff_t) end });
+            i = end;
+        }
+        flushPlain();
+    }
+};
+} // namespace
+
+static juce::Result openPdf (pdf::Document&, size_t size);
+
+juce::Result readPdfCells (const void* data, size_t size, std::vector<Cell>& cells)
+{
+    cells.clear();
+    pdf::Document d { (const char*) data, (const char*) data + size };
+    if (const auto r = openPdf (d, size); r.failed()) return r;
+
+    std::vector<double> sizes;
+    std::map<int, std::vector<pdf::Chunk>> pages;
+    for (auto& c : d.chunks) { pages[c.page].push_back (c); for (int i = 0; i < c.text.length(); i += 8) sizes.push_back (c.tall); }
+    Builder b { cells };
+    if (! sizes.empty()) { std::nth_element (sizes.begin(), sizes.begin() + (std::ptrdiff_t) (sizes.size() / 2), sizes.end()); b.usual = sizes[sizes.size() / 2]; }
+
+    for (auto& [n, c] : pages) b.page (rowsOf (c));
+    return juce::Result::ok();
+}
+
 juce::Result readPdf (const void* data, size_t size, juce::StringArray& lines)
 {
     pdf::Document d { (const char*) data, (const char*) data + size };
+    const auto r = openPdf (d, size);
+    lines = d.lines;
+    return r;
+}
+
+static juce::Result openPdf (pdf::Document& d, size_t size)
+{
     if (size < 8 || pdf::Document::find (d.data, juce::jmin (d.end, d.data + 1024), "%PDF") == juce::jmin (d.end, d.data + 1024))
         return juce::Result::fail (T ("No es un PDF."));
 
@@ -690,8 +925,7 @@ juce::Result readPdf (const void* data, size_t size, juce::StringArray& lines)
             if (d.follow (o.value.get ("Type")).isName ("Page"))
                 d.page (o.value, {}, 0, pages);
 
-    lines = d.lines;
-    if (lines.isEmpty())
+    if (d.lines.isEmpty())
         return juce::Result::fail (d.unreadable ? T ("Este PDF guarda las letras de una forma que no se puede leer. Ábrelo, copia el texto y pégalo aquí.")
                                                 : T ("El PDF no lleva texto: parece escaneado. Pega aquí el texto del guion."));
     return juce::Result::ok();
@@ -725,6 +959,127 @@ static juce::Result readDocx (const juce::File& f, juce::StringArray& lines)
     juce::String rest;
     walk (*xml, rest);
     return lines.isEmpty() ? juce::Result::fail (T ("El documento no lleva texto.")) : juce::Result::ok();
+}
+
+static juce::Result readDocxCells (const juce::File& f, std::vector<Cell>& cells)
+{
+    juce::ZipFile zip (f);
+    const int i = zip.getIndexOfFileName ("word/document.xml");
+    std::unique_ptr<juce::InputStream> in (i >= 0 ? zip.createStreamForEntry (i) : nullptr);
+    auto xml = in != nullptr ? juce::parseXML (in->readEntireStreamAsString()) : nullptr;
+    if (xml == nullptr) return juce::Result::fail (T ("No se puede leer ese documento de Word."));
+    int tables = 0;
+
+    struct Place { int table = -1, row = 0, column = 0; };
+    struct Text { juce::String text; int bold = 0, letters = 0; };
+
+    std::function<void (const juce::XmlElement&, Text&, bool, const Place&)> inside;
+    std::function<void (const juce::XmlElement&, const Place&)> body = [&] (const juce::XmlElement& x, const Place& at)
+    {
+        for (auto* c : x.getChildIterator())
+        {
+            if (c->hasTagName ("w:p"))
+            {
+                Text t;
+                inside (*c, t, false, at);
+                bool title = false;
+                if (auto* pr = c->getChildByName ("w:pPr"))
+                    if (auto* st = pr->getChildByName ("w:pStyle"))
+                        for (auto* w : { "Heading", "Title", "Titulo", "Ttulo" }) title = title || st->getStringAttribute ("w:val").startsWithIgnoreCase (w);
+                const bool bold = t.letters > 0 && t.bold == t.letters && juce::StringArray::fromTokens (t.text.trim(), " ", {}).size() <= 10;
+                for (auto& l : juce::StringArray::fromLines (t.text))
+                    if (l.trim().isNotEmpty()) cells.push_back ({ l.trim(), at.table, at.row, at.column, title || bold });
+            }
+            else if (c->hasTagName ("w:tbl") && at.table < 0)
+            {
+                const int id = tables++;
+                int row = 0;
+                for (auto* r : c->getChildIterator())
+                {
+                    if (! r->hasTagName ("w:tr")) continue;
+                    int column = 0;
+                    for (auto* k : r->getChildIterator())
+                    {
+                        if (! k->hasTagName ("w:tc")) continue;
+                        int span = 1;
+                        if (auto* pr = k->getChildByName ("w:tcPr")) if (auto* g = pr->getChildByName ("w:gridSpan")) span = juce::jmax (1, g->getIntAttribute ("w:val", 1));
+                        body (*k, { id, row, column });
+                        column += span;
+                    }
+                    ++row;
+                }
+            }
+            else if (! c->hasTagName ("w:del") && ! c->hasTagName ("mc:Fallback")) body (*c, at);
+        }
+    };
+
+    inside = [&] (const juce::XmlElement& x, Text& t, bool bold, const Place& at)
+    {
+        for (auto* c : x.getChildIterator())
+        {
+            if (c->hasTagName ("w:t"))
+            {
+                const auto s = c->getAllSubText();
+                t.text << s;
+                const int n = s.removeCharacters (" \t").length();
+                t.letters += n;
+                if (bold) t.bold += n;
+            }
+            else if (c->hasTagName ("w:tab"))   t.text << "\t";
+            else if (c->hasTagName ("w:br"))    t.text << "\n";
+            else if (c->hasTagName ("w:r"))
+            {
+                bool b = false;
+                if (auto* pr = c->getChildByName ("w:rPr"))
+                    if (auto* w = pr->getChildByName ("w:b")) b = w->getStringAttribute ("w:val", "1") != "0" && w->getStringAttribute ("w:val") != "false";
+                inside (*c, t, b, at);
+            }
+            else if (c->hasTagName ("w:txbxContent")) body (*c, at);        // un cuadro de texto
+            else if (! c->hasTagName ("w:del") && ! c->hasTagName ("w:pPr") && ! c->hasTagName ("w:rPr") && ! c->hasTagName ("mc:Fallback")) inside (*c, t, bold, at);
+        }
+    };
+
+    body (*xml, {});
+    return cells.empty() ? juce::Result::fail (T ("El documento no lleva texto.")) : juce::Result::ok();
+}
+
+std::vector<Cell> cellsOf (const juce::StringArray& lines)
+{
+    std::vector<Cell> r;
+    int table = -1, tables = 0, row = 0;
+
+    for (auto& l : lines)
+    {
+        juce::StringArray parts;
+        parts.addTokens (l, l.containsChar ('|') ? "|" : "\t", {});
+        for (auto& p : parts) p = p.trim();
+        if (l.containsChar ('|')) { if (parts.size() > 1 && parts[0].isEmpty()) parts.remove (0); if (parts.size() > 1 && parts[parts.size() - 1].isEmpty()) parts.remove (parts.size() - 1); }
+        const bool columns = parts.size() > 1 && l.trim().containsAnyOf ("|\t");
+
+        if (! columns) { table = -1; r.push_back ({ l.trim() }); continue; }
+        if (table < 0) { table = tables++; row = 0; }
+        for (int i = 0; i < parts.size(); ++i) if (parts[i].isNotEmpty() && ! parts[i].containsOnly ("-=:")) r.push_back ({ parts[i], table, row, i, false });
+        ++row;
+    }
+    return r;
+}
+
+juce::Result readCells (const juce::File& f, std::vector<Cell>& cells)
+{
+    cells.clear();
+    if (f.hasFileExtension ("docx")) return readDocxCells (f, cells);
+
+    if (f.hasFileExtension ("pdf"))
+    {
+        juce::MemoryBlock m;
+        if (f.getSize() > 300 * 1024 * 1024 || ! f.loadFileAsData (m)) return juce::Result::fail (T ("No se puede abrir el archivo."));
+        return readPdfCells (m.getData(), m.getSize(), cells);
+    }
+
+    juce::StringArray lines;
+    const auto r = read (f, lines);
+    if (r.wasOk()) cells = cellsOf (lines);
+    return r;
 }
 
 juce::Result read (const juce::File& f, juce::StringArray& lines)
@@ -879,6 +1234,40 @@ std::vector<Phrase> align (const std::vector<Word>& words, const juce::StringArr
     }
 
     return r;
+}
+
+double found (const std::vector<Word>& words, const juce::StringArray& lines, int* line)
+{
+    std::vector<juce::String> said, script;
+    std::vector<int> from;
+    for (auto& w : words) if (auto x = simple (w.text); x.isNotEmpty() && said.size() < 1500) said.push_back (x);
+    for (int i = 0; i < lines.size(); ++i)
+        for (auto& w : juce::StringArray::fromTokens (lines[i], " \t", {})) if (auto x = simple (w); x.isNotEmpty()) { script.push_back (x); from.push_back (i); }
+    if (said.empty() || script.empty()) return 0.0;
+
+    // Alineado local: cuantas palabras de lo dicho se encuentran seguidas en el guion
+    struct Cell { double score = 0.0; int same = 0, start = -1; };
+    std::vector<Cell> last (script.size() + 1), now (script.size() + 1);
+    Cell best;
+    for (auto& s : said)
+    {
+        now[0] = {};
+        for (size_t j = 1; j <= script.size(); ++j)
+        {
+            const double like = likeness (s, script[j - 1]);
+            Cell c = last[j - 1];
+            if (c.start < 0) c.start = (int) j - 1;
+            c.score += like > 0.0 ? like * 2.0 - 0.6 : -0.7;
+            c.same += like > 0.0 ? 1 : 0;
+            if (last[j].score - 0.6 > c.score)    { c = last[j];    c.score -= 0.6; }
+            if (now[j - 1].score - 0.6 > c.score) { c = now[j - 1]; c.score -= 0.6; }
+            now[j] = c.score > 0.0 ? c : Cell();
+            if (now[j].score > best.score) best = now[j];
+        }
+        std::swap (last, now);
+    }
+    if (line != nullptr && best.start >= 0) *line = from[(size_t) best.start];
+    return (double) best.same / (double) said.size();
 }
 
 std::vector<Line> spoken (const juce::StringArray& script)

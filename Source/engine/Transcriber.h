@@ -20,8 +20,9 @@ public:
         static Tools find (te::Engine&);    // al lado de Studio; si no, donde lo deja su instalador; si no, la carpeta elegida
     };
 
-    struct Source { te::EditItemID track; juce::String name, kind; };       // kind: el tipo con el que entran sus textos
-    struct Done { Source source; std::vector<ScriptText::Word> words; };
+    /** kind: el tipo con el que entran sus textos. clip: solo ese clip, contando desde su principio (0.62). */
+    struct Source { te::EditItemID track; juce::String name, kind; te::EditItemID clip; };
+    struct Done { Source source; std::vector<ScriptText::Word> words; juce::String language; };
 
     Transcriber() : Thread ("Transcripcion") {}
     ~Transcriber() override;
@@ -37,6 +38,7 @@ public:
     std::function<void (juce::Result, std::vector<Done>)> onFinish;      // hilo de la interfaz
 
     static std::vector<ScriptText::Word> readJson (const juce::String&);
+    static juce::String languageIn (const juce::String& json);          // el que ha detectado: es, en...
 
     /** Coloca lo transcrito en la pista de textos, con el texto del guion si lo hay. El paso de deshacer lo abre quien llama.
         replace: antes quita los textos de esos tipos que caen donde se ha escuchado. */

@@ -52,6 +52,7 @@ struct Job
     bool mix = true;
     juce::Array<te::EditItemID> tracks;
 
+    bool done = false;                      // en la cola: ya exportado
     Format format;
     juce::File folder;
     juce::String pattern = "{sesion} - {pieza} - {canal}";
@@ -115,6 +116,7 @@ Result run (te::Edit&, const Job&);
 std::vector<Job> queue (te::Edit&);
 void addToQueue (te::Edit&, const Job&);
 void removeFromQueue (te::Edit&, const juce::String& id);
+void setDone (te::Edit&, const juce::String& id);
 
 /** Lo ultimo que se eligio en esta sesion, para no volver a empezar de cero. */
 std::optional<Job> last (te::Edit&);

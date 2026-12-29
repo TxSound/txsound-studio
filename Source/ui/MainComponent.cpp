@@ -2,6 +2,9 @@
 #include "MainComponent.h"
 #include "Notice.h"
 #include "FormatCheck.h"
+#include "ScriptPlanPanel.h"
+#include "engine/AafSort.h"
+#include "engine/PieceCopy.h"
 #include "engine/SoundCard.h"
 #include "PluginHosting.h"
 #include "PluginWindow.h"
@@ -629,12 +632,18 @@ void MainComponent::newFromFolder (const juce::File& f)
         return studio.createSession (o.name, o.templateId, rate->id, start);
     };
     h.onVideo = [sp = juce::Component::SafePointer<MainComponent> (this)] { if (sp != nullptr) sp->showVideo (true); };
+    h.checkScript = [this] (const juce::String& file, const juce::String& profile, ScriptPlan::Plan p, std::function<void (std::optional<ScriptPlan::Plan>)> then) { ScriptPlanUi::show (ctx, file, profile, std::move (p), std::move (then)); };
     h.onDone = [sp = juce::Component::SafePointer<MainComponent> (this)] (const juce::String& s)
     {
         if (sp == nullptr) return;
         sp->commands.invokeDirectly (Cmd::zoomToFit, true);
         juce::AlertWindow::showAsync (juce::MessageBoxOptions::makeOptionsOk (juce::MessageBoxIconType::InfoIcon, T ("Proyecto preparado"), s),
-                                      [sp] (int) { if (sp != nullptr) FormatCheck::afterImport (sp->ctx, {}); });
+                                      [sp] (int)
+                                      {
+                                          if (sp == nullptr) return;
+                                          if (auto* e = sp->studio.getEdit(); e != nullptr && ScriptPlanUi::stored (*e)) sp->showIdentify (true, true);
+                                          FormatCheck::afterImport (sp->ctx, {});
+                                      });
     };
 
     if (f != juce::File())             IntakeUi::show (ctx, f, h);
@@ -821,6 +830,39 @@ void MainComponent::showMedia (bool show)
 void MainComponent::textStyleChanged()
 {
     if (videoWindow != nullptr) videoWindow->getView().reloadTextStyle();
+}
+
+void MainComponent::showIdentify (bool show, bool start)
+{
+    // La ventana se puede cerrar mientras escucha: el panel sigue
+    if (! show)
+    {
+        if (identifyWindow != nullptr) { identifyWindow->saveState(); identifyWindow->setView (nullptr); identifyWindow.reset(); }
+        commands.commandStatusChanged();
+        return;
+    }
+
+    auto* e = studio.getEdit();
+    if (e == nullptr) return;
+    if (identifyPanel != nullptr && ! identifyPanel->isFor (studio.getSessionFile())) { showIdentify (false); identifyPanel.reset(); }
+
+    if (identifyPanel == nullptr)
+    {
+        identifyPanel = std::make_unique<IdentifyPanel> (ctx, AafSort::profileOf (*e));
+        identifyPanel->setLookAndFeel (&lnf);
+    }
+
+    if (identifyWindow == nullptr)
+    {
+        identifyWindow = std::make_unique<FloatingWindow> (T ("Qué es cada audio  —  ") + TXSTUDIO_PRODUCT_NAME, "identifyWindow", studio.getEngine().getPropertyStorage().getPropertiesFile(), commands, juce::Rectangle<int> (900, 560));
+        identifyWindow->setView (identifyPanel.get());
+        identifyWindow->onClose = [this] { juce::MessageManager::callAsync ([sp = juce::Component::SafePointer<MainComponent> (this)] { if (sp != nullptr) sp->showIdentify (false); }); };
+    }
+
+    identifyWindow->setVisible (true);
+    identifyWindow->toFront (true);
+    if (start && ! identifyPanel->isRunning()) identifyPanel->start();
+    commands.commandStatusChanged();
 }
 
 void MainComponent::showTexts (bool show)
@@ -1019,7 +1061,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd,
                   Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows, Cmd::guide, Cmd::channelEditor,
                   Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::newFromFolder, Cmd::saveTemplate, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect, Cmd::offlineProcess, Cmd::pluginBrowser, Cmd::mediaBrowser, Cmd::textTrack, Cmd::textWindow, Cmd::addReferenceTrack,
-                  Cmd::togglePreRoll, Cmd::togglePostRoll });
+                  Cmd::togglePreRoll, Cmd::togglePostRoll, Cmd::identifyAudio, Cmd::mountVersions });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -1196,6 +1238,8 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::togglePunch:      set (T ("Pinchazo in/out"), "Transporte");
             if (auto e = studio.getEdit()) info.setTicked (Recorder::isPunchOn (*e));
             break;
+        case Cmd::identifyAudio:    set (T ("Qué es cada audio, según el guion"), "Ventana"); info.setTicked (identifyWindow != nullptr); break;
+        case Cmd::mountVersions:    set (T ("Montar las demás versiones copiando la primera"), "Editar"); break;
         case Cmd::togglePreRoll:    set (T ("Pre-roll: oír antes de grabar o del tramo elegido"), "Transporte");
             if (auto e = studio.getEdit()) info.setTicked (Recorder::isPreRollOn (*e));
             break;
@@ -1313,6 +1357,8 @@ bool MainComponent::perform (const InvocationInfo& info)
                 txs::notice (juce::MessageBoxIconType::InfoIcon, T ("Pinchazo in/out"), msg);
             break;
 
+        case Cmd::identifyAudio:    showIdentify (identifyWindow == nullptr); break;
+        case Cmd::mountVersions:    txs::notice (juce::MessageBoxIconType::InfoIcon, T ("Montar las demás versiones"), PieceCopy::mountWithReport (*e)); break;
         case Cmd::togglePreRoll:    Recorder::setPreRollOn (*e, ! Recorder::isPreRollOn (*e)); break;
         case Cmd::togglePostRoll:   Recorder::setPostRollOn (*e, ! Recorder::isPostRollOn (*e)); break;
 
@@ -1580,7 +1626,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         case 5:
             add (Cmd::toggleMixer); add (Cmd::mixerWindow); add (Cmd::channelEditor); add (Cmd::pluginBrowser); add (Cmd::mediaBrowser); add (Cmd::midiKeyboard); add (Cmd::closePluginWindows);
-            add (Cmd::videoTrack); add (Cmd::videoWindow); add (Cmd::videoTimecode); add (Cmd::textTrack); add (Cmd::textWindow); add (Cmd::videoToConnect);
+            add (Cmd::videoTrack); add (Cmd::videoWindow); add (Cmd::videoTimecode); add (Cmd::textTrack); add (Cmd::textWindow); add (Cmd::identifyAudio); add (Cmd::videoToConnect);
             m.addSeparator();
             UiScale::addToMenu (m, ctx);
             m.addSeparator();

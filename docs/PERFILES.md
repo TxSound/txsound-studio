@@ -7,6 +7,7 @@ Documentos\TxSound Studio\Perfiles\
     Mi trabajo\
         perfil.json       lo escribes tú
         aprendido.json    lo escribe Studio con tus correcciones
+        guiones.json      formatos de guion, aprendidos de lo que corriges
         Plantillas\       plantillas de proyecto (Archivo > Guardar como plantilla…)
         Exportaciones\    plantillas de exportación (Exportar > Plantillas…)
 ```
@@ -29,6 +30,7 @@ Documentos\TxSound Studio\Perfiles\
 - **nombres**: palabras que la señalan, en el nombre del clip o en el de su pista del AAF. Sin distinguir acentos ni mayúsculas, y sin contar los números. Con `*` al final vale el principio de la palabra. Si casan varias, gana la más larga: «voz en off» antes que «voz».
 - **tipo**: `voz`, `musica` o `efectos`. La primera pista de cada tipo recibe los clips que solo se conocen por cómo suenan.
 - **color**: opcional.
+- **vo_db** (fuera de `reparto`): a cuántos dB por debajo del doblaje entran los Totales de la versión original. Si no está, −12.
 
 El orden de la lista es el orden de las pistas nuevas.
 
@@ -42,11 +44,15 @@ El orden de la lista es el orden de las pistas nuevas.
 
 Aprende al guardar la sesión: mira qué clips del reparto están ahora en otra pista. Para que olvide algo, se borra su línea de `aprendido.json`, o el archivo entero.
 
+## Formatos de guion
+
+El guion se lee por su estructura: tablas, columnas, encabezados, duraciones y etiquetas. Antes de montar nada se enseña lo entendido y se puede corregir. Lo corregido se guarda en `guiones.json`, y el siguiente guion con las mismas etiquetas sale bien solo. Una única línea corregida no crea una regla. Para olvidarlo todo, se borra el archivo.
+
 ## Plantillas de proyecto
 
 Son sesiones normales sin clips, marcadores, vídeo ni automatización: quedan las pistas, sus colores, los plugins con sus ajustes, las salidas, los envíos y el objetivo de sonoridad. Se guardan con Archivo > Guardar como plantilla… y salen en la pantalla de inicio.
 
-«Desde carpeta o zip…» crea una sesión con una plantilla y mete dentro todo lo que haya en la carpeta. Los AAF van uno detrás de otro, con el reparto del perfil, un marcador con su nombre y su vídeo. Los audios que ningún AAF usa quedan en pistas propias, en silencio y en color de aviso; si no hay ningún AAF, cada audio va a la pista que le toque por su nombre o por cómo suena. Al terminar, un resumen dice qué ha entrado, dónde y qué revisar. El zip se descomprime en la carpeta de la sesión y no se modifica.
+«Desde carpeta o zip…» crea una sesión con una plantilla y mete dentro todo lo que haya en la carpeta. Los AAF van uno detrás de otro, de la duración más larga a la más corta, con el reparto del perfil, un marcador con su nombre y su vídeo. Cada duración reserva sitio para todas sus versiones, con 5 segundos entre una y otra y un marcador de ciclo exacto en cada una. Los audios que ningún AAF usa quedan en pistas propias, en silencio y en color de aviso; si no hay ningún AAF, cada audio va a la pista que le toque por su nombre o por cómo suena. Al terminar, un resumen dice qué ha entrado, dónde y qué revisar. El zip se descomprime en la carpeta de la sesión y no se modifica.
 
 ## Plantillas de exportación
 

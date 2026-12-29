@@ -2,6 +2,7 @@
 
 #include "AppContext.h"
 #include "engine/Intake.h"
+#include "engine/ScriptPlan.h"
 
 namespace txs
 {
@@ -9,7 +10,7 @@ namespace txs
 class IntakePanel : public juce::Component
 {
 public:
-    struct Options { juce::String name, templateId, profile; };
+    struct Options { juce::String name, templateId, profile; int versions = 1; };       // versions: si no lo dice un guion
 
     IntakePanel (AppContext&, const Intake::Contents&);
 
@@ -20,9 +21,9 @@ public:
 private:
     AppContext& ctx;
     const Intake::Contents contents;
-    juce::Label title, found, nameLabel, templateLabel, sortLabel, note;
+    juce::Label title, found, nameLabel, templateLabel, sortLabel, versionsLabel, note;
     juce::TextEditor name;
-    juce::ComboBox templates, sorting;
+    juce::ComboBox templates, sorting, versions;
     juce::StringArray ids;
     juce::TextButton create { T ("Crear") }, cancel { T ("Cancelar") };
 };
@@ -34,6 +35,9 @@ namespace IntakeUi
         std::function<juce::Result (const IntakePanel::Options&)> createSession;      // la deja abierta
         std::function<void()> onVideo;                                                // ensenar la ventana de video
         std::function<void (const juce::String&)> onDone;                             // resumen de lo que se ha hecho
+
+        /** Ensena el guion entendido y sigue con el corregido, o sin guion. Sin ella, se usa tal como se ha leido. */
+        std::function<void (const juce::String& file, const juce::String& profile, ScriptPlan::Plan, std::function<void (std::optional<ScriptPlan::Plan>)>)> checkScript;
     };
 
     /** Pregunta si carpeta o zip, y lo abre. */
@@ -41,6 +45,6 @@ namespace IntakeUi
     void show (AppContext&, const juce::File&, Hooks);
 
     /** Con la sesion ya creada: saca el zip, y pone el AAF (o los audios sueltos) y el video. */
-    void bring (AppContext&, const Intake::Contents&, const juce::String& profile, Hooks);
+    void bring (AppContext&, const Intake::Contents&, const juce::String& profile, Hooks, int versions = 1);
 }
 } // namespace txs

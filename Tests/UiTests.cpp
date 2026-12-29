@@ -1,5 +1,6 @@
 // Pruebas de la interfaz de S2c: la ventana completa, fuera de la pantalla, con el raton simulado dentro del programa.
 // «TxStudioUiTests [carpeta]»: ademas guarda capturas en esa carpeta.
+#include "engine/QuietErrors.h"
 #include "Tarjeta.h"
 #include "engine/Normalize.h"
 #include "engine/Automation.h"
@@ -57,6 +58,8 @@ void crearDemo (const juce::File&);
 int pruebasPlugins (const juce::File& capturas);       // PluginsTests.cpp (desactivar y buscar plugins)
 int pruebasCambio();                                   // CambioTests.cpp (cambiar de proyecto en mal momento)
 int pruebasTextos (const juce::File& capturas);        // TextosTests.cpp (pista de textos, guion y transcripcion)
+int pruebasEscucha (const juce::File& carpeta);
+int pruebasPiezas (const juce::File& capturas);       // PiezasTests.cpp (zip con guion, 0.62)
 int pruebasTeclas();                                  // TeclasTests.cpp (barra espaciadora, formato al importar, tarjeta)
 int pruebasMedios (const juce::File& capturas);        // MediosTests.cpp (navegador de medios)
 int pruebasOffline (const juce::File& capturas);       // OfflineTests.cpp (procesado offline directo)
@@ -128,6 +131,7 @@ template <typename T> T* buscar (juce::Component& c, std::function<bool (T&)> f 
 
 int main (int argc, char** argv)
 {
+    txs::QuietErrors::apply (true);          // ninguna prueba se queda esperando un clic
     // Si algo se cierra de golpe, que se sepa donde
     std::setvbuf (stdout, nullptr, _IONBF, 0);
     juce::SystemStats::setApplicationCrashHandler ([] (void* ep)
@@ -170,6 +174,11 @@ int main (int argc, char** argv)
 
     if (argc > 1 && juce::String (argv[1]) == "material")
         return pruebasMaterial (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
+
+    if (argc > 2 && juce::String (argv[1]) == "escucha")
+        return pruebasEscucha (juce::File (juce::String::fromUTF8 (argv[2])));
+    if (argc > 1 && juce::String (argv[1]) == "piezas")
+        return pruebasPiezas (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
 
     if (argc > 1 && juce::String (argv[1]) == "conexion")
         return pruebasConexion (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
