@@ -46,11 +46,13 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - Al acabar, un resumen dice qué ha entrado, qué hay que revisar y qué no va en la línea de tiempo (documentos, archivos dañados y otros). Queda entero en «Resumen de la importación.txt».
   - Si no viene ningún AAF, los audios se reparten como antes, por su carpeta y su timecode.
   - Probar con zips de trabajo reales: que cada vídeo quede con su AAF y que el resumen cuadre con lo que traía el zip.
+- **Masterizador 1.2.0** (su repositorio, rama `siempre-midiendo`). Encargo del 29/12, bloque 6. Ya medía siempre que pasaba audio, pero al mover un mando pedía «Medir de nuevo»; ahora empieza sola al soltarlo. La automatización no la reinicia. El sonido no cambia.
 - **0.65.0, sesión nueva** (rama `f5-sesion-nueva`). Encargo del 29/12, bloque 5.
   - **Al crear la sesión** se eligen muestreo (44,1 a 96 kHz), bits de grabación (24 o 32 flotante), fps, inicio y ley de panorama. «Según el material…» lee los audios y vídeos y propone muestreo, bits y fps. «Desde carpeta o zip…» lo propone solo con una carpeta; con un zip empieza en 48 kHz.
   - Al abrir una sesión que guarda su muestreo, la **tarjeta se pone a esa frecuencia**; si no puede, lo dice.
   - La **ley de panorama** solo cuenta en las pistas mono. Las sesiones antiguas no la guardan y suenan igual (0 dB en el centro).
   - Plantillas **Documental** y **Programa de TV**, sin ruta guiada.
+  - Las 40 baterías pasan. Qué probar de todo el encargo: `docs/PRUEBAS-30-DICIEMBRE-TARDE.md`.
   - Probar: el cambio de frecuencia con la tarjeta de verdad, y grabar a 32 bits.
 - **0.64.0, edición** (rama `f4-edicion`). Encargo del 29/12, bloque 3.
   - **Ganancia del clip con la rueda:** Alt + rueda sobre el clip, de 0,5 en 0,5 dB; Alt + Mayús + rueda, de 0,1. Si el clip es uno de los elegidos, a todos. Girar seguido es un solo deshacer. No choca con el desplazamiento (rueda y Mayús + rueda) ni con el zoom (Ctrl y Ctrl + Alt).
