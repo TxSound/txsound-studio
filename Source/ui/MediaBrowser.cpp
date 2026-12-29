@@ -428,7 +428,8 @@ juce::var MediaBrowser::getDragSourceDescription (const juce::SparseSet<int>& ro
 
 bool MediaBrowser::keyPressed (const juce::KeyPress& k)
 {
-    if (k == juce::KeyPress::spaceKey)      { toggle(); return true; }
+    // La barra sola es del transporte, como en todas las ventanas
+    if (k == juce::KeyPress (juce::KeyPress::spaceKey, juce::ModifierKeys::shiftModifier, 0)) { toggle(); return true; }
     if (k == juce::KeyPress::escapeKey)     { preview.stop(); return true; }
     return false;
 }

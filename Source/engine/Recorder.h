@@ -29,8 +29,21 @@ public:
     static void setMode (te::Edit&, Mode);
 
     static bool isPunchOn (const te::Edit&);
-    static double preRoll (const te::Edit&);                // segundos (0 = sin pre-roll)
-    static void setPreRoll (te::Edit&, double seconds);
+    /** Pre-roll y post-roll (0.61): cada uno con su valor y su boton. Valen al grabar (con pinchazo y sin el) y al
+        reproducir un tramo elegido. Una sesion anterior, que no guarda si estan puestos, sigue como estaba: el pre-roll
+        solo con el pinchazo in/out y sin post-roll. */
+    static double preRoll (const te::Edit&);                // segundos, este puesto o no
+    static void setPreRoll (te::Edit&, double seconds);     // elegir un valor lo pone; 0 lo quita
+    static bool isPreRollOn (const te::Edit&);
+    static void setPreRollOn (te::Edit&, bool);
+    static double postRoll (const te::Edit&);
+    static void setPostRoll (te::Edit&, double seconds);
+    static bool isPostRollOn (const te::Edit&);
+    static void setPostRollOn (te::Edit&, bool);
+
+    /** Reproducir con un tramo elegido: con pre-roll o post-roll, suena desde antes del tramo hasta despues, se para solo
+        y el cursor vuelve al principio del tramo. false si no toca (ninguno puesto, en ciclo, o el cursor lejos del tramo). */
+    bool playRange (double start, double end);
 
     /** Activa o quita el pinchazo in/out (quita el ciclo). Mensaje si no hay zona marcada; vacio si va bien. */
     static juce::String setPunch (te::Edit&, bool);
@@ -84,12 +97,17 @@ private:
     void recordingStopped (te::SyncPoint, bool) override;
     void timerCallback() override;
     void stackTakes (te::WaveAudioClip&);
+    void stopLater (double at, double backTo);
+    bool checkStop();
     static void beforeRecorded (te::Edit&, const juce::File&, const juce::AudioBuffer<float>&, int overlap, double sampleRate);
 
     struct Before { juce::File recorded; juce::AudioBuffer<float> audio; int overlap = 0; double sampleRate = 0.0; };
     std::vector<Before> before;     // lo que sono antes de lo que se acaba de grabar, hasta que se crea su clip
     te::Edit& edit;
     bool recorded = false;          // hay clips nuevos desde el ultimo aviso
+    std::optional<double> stopAt;   // post-roll: donde se para sola la reproduccion
+    double backTo = 0.0, lastSeen = 0.0;
+    juce::uint32 lastTime = 0;
     double entry = 0.0;             // donde se ha empezado a grabar, contando las vueltas del ciclo
 };
 

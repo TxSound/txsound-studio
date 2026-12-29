@@ -6,23 +6,23 @@
 namespace txs
 {
 
-static const double preRolls[] = { 0.0, 1.0, 2.0, 3.0, 5.0, 10.0 };
+static const double rolls[] = { 1.0, 2.0, 3.0, 5.0, 10.0 };
 
 EditToolbar::EditToolbar (AppContext& c, GainTool& g) : ctx (c), gain (g)
 {
-    for (auto* b : { &grid, &punch, &recover, &gainLine, &wave })
+    for (auto* b : { &grid, &punch, &recover, &gainLine, &wave, &preRollButton, &postRollButton })
     {
         b->setWantsKeyboardFocus (false);
         addAndMakeVisible (b);
     }
 
-    for (auto* b : { &gridUnit, &nudgeUnit, &recordMode, &preRoll, &gainLevel })
+    for (auto* b : { &gridUnit, &nudgeUnit, &recordMode, &preRoll, &postRoll, &gainLevel })
     {
         b->setWantsKeyboardFocus (false);
         addAndMakeVisible (b);
     }
 
-    for (auto* l : { &nudgeLabel, &recordLabel, &preRollLabel })
+    for (auto* l : { &nudgeLabel, &recordLabel })
     {
         l->setFont (juce::FontOptions (12.0f));
         l->setColour (juce::Label::textColourId, txui::dim);
@@ -32,7 +32,6 @@ EditToolbar::EditToolbar (AppContext& c, GainTool& g) : ctx (c), gain (g)
 
     nudgeLabel.setText ("Desplazar", juce::dontSendNotification);
     recordLabel.setText ("Grabar", juce::dontSendNotification);
-    preRollLabel.setText ("Pre-roll", juce::dontSendNotification);
 
     for (int i = 0; i < 4; ++i)
     {
@@ -45,8 +44,9 @@ EditToolbar::EditToolbar (AppContext& c, GainTool& g) : ctx (c), gain (g)
     gainLevel.addItem ("Palabras", 1);
     gainLevel.addItem (T ("Sílabas"), 2);
 
-    for (int i = 0; i < (int) std::size (preRolls); ++i)
-        preRoll.addItem (preRolls[i] == 0.0 ? juce::String ("Sin") : juce::String ((int) preRolls[i]) + " s", i + 1);
+    for (int i = 0; i < (int) std::size (rolls); ++i)
+        for (auto* b : { &preRoll, &postRoll })
+            b->addItem (juce::String ((int) rolls[i]) + " s", i + 1);
 
     grid.onClick = [this] { if (auto e = ctx.edit()) Grid::setOn (*e, ! Grid::isOn (*e)); refresh(); };
     gridUnit.onChange = [this]
@@ -64,11 +64,12 @@ EditToolbar::EditToolbar (AppContext& c, GainTool& g) : ctx (c), gain (g)
         if (auto e = ctx.edit())
             Recorder::setMode (*e, recordMode.getSelectedId() == 2 ? Recorder::Mode::mix : Recorder::Mode::replace);
     };
-    preRoll.onChange = [this]
-    {
-        if (auto e = ctx.edit())
-            Recorder::setPreRoll (*e, preRolls[juce::jlimit (0, (int) std::size (preRolls) - 1, preRoll.getSelectedId() - 1)]);
-    };
+    // Elegir un valor lo pone; el boton lo quita y lo vuelve a poner con ese valor
+    auto chosen = [] (juce::ComboBox& b) { return rolls[juce::jlimit (0, (int) std::size (rolls) - 1, b.getSelectedId() - 1)]; };
+    preRoll.onChange = [this, chosen]  { if (auto e = ctx.edit()) Recorder::setPreRoll (*e, chosen (preRoll)); refresh(); };
+    postRoll.onChange = [this, chosen] { if (auto e = ctx.edit()) Recorder::setPostRoll (*e, chosen (postRoll)); refresh(); };
+    preRollButton.onClick = [this]  { ctx.commands.invokeDirectly (Cmd::togglePreRoll, true); refresh(); };
+    postRollButton.onClick = [this] { ctx.commands.invokeDirectly (Cmd::togglePostRoll, true); refresh(); };
     punch.onClick = [this] { ctx.commands.invokeDirectly (Cmd::togglePunch, true); };
     recover.onClick = [this] { ctx.commands.invokeDirectly (Cmd::recoverLast, true); };
     gainLine.onClick = [this] { ctx.commands.invokeDirectly (Cmd::toggleGainLine, true); };
@@ -85,7 +86,8 @@ EditToolbar::EditToolbar (AppContext& c, GainTool& g) : ctx (c), gain (g)
     HelpCatalog::tag (nudgeUnit, "edit.nudge");
     HelpCatalog::tag (recordMode, "edit.recordMode");
     HelpCatalog::tag (punch, "edit.punch");
-    HelpCatalog::tag (preRoll, "edit.punch");
+    for (juce::Component* c : { (juce::Component*) &preRoll, (juce::Component*) &preRollButton }) HelpCatalog::tag (*c, "edit.preRoll");
+    for (juce::Component* c : { (juce::Component*) &postRoll, (juce::Component*) &postRollButton }) HelpCatalog::tag (*c, "edit.postRoll");
     HelpCatalog::tag (recover, "edit.recover");
     HelpCatalog::tag (gainLine, "edit.gainLine");
     HelpCatalog::tag (gainLevel, "edit.gainLine");
@@ -115,24 +117,29 @@ void EditToolbar::resized()
     };
 
     // Con la interfaz ampliada en una pantalla pequena no cabe todo: sobran los rotulos, no los botones
-    const bool roomy = getWidth() >= 1060;
-    for (juce::Component* c : { (juce::Component*) &nudgeLabel, (juce::Component*) &recordLabel, (juce::Component*) &preRollLabel })
+    const bool roomy = getWidth() >= 1290, tight = getWidth() < 1170;
+    const int less = getWidth() < 1062 ? 14 : 0;
+    for (juce::Component* c : { (juce::Component*) &nudgeLabel, (juce::Component*) &recordLabel })
         c->setVisible (roomy);
+    for (juce::Component* c : { (juce::Component*) &preRoll, (juce::Component*) &postRoll })
+        c->setVisible (! tight);
 
     put (grid, 66);
-    put (gridUnit, 96);
+    put (gridUnit, 96 - less);
     gap();
     if (roomy) put (nudgeLabel, 68);
-    put (nudgeUnit, 96);
+    put (nudgeUnit, 96 - less);
     gap();
     if (roomy) put (recordLabel, 50);
-    put (recordMode, 96);
+    put (recordMode, 96 - less);
     put (punch, 116);
-    if (roomy) put (preRollLabel, 56);
-    put (preRoll, 64);
+    put (preRollButton, 62);
+    if (! tight) put (preRoll, 58);
+    put (postRollButton, 66);
+    if (! tight) put (postRoll, 58);
     put (recover, 84);
     gap();
-    put (gainLine, 124);
+    put (gainLine, 124 - less);
     put (gainLevel, 92);
     gap();
     put (wave, 84);
@@ -179,12 +186,19 @@ void EditToolbar::timerCallback()
     select (recordMode, Recorder::mode (*e) == Recorder::Mode::mix ? 2 : 1);
     punch.setToggleState (Recorder::isPunchOn (*e), juce::dontSendNotification);
 
-    int best = 0;
-    for (int i = 0; i < (int) std::size (preRolls); ++i)
-        if (std::abs (preRolls[i] - Recorder::preRoll (*e)) < std::abs (preRolls[best] - Recorder::preRoll (*e)))
-            best = i;
+    auto nearest = [] (double s)
+    {
+        int best = 0;
+        for (int i = 0; i < (int) std::size (rolls); ++i)
+            if (std::abs (rolls[i] - s) < std::abs (rolls[best] - s))
+                best = i;
+        return best + 1;
+    };
 
-    select (preRoll, best + 1);
+    select (preRoll, nearest (Recorder::preRoll (*e)));
+    select (postRoll, nearest (Recorder::postRoll (*e)));
+    preRollButton.setToggleState (Recorder::isPreRollOn (*e), juce::dontSendNotification);
+    postRollButton.setToggleState (Recorder::isPostRollOn (*e), juce::dontSendNotification);
     gainLine.setToggleState (gain.on, juce::dontSendNotification);
     select (gainLevel, gain.syllables ? 2 : 1);
     gainLevel.setEnabled (gain.on);

@@ -1,6 +1,8 @@
 #include "engine/Reference.h"
 #include "MainComponent.h"
 #include "Notice.h"
+#include "FormatCheck.h"
+#include "engine/SoundCard.h"
 #include "PluginHosting.h"
 #include "PluginWindow.h"
 #include "VideoImport.h"
@@ -87,6 +89,12 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
     addKeyListener (commands.getKeyMappings());
     setWantsKeyboardFocus (true);
 
+    playKey = std::make_unique<PlayKey> ([this]
+    {
+        return studio.getEdit() != nullptr && commands.getKeyMappings()->findCommandForKeyPress (juce::KeyPress (juce::KeyPress::spaceKey)) == Cmd::playStop;
+    },
+    [this] { commands.invokeDirectly (Cmd::playStop, true); });
+
     studio.addChangeListener (this);
     editView.onVideoDropped = [this] (const juce::File& f, std::optional<double> t) { importVideo (f, t); };
     editView.getVideoLane().onTimecodeChange = [this]
@@ -122,6 +130,7 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
 MainComponent::~MainComponent()
 {
     stopTimer();
+    playKey.reset();
     ConnectPanel::closeWindows();
 
     if (auto c = ConnectStation::current())
@@ -224,6 +233,35 @@ void MainComponent::askRecovery (const juce::File& f, const Autosave::Copy& copy
         }
 
         safe->openNow (f);
+    });
+}
+
+void MainComponent::checkCard (std::function<void()> then)
+{
+    const auto name = SoundCard::missing (studio.getEngine());
+
+    if (name.isEmpty())
+    {
+        if (then) then();
+        return;
+    }
+
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::WarningIcon).withTitle (T ("La tarjeta de sonido no está disponible"))
+                                      .withMessage (T ("No se puede abrir «") + name + T ("», la tarjeta elegida.\n\nPuede estar apagada, desconectada o en uso por otro programa "
+                                                       "(Nuendo, Pro Tools…). Studio no ha puesto otra en su lugar: si sigues, podrás editar pero no sonará nada."))
+                                      .withButton (T ("Reintentar")).withButton (T ("Elegir otra…")).withButton (T ("Seguir sin sonido")),
+                                  [safe = juce::Component::SafePointer<MainComponent> (this), then] (int button)
+    {
+        if (safe == nullptr) return;
+
+        if (button == 1)
+        {
+            SoundCard::retry (safe->studio.getEngine());
+            return safe->checkCard (then);
+        }
+
+        if (then) then();
+        if (button == 2) Dialogs::showSettings (safe->ctx, Dialogs::SettingsTab::audio, [safe] { if (safe != nullptr) safe->applyShortcutProfile(); });
     });
 }
 
@@ -595,7 +633,8 @@ void MainComponent::newFromFolder (const juce::File& f)
     {
         if (sp == nullptr) return;
         sp->commands.invokeDirectly (Cmd::zoomToFit, true);
-        txs::notice (juce::MessageBoxIconType::InfoIcon, T ("Proyecto preparado"), s);
+        juce::AlertWindow::showAsync (juce::MessageBoxOptions::makeOptionsOk (juce::MessageBoxIconType::InfoIcon, T ("Proyecto preparado"), s),
+                                      [sp] (int) { if (sp != nullptr) FormatCheck::afterImport (sp->ctx, {}); });
     };
 
     if (f != juce::File())             IntakeUi::show (ctx, f, h);
@@ -979,7 +1018,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::videoWindow, Cmd::videoTimecode, Cmd::importVideo, Cmd::importAaf, Cmd::talkback, Cmd::videoToConnect, Cmd::videoTrack,
                   Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd,
                   Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows, Cmd::guide, Cmd::channelEditor,
-                  Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::newFromFolder, Cmd::saveTemplate, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect, Cmd::offlineProcess, Cmd::pluginBrowser, Cmd::mediaBrowser, Cmd::textTrack, Cmd::textWindow, Cmd::addReferenceTrack });
+                  Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::newFromFolder, Cmd::saveTemplate, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect, Cmd::offlineProcess, Cmd::pluginBrowser, Cmd::mediaBrowser, Cmd::textTrack, Cmd::textWindow, Cmd::addReferenceTrack,
+                  Cmd::togglePreRoll, Cmd::togglePostRoll });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -1156,6 +1196,12 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::togglePunch:      set (T ("Pinchazo in/out"), "Transporte");
             if (auto e = studio.getEdit()) info.setTicked (Recorder::isPunchOn (*e));
             break;
+        case Cmd::togglePreRoll:    set (T ("Pre-roll: oír antes de grabar o del tramo elegido"), "Transporte");
+            if (auto e = studio.getEdit()) info.setTicked (Recorder::isPreRollOn (*e));
+            break;
+        case Cmd::togglePostRoll:   set (T ("Post-roll: oír después del pinchazo o del tramo elegido"), "Transporte");
+            if (auto e = studio.getEdit()) info.setTicked (Recorder::isPostRollOn (*e));
+            break;
         default: break;
     }
 }
@@ -1248,8 +1294,11 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::redo:             tc.stop (false, false); e->getUndoManager().redo(); break;
 
         case Cmd::playStop:
-            if (tc.isPlaying()) tc.stop (false, false);
-            else                tc.play (false);
+            if (tc.isPlaying())
+                tc.stop (false, false);
+            else if (auto r = studio.getRecorder(); r == nullptr || ! editView.hasTimeSelection()
+                                                     || ! r->playRange (editView.selectionBounds().start, editView.selectionBounds().end))
+                tc.play (false);
             break;
 
         case Cmd::record:
@@ -1263,6 +1312,9 @@ bool MainComponent::perform (const InvocationInfo& info)
             if (auto msg = Recorder::setPunch (*e, ! Recorder::isPunchOn (*e)); msg.isNotEmpty())
                 txs::notice (juce::MessageBoxIconType::InfoIcon, T ("Pinchazo in/out"), msg);
             break;
+
+        case Cmd::togglePreRoll:    Recorder::setPreRollOn (*e, ! Recorder::isPreRollOn (*e)); break;
+        case Cmd::togglePostRoll:   Recorder::setPostRollOn (*e, ! Recorder::isPostRollOn (*e)); break;
 
         case Cmd::returnToStart:    tc.setPosition (te::TimePosition()); break;
 
@@ -1514,7 +1566,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 4:
             add (Cmd::playStop); add (Cmd::record); add (Cmd::recoverLast); add (Cmd::returnToStart); add (Cmd::gotoTimecode);
             m.addSeparator();
-            add (Cmd::toggleLoop); add (Cmd::loopToSelection); add (Cmd::togglePunch); add (Cmd::toggleClick);
+            add (Cmd::toggleLoop); add (Cmd::loopToSelection); add (Cmd::togglePunch); add (Cmd::togglePreRoll); add (Cmd::togglePostRoll); add (Cmd::toggleClick);
             m.addSeparator();
             add (Cmd::cursorLeft); add (Cmd::cursorRight);
             m.addSeparator();

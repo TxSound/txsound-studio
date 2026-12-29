@@ -1,4 +1,5 @@
 #include "AafImportPanel.h"
+#include "FormatCheck.h"
 #include "Notice.h"
 #include "engine/AafSort.h"
 #include "engine/Routing.h"
@@ -88,6 +89,8 @@ namespace
             }
 
             juce::String text, summary;
+            const auto before = FormatCheck::clipsNow (*e);
+            const juce::ScopeGuard check { [&] { if (! onDone) FormatCheck::afterImport (ctx, before); } };     // en un zip, al final y de una vez
 
             if (options.profile.isNotEmpty())
             {

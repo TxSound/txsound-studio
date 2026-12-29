@@ -551,11 +551,15 @@ juce::Result extractAudio (const juce::File& video, const juce::File& folder, ju
 }
 
 //==============================================================================
-juce::Result convertToIntra (const juce::File& video, const juce::File& destination, const Progress& progress)
+juce::Result convertToIntra (const juce::File& video, const juce::File& destination, const Progress& progress, int fpsNum, int fpsDen)
 {
     juce::String error;
     Decoder decoder;
     if (! decoder.open (video, error)) return juce::Result::fail (error);
+
+    const bool otherRate = fpsNum > 0 && fpsDen > 0 && av_cmp_q (decoder.rate, AVRational { fpsNum, fpsDen }) != 0;
+    const AVRational rate = otherRate ? AVRational { fpsNum, fpsDen } : decoder.rate;
+    const std::int64_t frames = otherRate ? juce::jmax ((std::int64_t) 1, av_rescale_q_rnd (decoder.frames, av_inv_q (decoder.rate), av_inv_q (rate), AV_ROUND_NEAR_INF)) : decoder.frames;
 
     const auto* p = decoder.stream().codecpar;
     const auto* encoder = avcodec_find_encoder_by_name ("dnxhd");
@@ -575,8 +579,8 @@ juce::Result convertToIntra (const juce::File& video, const juce::File& destinat
     codec->width = width;
     codec->height = height;
     codec->pix_fmt = AV_PIX_FMT_YUV422P;
-    codec->time_base = av_inv_q (decoder.rate);
-    codec->framerate = decoder.rate;
+    codec->time_base = av_inv_q (rate);
+    codec->framerate = rate;
     codec->sample_aspect_ratio = p->sample_aspect_ratio;
     codec->colorspace = AVCOL_SPC_BT709;
     codec->color_primaries = AVCOL_PRI_BT709;
@@ -592,7 +596,7 @@ juce::Result convertToIntra (const juce::File& video, const juce::File& destinat
     if (e < 0) return juce::Result::fail (reason (e));
 
     stream->time_base = codec->time_base;
-    stream->avg_frame_rate = decoder.rate;
+    stream->avg_frame_rate = rate;
     stream->sample_aspect_ratio = p->sample_aspect_ratio;
 
     for (int i = 0; i < p->nb_coded_side_data; ++i)
@@ -600,8 +604,17 @@ juce::Result convertToIntra (const juce::File& video, const juce::File& destinat
             if (auto* d = av_packet_side_data_new (&stream->codecpar->coded_side_data, &stream->codecpar->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX, p->coded_side_data[i].size, 0))
                 std::memcpy (d->data, p->coded_side_data[i].data, p->coded_side_data[i].size);
 
-    if (const auto tc = startTimecode (*decoder.format); tc.isNotEmpty())
+    // A otros fps, el numero de cuadro del TC puede no existir: se pasa a su equivalente
+    if (auto tc = startTimecode (*decoder.format); tc.isNotEmpty())
+    {
+        if (otherRate)
+        {
+            const int frame = (int) (tc.getTrailingIntValue() * av_q2d (rate) / av_q2d (decoder.rate));
+            tc = tc.dropLastCharacters (2) + juce::String (frame).paddedLeft ('0', 2);
+        }
+
         av_dict_set (&stream->metadata, "timecode", tc.toRawUTF8(), 0);
+    }
 
     // En un archivo provisional: si se corta a medias, no queda un video que parece bueno
     const auto temp = destination.getSiblingFile (destination.getFileNameWithoutExtension() + ".parcial.mov");
@@ -626,9 +639,9 @@ juce::Result convertToIntra (const juce::File& video, const juce::File& destinat
         return 0;
     };
 
-    for (std::int64_t i = 0; i < decoder.frames; ++i)
+    for (std::int64_t i = 0; i < frames; ++i)
     {
-        const auto* f = decoder.frame (i);
+        const auto* f = decoder.frame (otherRate ? juce::jmin (decoder.frames - 1, av_rescale_q_rnd (i, av_inv_q (rate), av_inv_q (decoder.rate), AV_ROUND_DOWN)) : i);
         if (f == nullptr) return fail (juce::String (u8"No se puede leer el cuadro ") + juce::String (i));
 
         Frame yuv (av_frame_alloc());
@@ -637,7 +650,7 @@ juce::Result convertToIntra (const juce::File& video, const juce::File& destinat
         yuv->sample_aspect_ratio = p->sample_aspect_ratio;
 
         if ((e = avcodec_send_frame (codec.get(), yuv.get())) < 0 || (e = drain()) < 0) return fail (reason (e));
-        if (progress != nullptr && ! progress ((double) (i + 1) / (double) decoder.frames)) return fail ("cancelado");
+        if (progress != nullptr && ! progress ((double) (i + 1) / (double) frames)) return fail ("cancelado");
     }
 
     avcodec_send_frame (codec.get(), nullptr);
@@ -671,7 +684,7 @@ std::unique_ptr<Video::Source> open (const juce::File&, juce::String& error, int
 }
 
 juce::Result extractAudio (const juce::File&, const juce::File&, juce::Array<juce::File>&, const Progress&) { return juce::Result::fail (missing()); }
-juce::Result convertToIntra (const juce::File&, const juce::File&, const Progress&)                        { return juce::Result::fail (missing()); }
+juce::Result convertToIntra (const juce::File&, const juce::File&, const Progress&, int, int)                        { return juce::Result::fail (missing()); }
 } // namespace txs::VideoFile
 
 #endif

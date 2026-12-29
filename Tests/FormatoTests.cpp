@@ -2,6 +2,7 @@
 #include "Tarjeta.h"
 #include "engine/ClipFormat.h"
 #include "engine/ClipGain.h"
+#include "engine/SessionFormat.h"
 #include "engine/SessionTimecode.h"
 #include "engine/Takes.h"
 #include "engine/TrackHelpers.h"
@@ -95,6 +96,62 @@ int pruebasFormato()
 
     const auto izq = wavDe (audio.getChildFile ("voz izq.wav"), 48000.0, 6.0, { seno (440.0) }, 48000 * 3600);
     const auto der = wavDe (audio.getChildFile ("voz der.wav"), 48000.0, 6.0, { seno (700.0, 0.3f) });
+
+    // --- Otra frecuencia (0.61): sin convertir conserva duracion y tono, y convertido tambien
+    for (double rate : { 44100.0, 96000.0, 32000.0 })
+    {
+        auto s = nueva();
+        auto& e = *s.edit;
+        const auto f = wavDe (audio.getChildFile ("a " + juce::String (rate / 1000.0, 1) + ".wav"), rate, 3.0, { seno (1000.0), seno (3000.0, 0.2f) }, (juce::int64) (rate * 10.0));
+        auto c = s.est->insertWaveClip ("raro", f, { { seg (1.0), seg (4.0) }, {} }, false);
+        const auto pasosPorCero = [] (const juce::AudioBuffer<float>& b, int canal, double a, double z)
+        {
+            int n = 0;
+            for (int i = (int) (a * 48000.0) + 1; i < (int) (z * 48000.0); ++i) if ((b.getSample (canal, i - 1) < 0.0f) != (b.getSample (canal, i) < 0.0f)) ++n;
+            return n / 2.0 / (z - a);
+        };
+        const auto texto = juce::String (rate / 1000.0, 1) + " kHz: ";
+        auto m = suena (e, render, 0.0, 5.0);
+        ver (std::abs (pasosPorCero (m, 0, 1.5, 3.5) - 1000.0) < 1.0 && std::abs (pasosPorCero (m, 1, 1.5, 3.5) - 3000.0) < 1.0, "otra frecuencia: sin convertir, mismo tono", texto + juce::String (pasosPorCero (m, 0, 1.5, 3.5)));
+        ver (nivel (m, 0.0, 0.99) < 1.0e-4f && nivel (m, 3.9, 3.99) > 0.25f && nivel (m, 4.01, 4.9) < 1.0e-4f, "otra frecuencia: sin convertir, misma duracion", texto + juce::String (nivel (m, 0.0, 0.99), 5) + " " + juce::String (nivel (m, 3.9, 3.99), 3) + " " + juce::String (nivel (m, 4.01, 4.9), 5));
+
+        juce::File copia;
+        const auto huella = f.loadFileAsString().hashCode64();
+        const auto r = SessionFormat::convert (engine, f, audio, { 48000.0, 24 }, copia, {});
+        const auto formato = SessionFormat::of (engine, copia);
+        ver (r.wasOk() && formato && formato->rate == 48000.0 && formato->bits == 24 && f.loadFileAsString().hashCode64() == huella, "otra frecuencia: copia convertida, y el original intacto", texto + r.getErrorMessage());
+
+        std::unique_ptr<juce::AudioFormatReader> l (te::AudioFileUtils::createReaderFor (engine, copia));
+        juce::AudioBuffer<float> x (2, l != nullptr ? (int) l->lengthInSamples : 0);
+        if (l != nullptr) l->read (&x, 0, x.getNumSamples(), 0, true, true);
+        double peor = 0.0;
+        for (int i = 4800; i < x.getNumSamples() - 4800; ++i)
+            peor = juce::jmax (peor, std::abs (x.getSample (0, i) - (double) seno (1000.0) (i / 48000.0)), std::abs (x.getSample (1, i) - (double) seno (3000.0, 0.2f) (i / 48000.0)));
+        ver (x.getNumSamples() == 144000 && peor < 2.0e-5, "otra frecuencia: la copia es la misma onda, sin desplazar", texto + juce::String (juce::Decibels::gainToDecibels (peor, -200.0), 1) + " dB");
+        const auto tcCopia = SessionTc::fileOriginSeconds (copia);
+        ver (tcCopia && std::abs (*tcCopia - 10.0) < 0.001, "otra frecuencia: conserva el TC de origen", tcCopia ? juce::String (*tcCopia) : "sin TC");
+
+        SessionFormat::set (e, { 48000.0, 24 });
+        ClipOps::Clips uno { c.get() };
+        const auto distintos = SessionFormat::different (e, uno);
+        e.getUndoManager().beginNewTransaction();
+        ver (distintos.size() == 1 && SessionFormat::replace (e, uno, { { f.getFullPathName(), copia } }).wasOk() && SessionFormat::different (e, uno).isEmpty(), "otra frecuencia: el clip pasa a la copia", texto);
+        m = suena (e, render, 0.0, 5.0);
+        ver (std::abs (pasosPorCero (m, 0, 1.5, 3.5) - 1000.0) < 1.0 && nivel (m, 3.9, 3.99) > 0.25f && nivel (m, 4.01, 4.9) < 1.0e-4f, "otra frecuencia: y suena en el mismo sitio", texto + juce::String (nivel (m, 0.0, 0.99), 5) + " " + juce::String (nivel (m, 3.9, 3.99), 3) + " " + juce::String (nivel (m, 4.01, 4.9), 5));
+        e.getUndoManager().undo();
+        ver (SessionFormat::different (e, uno).size() == 1, "otra frecuencia: un deshacer", texto);
+    }
+    {
+        // Por encima de la mitad de la frecuencia nueva no puede quedar nada
+        const auto f = wavDe (audio.getChildFile ("agudo.wav"), 96000.0, 1.0, { seno (30000.0) });
+        juce::File copia;
+        SessionFormat::convert (engine, f, audio, { 48000.0, 24 }, copia, {});
+        std::unique_ptr<juce::AudioFormatReader> l (te::AudioFileUtils::createReaderFor (engine, copia));
+        juce::AudioBuffer<float> x (1, l != nullptr ? (int) l->lengthInSamples : 1);
+        if (l != nullptr) l->read (&x, 0, x.getNumSamples(), 0, true, false);
+        const float resto = x.getMagnitude (4800, juce::jmax (1, x.getNumSamples() - 9600));
+        ver (l != nullptr && resto < 1.0e-4f, "otra frecuencia: lo que no cabe no se cuela", juce::String (juce::Decibels::gainToDecibels (resto, -200.0f), 1) + " dB");
+    }
 
     // --- Dos mono iguales de borde: L y R, exactos, con margen para alargar
     {

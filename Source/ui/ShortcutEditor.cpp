@@ -1,5 +1,6 @@
 #include "ShortcutEditor.h"
 #include "Notice.h"
+#include "PlayKey.h"
 #include "Dialogs.h"
 
 namespace txs
@@ -12,6 +13,7 @@ public:
     Capture (ShortcutEditor& o, juce::CommandID c, const juce::String& n) : owner (o), cmd (c), name (n)
     {
         setWantsKeyboardFocus (true);
+        PlayKey::keepsKeys (*this);
         addChildComponent (yes);
         addAndMakeVisible (no);
         yes.setWantsKeyboardFocus (false);

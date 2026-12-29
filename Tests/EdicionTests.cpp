@@ -483,6 +483,8 @@ void pruebasGrabacion (te::Engine& engine, const juce::File& dir)
         t->insertWaveClip ("viejo", viejo, { { {}, seg (8.0) }, {} }, false);
         Recorder::setPunch (e, false);
         Recorder::setLoop (e, false);
+        Recorder::setPreRollOn (e, false);
+        Recorder::setPostRollOn (e, false);
         tr.setPosition (seg (cursor));
         e.dispatchPendingUpdatesSynchronously();
         juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
@@ -608,6 +610,93 @@ void pruebasGrabacion (te::Engine& engine, const juce::File& dir)
     ver (suena (0.5, 2.98, 1.0) && suena (3.02, 3.97, 5.0) && suena (4.03, 4.48, 3.0) && suena (4.52, 7.5, 1.0), "render: solo cambia la zona del pinchazo");
     volcar();
 
+    // Con post-roll: tras el out sigue ese tiempo, se para solo y el cursor vuelve al in
+    limpiar (0.0);
+    tr.setLoopRange (zona (3.0, 4.5));
+    Recorder::setPunch (e, true);
+    Recorder::setPreRoll (e, 1.0);
+    Recorder::setPostRoll (e, 2.0);
+    rec.press();
+    tarjeta.hasta (6.0);
+    ver (tr.isPlaying(), "post-roll: tras el pinchazo sigue sonando");
+    for (int i = 0; i < 300 && tr.isPlaying(); ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+    ver (! tr.isPlaying() && casi (tr.getPosition().inSeconds(), 3.0, 0.02), "post-roll: se para solo y vuelve al in", juce::String (tr.getPosition().inSeconds()));
+    g = grabados();
+    ver (g.size() == 1 && casi (ini (g[0]), 3.0, 0.005) && casi (fin (g[0]), 4.5, 0.005), "post-roll: la toma va del in al out");
+    volcar();
+
+    // --- Pre-roll sin pinchazo: suena desde antes (tambien la propia pista) y graba desde el cursor
+    limpiar (3.0);
+    tarjeta.poner ([] (double u) { return u < 3.0 ? 0.9f : 0.5f; });
+    ver (! Recorder::isPreRollOn (e) && Recorder::preRoll (e) == 1.0, "pre-roll: se quita y se pone sin perder su valor");
+    Recorder::setPreRoll (e, 2.0);
+    ver (rec.press().isEmpty(), "pre-roll sin pinchazo: graba");
+    ver (casi (tr.getPosition().inSeconds(), 1.0, 0.4), "pre-roll sin pinchazo: empieza antes", juce::String (tr.getPosition().inSeconds()));
+    tarjeta.hasta (1.5);
+    tarjeta.pico = 0.0f;
+    tarjeta.hasta (2.7);
+    ver (tarjeta.pico > 0.05f, "pre-roll sin pinchazo: mientras tanto se oye lo que habia en la pista", juce::String (tarjeta.pico.load()));
+    ver (casi (rec.drawnFrom(), 3.0, 0.001), "pre-roll sin pinchazo: se dibuja desde el cursor");
+    tarjeta.hasta (3.2);
+    tarjeta.pico = 0.0f;
+    tarjeta.hasta (4.5);
+    ver (tarjeta.pico < 0.01f, "pre-roll sin pinchazo: y al grabar, no");
+    tr.stop (false, false);
+    g = grabados();
+    ver (g.size() == 1 && casi (ini (g[0]), 3.0, 0.005), "pre-roll sin pinchazo: el clip empieza en el cursor");
+    mezclar();
+    ver (suena (0.5, 2.97, 1.0) && suena (3.03, 4.3, 5.0), "render: lo de antes no cambia");
+    volcar();
+
+    limpiar (3.0);
+    Recorder::setPreRollOn (e, true);
+    rec.press();
+    tarjeta.hasta (2.0);
+    tr.stop (false, false);
+    ver (grabados().isEmpty() && t->getClips().size() == 1 && ! tr.isRecording(), "pre-roll: parar antes de llegar no cambia nada");
+
+    limpiar (0.5);
+    Recorder::setPreRollOn (e, true);
+    rec.press();
+    ver (tr.getPosition().inSeconds() < 0.4, "pre-roll: cerca del principio, desde cero");
+    tarjeta.hasta (1.5);
+    tr.stop (false, false);
+    g = grabados();
+    ver (g.size() == 1 && casi (ini (g[0]), 0.5, 0.005), "pre-roll: y graba desde el cursor");
+
+    limpiar (0.0);
+    tarjeta.poner ([] (double u) { return u < 2.0 ? 0.9f : 0.3f; });
+    tr.setLoopRange (zona (2.0, 4.0));
+    Recorder::setLoop (e, true);
+    Recorder::setPreRoll (e, 1.0);
+    rec.press();
+    ver (casi (tr.getPosition().inSeconds(), 1.0, 0.4), "pre-roll en ciclo: empieza antes de la zona");
+    tarjeta.hasta (5.0);
+    tr.stop (false, false);
+    g = grabados();
+    volcar();
+    mezclar();
+    ver (g.size() == 1 && casi (ini (g[0]), 2.0, 0.005) && suena (0.5, 1.95, 1.0) && suena (2.05, 2.9, 3.0), "pre-roll en ciclo: las tomas van en la zona");
+
+    // --- Reproducir un tramo con pre-roll y post-roll
+    limpiar (3.0);
+    ver (! rec.playRange (3.0, 4.0) && ! tr.isPlaying(), "tramo: sin pre-roll ni post-roll, como siempre");
+    Recorder::setPreRoll (e, 1.0);
+    Recorder::setPostRoll (e, 1.0);
+    tr.setPosition (seg (7.0));
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+    ver (! rec.playRange (3.0, 4.0), "tramo: con el cursor en otro sitio, desde el cursor");
+    tr.setPosition (seg (3.0));
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+    ver (rec.playRange (3.0, 4.0) && casi (tr.getPosition().inSeconds(), 2.0, 0.3), "tramo: empieza un pre-roll antes");
+    double hasta = 0.0;
+    for (int i = 0; i < 400 && tr.isPlaying(); ++i)
+    {
+        hasta = juce::jmax (hasta, tarjeta.ctx->getPosition().inSeconds());
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (5);
+    }
+    ver (! tr.isPlaying() && casi (hasta, 5.0, 0.2) && casi (tr.getPosition().inSeconds(), 3.0, 0.02), "tramo: se para tras el post-roll y el cursor vuelve", juce::String (hasta));
+
     // --- Tomas en ciclo: cada vuelta con su nivel (0,2 0,3 0,4...)
     limpiar (0.0);
     tarjeta.poner ([] (double u) { return 0.1f * (float) (1 + (int) (u / 2.0)); });
@@ -723,6 +812,7 @@ void pruebasGrabacion (te::Engine& engine, const juce::File& dir)
         {
             tr.setLoopRange ({ seg (4.0), seg (5.5) });
             Recorder::setPunch (e, true);
+            Recorder::setPreRollOn (e, true);
         }
 
         const auto msg = rec.press();

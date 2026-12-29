@@ -276,6 +276,16 @@ int pruebasVideo()
         ver (r2.wasOk() && c != nullptr && c->info().intra && c->info().frames == 100 && c->info().startTc == "10:00:05:00", "convertido: cuadros completos, los mismos y con su TC", r2.getErrorMessage());
         ver (todos (copia).isEmpty(), "convertido: cada cuadro es el suyo", todos (copia));
         c.reset();
+        // A otros fps: dura lo mismo, y cada cuadro es el que tocaba en ese instante
+        for (auto [num, den] : { std::pair<int, int> (50, 1), { 24, 1 } })
+        {
+            const auto otra = carpeta.getChildFile ("a" + juce::String (num) + ".mov");
+            const auto r = VideoFile::convertToIntra (original, otra, {}, num, den);
+            auto v = VideoFile::open (otra, error);
+            ver (r.wasOk() && v != nullptr && v->info().fpsNum == num * v->info().fpsDen && v->info().frames == 100 * num / 25 && std::abs (v->info().seconds() - 4.0) < 0.001,
+                 "convertido a otros fps: dura lo mismo", r.getErrorMessage() + (v != nullptr ? juce::String (v->info().fps()) + " fps, " + juce::String (v->info().frames) + ", TC " + v->info().startTc : juce::String()));
+        }
+
         const auto r3 = VideoFile::convertToIntra (original, carpeta.getChildFile ("no.mov"), [] (double p) { return p < 0.3; });
         ver (r3.failed() && carpeta.findChildFiles (juce::File::findFiles, false, "no*").isEmpty(), "cancelar no deja un video a medias");
         const auto roto = carpeta.getChildFile ("roto.mp4");

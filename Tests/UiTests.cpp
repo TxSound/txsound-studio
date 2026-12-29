@@ -57,6 +57,7 @@ void crearDemo (const juce::File&);
 int pruebasPlugins (const juce::File& capturas);       // PluginsTests.cpp (desactivar y buscar plugins)
 int pruebasCambio();                                   // CambioTests.cpp (cambiar de proyecto en mal momento)
 int pruebasTextos (const juce::File& capturas);        // TextosTests.cpp (pista de textos, guion y transcripcion)
+int pruebasTeclas();                                  // TeclasTests.cpp (barra espaciadora, formato al importar, tarjeta)
 int pruebasMedios (const juce::File& capturas);        // MediosTests.cpp (navegador de medios)
 int pruebasOffline (const juce::File& capturas);       // OfflineTests.cpp (procesado offline directo)
 bool procesoDePlugins (const juce::String& orden);
@@ -154,6 +155,9 @@ int main (int argc, char** argv)
 
     if (argc > 1 && juce::String (argv[1]) == "cambio")
         return pruebasCambio();
+
+    if (argc > 1 && juce::String (argv[1]) == "teclas")
+        return pruebasTeclas();
 
     if (argc > 1 && juce::String (argv[1]) == "medios")
         return pruebasMedios (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());

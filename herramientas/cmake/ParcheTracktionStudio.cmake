@@ -515,6 +515,39 @@ function(txs_parche_tracktion_entrada_extra TE_DIR)
     file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
 endfunction()
 
+# Pre-roll al grabar sin pinchazo (0.61): la reproduccion empieza antes y se graba desde el cursor (o desde el principio
+# del ciclo), por el mismo camino que la cuenta de entrada de Tracktion. Mientras tanto, la pista sigue sonando.
+function(txs_parche_tracktion_preroll TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_preroll_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    _txs_cambiar("${TE_DIR}/playback/tracktion_TransportControl.h" "namespace tracktion { inline namespace engine\n{\n"
+                 "namespace tracktion { inline namespace engine\n{\n\n/** TxSound: segundos que suenan antes de grabar sin pinchazo (0: ninguno). */\ninline std::function<double (Edit&)> txsRecordPreRoll;\n\n/** TxSound: se esta preparando una grabacion que empieza mas tarde que la reproduccion. Solo hilo principal. */\ninline bool txsRollingIn = false;\n")
+    set(f "${TE_DIR}/playback/tracktion_TransportControl.cpp")
+    set(a "                if (edit.getAbletonLink().isConnected())\n                {\n                    double barLength = ts.getTimeSig (0)->numerator;\n                    double beatsUntilNextLinkCycle")
+    _txs_cambiar("${f}" "${a}"
+                 "                if (txsRecordPreRoll && numCountInBeats <= 0 && ! edit.recordingPunchInOut)\n                    if (const double txsPre = txsRecordPreRoll (edit); txsPre > 0.0)\n                        prerollStart = std::max (std::min (prerollStart, TimePosition()), prerollStart - TimeDuration::fromSeconds (txsPre));\n\n${a}")
+    set(a "                    playbackContext->prepareForRecording (prerollStart, transportState->startTime.get());\n")
+    _txs_cambiar("${f}" "${a}"
+                 "                    {\n                        const juce::ScopedValueSetter<bool> txsRolling (txsRollingIn, prerollStart < transportState->startTime.get() && ! edit.recordingPunchInOut);\n                        playbackContext->prepareForRecording (prerollStart, transportState->startTime.get());\n                    }\n")
+    _txs_cambiar("${TE_DIR}/playback/devices/tracktion_WaveInputDevice.cpp" "                rc->punchTimes = punchRange;\n"
+                 "                else if (txsRollingIn)\n                {\n                    rc->recordingWithPunch = true;\n                    rc->muteTimes = punchRange;\n                }\n\n                rc->punchTimes = punchRange;\n")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
+# Si la tarjeta elegida no se puede abrir (0.61), JUCE no pone otra por su cuenta: Studio avisa (ver engine/SoundCard).
+function(txs_parche_tracktion_tarjeta TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_tarjeta_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    _txs_cambiar("${TE_DIR}/playback/tracktion_DeviceManager.cpp" "                                                  audioXml.get(), true);" "                                                  audioXml.get(), false);")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
 function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     set(te "${TRACKTION_MODULES_DIR}/tracktion_engine")
     txs_parche_tracktion_escucha("${te}")
@@ -533,6 +566,8 @@ function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     txs_parche_tracktion_desarmar("${te}")
     txs_parche_tracktion_entrada("${te}")
     txs_parche_tracktion_entrada_extra("${te}")
+    txs_parche_tracktion_preroll("${te}")
+    txs_parche_tracktion_tarjeta("${te}")
     set(marca "${te}/txs_parche_studio_1.txt")
     if(EXISTS "${marca}")
         return()

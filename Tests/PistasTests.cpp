@@ -314,6 +314,7 @@ int pruebasPistas (const juce::File& capturas)
                 ver (igual (p1, cl) && igual (p2, 0.25f) && igual (p3, cl), "escucha Auto con pinchazo: lo grabado, la entrada y lo grabado", di ({ p1, p2, p3 }));
                 tr.stop (false, false);
                 Recorder::setPunch (e, false);
+                Recorder::setPreRollOn (e, false);
                 esperar (200);
 
                 TrackHelpers::setArmed (*voz, false);

@@ -137,9 +137,12 @@ public:
         commands = std::make_unique<juce::ApplicationCommandManager>();
         window = std::make_unique<MainWindow> (*studio, *commands);
 
-        // Abrir una sesion pasada por linea de comandos (doble clic en un .txstudio)
-        if (! open (commandLine))
-            window->content->offerLeftOpen();
+        // Primero la tarjeta; despues, la sesion pasada por linea de comandos (doble clic en un .txstudio) o la que se quedo abierta
+        window->content->checkCard ([this, commandLine]
+        {
+            if (window != nullptr && ! open (commandLine))
+                window->content->offerLeftOpen();
+        });
     }
 
     void shutdown() override

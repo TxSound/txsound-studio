@@ -76,8 +76,9 @@ namespace Cmd
         textTrack,
         textWindow,
         addReferenceTrack,
+        togglePreRoll, togglePostRoll,
 
-        lastCommand = addReferenceTrack               // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        lastCommand = togglePostRoll                  // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

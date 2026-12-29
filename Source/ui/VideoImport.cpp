@@ -44,7 +44,7 @@ namespace
                                                setProgress (p);
                                                setStatusMessage (what);
                                                return ! threadShouldExit();
-                                           });
+                                           }, options.fpsNum, options.fpsDen);
         }
 
         void threadComplete (bool cancelled) override
@@ -140,8 +140,15 @@ VideoImportPanel::VideoImportPanel (AppContext& c, const juce::File& f, const Vi
         const auto& r = SessionTc::rate (*e);
 
         if (const double session = (double) r.num / (double) r.den; std::abs (session - info.fps()) > 0.001)
+        {
             warning.setText (T ("El vídeo va a ") + fpsText (info) + T (" y la sesión a ") + juce::String::fromUTF8 (r.name)
                                + T (": irán a la vez, pero sus timecodes no coincidirán."), juce::dontSendNotification);
+
+            rate.setButtonText (T ("Convertir una copia a los cuadros por segundo de la sesión"));
+            rate.onClick = [this] { if (rate.getToggleState()) convert.setToggleState (true, juce::dontSendNotification); };
+            convert.onClick = [this] { if (! convert.getToggleState()) rate.setToggleState (false, juce::dontSendNotification); };
+            addAndMakeVisible (rate);
+        }
     }
 
     if (origin) position.addItem (T ("En su TC de origen (") + info.startTc + ")", 1);
@@ -182,7 +189,7 @@ VideoImportPanel::VideoImportPanel (AppContext& c, const juce::File& f, const Vi
         addAndMakeVisible (x);
 
     HelpCatalog::tag (*this, "video.import");
-    setSize (600, 330);
+    setSize (600, 356);
 }
 
 VideoImportPanel::Options VideoImportPanel::getOptions() const
@@ -190,6 +197,12 @@ VideoImportPanel::Options VideoImportPanel::getOptions() const
     Options o;
     o.convert = convert.getToggleState();
     o.audio = audio.getToggleState();
+
+    if (auto* e = ctx.edit(); e != nullptr && o.convert && rate.getToggleState())
+    {
+        o.fpsNum = (int) SessionTc::rate (*e).num;
+        o.fpsDen = (int) SessionTc::rate (*e).den;
+    }
 
     o.sessionAtOrigin = position.getSelectedId() == 4;
 
@@ -228,12 +241,13 @@ void VideoImportPanel::resized()
     buttons.removeFromRight (8);
     cancel.setBounds (buttons.removeFromRight (110));
     r.removeFromBottom (6);
+    rate.setBounds (r.removeFromBottom (26));
     warning.setBounds (r.removeFromBottom (38));
 }
 
 //==============================================================================
 juce::Result VideoImport::prepare (const juce::File& video, const juce::File& folder, bool convert, bool audio, Prepared& out,
-                                   const std::function<bool (double, const juce::String&)>& progress)
+                                   const std::function<bool (double, const juce::String&)>& progress, int fpsNum, int fpsDen)
 {
     out.video = video;
     juce::String error;
@@ -256,7 +270,7 @@ juce::Result VideoImport::prepare (const juce::File& video, const juce::File& fo
         {
             const auto dest = to.getNonexistentChildFile (video.getFileNameWithoutExtension(), ".mov");
             const double before = audio ? audioShare : 0.0;
-            r = VideoFile::convertToIntra (video, dest, [&] (double p) { return progress (before + p * (1.0 - before), T ("Convirtiendo la imagen…")); });
+            r = VideoFile::convertToIntra (video, dest, [&] (double p) { return progress (before + p * (1.0 - before), T ("Convirtiendo la imagen…")); }, fpsNum, fpsDen);
             out.video = dest;
             if (const auto source = r.wasOk() ? VideoFile::open (dest, error) : nullptr) out.info = source->info();
         }
@@ -357,7 +371,7 @@ void VideoImport::choose (AppContext& ctx, std::function<void()> done)
 void VideoImport::convert (AppContext& ctx, const Video::Clip& clip, std::function<void()> done)
 {
     if (auto* e = ctx.edit(); e != nullptr && Video::fileOf (*e, clip).existsAsFile())
-        (new Job (ctx, Video::fileOf (*e, clip), { true, false, 0.0, false }, std::move (done), true))->launchThread();
+        (new Job (ctx, Video::fileOf (*e, clip), { true, false }, std::move (done), true))->launchThread();
 }
 
 } // namespace txs

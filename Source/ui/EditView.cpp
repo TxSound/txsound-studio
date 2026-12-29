@@ -1,5 +1,6 @@
 #include "engine/Reference.h"
 #include "EditView.h"
+#include "FormatCheck.h"
 #include "Notice.h"
 #include "TrackList.h"
 #include "InstrumentPanel.h"
@@ -3907,6 +3908,8 @@ juce::String EditView::placeMedia (const MediaPiece& p, te::AudioTrack* target, 
     te::AudioFile af (e->engine, dest);
     if (! af.isValid())                 return T ("No se puede leer ese archivo.");
 
+    const auto before = FormatCheck::clipsNow (*e);
+
     e->getUndoManager().beginNewTransaction ("Poner audio");
     const auto name = p.file.getFileNameWithoutExtension();
     auto* track = target != nullptr && Routing::isSourceTrack (*target) && ! TrackHelpers::isInstrumentTrack (*target) ? target
@@ -3930,6 +3933,7 @@ juce::String EditView::placeMedia (const MediaPiece& p, te::AudioTrack* target, 
     clip->setFadeIn (te::TimeDuration::fromSeconds (p.fadeIn));
     clip->setFadeOut (te::TimeDuration::fromSeconds (p.fadeOut));
     ctx.selection().selectOnly (clip.get());
+    FormatCheck::afterImport (ctx, before);
     return {};
 }
 
@@ -4125,6 +4129,8 @@ void EditView::importFiles (const juce::StringArray& files, te::AudioTrack* targ
     auto audioDir = e->editFileRetriever().getParentDirectory().getChildFile ("Audio");
     audioDir.createDirectory();
     e->getUndoManager().beginNewTransaction ("Importar audio");
+    const auto before = FormatCheck::clipsNow (*e);
+    const juce::ScopeGuard check { [&] { FormatCheck::afterImport (ctx, before); } };
 
     bool first = true;
     juce::Array<juce::File> ready;

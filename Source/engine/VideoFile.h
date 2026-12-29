@@ -23,8 +23,9 @@ using Progress = std::function<bool (double)>;
     empieza en el primer cuadro del video. Sin audio, lista vacia. */
 juce::Result extractAudio (const juce::File& video, const juce::File& folder, juce::Array<juce::File>& created, const Progress&);
 
-/** Copia solo imagen en DNxHR SQ (MOV): cuadros completos, a velocidad constante y con el TC de origen. */
-juce::Result convertToIntra (const juce::File& video, const juce::File& destination, const Progress&);
+/** Copia solo imagen en DNxHR SQ (MOV): cuadros completos, a velocidad constante y con el TC de origen. Con fpsNum y fpsDen,
+    a esos cuadros por segundo: dura lo mismo, repitiendo o saltando cuadros. */
+juce::Result convertToIntra (const juce::File& video, const juce::File& destination, const Progress&, int fpsNum = 0, int fpsDen = 1);
 
 /** Version y licencia de la biblioteca, para Acerca de. */
 juce::String libraryInfo();

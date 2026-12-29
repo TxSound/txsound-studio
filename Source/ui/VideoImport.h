@@ -14,6 +14,7 @@ public:
     {
         bool convert = false, audio = false;
         double start = 0;                       // instante de la linea de tiempo
+        int fpsNum = 0, fpsDen = 1;             // convertir a estos fps (0: a los suyos)
         bool sessionAtOrigin = false;           // al principio, y la sesion pasa a empezar en el TC del video
     };
 
@@ -33,7 +34,7 @@ private:
     Video::Info info;
     std::optional<double> origin, dropped;
     juce::Label name, details, positionLabel, convertHelp, warning;
-    juce::ToggleButton convert, audio;
+    juce::ToggleButton convert, audio, rate;
     juce::ComboBox position;
     juce::TextButton import, cancel;
 };
@@ -50,7 +51,7 @@ namespace VideoImport
     /** Trabajo largo, fuera del hilo de la interfaz: convierte y saca el audio en las carpetas de la sesion. */
     struct Prepared { juce::File video; juce::Array<juce::File> audio; Video::Info info; };     // info vacia: se mira al ponerlo
     juce::Result prepare (const juce::File& video, const juce::File& sessionFolder, bool convert, bool audio, Prepared&,
-                          const std::function<bool (double, const juce::String&)>& progress);
+                          const std::function<bool (double, const juce::String&)>& progress, int fpsNum = 0, int fpsDen = 1);
 
     /** Pone el video y su audio en la sesion, en un solo paso de deshacer. Con newSessionStart, la sesion pasa a empezar en
         ese TC (los clips que hubiera no se mueven del sitio). El audio va a la pista del audio de los videos anteriores, si

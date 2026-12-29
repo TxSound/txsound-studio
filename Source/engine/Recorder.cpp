@@ -12,7 +12,7 @@ using tx::T;
 namespace txs
 {
 
-static const juce::Identifier txRecMode ("txRecMode"), txPreRoll ("txPreRoll"), txLayered ("txLayered");
+static const juce::Identifier txRecMode ("txRecMode"), txPreRoll ("txPreRoll"), txPreRollOn ("txPreRollOn"), txPostRoll ("txPostRoll"), txPostRollOn ("txPostRollOn"), txLayered ("txLayered");
 static std::atomic<bool> muteWhileRecording { true };
 
 static constexpr double minPunch = 0.5, minLoop = 2.0;     // limites de Tracktion
@@ -25,6 +25,7 @@ Recorder::Recorder (te::Edit& e) : edit (e)
     muteWhileRecording = mode (edit) == Mode::replace;
     edit.getTransport().addListener (this);
     active().add (this);
+    te::txsRecordPreRoll = [] (te::Edit& ed) { return isPreRollOn (ed) ? preRoll (ed) : 0.0; };
     te::txsBeforeRecorded = beforeRecorded;
     te::txsBeforeMaxSeconds = PreRecord::seconds (edit.engine);
 }
@@ -48,8 +49,36 @@ void Recorder::setMode (te::Edit& e, Mode m)
 
 bool Recorder::shouldMuteWhileRecording()               { return muteWhileRecording; }
 bool Recorder::isPunchOn (const te::Edit& e)            { return e.recordingPunchInOut; }
-double Recorder::preRoll (const te::Edit& e)            { return e.state.getProperty (txPreRoll, 2.0); }
-void Recorder::setPreRoll (te::Edit& e, double s)       { e.state.setProperty (txPreRoll, juce::jlimit (0.0, 30.0, s), nullptr); }
+
+static double rollOf (const te::Edit& e, const juce::Identifier& id)
+{
+    const double s = e.state.getProperty (id, 2.0);
+    return s > 0.0 ? s : 2.0;
+}
+
+static void setRoll (te::Edit& e, const juce::Identifier& value, const juce::Identifier& on, double s)
+{
+    if (s > 0.0) e.state.setProperty (value, juce::jmin (30.0, s), nullptr);
+    e.state.setProperty (on, s > 0.0, nullptr);
+}
+
+double Recorder::preRoll (const te::Edit& e)            { return rollOf (e, txPreRoll); }
+double Recorder::postRoll (const te::Edit& e)           { return rollOf (e, txPostRoll); }
+void Recorder::setPreRoll (te::Edit& e, double s)       { setRoll (e, txPreRoll, txPreRollOn, s); }
+void Recorder::setPostRoll (te::Edit& e, double s)      { setRoll (e, txPostRoll, txPostRollOn, s); }
+void Recorder::setPreRollOn (te::Edit& e, bool on)      { e.state.setProperty (txPreRollOn, on, nullptr); }
+void Recorder::setPostRollOn (te::Edit& e, bool on)     { e.state.setProperty (txPostRollOn, on, nullptr); }
+bool Recorder::isPostRollOn (const te::Edit& e)         { return e.state.getProperty (txPostRollOn, false); }
+
+bool Recorder::isPreRollOn (const te::Edit& e)
+{
+    if (e.state.hasProperty (txPreRollOn))
+        return e.state[txPreRollOn];
+
+    // Sesion anterior a la 0.61: solo con el pinchazo, y 0 era «Sin»
+    return isPunchOn (e) && (double) e.state.getProperty (txPreRoll, 2.0) > 0.0;
+}
+
 bool Recorder::isLayered (const te::Clip& c)            { return (bool) c.state.getProperty (txLayered, false); }
 
 static double zoneLength (te::Edit& e)                  { return e.getTransport().getLoopRange().getLength().inSeconds(); }
@@ -117,7 +146,7 @@ juce::String Recorder::press()
         }
         else
         {
-            const double in = zone.getStart().inSeconds(), pre = preRoll (edit), cursor = tr.getPosition().inSeconds();
+            const double in = zone.getStart().inSeconds(), pre = isPreRollOn (edit) ? preRoll (edit) : 0.0, cursor = tr.getPosition().inSeconds();
 
             if (pre > 0.0 || cursor > in)
                 tr.setPosition (te::TimePosition::fromSeconds (juce::jmax (0.0, in - pre)));
@@ -145,9 +174,72 @@ juce::String Recorder::press()
     }
 
     if (isPunchOn (edit))
-        startTimer (100);
+    {
+        if (isPostRollOn (edit))
+            stopLater (tr.getLoopRange().getEnd().inSeconds() + postRoll (edit), tr.getLoopRange().getStart().inSeconds());
+        else
+            startTimer (100);
+    }
 
     return {};
+}
+
+bool Recorder::playRange (double start, double end)
+{
+    auto& tr = edit.getTransport();
+    const double pre = isPreRollOn (edit) ? preRoll (edit) : 0.0, post = isPostRollOn (edit) ? postRoll (edit) : 0.0;
+    const double cursor = tr.getPosition().inSeconds();
+
+    // Con el cursor llevado a otro sitio se quiere oir desde ahi
+    if (tr.isPlaying() || tr.looping || end <= start || pre + post <= 0.0 || cursor < start - pre - 0.001 || cursor > end + post + 0.001)
+        return false;
+
+    tr.setPosition (te::TimePosition::fromSeconds (juce::jmax (0.0, start - pre)));
+    tr.play (false);
+
+    if (tr.isPlaying())
+        stopLater (end + post, start);
+
+    return true;
+}
+
+void Recorder::stopLater (double at, double back)
+{
+    stopAt = at;
+    backTo = back;
+    lastSeen = now (edit.getTransport());
+    lastTime = juce::Time::getMillisecondCounter();
+    startTimer (15);
+}
+
+/** true mientras haya una parada pendiente. */
+bool Recorder::checkStop()
+{
+    if (! stopAt)
+        return false;
+
+    auto& tr = edit.getTransport();
+    const double at = now (tr);
+    const auto time = juce::Time::getMillisecondCounter();
+    const bool jumped = at > lastSeen + 0.5 + (time - lastTime) * 0.01;      // se ha llevado el cursor mas alla: ya no toca parar
+    lastSeen = at;
+    lastTime = time;
+
+    if (! tr.isPlaying() || tr.looping || (tr.isRecording() && ! isPunchOn (edit)) || (jumped && at > *stopAt))
+    {
+        stopAt.reset();
+        return false;
+    }
+
+    // Del pinchazo se sale antes: Tracktion necesita 0,8 s despues del out
+    if (at < *stopAt || (tr.isRecording() && at <= tr.getLoopRange().getEnd().inSeconds() + 1.0))
+        return true;
+
+    stopAt.reset();
+    stopTimer();
+    tr.stop (false, false);
+    tr.setPosition (te::TimePosition::fromSeconds (backTo));
+    return false;
 }
 
 bool Recorder::pressFor (te::Edit* e)
@@ -279,6 +371,7 @@ void Recorder::beforeRecorded (te::Edit& e, const juce::File& recorded, const ju
 
 void Recorder::timerCallback()
 {
+    const bool stopping = checkStop();
     auto& tr = edit.getTransport();
     bool waiting = false;
 
@@ -289,7 +382,7 @@ void Recorder::timerCallback()
 
     if (! tr.isRecording() || ! isPunchOn (edit))
     {
-        if (waiting)
+        if (waiting || stopping)
             return;
 
         stopTimer();
@@ -299,13 +392,14 @@ void Recorder::timerCallback()
     // Tracktion graba hasta 0,8 s despues del out (margen de latencia) y recorta el clip en el out
     if (now (tr) > tr.getLoopRange().getEnd().inSeconds() + 1.0)
     {
-        stopTimer();
+        if (! stopping) stopTimer();
         tr.stopRecording (false);
+        if (stopping) startTimer (15);          // al parar la grabacion se para el reloj
     }
 }
 
 //==============================================================================
-void Recorder::recordingAboutToStart (te::InputDeviceInstance& in, te::EditItemID)
+void Recorder::recordingAboutToStart (te::InputDeviceInstance& in, te::EditItemID target)
 {
     // Aqui y no en press(): asi vale tambien si la grabacion la arranca una controladora
     // En ciclo se superpone siempre: lo que hay que sustituir lo decide stackTakes
@@ -316,6 +410,9 @@ void Recorder::recordingAboutToStart (te::InputDeviceInstance& in, te::EditItemI
 
     if (auto pc = tr.getCurrentPlaybackContext())
         entry = pc->getUnloopedPosition().inSeconds() + edit.engine.getDeviceManager().getBlockLength().inSeconds();
+
+    if (te::txsRollingIn)
+        entry = in.getPunchInTime (target).inSeconds();         // con pre-roll se graba mas tarde
 
     if (auto t = Talkback::current())
         t->recordingStarts();       // el automatico se cierra ya, sin esperar a su reloj
@@ -355,7 +452,8 @@ void Recorder::recordingFinished (te::InputDeviceInstance&, te::EditItemID, cons
 
 void Recorder::recordingStopped (te::SyncPoint, bool)
 {
-    stopTimer();
+    if (! stopAt)
+        stopTimer();
 
     // Al parar, Tracktion avisa dos veces
     if (std::exchange (recorded, false) && onRecorded)

@@ -1,4 +1,5 @@
 #include "Dialogs.h"
+#include "FormatCheck.h"
 #include "Notice.h"
 #include "OfflinePanel.h"
 #include "engine/OfflineChain.h"
@@ -510,6 +511,14 @@ namespace
             beforeInfo.setFont (juce::FontOptions (12.0f));
             HelpCatalog::tag (before, "settings.before");
             for (juce::Component* k : { (juce::Component*) &beforeLabel, (juce::Component*) &before, (juce::Component*) &beforeInfo }) addAndMakeVisible (k);
+            formatLabel.setText (T ("Al importar audio con otro formato:"), juce::dontSendNotification);
+            format.addItem (T ("Preguntar"), 1);
+            format.addItem (T ("Convertir siempre una copia"), 2);
+            format.addItem (T ("Dejarlo como está"), 3);
+            format.setSelectedId ((int) FormatCheck::policy (c.studio.getEngine()) + 1, juce::dontSendNotification);
+            format.onChange = [this, &c] { FormatCheck::setPolicy (c.studio.getEngine(), (FormatCheck::Policy) (format.getSelectedId() - 1)); };
+            HelpCatalog::tag (format, "settings.importFormat");
+            for (juce::Component* k : { (juce::Component*) &formatLabel, (juce::Component*) &format }) addAndMakeVisible (k);
             retroInfo.setColour (juce::Label::textColourId, txui::dim);
             retroInfo.setFont (juce::FontOptions (12.0f));
             HelpCatalog::tag (retro, "edit.recover");
@@ -540,6 +549,10 @@ namespace
             before.setBounds (row.removeFromLeft (110));
             row.removeFromLeft (10);
             beforeInfo.setBounds (row);
+            r.removeFromBottom (4);
+            row = r.removeFromBottom (26);
+            formatLabel.setBounds (row.removeFromLeft (290));
+            format.setBounds (row.removeFromLeft (230));
             selector.setBounds (r);
         }
 
@@ -551,8 +564,8 @@ namespace
 
         juce::AudioDeviceSelectorComponent selector;
         InputLayoutPanel inputs;
-        juce::Label bufferTip, retroLabel, retroInfo, beforeLabel, beforeInfo;
-        juce::ComboBox retro, before;
+        juce::Label bufferTip, retroLabel, retroInfo, beforeLabel, beforeInfo, formatLabel;
+        juce::ComboBox retro, before, format;
         juce::TextButton aggregate;
     };
 

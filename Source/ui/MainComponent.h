@@ -10,6 +10,7 @@
 #include "HelpBar.h"
 #include "Dialogs.h"
 #include "FloatingWindow.h"
+#include "PlayKey.h"
 #include "PluginBrowser.h"
 #include "MediaBrowser.h"
 #include "TextPanel.h"
@@ -43,6 +44,9 @@ public:
 
     /** Al arrancar: si la ultima vez Studio se cerro mal, ofrece volver a la sesion que estaba abierta. */
     void offerLeftOpen();
+
+    /** Si la tarjeta elegida no se ha podido abrir: avisa y ofrece reintentar. «then», al acabar o si no hace falta. */
+    void checkCard (std::function<void()> then);
 
     /** Al salir: guarda la sesion. */
     void prepareToQuit();
@@ -112,6 +116,7 @@ private:
 
     bool mixerShown = false;
     bool mixerDetached = false;
+    std::unique_ptr<PlayKey> playKey;
     std::unique_ptr<FloatingWindow> mixerWindow;   // despues de mixerView: se destruye antes
     ChannelEditor channelEditor { ctx };
     std::unique_ptr<FloatingWindow> channelWindow;

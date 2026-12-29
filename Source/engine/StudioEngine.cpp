@@ -1,5 +1,6 @@
 #include "Reference.h"
 #include "StudioEngine.h"
+#include "SoundCard.h"
 #include "EngineTexts.h"
 #include "InputMonitor.h"
 #include "SessionGuard.h"
@@ -184,6 +185,7 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
         type->scanForDevices();
         dm.deviceManager.addAudioDeviceType (std::move (type));
         dm.initialise (te::DeviceManager::defaultNumChannelsToOpen, te::DeviceManager::defaultNumChannelsToOpen);
+        SoundCard::afterStart (*engine);
     }
 
     Recorder::setRetrospectiveMinutes (*engine, Recorder::retrospectiveMinutes (*engine));

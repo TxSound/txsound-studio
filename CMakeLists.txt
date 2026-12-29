@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.60.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.61.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -121,6 +121,8 @@ juce_add_binary_data(TxStudioData
 # Edicion y grabacion (S2c): sin interfaz, tambien en las pruebas del motor
 set(TXSTUDIO_S2C_SOURCES
     Source/engine/Autosave.cpp
+    Source/engine/SessionFormat.cpp
+    Source/engine/SoundCard.cpp
     Source/engine/MeterDetector.cpp
     Source/engine/VoiceLevel.cpp
     Source/engine/ClickRepair.cpp
@@ -215,6 +217,8 @@ set(TXSTUDIO_APP_SOURCES
     Source/ui/LevelMeter.cpp
     Source/ui/MeterStyle.cpp
     Source/ui/PluginWindow.cpp
+    Source/ui/PlayKey.cpp
+    Source/ui/FormatCheck.cpp
     Source/ui/PluginPicker.cpp
     Source/ui/PluginCatalog.cpp
     Source/ui/PluginShots.cpp
@@ -357,7 +361,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     # Interfaz completa con raton simulado dentro del programa (ventana fuera de la pantalla)
     juce_add_console_app(TxStudioUiTests PRODUCT_NAME "TxStudioUiTests")
     txs_recurso_al_dia(TxStudioUiTests)
-    target_sources(TxStudioUiTests PRIVATE Tests/UiTests.cpp Tests/GuiaTests.cpp Tests/InstrumentosTests.cpp Tests/RatonReal.cpp Tests/PistasTests.cpp Tests/ConexionTests.cpp Tests/MaterialTests.cpp Tests/PluginsTests.cpp Tests/OfflineTests.cpp Tests/MediosTests.cpp Tests/TextosTests.cpp Tests/CambioTests.cpp Tests/MemoriaTests.cpp Tests/ManualTests.cpp Tests/NivelesTests.cpp Tests/ReferenciasTests.cpp Tests/EdicionTests.cpp ${TXSTUDIO_APP_SOURCES})
+    target_sources(TxStudioUiTests PRIVATE Tests/UiTests.cpp Tests/GuiaTests.cpp Tests/InstrumentosTests.cpp Tests/RatonReal.cpp Tests/PistasTests.cpp Tests/ConexionTests.cpp Tests/MaterialTests.cpp Tests/PluginsTests.cpp Tests/OfflineTests.cpp Tests/MediosTests.cpp Tests/TextosTests.cpp Tests/CambioTests.cpp Tests/TeclasTests.cpp Tests/MemoriaTests.cpp Tests/ManualTests.cpp Tests/NivelesTests.cpp Tests/ReferenciasTests.cpp Tests/EdicionTests.cpp ${TXSTUDIO_APP_SOURCES})
     target_include_directories(TxStudioUiTests PRIVATE Source common/Source)
     target_compile_definitions(TxStudioUiTests PRIVATE ${_txdefs} JUCE_ASIO=0)
     if(MSVC)    # simbolos: si se cierra de golpe, la pila dice donde
@@ -374,7 +378,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     target_link_libraries(TxStudioUiTests PRIVATE txs_libaaf)
     add_test(NAME TxStudioUiTests COMMAND TxStudioUiTests)
     add_test(NAME TxStudioGuideTests COMMAND TxStudioUiTests guia)
-    foreach(suite pistas conexion material plugins offline medios textos cambio memoria manual niveles referencias vigilante)
+    foreach(suite pistas conexion material plugins offline medios textos cambio teclas memoria manual niveles referencias vigilante)
         add_test(NAME TxStudioUi_${suite} COMMAND TxStudioUiTests ${suite})
         set_tests_properties(TxStudioUi_${suite} PROPERTIES RUN_SERIAL TRUE)
     endforeach()
