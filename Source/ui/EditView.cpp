@@ -1,6 +1,8 @@
 #include "engine/Reference.h"
 #include "EditView.h"
 #include "TrackActions.h"
+#include "SilencePanel.h"
+#include "engine/PieceCopy.h"
 #include "FormatCheck.h"
 #include "Notice.h"
 #include "TrackList.h"
@@ -1497,6 +1499,23 @@ public:
     }
 
     /** De-click o De-mouth click abiertos: los clics. Sin relleno, los que se dejan. */
+    /** «Detectar silencio» abierto: lo que se separaria o se quitaria, sombreado. */
+    void drawSilences (juce::Graphics& g, te::AudioClipBase& clip, juce::Rectangle<float> area)
+    {
+        auto* p = SilencePanel::active();
+        if (p == nullptr) return;
+        for (auto& s : p->silencesOf (clip))
+        {
+            const float x1 = juce::jmax (area.getX(), owner.timeToX (ClipGain::toEdit (clip, s.start))), x2 = juce::jmin (area.getRight(), owner.timeToX (ClipGain::toEdit (clip, s.end)));
+            if (x2 <= x1) continue;
+            g.setColour (juce::Colours::black.withAlpha (0.6f));
+            g.fillRect (x1, area.getY(), x2 - x1, area.getHeight());
+            g.setColour (txui::hot);
+            g.fillRect (x1, area.getY(), 1.0f, area.getHeight());
+            g.fillRect (x2 - 1.0f, area.getY(), 1.0f, area.getHeight());
+        }
+    }
+
     void drawClicks (juce::Graphics& g, te::AudioClipBase& clip, juce::Rectangle<float> area)
     {
         auto p = ClipRepairPanel::active();
@@ -1590,6 +1609,7 @@ public:
     {
         drawBreaths (g, clip, area);
         drawClicks (g, clip, area);
+        drawSilences (g, clip, area);
 
         if (mode == Mode::mark && marked.clip == &clip && ! owner.gainTool.on)
         {
@@ -2503,6 +2523,7 @@ public:
         menu.addSeparator();
         menu.addItem (T ("Normalizar clip…"), [this] { owner.normaliseSelection(); });
         menu.addItem (T ("Nivelar voz…"), [this] { owner.levelVoice(); });
+        menu.addItem (T ("Detectar silencio…"), [this] { owner.detectSilence(); });
 
         juce::PopupMenu repairMenu;
         repairMenu.addItem (T ("De-click… (chasquidos, cortes)"), [this] { owner.repairClicks (ClipRepair::Kind::click); });
@@ -3094,6 +3115,132 @@ void EditView::timerCallback()
     }
 }
 
+te::AudioClipBase* EditView::clipUnder (juce::Point<int> p) const   { return lanes->getLocalBounds().contains (p) ? lanes->hitTestClip (p).clip : nullptr; }
+
+void EditView::wheelGain (te::AudioClipBase& clip, float delta, bool fine)
+{
+    gainWheel += delta;
+    if (std::abs (gainWheel) < 0.12f) return;           // una rueda de precision manda muchos avisos pequenos
+    const float step = (std::exchange (gainWheel, 0.0f) > 0.0f ? 1.0f : -1.0f) * (fine ? 0.1f : 0.5f);
+
+    // Si es uno de los elegidos, a todos
+    juce::Array<te::AudioClipBase*> clips { &clip };
+    if (ctx.selection().isSelected (&clip))
+        for (auto* c : ctx.selection().getItemsOfType<te::AudioClipBase>()) clips.addIfNotAlreadyThere (c);
+
+    juce::Array<te::EditItemID> ids;
+    for (auto* c : clips) ids.add (c->itemID);
+    const auto now = juce::Time::getMillisecondCounter();
+    if (now - gainWheelTime > 1000 || ids != gainWheelClips) clip.edit.getUndoManager().beginNewTransaction (T ("Ganancia de clip"));
+    gainWheelTime = now;
+    gainWheelClips = ids;
+
+    for (auto* c : clips) c->setGainDB (juce::jlimit (-60.0f, 24.0f, std::round ((c->getGainDB() + step) * 10.0f) / 10.0f));
+    const float db = clip.getGainDB();
+    showNotice (T ("Ganancia del clip: ") + (db > 0.04f ? "+" : "") + juce::String (db, 1).replaceCharacter ('.', ',') + " dB" + (clips.size() > 1 ? T ("  ·  a los ") + juce::String (clips.size()) + T (" elegidos") : juce::String()));
+    info.refresh();
+    lanes->repaint();
+}
+
+void EditView::detectSilence()
+{
+    const auto clips = clipsInSelection();
+    if (clips.isEmpty()) return showNotice (T ("Selecciona uno o varios clips"));
+    if (auto* p = ClipRepairPanel::active()) p->finish (false);
+    if (auto* p = VoiceLevelPanel::active()) p->finish (false);
+    const auto r = selectionBounds();
+    SilencePanel::show (ctx, clips, r.start, r.end, [view = juce::Component::SafePointer<EditView> (this)] { if (view != nullptr) view->lanes->repaint(); });
+}
+
+//==============================================================================
+//  Piezas: el tramo de un marcador de ciclo con todo lo suyo
+//==============================================================================
+te::MarkerClip* EditView::pieceAtCursor()
+{
+    auto* e = ctx.edit();
+    if (e == nullptr) return nullptr;
+    const double t = e->getTransport().getPosition().inSeconds();
+    te::MarkerClip* best = nullptr;
+    for (auto* m : Markers::getAll (*e))           // el mas corto de los que lo cubren
+        if (Markers::isCycle (*m) && t >= Markers::timeOf (*m) - 0.001 && t < Markers::endOf (*m)
+             && (best == nullptr || Markers::endOf (*m) - Markers::timeOf (*m) < Markers::endOf (*best) - Markers::timeOf (*best))) best = m;
+    if (best == nullptr) showNotice (T ("Pon antes el cursor dentro de un marcador de ciclo"));
+    return best;
+}
+
+void EditView::putPiece (te::MarkerClip& mk, double to, const juce::String& undoName)
+{
+    auto* e = ctx.edit();
+    if (e == nullptr) return;
+    juce::StringArray names;
+    for (auto* m : Markers::getAll (*e)) names.add (m->getName());
+    auto name = mk.getName() + T (" (copia)");
+    for (int i = 2; names.contains (name); ++i) name = mk.getName() + T (" (copia ") + juce::String (i) + ")";
+
+    e->getUndoManager().beginNewTransaction (undoName);
+    juce::MouseCursor::showWaitCursor();
+    const double length = Markers::endOf (mk) - Markers::timeOf (mk);
+    const auto r = PieceCopy::copyTo (*e, Markers::timeOf (mk), Markers::endOf (mk), to, name);
+    juce::MouseCursor::hideWaitCursor();
+    if (r.failed()) return showNotice (r.getErrorMessage());
+    if (! e->getTransport().isPlaying())
+    {
+        e->getTransport().setPosition (te::TimePosition::fromSeconds (to));
+        revealCursor();
+    }
+    showNotice (T ("Copiada en ") + SessionTc::format (*e, to) + " - " + SessionTc::format (*e, to + length));
+    ruler->repaint();
+    lanes->repaint();
+}
+
+void EditView::copyPiece (te::MarkerClip* m)
+{
+    if (m == nullptr) m = pieceAtCursor();
+    if (m == nullptr) return;
+    copiedPiece = m->itemID;
+    showNotice (T ("Pieza copiada: ") + m->getName() + T (". Pon el cursor donde la quieras y elige «Pegar la pieza en el cursor»"));
+}
+
+void EditView::pastePiece()
+{
+    auto* e = ctx.edit();
+    if (e == nullptr) return;
+    te::MarkerClip* m = nullptr;
+    for (auto* x : Markers::getAll (*e)) if (x->itemID == copiedPiece) m = x;
+    if (m == nullptr) return showNotice (T ("No hay ninguna pieza copiada"));
+
+    const double to = Grid::snap (*e, e->getTransport().getPosition().inSeconds());
+    if (! PieceCopy::isUsed (*e, to, to + Markers::endOf (*m) - Markers::timeOf (*m))) return putPiece (*m, to, T ("Pegar pieza"));
+
+    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, T ("Pegar pieza"), T ("En ese sitio ya hay algo, en alguna pista. La pieza lo sustituye."), T ("Pegar"), T ("Cancelar"), this,
+        juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<EditView> (this), k = Markers::Ptr (m), to, e] (int ok)
+        {
+            if (ok == 1 && safe != nullptr && safe->ctx.edit() == e) safe->putPiece (*k, to, T ("Pegar pieza"));
+        }));
+}
+
+void EditView::duplicatePiece (te::MarkerClip* m)
+{
+    if (m == nullptr) m = pieceAtCursor();
+    if (m == nullptr) return;
+    auto& e = m->edit;
+    const double length = Markers::endOf (*m) - Markers::timeOf (*m);
+
+    // El primer sitio libre de audio, video, textos y otras piezas, en un segundo justo del TC
+    double to = Markers::endOf (*m);
+    for (int i = 0; i < 100000; ++i)
+    {
+        const double whole = Grid::nearest (e, to, Grid::Unit::seconds);
+        to = whole < to - 0.001 ? Grid::step (e, whole, Grid::Unit::seconds, 1) : whole;
+        bool taken = PieceCopy::isUsed (e, to, to + length);
+        for (auto* x : Markers::getAll (e)) taken = taken || (Markers::isCycle (*x) && Markers::endOf (*x) > to + 0.001 && Markers::timeOf (*x) < to + length - 0.001);
+        if (! taken) break;
+        to += 1.0;
+    }
+    putPiece (*m, to, T ("Duplicar pieza"));
+}
+
+//==============================================================================
 void EditView::mouseWheelMove (const juce::MouseEvent& m, const juce::MouseWheelDetails& w)
 {
     if (m.mods.isCommandDown() && m.mods.isAltDown())
@@ -3104,6 +3251,14 @@ void EditView::mouseWheelMove (const juce::MouseEvent& m, const juce::MouseWheel
         if (std::abs (waveWheel) >= 0.12f)
             stepWaveZoom (std::exchange (waveWheel, 0.0f) > 0.0f ? 1 : -1);
 
+        return;
+    }
+
+    // Alt + rueda sobre un clip: su ganancia. Con Mayus, fina
+    if (m.mods.isAltDown() && ! m.mods.isCommandDown())
+    {
+        if (auto* c = clipUnder (m.getEventRelativeTo (lanes.get()).getPosition()))
+            wheelGain (*c, std::abs (w.deltaY) >= std::abs (w.deltaX) ? w.deltaY : w.deltaX, m.mods.isShiftDown());
         return;
     }
 
@@ -3550,7 +3705,7 @@ bool EditView::copySelection()
     return false;
 }
 
-void EditView::duplicateSelection (int times)
+void EditView::duplicateSelection (int times, Repeats::Spacing spacing)
 {
     auto e = ctx.edit();
 
@@ -3566,6 +3721,10 @@ void EditView::duplicateSelection (int times)
     const bool isRange = hasTimeSelection();
     const auto b = selectionBounds();
     const double length = b.end - b.start;
+    const auto at = Repeats::starts (*e, b.start, length, times, spacing);
+    if (at.empty())
+        return showNotice (T ("Con esa separación las copias no avanzan"));
+
     const Clipboard::Keeper keeper;             // lo que el usuario tuviera copiado se queda como estaba
 
     if (! Clipboard::copy (*e, clips, pictures, isRange ? std::optional<Clipboard::Span> ({ b.start, b.end }) : std::nullopt))
@@ -3579,7 +3738,7 @@ void EditView::duplicateSelection (int times)
     {
         Clipboard::Pasted one;
 
-        if (const auto r = Clipboard::paste (*e, own, b.start + length * i, one); r.failed())
+        if (const auto r = Clipboard::paste (*e, own, at[(size_t) i - 1], one); r.failed())
         {
             showNotice (r.getErrorMessage());
             break;
@@ -3618,19 +3777,31 @@ void EditView::askDuplicate()
     if (allInSelection().isEmpty() && videoInSelection().isEmpty())
         return showNotice (T ("Selecciona antes un tramo o uno o varios clips"));
 
-    static int last = 4;
-    auto* w = new juce::AlertWindow (T ("Duplicar varias veces"), T ("Las copias van una detrás de otra, en las mismas pistas. Sustituyen a lo que haya en ese sitio."),
+    static int last = 4, unit = 0, from = 0;
+    static juce::String gap ("0");
+    auto* w = new juce::AlertWindow (T ("Duplicar varias veces"), T ("Las copias van en las mismas pistas y sustituyen a lo que haya en ese sitio. Si empiezan antes de que acabe la anterior, la cortan."),
                                      juce::MessageBoxIconType::NoIcon);
     w->addTextEditor ("times", juce::String (last), T ("Cuántas copias"));
     w->getTextEditor ("times")->setInputRestrictions (3, "0123456789");
     w->getTextEditor ("times")->selectAll();
+    w->addTextEditor ("gap", gap, T ("Separación entre copias (0: seguidas)"));
+    w->getTextEditor ("gap")->setInputRestrictions (9, "0123456789,.");
+    w->addComboBox ("unit", { T ("Segundos"), T ("Cuadros"), T ("Compases") });
+    w->getComboBoxComponent ("unit")->setSelectedItemIndex (unit, juce::dontSendNotification);
+    w->addComboBox ("from", { T ("Del final de una al principio de la siguiente"), T ("De principio a principio") });
+    w->getComboBoxComponent ("from")->setSelectedItemIndex (from, juce::dontSendNotification);
     w->addButton (T ("Duplicar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton (T ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
     w->setLookAndFeel (&ctx.lnf);
     w->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<EditView> (this), w] (int result)
     {
         if (const int n = w->getTextEditorContents ("times").getIntValue(); result == 1 && safe != nullptr && n > 0)
-            safe->duplicateSelection (last = juce::jmin (n, 200));
+        {
+            gap = w->getTextEditorContents ("gap");
+            unit = w->getComboBoxComponent ("unit")->getSelectedItemIndex();
+            from = w->getComboBoxComponent ("from")->getSelectedItemIndex();
+            safe->duplicateSelection (last = juce::jmin (n, 200), { gap.replaceCharacter (',', '.').getDoubleValue(), (Repeats::Unit) unit, (Repeats::From) from });
+        }
     }), true);
 }
 
@@ -4864,6 +5035,10 @@ void EditView::showMarkerMenu (te::MarkerClip& mk)
             lanes->repaint();
         });
         menu.addItem (T ("Exportar…"), [this, m = P (&mk)] { Dialogs::showExportCycle (ctx, *m); });
+        menu.addSeparator();
+        menu.addItem (T ("Copiar la pieza completa"), [this, m = P (&mk)] { copyPiece (m.get()); });
+        menu.addItem (T ("Duplicar la pieza más adelante"), [this, m = P (&mk)] { duplicatePiece (m.get()); });
+        menu.addItem (T ("Pegar la pieza en el cursor"), copiedPiece.isValid(), false, [this] { pastePiece(); });
     }
 
     menu.addSeparator();

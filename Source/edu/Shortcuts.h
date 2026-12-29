@@ -79,8 +79,9 @@ namespace Cmd
         togglePreRoll, togglePostRoll,
         identifyAudio, mountVersions,
         duplicateTrack, duplicateTrackEmpty, convertTrack,
+        detectSilence, copyPiece, pastePiece, duplicatePiece,
 
-        lastCommand = convertTrack                    // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        lastCommand = duplicatePiece                  // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

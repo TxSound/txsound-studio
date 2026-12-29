@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 29 dic 2026 · Versión en curso: **0.63.0** (rama `f3-mezcla-y-pistas`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 29 dic 2026 · Versión en curso: **0.64.0** (rama `f4-edicion`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -46,6 +46,11 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - Al acabar, un resumen dice qué ha entrado, qué hay que revisar y qué no va en la línea de tiempo (documentos, archivos dañados y otros). Queda entero en «Resumen de la importación.txt».
   - Si no viene ningún AAF, los audios se reparten como antes, por su carpeta y su timecode.
   - Probar con zips de trabajo reales: que cada vídeo quede con su AAF y que el resumen cuadre con lo que traía el zip.
+- **0.64.0, edición** (rama `f4-edicion`). Encargo del 29/12, bloque 3.
+  - **Ganancia del clip con la rueda:** Alt + rueda sobre el clip, de 0,5 en 0,5 dB; Alt + Mayús + rueda, de 0,1. Si el clip es uno de los elegidos, a todos. Girar seguido es un solo deshacer. No choca con el desplazamiento (rueda y Mayús + rueda) ni con el zoom (Ctrl y Ctrl + Alt).
+  - **Detectar silencio…** (menú Edición o clic derecho en el clip): umbral, duración mínima y margen antes y después, con los silencios sombreados en el clip. Separar o borrar. Los clips en bucle o al revés no se tocan.
+  - **Duplicar varias veces** ya existía; ahora también pide la separación, en segundos, cuadros o compases (enteros), de final a principio o de principio a principio.
+  - **Copiar una pieza completa:** clic derecho en un marcador de ciclo, o menú Edición con el cursor dentro. «Duplicar más adelante» la pone en el primer sitio libre; «Pegar en el cursor» avisa si allí ya hay algo. Lleva todas las pistas, automatización, textos, vídeo y su marcador.
 - **0.63.0, mezcla y pistas** (rama `f3-mezcla-y-pistas`). Encargo del 29/12, bloque 2.
   - **Inserts con ranuras fijas:** se llena cualquiera y se dejan huecos; al quitar uno, los demás no se mueven. En Mezcla, arrastrar un plugin lo cambia de ranura o de pista; con Alt, lo copia. Lleva sus ajustes, su automatización y su llave; si en la pista nueva la llave formaría un bucle, se quita y se dice. En una ranura ocupada de la misma pista se cambian el sitio; en otra pista, empuja a los de abajo. Los del Control Room no se arrastran.
   - **Selección enlazada:** elegir una pista en Edición la marca en Mezcla y la trae a la vista, y al revés (clic en el fondo del canal o en su nombre). Una pista oculta en Edición no se puede elegir desde Mezcla.

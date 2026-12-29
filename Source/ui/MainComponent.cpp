@@ -1064,7 +1064,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows, Cmd::guide, Cmd::channelEditor,
                   Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::newFromFolder, Cmd::saveTemplate, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect, Cmd::offlineProcess, Cmd::pluginBrowser, Cmd::mediaBrowser, Cmd::textTrack, Cmd::textWindow, Cmd::addReferenceTrack,
                   Cmd::togglePreRoll, Cmd::togglePostRoll, Cmd::identifyAudio, Cmd::mountVersions,
-                  Cmd::duplicateTrack, Cmd::duplicateTrackEmpty, Cmd::convertTrack });
+                  Cmd::duplicateTrack, Cmd::duplicateTrackEmpty, Cmd::convertTrack,
+                  Cmd::detectSilence, Cmd::copyPiece, Cmd::pastePiece, Cmd::duplicatePiece });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -1104,6 +1105,10 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::closePluginWindows: set (T ("Cerrar las ventanas de plugins"), "Ventana"); break;
         case Cmd::importToNewTracks: set (T ("Importar audio en pistas nuevas…"), "Archivo"); break;
         case Cmd::trackList:       set (T ("Lista de pistas (ver y ocultar)…"), "Pista"); break;
+        case Cmd::detectSilence:   set (T ("Detectar silencio…"), "Edición"); break;
+        case Cmd::copyPiece:       set (T ("Copiar la pieza del cursor (marcador de ciclo)"), "Edición"); break;
+        case Cmd::pastePiece:      set (T ("Pegar la pieza en el cursor"), "Edición"); break;
+        case Cmd::duplicatePiece:  set (T ("Duplicar la pieza del cursor más adelante"), "Edición"); break;
         case Cmd::duplicateTrack:  set (T ("Duplicar las pistas elegidas"), "Pista"); break;
         case Cmd::duplicateTrackEmpty: set (T ("Duplicar las pistas elegidas, sin clips"), "Pista"); break;
         case Cmd::convertTrack:    set (T ("Convertir de mono a estéreo, o al revés"), "Pista"); break;
@@ -1438,6 +1443,10 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::toggleGainLine:   editView.toggleGainLine(); break;
         case Cmd::deleteTrack:      editView.deleteSelectedTrack(); break;
         case Cmd::trackList:        showMixer (false); editView.showTrackList(); break;
+        case Cmd::detectSilence:        editView.detectSilence(); break;
+        case Cmd::copyPiece:            editView.copyPiece(); break;
+        case Cmd::pastePiece:           editView.pastePiece(); break;
+        case Cmd::duplicatePiece:       editView.duplicatePiece(); break;
         case Cmd::duplicateTrack:       TrackActions::duplicate (ctx, editView.getSelectedTracks(), true); break;
         case Cmd::duplicateTrackEmpty:  TrackActions::duplicate (ctx, editView.getSelectedTracks(), false); break;
         case Cmd::convertTrack:         if (auto* t = editView.getSelectedTrack()) TrackActions::convert (ctx, editView.getSelectedTracks(), ! TrackHelpers::isStereo (*t)); break;
@@ -1554,6 +1563,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             add (Cmd::copy); add (Cmd::cut); add (Cmd::paste); add (Cmd::duplicate); add (Cmd::duplicateTimes); add (Cmd::deleteSelection);
             m.addSeparator();
+            add (Cmd::copyPiece); add (Cmd::pastePiece); add (Cmd::duplicatePiece);
+            m.addSeparator();
             add (Cmd::spotClip); add (Cmd::clipToCursor); add (Cmd::clipEndToCursor); add (Cmd::clipToStart); add (Cmd::clipToEnd);
             m.addSeparator();
             add (Cmd::clipStart); add (Cmd::clipEnd); add (Cmd::prevEdge); add (Cmd::nextEdge);
@@ -1562,7 +1573,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             add (Cmd::offlineProcess);
             m.addSeparator();
-            add (Cmd::split); add (Cmd::trimStart); add (Cmd::trimEnd); add (Cmd::fadeIn); add (Cmd::fadeOut); add (Cmd::normalize); add (Cmd::levelVoice);
+            add (Cmd::split); add (Cmd::trimStart); add (Cmd::trimEnd); add (Cmd::fadeIn); add (Cmd::fadeOut); add (Cmd::normalize); add (Cmd::levelVoice); add (Cmd::detectSilence);
             add (Cmd::declick); add (Cmd::demouth); add (Cmd::unrepair);
             m.addSeparator();
             add (Cmd::invertPolarity);

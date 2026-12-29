@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppContext.h"
+#include "engine/Repeats.h"
 #include "engine/ClipRepair.h"
 #include "EditToolbar.h"
 #include "AutoLanes.h"
@@ -75,7 +76,7 @@ public:
 
     /** Copias de lo elegido, una detras de otra, en sus mismas pistas. Con un tramo, cada copia ocupa el tramo entero. Queda elegida
         la ultima. No usa el portapapeles. */
-    void duplicateSelection (int times);
+    void duplicateSelection (int times, Repeats::Spacing = {});
     void askDuplicate();                        // pregunta cuantas
 
     /** Quita lo que hay del inicio del clip al cursor (start) o del cursor al final. Los elegidos o el de debajo del cursor. */
@@ -135,6 +136,10 @@ public:
 
     bool isGainLineOn() const                   { return gainTool.on; }
     void toggleGainLine();
+    void detectSilence();
+    void copyPiece (te::MarkerClip* = nullptr);         // sin marcador: el de ciclo en el que esta el cursor
+    void pastePiece();                                  // en el cursor
+    void duplicatePiece (te::MarkerClip* = nullptr);    // en el primer sitio libre que haya detras
 
     /** Colocar los clips seleccionados en un TC (inicio o final), como el modo Spot de Pro Tools. */
     void spotSelection();
@@ -306,7 +311,14 @@ private:
     juce::Array<te::EditItemID> selectedTracks; // todas, tambien la principal
 
     double viewStart = 0.0, pixelsPerSecond = 40.0;
-    float waveWheel = 0.0f;
+    float waveWheel = 0.0f, gainWheel = 0.0f;
+    juce::uint32 gainWheelTime = 0;                     // girar seguido es un solo deshacer
+    juce::Array<te::EditItemID> gainWheelClips;
+    te::EditItemID copiedPiece;
+    te::MarkerClip* pieceAtCursor();
+    te::AudioClipBase* clipUnder (juce::Point<int> inLanes) const;
+    void putPiece (te::MarkerClip&, double to, const juce::String& undoName);
+    void wheelGain (te::AudioClipBase&, float delta, bool fine);
     int scrollY = 0, crossfadeTick = 0, laneTick = 0;
     ScrollMode scrollMode = ScrollMode::page;
     double lastCursor = -1.0, lastCursorStamp = 0.0;

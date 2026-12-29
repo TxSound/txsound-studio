@@ -1,6 +1,9 @@
 // «TxStudioUiTests pistas [carpeta]» (0.44): pista de instrumento, guardar como, duplicar, quitar plugins, tramos de video y
 // desplazar la vista al arrastrar. Con la ventana completa y una tarjeta de sonido simulada, sin MIDI ni audio de verdad.
 #include "Tarjeta.h"
+#include "ui/SilencePanel.h"
+#include "engine/Texts.h"
+#include "engine/Markers.h"
 #include "engine/Basics.h"
 #include "engine/ClipOps.h"
 #include "engine/Clipboard.h"
@@ -457,6 +460,95 @@ int pruebasPistas (const juce::File& capturas)
                 vista->scrollToTrack (*ts[0]);
                 commands.invokeDirectly (Cmd::toggleMixer, false);
                 esperar (400);
+            }
+
+            // Ganancia con la rueda, detectar silencio y copiar una pieza (0.64)
+            {
+                auto rueda = [&] (float x, float y, float delta, int teclas)
+                {
+                    juce::ModifierKeys::currentModifiers = teclas;
+                    juce::MouseWheelDetails w { 0.0f, delta, false, false, false };
+                    main.getPeer()->handleMouseWheel (juce::MouseInputSource::InputSourceType::mouse, { x, y }, juce::Time::currentTimeMillis(), w);
+                    juce::ModifierKeys::currentModifiers = 0;
+                    esperar (60);
+                };
+                auto cabecera = dentro<juce::Label> (*vista, [] (juce::Label& l) { return l.getText() == "P1"; });
+                const float fila = cabecera != nullptr ? (float) main.getLocalPoint (cabecera, juce::Point<int> (0, 12)).y : 0.0f;
+                studio.getSelectionManager().deselectAll();
+                auto* k = dynamic_cast<te::AudioClipBase*> (&*c);
+                const float g0 = k->getGainDB();
+                rueda (px (2.0), fila, 0.25f, juce::ModifierKeys::altModifier);
+                rueda (px (2.0), fila, 0.25f, juce::ModifierKeys::altModifier);
+                ver (std::abs (k->getGainDB() - g0 - 1.0f) < 0.01f, "rueda: Alt sube 0,5 dB cada paso", juce::String (k->getGainDB(), 2));
+                rueda (px (2.0), fila, -0.25f, juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier);
+                ver (std::abs (k->getGainDB() - g0 - 0.9f) < 0.01f, "rueda: con Mayus, 0,1", juce::String (k->getGainDB(), 2));
+                um.undo();
+                ver (std::abs (k->getGainDB() - g0) < 0.01f, "rueda: girar seguido es un solo deshacer", juce::String (k->getGainDB(), 2));
+                const auto otro = dynamic_cast<te::AudioClipBase*> (ts[1]->getClips()[0]);
+                const float g1 = otro->getGainDB();
+                studio.getSelectionManager().selectOnly (k);
+                studio.getSelectionManager().addToSelection (otro);
+                esperar (1100);
+                rueda (px (2.0), fila, -0.25f, juce::ModifierKeys::altModifier);
+                ver (std::abs (k->getGainDB() - g0 + 0.5f) < 0.01f && std::abs (otro->getGainDB() - g1 + 0.5f) < 0.01f, "rueda: a todos los elegidos");
+                um.undo();
+
+                auto* tv = TrackHelpers::addAudioTrack (e, false, "Silencios");
+                const auto fs = escribir (studio.getSessionFile().getParentDirectory().getChildFile ("Audio/silencios.wav"), 6.0,
+                                          [] (double t) { return ((t >= 1 && t < 2) || (t >= 4 && t < 5) ? 0.3f : 0.0f) * (float) std::sin (t * 2764.6); });
+                auto cs = tv->insertWaveClip ("silencios", fs, { { seg (0), seg (6) }, {} }, false);
+                esperar (300);
+                vista->selectTrack (tv);
+                vista->scrollToTrack (*tv);
+                studio.getSelectionManager().selectOnly (cs.get());
+                commands.invokeDirectly (Cmd::detectSilence, false);
+                auto* ps = SilencePanel::active();
+                for (int i = 0; i < 100 && ps != nullptr && ! ps->isReady(); ++i) esperar (50);
+                ver (ps != nullptr && ps->isReady() && ps->silencesOf (*cs).size() == 3, "silencio: la ventana los encuentra");
+                if (ps != nullptr)
+                {
+                    foto (*ps, "76-silencio.png");
+                    foto (main, "77-silencio-clip.png");
+                    ps->finish (true, true);
+                }
+                ver (tv->getClips().size() == 2, "silencio: borrados", juce::String (tv->getClips().size()));
+                um.undo();
+                ver (tv->getClips().size() == 1, "silencio: y deshacer lo devuelve");
+
+                // La pieza de 0 a 6, con su automatizacion y un texto
+                tv->getVolumePlugin()->volParam->getCurve().addPoint (seg (1.0), 0.3f, 0.0f);
+                tv->getVolumePlugin()->volParam->getCurve().addPoint (seg (3.0), 0.6f, 0.0f);
+                Texts::add (e, 0.5, 2.0, "Hola", {});
+                auto* pieza = Markers::addCycle (e, 0.0, 6.0, "Pieza");
+                const int clips = [&] { int n = 0; for (auto* q : te::getAudioTracks (e)) n += q->getClips().size(); return n; }();
+                const auto textos = Texts::items (e).size();
+                e.getTransport().setPosition (seg (3.0));
+                commands.invokeDirectly (Cmd::duplicatePiece, false);
+                const auto ciclos = Markers::getCycles (e);
+                auto* copia = ciclos.getLast();
+                const double donde = Markers::timeOf (*copia);
+                ver (ciclos.size() == 2 && copia->getName() == juce::String::fromUTF8 ("Pieza (copia)") && donde >= 6.0 && std::abs (Markers::endOf (*copia) - donde - 6.0) < 0.001, "pieza: duplicada en un sitio libre, con su marcador", juce::String (donde, 2));
+                int ahora = 0;
+                for (auto* q : te::getAudioTracks (e)) ahora += q->getClips().size();
+                ver (ahora > clips && Texts::items (e).size() == textos + 1 && tv->getVolumePlugin()->volParam->getCurve().getNumPoints() > 2, "pieza: con sus clips, su texto y su automatizacion", juce::String (ahora - clips) + " " + juce::String ((int) Texts::items (e).size() - (int) textos) + " " + juce::String (tv->getVolumePlugin()->volParam->getCurve().getNumPoints()));
+                um.undo();
+                ver (Markers::getCycles (e).size() == 1 && Texts::items (e).size() == textos, "pieza: un solo deshacer");
+                e.getTransport().setPosition (seg (3.0));
+                commands.invokeDirectly (Cmd::copyPiece, false);
+                e.getTransport().setPosition (seg (20.0));
+                commands.invokeDirectly (Cmd::pastePiece, false);
+                ver (Markers::getCycles (e).size() == 2 && std::abs (Markers::timeOf (*Markers::getCycles (e).getLast()) - 20.0) < 0.05, "pieza: copiar y pegar en el cursor");
+                um.undo();
+                for (auto& i : Texts::items (e)) Texts::remove (e, i);
+                Markers::remove (*pieza);
+                e.deleteTrack (tv);
+                esperar (300);
+                vista->selectTrack (ts[0]);
+                vista->scrollToTrack (*ts[0]);
+                e.getTransport().setPosition (seg (0.0));
+                esperar (200);
+                vista->revealCursor();
+                esperar (200);
             }
 
             // Arrastrar hasta el borde derecho y dejar el raton quieto alli: la vista sigue sola
