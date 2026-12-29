@@ -214,6 +214,7 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
         if (edit != nullptr)
         {
             nameRecordings();
+            SoundCard::recordWith (*engine, SessionFormat::of (*edit).bits);
             TrackHelpers::restoreInputs (*edit);
         }
     };
@@ -308,7 +309,7 @@ void StudioEngine::setSessionsFolder (const juce::File& f)
 }
 
 juce::Result StudioEngine::createSession (const juce::String& rawName, const juce::String& templateId,
-                                         const juce::String& rateId, std::int64_t startFrame)
+                                         const juce::String& rateId, std::int64_t startFrame, const Sound& sound)
 {
     auto name = juce::File::createLegalFileName (rawName.trim());
 
@@ -341,6 +342,8 @@ juce::Result StudioEngine::createSession (const juce::String& rawName, const juc
     const auto warning = own ? juce::String() : Templates::apply (*newEdit, templateId);
     const auto* rate = tc::findRate (rateId.toStdString());
     SessionTc::setup (*newEdit, rate != nullptr ? *rate : tc::defaultRate(), startFrame);
+    SessionFormat::set (*newEdit, sound.format);
+    PanLaw::set (*newEdit, sound.pan);
     newEdit->getUndoManager().clearUndoHistory();
     attachEdit (std::move (newEdit));
     saveSession();
@@ -409,7 +412,13 @@ void StudioEngine::attachEdit (std::unique_ptr<te::Edit> newEdit)
                                                    T ("La última vez, Studio se cerró mientras cargaba los plugins de la escucha. Para que puedas trabajar, "
                                                       "esta vez no se han cargado.\n\nVuelve a ponerlos en el mezclador, en la tira Escucha."));
 
+    // La tarjeta, a la frecuencia de la sesion. Las que no la guardan, como este
+    if (const auto f = SessionFormat::of (*edit); SessionFormat::isStored (*edit) && ! SoundCard::useRate (*engine, f.rate))
+        engine->getUIBehaviour().showWarningAlert (T ("Frecuencia de la sesión"), T ("La sesión va a ") + SessionFormat::rateText (f.rate)
+            + T (" y la tarjeta de sonido no se ha podido poner a esa frecuencia. Suena bien, pero se grabará a la que tiene la tarjeta."));
+
     edit->getTransport().ensureContextAllocated();
+    SoundCard::recordWith (*engine, SessionFormat::of (*edit).bits);
     TrackHelpers::restoreInputs (*edit);
     connect->sessionOpened (*edit);
     midiIn = std::make_unique<MidiIn::Watcher> (*edit);

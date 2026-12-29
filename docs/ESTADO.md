@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 29 dic 2026 · Versión en curso: **0.64.0** (rama `f4-edicion`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 29 dic 2026 · Versión en curso: **0.65.0** (rama `f5-sesion-nueva`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -46,6 +46,12 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - Al acabar, un resumen dice qué ha entrado, qué hay que revisar y qué no va en la línea de tiempo (documentos, archivos dañados y otros). Queda entero en «Resumen de la importación.txt».
   - Si no viene ningún AAF, los audios se reparten como antes, por su carpeta y su timecode.
   - Probar con zips de trabajo reales: que cada vídeo quede con su AAF y que el resumen cuadre con lo que traía el zip.
+- **0.65.0, sesión nueva** (rama `f5-sesion-nueva`). Encargo del 29/12, bloque 5.
+  - **Al crear la sesión** se eligen muestreo (44,1 a 96 kHz), bits de grabación (24 o 32 flotante), fps, inicio y ley de panorama. «Según el material…» lee los audios y vídeos y propone muestreo, bits y fps. «Desde carpeta o zip…» lo propone solo con una carpeta; con un zip empieza en 48 kHz.
+  - Al abrir una sesión que guarda su muestreo, la **tarjeta se pone a esa frecuencia**; si no puede, lo dice.
+  - La **ley de panorama** solo cuenta en las pistas mono. Las sesiones antiguas no la guardan y suenan igual (0 dB en el centro).
+  - Plantillas **Documental** y **Programa de TV**, sin ruta guiada.
+  - Probar: el cambio de frecuencia con la tarjeta de verdad, y grabar a 32 bits.
 - **0.64.0, edición** (rama `f4-edicion`). Encargo del 29/12, bloque 3.
   - **Ganancia del clip con la rueda:** Alt + rueda sobre el clip, de 0,5 en 0,5 dB; Alt + Mayús + rueda, de 0,1. Si el clip es uno de los elegidos, a todos. Girar seguido es un solo deshacer. No choca con el desplazamiento (rueda y Mayús + rueda) ni con el zoom (Ctrl y Ctrl + Alt).
   - **Detectar silencio…** (menú Edición o clic derecho en el clip): umbral, duración mínima y margen antes y después, con los silencios sombreados en el clip. Separar o borrar. Los clips en bucle o al revés no se tocan.

@@ -1,4 +1,5 @@
 #include "TrackHelpers.h"
+#include "PanLaw.h"
 #include "MidiIn.h"
 #include "MeterTapPlugin.h"
 #include "Monitor.h"
@@ -23,6 +24,7 @@ bool isStereo (const te::AudioTrack& t)
 void setStereo (te::AudioTrack& t, bool stereo)
 {
     t.state.setProperty (txChannelsId, stereo ? 2 : 1, &t.edit.getUndoManager());
+    PanLaw::applyTo (t, ! stereo);
 }
 
 bool isInstrumentTrack (const te::AudioTrack& t)

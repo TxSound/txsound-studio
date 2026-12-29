@@ -22,6 +22,12 @@ juce::String missing (te::Engine&);
 /** Vuelve a intentar abrir la elegida. */
 bool retry (te::Engine&);
 
+/** Pone la tarjeta a esa frecuencia, si la admite. false: sigue a la que estaba. Sin tarjeta, no hace nada. */
+bool useRate (te::Engine&, double rate);
+
+/** Con cuantos bits se graba (24 o 32 en coma flotante), en todas las entradas. */
+void recordWith (te::Engine&, int bits);
+
 /** Un controlador ASIO que no es de ningun fabricante de tarjetas. */
 bool isGenericAsio (const juce::String& name);
 

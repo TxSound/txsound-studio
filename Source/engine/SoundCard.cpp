@@ -41,6 +41,32 @@ static bool openAsio (juce::AudioDeviceManager& dm, const juce::String& name)
     return dm.setAudioDeviceSetup (setup, false).isEmpty() && dm.getCurrentAudioDevice() != nullptr;
 }
 
+bool useRate (te::Engine& e, double rate)
+{
+    auto& dm = e.getDeviceManager().deviceManager;
+    auto* d = dm.getCurrentAudioDevice();
+    if (d == nullptr || std::abs (d->getCurrentSampleRate() - rate) < 1.0) return true;
+
+    bool has = false;
+    for (auto r : d->getAvailableSampleRates()) has = has || std::abs (r - rate) < 1.0;
+    if (! has) return false;
+
+    const auto before = dm.getAudioDeviceSetup();
+    auto setup = before;
+    setup.sampleRate = rate;
+    if (dm.setAudioDeviceSetup (setup, true).isEmpty() && dm.getCurrentAudioDevice() != nullptr
+         && std::abs (dm.getCurrentAudioDevice()->getCurrentSampleRate() - rate) < 1.0) return true;
+    dm.setAudioDeviceSetup (before, true);
+    return false;
+}
+
+void recordWith (te::Engine& e, int bits)
+{
+    auto& dm = e.getDeviceManager();
+    for (int i = 0; i < dm.getNumWaveInDevices(); ++i)
+        if (auto* w = dm.getWaveInDevice (i)) w->setBitDepth (bits == 32 ? 32 : 24);
+}
+
 void afterStart (te::Engine& e)
 {
     if (chosen (e) != nullptr)

@@ -546,6 +546,10 @@ struct Bringer : public juce::ThreadWithProgressWindow
             root = job->session.getParentDirectory().getNonexistentChildFile ("Material", {}, false);
             result = Intake::unpack (contents, root, [this] (double p) { setProgress (p * 0.9); return ! threadShouldExit(); });
             if (result.failed()) return;
+
+            juce::Array<juce::File> files;
+            for (auto& p : contents.audios) if (files.size() < 200) files.add (root.getChildFile (p));
+            material = SessionFormat::propose (ctx.studio.getEngine(), files);
         }
 
         setProgress (-1.0);
@@ -635,6 +639,8 @@ struct Bringer : public juce::ThreadWithProgressWindow
 
         if (cancelled || ctx.edit() == nullptr || ctx.studio.getSessionFile() != job->session) return;
         if (result.failed()) return tell (result.getErrorMessage());
+        if (material && std::abs (material->format.rate - SessionFormat::of (*ctx.edit()).rate) > 0.5)
+            job->review.add (T ("El material va a ") + SessionFormat::rateText (material->format.rate) + T (" y la sesión a ") + SessionFormat::rateText (SessionFormat::of (*ctx.edit()).rate) + T (": suena bien, pero si prefieres otra frecuencia, crea la sesión con ella."));
         if (! job->plan || ! job->hooks.checkScript) return job->start();
         job->hooks.checkScript (job->scriptFile, job->profile, *job->plan, [job = job] (std::optional<ScriptPlan::Plan> p)
         {
@@ -647,6 +653,7 @@ struct Bringer : public juce::ThreadWithProgressWindow
     AppContext& ctx;
     const std::shared_ptr<Placer> job;
     juce::Result result { juce::Result::ok() };
+    std::optional<SessionFormat::Proposal> material;       // de un zip
 };
 } // namespace
 
@@ -694,6 +701,23 @@ IntakePanel::IntakePanel (AppContext& c, const Intake::Contents& x) : ctx (c), c
     addAndMakeVisible (versions);
     HelpCatalog::tag (versions, "intake.versions");
 
+    // El formato, segun lo que trae. Un zip aun no se puede leer: 48 kHz, y si no cuadra se dice al acabar
+    style (rateLabel, T ("Muestreo"), txui::text, 14.0f);
+    for (int r : { 44100, 48000, 88200, 96000 }) rate.addItem (SessionFormat::rateText (r), r);
+    rate.setSelectedId (48000, juce::dontSendNotification);
+    if (! contents.zip)
+    {
+        juce::Array<juce::File> files;
+        for (auto& a : contents.audios) if (files.size() < 200) files.add (contents.source.getChildFile (a));
+        if (const auto p = SessionFormat::propose (ctx.studio.getEngine(), files))
+        {
+            if (const int r = juce::roundToInt (p->format.rate); rate.indexOfItemId (r) >= 0) rate.setSelectedId (r, juce::dontSendNotification);
+            bits = p->format.bits;
+        }
+    }
+    addAndMakeVisible (rate);
+    HelpCatalog::tag (rate, "session.sound");
+
     create.onClick = [this]
     {
         const auto o = getOptions();
@@ -712,12 +736,12 @@ IntakePanel::IntakePanel (AppContext& c, const Intake::Contents& x) : ctx (c), c
     HelpCatalog::tag (*this, "intake");
     HelpCatalog::tag (templates, "start.template");
     HelpCatalog::tag (sorting, "aaf.sort");
-    setSize (560, 372);
+    setSize (560, 408);
 }
 
 IntakePanel::Options IntakePanel::getOptions() const
 {
-    return { name.getText().trim(), ids[templates.getSelectedId() - 1], WorkProfile::names()[sorting.getSelectedId() - 1], versions.getSelectedId() };
+    return { name.getText().trim(), ids[templates.getSelectedId() - 1], WorkProfile::names()[sorting.getSelectedId() - 1], versions.getSelectedId(), { (double) rate.getSelectedId(), bits } };
 }
 
 void IntakePanel::resized()
@@ -727,7 +751,7 @@ void IntakePanel::resized()
     found.setBounds (r.removeFromTop (24));
     r.removeFromTop (8);
 
-    for (auto [l, c] : { std::pair<juce::Component*, juce::Component*> (&nameLabel, &name), { &templateLabel, &templates }, { &sortLabel, &sorting }, { &versionsLabel, &versions } })
+    for (auto [l, c] : { std::pair<juce::Component*, juce::Component*> (&nameLabel, &name), { &templateLabel, &templates }, { &sortLabel, &sorting }, { &versionsLabel, &versions }, { &rateLabel, &rate } })
     {
         auto row = r.removeFromTop (30);
         l->setBounds (row.removeFromLeft (92).withTrimmedTop (5));

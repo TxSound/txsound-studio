@@ -1,5 +1,7 @@
 #pragma once
 
+#include "PanLaw.h"
+#include "SessionFormat.h"
 #include <tracktion_engine/tracktion_engine.h>
 #include "SessionTimecode.h"
 #include "Recorder.h"
@@ -55,10 +57,13 @@ public:
     /** Cambia la carpeta donde se crean las sesiones nuevas (se recuerda entre arranques). */
     void setSessionsFolder (const juce::File&);
 
+    /** Audio de una sesion nueva (0.65). */
+    struct Sound { SessionFormat::Format format; te::PanLaw pan = te::PanLawLinear; };
+
     /** Crea una sesion nueva a partir de una plantilla (ver Templates.h). */
     /** rateId: tc::Rate::id (fps); startFrame: TC de inicio en cuadros (0 = 00:00:00:00). */
     juce::Result createSession (const juce::String& name, const juce::String& templateId,
-                                const juce::String& rateId = "25", std::int64_t startFrame = 0);
+                                const juce::String& rateId = "25", std::int64_t startFrame = 0, const Sound& = {});
 
     /** Abre una sesion existente. */
     juce::Result openSession (const juce::File& sessionFile);

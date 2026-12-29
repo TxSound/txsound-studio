@@ -64,7 +64,7 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
     };
 
     startScreen.onCreate = [this] (const juce::String& name, const juce::String& templateId,
-                                   const juce::String& rateId, const juce::String& startTc)
+                                   const juce::String& rateId, const juce::String& startTc, const StudioEngine::Sound& sound)
     {
         const auto* rate = tc::findRate (rateId.toStdString());
         const auto start = tc::parse (startTc.trim().toStdString(), rate != nullptr ? *rate : tc::defaultRate());
@@ -76,7 +76,7 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
             return;
         }
 
-        auto r = studio.createSession (name, templateId, rateId, *start);
+        auto r = studio.createSession (name, templateId, rateId, *start, sound);
 
         if (r.failed())
             txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Nueva sesión"), r.getErrorMessage());
@@ -631,7 +631,7 @@ void MainComponent::newFromFolder (const juce::File& f)
             start = tc::parse (info.startTc.toStdString(), *rate).value_or (0);
         }
 
-        return studio.createSession (o.name, o.templateId, rate->id, start);
+        return studio.createSession (o.name, o.templateId, rate->id, start, { o.format, te::PanLawLinear });
     };
     h.onVideo = [sp = juce::Component::SafePointer<MainComponent> (this)] { if (sp != nullptr) sp->showVideo (true); };
     h.checkScript = [this] (const juce::String& file, const juce::String& profile, ScriptPlan::Plan p, std::function<void (std::optional<ScriptPlan::Plan>)> then) { ScriptPlanUi::show (ctx, file, profile, std::move (p), std::move (then)); };

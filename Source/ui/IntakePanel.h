@@ -2,6 +2,7 @@
 
 #include "AppContext.h"
 #include "engine/Intake.h"
+#include "engine/SessionFormat.h"
 #include "engine/ScriptPlan.h"
 
 namespace txs
@@ -10,7 +11,7 @@ namespace txs
 class IntakePanel : public juce::Component
 {
 public:
-    struct Options { juce::String name, templateId, profile; int versions = 1; };       // versions: si no lo dice un guion
+    struct Options { juce::String name, templateId, profile; int versions = 1; SessionFormat::Format format; };       // versions: si no lo dice un guion
 
     IntakePanel (AppContext&, const Intake::Contents&);
 
@@ -23,7 +24,9 @@ private:
     const Intake::Contents contents;
     juce::Label title, found, nameLabel, templateLabel, sortLabel, versionsLabel, note;
     juce::TextEditor name;
-    juce::ComboBox templates, sorting, versions;
+    juce::ComboBox templates, sorting, versions, rate;
+    juce::Label rateLabel;
+    int bits = 24;
     juce::StringArray ids;
     juce::TextButton create { T ("Crear") }, cancel { T ("Cancelar") };
 };

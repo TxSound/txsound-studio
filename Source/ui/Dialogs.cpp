@@ -18,6 +18,7 @@
 #include "MeterStyle.h"
 #include "ShortcutEditor.h"
 #include "ui/Logo.h"
+#include "engine/VideoFile.h"
 
 #include "engine/Controllers.h"
 #include "engine/StudioMackie.h"
@@ -105,6 +106,30 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
         }
     }
     addAndMakeVisible (rateBox);
+
+    // Audio de la sesion (0.65)
+    soundLabel.setText (T ("Muestreo"), juce::dontSendNotification);
+    bitsLabel.setText (T ("Grabar a"), juce::dontSendNotification);
+    panLabel.setText (T ("Ley de panorama"), juce::dontSendNotification);
+    for (auto* x : { &soundLabel, &bitsLabel, &panLabel })
+    {
+        x->setColour (juce::Label::textColourId, txui::dim);
+        addAndMakeVisible (x);
+    }
+    for (int r : { 44100, 48000, 88200, 96000 }) soundRate.addItem (SessionFormat::rateText (r), r);
+    soundRate.setSelectedId (48000, juce::dontSendNotification);
+    soundBits.addItem (T ("24 bits"), 24);
+    soundBits.addItem (T ("32 bits flotante"), 32);
+    soundBits.setSelectedId (24, juce::dontSendNotification);
+    for (auto& c : PanLaw::choices()) panLaw.addItem (T (c.name), panLaw.getNumItems() + 1);
+    panLaw.setSelectedId (1, juce::dontSendNotification);
+    for (auto* b : { &soundRate, &soundBits, &panLaw }) addAndMakeVisible (b);
+    HelpCatalog::tag (soundRate, "session.sound");
+    HelpCatalog::tag (soundBits, "session.sound");
+    HelpCatalog::tag (panLaw, "session.pan");
+    HelpCatalog::tag (materialButton, "session.material");
+    materialButton.onClick = [this] { readMaterial(); };
+    addAndMakeVisible (materialButton);
     folderButton.onClick = [this] { if (onFolder) onFolder ({}); };
     HelpCatalog::tag (folderButton, "intake");
     addAndMakeVisible (folderButton);
@@ -142,7 +167,7 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
         const auto& rate = juce::isPositiveAndBelow (ridx, (int) tc::rates().size()) ? tc::rates()[(size_t) ridx] : tc::defaultRate();
 
         if (onCreate && juce::isPositiveAndBelow (idx, templateIds.size()))
-            onCreate (nameEditor.getText(), templateIds[idx], rate.id, startEditor.getText());
+            onCreate (nameEditor.getText(), templateIds[idx], rate.id, startEditor.getText(), getSound());
     };
     addAndMakeVisible (createButton);
 
@@ -174,6 +199,71 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
     addAndMakeVisible (recentList);
 
     refresh();
+}
+
+StudioEngine::Sound StartScreen::getSound() const
+{
+    const auto i = (size_t) juce::jlimit (0, (int) PanLaw::choices().size() - 1, panLaw.getSelectedId() - 1);
+    return { { (double) soundRate.getSelectedId(), soundBits.getSelectedId() }, PanLaw::choices()[i].law };
+}
+
+void StartScreen::readMaterial()
+{
+    locationChooser = std::make_shared<juce::FileChooser> (T ("El material: audios, vídeos o una carpeta"), juce::File::getSpecialLocation (juce::File::userHomeDirectory));
+    locationChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectDirectories | juce::FileBrowserComponent::canSelectMultipleItems,
+                                  [this] (const juce::FileChooser& fc) { if (! fc.getResults().isEmpty()) propose (fc.getResults()); });
+}
+
+void StartScreen::propose (const juce::Array<juce::File>& chosen)
+{
+    constexpr int most = 300;           // de sobra para saberlo, sin hacer esperar
+    auto& e = ctx.studio.getEngine();
+    const auto known = e.getAudioFileFormatManager().readFormatManager.getWildcardForAllFormats();
+    juce::Array<juce::File> audio, video;
+    auto take = [&] (const juce::File& f)
+    {
+        if (VideoFile::isVideo (f)) { if (video.size() < 20) video.add (f); }
+        else if (audio.size() < most && f.hasFileExtension (known.removeCharacters ("*"))) audio.add (f);
+    };
+    juce::MouseCursor::showWaitCursor();
+    for (auto& f : chosen)
+    {
+        if (! f.isDirectory()) { take (f); continue; }
+        for (auto& x : juce::RangedDirectoryIterator (f, true)) { take (x.getFile()); if (audio.size() >= most) break; }
+    }
+
+    juce::StringArray say;
+    if (const auto p = SessionFormat::propose (e, audio))
+    {
+        const int rate = juce::roundToInt (p->format.rate);
+        if (soundRate.indexOfItemId (rate) >= 0) soundRate.setSelectedId (rate, juce::dontSendNotification);
+        soundBits.setSelectedId (p->format.bits, juce::dontSendNotification);
+        say.add (T ("Audio: ") + SessionFormat::describe (p->format) + (p->different > 0 ? T (". Van a otra frecuencia ") + juce::String (p->different) + T (" de ") + juce::String (p->read) : juce::String()) + ".");
+    }
+
+    // Los fps, solo si todos los videos van igual
+    const tc::Rate* fps = nullptr;
+    bool mixed = false;
+    for (auto& f : video)
+    {
+        juce::String error;
+        const auto s = VideoFile::open (f, error, 64, 64);
+        if (s == nullptr) continue;
+        const tc::Rate* r = nullptr;
+        for (auto& x : tc::rates()) if (r == nullptr && ! x.drop && x.num * s->info().fpsDen == s->info().fpsNum * x.den) r = &x;
+        if (s->info().startTc.containsChar (';')) for (auto& x : tc::rates()) if (r != nullptr && x.drop && x.num == r->num && x.den == r->den) { r = &x; break; }
+        mixed = mixed || (r != nullptr && fps != nullptr && r != fps);
+        if (r != nullptr) fps = r;
+    }
+    if (mixed) say.add (T ("Vídeo: hay varios fps; elígelos tú."));
+    else if (fps != nullptr)
+    {
+        rateBox.setSelectedId ((int) (fps - tc::rates().data()) + 1, juce::dontSendNotification);
+        say.add (T ("Vídeo: ") + T (fps->name) + ".");
+    }
+    juce::MouseCursor::hideWaitCursor();
+    updateTemplateInfo();
+    templateInfo.setText ((say.isEmpty() ? T ("Ahí no hay audio ni vídeo que se pueda leer.") : T ("Propuesto según el material. ") + say.joinIntoString (" ")) + "\n\n" + templateInfo.getText(), juce::dontSendNotification);
 }
 
 void StartScreen::chooseTemplate (const juce::String& templateId)
@@ -293,18 +383,19 @@ void StartScreen::paint (juce::Graphics& g)
     g.fillAll();
 
     auto r = getLocalBounds().reduced (40, 30);
-    auto head = r.removeFromTop (90);
+    const int headH = headHeight();
+    auto head = r.removeFromTop (headH);
 
     if (logo.isValid())
-        g.drawImageWithin (logo, head.getX(), head.getY(), 80, 80, juce::RectanglePlacement::centred);
+        g.drawImageWithin (logo, head.getX(), head.getY(), headH - 10, headH - 10, juce::RectanglePlacement::centred);
 
     g.setColour (txui::text);
-    g.setFont (juce::FontOptions (32.0f, juce::Font::bold));
-    g.drawText (TXSTUDIO_PRODUCT_NAME, head.withTrimmedLeft (100).removeFromTop (50), juce::Justification::bottomLeft);
+    g.setFont (juce::FontOptions (headH < 90 ? 25.0f : 32.0f, juce::Font::bold));
+    g.drawText (TXSTUDIO_PRODUCT_NAME, head.withTrimmedLeft (headH + 10).removeFromTop (headH * 5 / 9), juce::Justification::bottomLeft);
     g.setColour (txui::dim);
     g.setFont (juce::FontOptions (14.0f));
     g.drawText (T ("Tu primer estudio. Los mismos conceptos que Pro Tools y Nuendo.   v") + TXSTUDIO_VERSION,
-                head.withTrimmedLeft (100).withTrimmedTop (52), juce::Justification::topLeft);
+                head.withTrimmedLeft (headH + 10).withTrimmedTop (headH * 5 / 9 + 2), juce::Justification::topLeft);
 
     for (auto panel : { leftPanel(), rightPanel() })
         txui::drawPanel (g, panel, 10.0f);
@@ -313,28 +404,33 @@ void StartScreen::paint (juce::Graphics& g)
 juce::Rectangle<int> StartScreen::leftPanel() const
 {
     auto r = getLocalBounds().reduced (40, 30);
-    r.removeFromTop (110);
+    r.removeFromTop (headHeight() + (headHeight() < 90 ? 10 : 20));
     return r.removeFromLeft (r.getWidth() / 2 - 10);
 }
 
 juce::Rectangle<int> StartScreen::rightPanel() const
 {
     auto r = getLocalBounds().reduced (40, 30);
-    r.removeFromTop (110);
+    r.removeFromTop (headHeight() + (headHeight() < 90 ? 10 : 20));
     return r.removeFromRight (r.getWidth() / 2 - 10);
 }
 
 void StartScreen::resized()
 {
-    guideButton.setBounds (getLocalBounds().reduced (40, 30).removeFromTop (90).removeFromRight (190).withSizeKeepingCentre (190, 36));
+    guideButton.setBounds (getLocalBounds().reduced (40, 30).removeFromTop (headHeight()).removeFromRight (190).withSizeKeepingCentre (190, 36));
     connectButton.setBounds (guideButton.getBounds().translated (-(ConnectButton::width + 12), 0).withWidth (ConnectButton::width));
-    auto l = leftPanel().reduced (24, 20);
-    const bool compact = l.getHeight() < 480;       // ventana pequena o proyector: que quepa la descripcion de la plantilla
+    const bool compact = leftPanel().getHeight() < 520;     // ventana pequena o proyector: que quepa la descripcion de la plantilla
+    auto l = leftPanel().reduced (24, compact ? 12 : 20);
+    const int labelH = compact ? 17 : 20;
     const int gap = compact ? 6 : 12;
-    newTitle.setBounds (l.removeFromTop (30));
+    {
+        auto row = l.removeFromTop (30);
+        materialButton.setBounds (row.removeFromRight (170));
+        newTitle.setBounds (row);
+    }
     l.removeFromTop (compact ? 4 : 10);
     {
-        auto labels = l.removeFromTop (20), fields = l.removeFromTop (30);
+        auto labels = l.removeFromTop (labelH), fields = l.removeFromTop (30);
 
         if (compact)
         {
@@ -349,7 +445,7 @@ void StartScreen::resized()
             nameLabel.setBounds (labels);
             nameEditor.setBounds (fields);
             l.removeFromTop (gap);
-            labels = l.removeFromTop (20);
+            labels = l.removeFromTop (labelH);
             fields = l.removeFromTop (30);
         }
 
@@ -358,7 +454,7 @@ void StartScreen::resized()
     }
     l.removeFromTop (gap);
     {
-        auto labels = l.removeFromTop (20), fields = l.removeFromTop (30);
+        auto labels = l.removeFromTop (labelH), fields = l.removeFromTop (30);
         const int w = (labels.getWidth() - 12) / 2;
         rateLabel.setBounds (labels.removeFromLeft (w));
         rateBox.setBounds (fields.removeFromLeft (w));
@@ -368,9 +464,21 @@ void StartScreen::resized()
         startEditor.setBounds (fields);
     }
     l.removeFromTop (gap);
+    {
+        auto labels = l.removeFromTop (labelH), fields = l.removeFromTop (30);
+        const int w = (labels.getWidth() - 24) / 3;
+        for (auto [name, box] : { std::pair<juce::Label*, juce::ComboBox*> { &soundLabel, &soundRate }, { &bitsLabel, &soundBits }, { &panLabel, &panLaw } })
+        {
+            name->setBounds (labels.removeFromLeft (w));
+            box->setBounds (fields.removeFromLeft (w));
+            labels.removeFromLeft (12);
+            fields.removeFromLeft (12);
+        }
+    }
+    l.removeFromTop (gap);
 
     if (! compact)
-        locationLabel.setBounds (l.removeFromTop (20));
+        locationLabel.setBounds (l.removeFromTop (labelH));
 
     {
         auto row = l.removeFromTop (30);

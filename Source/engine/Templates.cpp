@@ -79,6 +79,25 @@ const std::vector<Template>& getAll()
           { { T ("Locución"), mono, col::voz }, { T ("Efectos"), stereo, col::fx }, { T ("Música"), stereo, col::musica } },
           120.0, false, -18.0f, -1.0f, T ("Cuña de radio (-18 LUFS)"), false,
           { T ("Música"), { T ("Locución") } } },
+
+        { T ("documental"), T ("Documental"),
+          T ("Pieza larga en timecode, con un stem de cada familia. La música baja sola con las voces."),
+          { { T ("Narración"), mono, col::voz, T ("Stem Voces") }, { T ("Entrevista 1"), mono, col::total, T ("Stem Voces") }, { T ("Entrevista 2"), mono, col::total, T ("Stem Voces") },
+            { T ("Sonido directo"), stereo, col::gtr, T ("Stem Ambientes") }, { T ("Ambientes"), stereo, col::bajo, T ("Stem Ambientes") },
+            { T ("Efectos"), stereo, col::fx, T ("Stem Efectos") }, { T ("Música"), stereo, col::musica, T ("Stem Música") },
+            { T ("Stem Voces"), group, col::voz }, { T ("Stem Ambientes"), group, col::bajo }, { T ("Stem Efectos"), group, col::fx }, { T ("Stem Música"), group, col::musica } },
+          120.0, false, -23.0f, -1.0f, T ("Emisión TV, EBU R128 (-23 LUFS, -1 dBTP)"), false,
+          { T ("Música"), { T ("Narración"), T ("Entrevista 1"), T ("Entrevista 2") } } },
+
+        { T ("programa"), T ("Programa de TV"),
+          T ("Programa en timecode, con un stem de cada familia. La música baja sola con las voces."),
+          { { T ("Presentador"), mono, col::voz, T ("Stem Voces") }, { T ("Invitado 1"), mono, col::voz, T ("Stem Voces") }, { T ("Invitado 2"), mono, col::voz, T ("Stem Voces") },
+            { T ("Locución"), mono, col::voz, T ("Stem Voces") }, { T ("Vídeos"), stereo, col::total, T ("Stem Vídeos") }, { T ("Público"), stereo, col::bajo, T ("Stem Ambientes") },
+            { T ("Efectos"), stereo, col::fx, T ("Stem Efectos") }, { T ("Sintonías"), stereo, col::rev, T ("Stem Música") }, { T ("Música"), stereo, col::musica, T ("Stem Música") },
+            { T ("Stem Voces"), group, col::voz }, { T ("Stem Vídeos"), group, col::total }, { T ("Stem Ambientes"), group, col::bajo },
+            { T ("Stem Efectos"), group, col::fx }, { T ("Stem Música"), group, col::musica } },
+          120.0, false, -23.0f, -1.0f, T ("Emisión TV, EBU R128 (-23 LUFS, -1 dBTP)"), false,
+          { T ("Música"), { T ("Presentador"), T ("Invitado 1"), T ("Invitado 2"), T ("Locución") } } },
     };
 
     return all;
@@ -102,19 +121,20 @@ juce::String describe (const Template& t)
 
         for (auto& d : t.tracks)
             if (std::find (types.begin(), types.end(), d.type) != types.end())
-                names.add (d.name + (d.type == Type::stereo ? T (" (estéreo)") : d.type == Type::mono ? T (" (mono)") : juce::String()));
+                names.add (d.name);
 
         if (! names.isEmpty())
             s << title << names.joinIntoString (", ") << "\n";
     };
 
-    line ("Pistas: ", { Type::mono, Type::stereo });
+    line (T ("Pistas mono: "), { Type::mono });
+    line (T ("Pistas estéreo: "), { Type::stereo });
     line ("Carpetas: ", { Type::folder });
     line ("Grupos: ", { Type::group });
     line ("Efectos por envío: ", { Type::fx });
 
     if (t.ducking.track.isNotEmpty())
-        s << T ("Ducking: TxSound Ducker en ") << t.ducking.track << T (", con el bus de llave de ") << t.ducking.voices.joinIntoString (" y ") << "\n";
+        s << T ("Ducking: TxSound Ducker en ") << t.ducking.track << T (", con la llave de ") << (t.ducking.voices.size() > 1 ? t.ducking.voices.joinIntoString (", ", 0, t.ducking.voices.size() - 1) + " y " + t.ducking.voices.strings.getLast() : t.ducking.voices.joinIntoString ({})) << "\n";
 
     return s;
 }

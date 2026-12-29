@@ -20,7 +20,7 @@ public:
 
     /** rateId = tc::Rate::id; startTc = lo escrito en «Inicio (TC)». */
     std::function<void (const juce::String& name, const juce::String& templateId,
-                        const juce::String& rateId, const juce::String& startTc)> onCreate;
+                        const juce::String& rateId, const juce::String& startTc, const StudioEngine::Sound&)> onCreate;
     std::function<void (const juce::File&)> onOpen;
     std::function<void()> onGuide;
     std::function<void (const juce::File&)> onFolder;           // proyecto desde carpeta o zip; sin archivo, se elige
@@ -36,16 +36,22 @@ private:
     void paintListBoxItem (int row, juce::Graphics&, int w, int h, bool selected) override;
     void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
 
+    StudioEngine::Sound getSound() const;
+    void readMaterial();                                        // elige archivos o una carpeta y propone el formato
+    void propose (const juce::Array<juce::File>&);
     void updateTemplateInfo();
     void fillTemplates();
     juce::StringArray templateIds;                              // las propias, despues de las de Studio
+    int headHeight() const          { return getHeight() < 640 ? 58 : 90; }      // ventana pequena: el logo cede sitio
     juce::Rectangle<int> leftPanel() const;
     juce::Rectangle<int> rightPanel() const;
 
     AppContext& ctx;
     juce::Image logo;
     juce::Label newTitle, nameLabel, templateLabel, templateInfo, recentTitle, locationLabel, locationPath, rateLabel, startLabel;
-    juce::ComboBox rateBox;
+    juce::ComboBox rateBox, soundRate, soundBits, panLaw;
+    juce::Label soundLabel, bitsLabel, panLabel;
+    juce::TextButton materialButton { T ("Según el material…") };
     juce::TextEditor startEditor;
     juce::TextEditor nameEditor;
     juce::ComboBox templateBox;

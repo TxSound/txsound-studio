@@ -58,6 +58,33 @@ std::optional<Format> of (te::Engine& e, const juce::File& file)
     return Format { r->sampleRate, ! plain ? 0 : r->usesFloatingPointData ? 32 : (int) r->bitsPerSample };
 }
 
+std::optional<Proposal> propose (te::Engine& e, const juce::Array<juce::File>& files)
+{
+    std::map<int, double> plain, packed;            // segundos de cada frecuencia
+    std::map<int, int> count;
+    Proposal p;
+    bool floating = false;
+
+    for (auto& file : files)
+    {
+        const auto f = of (e, file);
+        if (! f) continue;
+        const std::unique_ptr<juce::AudioFormatReader> r (te::AudioFileUtils::createReaderFor (e, file));
+        const int rate = juce::roundToInt (f->rate);
+        (f->bits > 0 ? plain : packed)[rate] += r != nullptr ? (double) r->lengthInSamples / f->rate : 0.0;
+        ++count[rate];
+        ++p.read;
+        floating = floating || f->bits == 32;
+    }
+
+    if (p.read == 0) return {};
+    const auto& from = plain.empty() ? packed : plain;
+    const auto most = std::max_element (from.begin(), from.end(), [] (auto& a, auto& b) { return a.second < b.second; });
+    p.format = { (double) most->first, floating ? 32 : 24 };
+    p.different = p.read - count[most->first];
+    return p;
+}
+
 bool matches (Format file, Format session)
 {
     return std::abs (file.rate - session.rate) < 0.5 && (file.bits <= 0 || session.bits <= 0 || file.bits == session.bits);
