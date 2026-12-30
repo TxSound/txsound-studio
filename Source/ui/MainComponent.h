@@ -56,6 +56,9 @@ public:
     /** Al salir: guarda la sesion. */
     void prepareToQuit();
 
+    /** Guarda y llama a quit. Si no se puede guardar, no se cierra sin mas: lo dice, y se elige. */
+    void askToQuit (std::function<void()> quit);
+
     // ApplicationCommandTarget
     juce::ApplicationCommandTarget* getNextCommandTarget() override     { return nullptr; }
     /** Una referencia nueva con ese archivo, al principio de la sesion. Devuelve el problema, si lo hay. */
@@ -117,6 +120,7 @@ private:
     StartScreen startScreen { ctx };
     GuidePanel guide { ctx, *this, guideHost() };
     bool guideShown = false;
+    bool askingToQuit = false;
     juce::TooltipWindow tooltips { this, 600 };
 
     bool mixerShown = false;

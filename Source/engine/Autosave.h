@@ -31,6 +31,13 @@ public:
     /** La sesion se acaba de guardar: no queda nada pendiente. */
     void saved();
 
+    /** Lo hecho hasta ahora esta guardado en la sesion o en una copia. */
+    bool isSafe() const;
+
+    /** Ultimo recurso, si no se puede escribir en la carpeta de la sesion: la escribe entera en la primera de estas carpetas
+        que se pueda, con las rutas completas de sus audios. Devuelve el archivo, o uno nulo si no ha sido posible. */
+    juce::File rescue (const juce::Array<juce::File>& folders);
+
     /** No se ha podido escribir la copia (disco lleno, sin permiso...). Se avisa una sola vez por sesion. */
     std::function<void (const juce::String&)> onError;
 
@@ -67,7 +74,8 @@ private:
     void timerCallback() override;
 
     te::Edit& edit;
-    juce::Time lastChangeCopied;
+    juce::Time lastChangeCopied, lastRescued;
+    juce::File rescued;
     juce::uint64 lastContent = 0;
     double lastTime = 0.0;                          // de la ultima copia o guardado (ms)
     bool pluginsPending = false, errorShown = false;

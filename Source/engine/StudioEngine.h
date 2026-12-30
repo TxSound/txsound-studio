@@ -77,6 +77,14 @@ public:
     /** Cierra la sesion actual guardandola antes. */
     void closeSession();
 
+    /** Antes de salir de Studio. Si no se ha podido guardar, donde ha quedado lo hecho: la carpeta de copias, el archivo
+        rescatado en otro sitio, o nada. La sesion sigue abierta. */
+    struct Kept { bool saved = true; juce::File copy; };
+    Kept saveBeforeQuit();
+
+    /** Donde se rescata una sesion si no se puede escribir en su carpeta, por orden (las pruebas ponen las suyas). */
+    static juce::Array<juce::File>& rescueFolders();
+
     /** Guardar como: se sigue trabajando en la nueva, y la de antes se queda como estaba la ultima vez que se guardo.
         En la misma carpeta comparte el audio. En otra, antes hay que llevar alli los archivos con copySessionFiles. */
     juce::Result saveSessionAs (const juce::String& name, const juce::File& folder);
@@ -99,6 +107,7 @@ private:
     void nameRecordings();                                      // donde graba cada entrada
     void addToRecent (const juce::File&);
     void closeSession (bool save);
+    void finishPending();
     void handleAsyncUpdate() override               { saveSession(); }              // tras una grabacion
     void timerCallback() override;
 

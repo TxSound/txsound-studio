@@ -468,6 +468,38 @@ void StudioEngine::saveSession()
         monitor->save();
 }
 
+void StudioEngine::finishPending()
+{
+    talkback->stop();
+    edit->getTransport().stop (false, true);
+    if (OfflineChain::beforeSave) OfflineChain::beforeSave();
+    if (offline != nullptr) offline->check();
+    cancelPendingUpdate();
+    automation->finishAll();
+}
+
+juce::Array<juce::File>& StudioEngine::rescueFolders()
+{
+    static juce::Array<juce::File> f { juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("TxSound Studio").getChildFile ("Sesiones rescatadas"),
+                                       juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("TxSound Studio rescatadas") };
+    return f;
+}
+
+StudioEngine::Kept StudioEngine::saveBeforeQuit()
+{
+    if (edit == nullptr)
+        return {};
+
+    finishPending();
+    saveSession();
+
+    if (! edit->hasChangedSinceSaved())
+        return {};
+
+    autosave->copyNow();
+    return { false, autosave->isSafe() ? Autosave::folderFor (getSessionFile()) : autosave->rescue (rescueFolders()) };
+}
+
 void StudioEngine::closeSession()              { closeSession (true); }
 
 void StudioEngine::closeSession (bool save)
@@ -475,18 +507,24 @@ void StudioEngine::closeSession (bool save)
     if (edit == nullptr)
         return;
 
-    talkback->stop();
-    edit->getTransport().stop (false, true);
-    if (OfflineChain::beforeSave) OfflineChain::beforeSave();
-    if (offline != nullptr) offline->check();
-    cancelPendingUpdate();
-    automation->finishAll();
+    finishPending();
     if (save) saveSession();
     else      Autosave::discardPending (getSessionFile());
 
     // No se ha podido guardar y se cierra igual: lo hecho queda en una copia, y al abrirla otra vez se ofrece recuperarlo
     if (save && autosave != nullptr && edit->hasChangedSinceSaved())
+    {
         autosave->copyNow();
+
+        // Tampoco cabe la copia (disco lleno, desconectado...): se deja entera en otro sitio
+        if (! autosave->isSafe())
+        {
+            const auto file = autosave->rescue (rescueFolders());
+            engine->getUIBehaviour().showWarningAlert (T ("Guardar sesión"), file != juce::File()
+                ? T ("No se ha podido guardar «") + getSessionName() + T ("» en su carpeta. Lo que has hecho está en:\n") + file.getFullPathName() + T ("\n\nÁbrela desde ahí. No muevas el audio de la carpeta de antes: lo sigue usando.")
+                : T ("No se ha podido guardar «") + getSessionName() + T ("» en ningún sitio: los últimos cambios se han perdido."));
+        }
+    }
 
     autosave.reset();
     auto& props = engine->getPropertyStorage().getPropertiesFile();
@@ -591,7 +629,8 @@ juce::Result StudioEngine::copySessionFiles (const juce::File& from, const juce:
     return juce::Result::ok();
 }
 
-/** Las rutas completas que apuntan dentro de la carpeta de antes pasan a ser relativas a la sesion. */
+/** Las rutas completas que apuntan dentro de la carpeta de antes pasan a ser relativas a la sesion, y las relativas que salen
+    de ella (audio que no se copio), completas: desde otra carpeta apuntarian a otro sitio. */
 static void makeRelative (juce::ValueTree v, const juce::File& folder)
 {
     for (int i = 0; i < v.getNumProperties(); ++i)
@@ -601,6 +640,10 @@ static void makeRelative (juce::ValueTree v, const juce::File& folder)
         if (const auto& p = v[id]; p.isString() && juce::File::isAbsolutePath (p.toString()))
             if (const juce::File f (p.toString()); f.isAChildOf (folder))
                 v.setProperty (id, f.getRelativePathFrom (folder).replaceCharacter ('\\', '/'), nullptr);
+
+        if (const auto text = v[id].isString() ? v[id].toString() : juce::String(); text.startsWith ("../") || text.startsWith ("..\\"))
+            if (const auto f = folder.getChildFile (text); f.exists())
+                v.setProperty (id, f.getFullPathName(), nullptr);
     }
 
     for (auto child : v)

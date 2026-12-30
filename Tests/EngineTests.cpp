@@ -666,6 +666,9 @@ static int pruebasBase()
 // Sin argumentos se ejecutan todas; "base", "edicion", "grabacion", "automatizacion" o "mezcla", solo esas (se pueden lanzar a la vez)
 int oirCarpeta (const juce::File&);                       // AafTests.cpp (0.47)
 void pruebasReparto();
+int pruebasAzar (int semilla, bool paso);                            // AzarTests.cpp (0.67.2)
+int pruebasExacto();
+int pruebasSincro();                                      // SincroTests.cpp (0.67.2)
 int pruebasSesionNueva();                                 // SesionNuevaTests.cpp (0.65)
 int pruebasSilencio();                                    // EdicionMasTests.cpp (0.64)
 int pruebasRanuras();                                     // RanurasTests.cpp (0.63)
@@ -722,6 +725,15 @@ int main (int argc, char** argv)
 
     if (que.isEmpty() || que == "autoguardado")
         pruebasAutoguardado();
+
+    if (que.isEmpty() || que == "azar")
+        pruebasAzar (argc > 2 ? juce::String (argv[2]).getIntValue() : 1, argc > 3);
+
+    if (que.isEmpty() || que == "exacto")
+        pruebasExacto();
+
+    if (que.isEmpty() || que == "sincro")
+        pruebasSincro();
 
     if (que.isEmpty() || que == "tomas")
         pruebasTomasSeguras (argc > 2 ? juce::String (argv[2]).getIntValue() : 60);

@@ -164,7 +164,10 @@ public:
 
     void systemRequestedQuit() override
     {
-        quit();
+        if (window != nullptr && window->content != nullptr)
+            window->content->askToQuit ([] { quit(); });
+        else
+            quit();
     }
 
 private:

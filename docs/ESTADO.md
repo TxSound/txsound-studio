@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 30 dic 2026 · Versión en curso: **0.67.1** (rama `g3-notas-mejoras`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 30 dic 2026 · Versión en curso: **0.67.2** (rama `i1-revision-base`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -47,6 +47,14 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - Si no viene ningún AAF, los audios se reparten como antes, por su carpeta y su timecode.
   - Probar con zips de trabajo reales: que cada vídeo quede con su AAF y que el resumen cuadre con lo que traía el zip.
 - **Masterizador 1.2.0** (su repositorio, rama `siempre-midiendo`). Encargo del 29/12, bloque 6. Ya medía siempre que pasaba audio, pero al mover un mando pedía «Medir de nuevo»; ahora empieza sola al soltarlo. La automatización no la reinicia. El sonido no cambia.
+- **0.67.2, revisión de la base** (rama `i1-revision-base`). Sin funciones nuevas: lo anterior a la 0.61, repasado entero. Resumen para probar en `C:\TxSound\Documentacion\REVISION-GENERAL.md`.
+  - **Guardar y cerrar.** Al salir, si la sesión no se puede guardar, Studio pregunta (antes se cerraba sin decirlo); si tampoco hay sitio para la copia automática, deja una sesión entera en «Documentos\TxSound Studio\Sesiones rescatadas». La copia automática que falla se reintenta aunque no haya cambios. Al guardar, la sesión nueva sustituye a la anterior de una vez (antes se borraba primero la anterior). «Guardar como» a una carpeta de otro nivel ya no pierde los audios de fuera de la sesión.
+  - **Grabar.** Lo grabado al vuelo, con pinchazo o con pre-roll quedaba un búfer de la tarjeta antes que grabando desde parado (256 muestras: 5 ms). Ahora cae en el mismo sitio en los quince casos probados. Las tomas ya grabadas no se mueven. La grabación MIDI usa el reloj antiguo: sin tocar.
+  - **Disco lleno o desconectado al grabar.** La toma se para, avisa y lo grabado queda en la pista (se repara la cabecera del WAV). Si no se pueden separar las vueltas de un ciclo, el clip se queda con la grabación entera.
+  - **Cruces automáticos.** Al pasar un clip a otra pista sin moverlo en el tiempo, o al cambiar un fundido, el cruce con el clip de al lado podía sonar distinto hasta volver a abrir la sesión. Con dos clips que acaban a la vez dependía de un redondeo. Ahora, siempre como al abrirla.
+  - **Sin fallos en lo repasado:** exportar es idéntico a lo que se oye (−135 dB de diferencia), duración a la muestra de 44,1 a 96 kHz, pico real, y TC y vídeo cuadro a cuadro en siete velocidades hasta 24 h.
+  - **Apuntado, sin cambiar:** se pueden deshacer unos 30 pasos (más si son pequeños); el mute de pista no se deshace; exportar la sesión entera acaba en el último clip y corta las colas de reverb: para guardarlas, exportar un tramo.
+  - Baterías nuevas: `sincro`, `azar` (con otro número detrás, otra tirada) y `exacto`.
 - **0.67.1, revisión de la 0.67.0** (rama `g3-notas-mejoras`). Sin funciones nuevas.
   - **Importar un archivo con el mismo nombre y tamaño que otro de la sesión** usaba el que ya estaba, aunque el sonido fuera distinto: por ejemplo, la mezcla corregida de la misma duración. Ahora se compara el contenido. El fallo venía de antes de la 0.67. En una sesión donde haya pasado, hay que volver a importar el archivo.
   - **Archivos que no se pueden leer o copiar:** no se importaban y no se decía. Ahora sale un aviso con sus nombres.
