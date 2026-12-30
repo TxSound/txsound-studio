@@ -59,6 +59,7 @@ int pruebasPlugins (const juce::File& capturas);       // PluginsTests.cpp (desa
 int pruebasCambio();                                   // CambioTests.cpp (cambiar de proyecto en mal momento)
 int pruebasRevision();                                // RevisionTests.cpp (0.65.1: lo que ha salido al revisar)
 int pruebasCombina();                                 // RevisionTests.cpp (cosas que se usan juntas)
+int pruebasNotas (const juce::File&);                  // NotasTests.cpp (0.66 y 0.67)
 int pruebasGrande (const juce::File&);                 // GrandeTests.cpp (60 pistas y 500 clips: tiempos)
 int pruebasTextos (const juce::File& capturas);        // TextosTests.cpp (pista de textos, guion y transcripcion)
 int pruebasEscucha (const juce::File& carpeta);
@@ -171,6 +172,9 @@ int main (int argc, char** argv)
 
     if (argc > 1 && juce::String (argv[1]) == "grande")
         return pruebasGrande (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
+
+    if (argc > 1 && juce::String (argv[1]) == "notas")
+        return pruebasNotas (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
 
     if (argc > 1 && juce::String (argv[1]) == "teclas")
         return pruebasTeclas();

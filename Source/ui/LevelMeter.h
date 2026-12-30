@@ -26,6 +26,8 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     std::function<void()> onMenu;
 
+    float shown (int channel) const                     { return level[juce::jlimit (0, 1, channel)]; }     // dBFS o LUFS
+
     /** Valores que se marcan en la escala, ya en esa unidad. */
     static std::vector<int> marks (const MeterStyle::Unit&, float height);
 

@@ -41,7 +41,7 @@ namespace Fmt
 
     inline juce::String minSec (double seconds)
     {
-        const auto ms = juce::roundToInt (std::abs (seconds) * 1000.0);
+        const auto ms = juce::roundToInt (std::abs (seconds) * 1000.0);       // igual que SessionTc::formatAs
         return (seconds < 0 ? "-" : "") + juce::String::formatted ("%d:%02d.%03d", ms / 60000, (ms / 1000) % 60, ms % 1000);
     }
 

@@ -1,10 +1,12 @@
 #include "AafImport.h"
 #include "ClipFormat.h"
 #include "Markers.h"
+#include "Routing.h"
 #include "SessionTimecode.h"
 #include "TrackHelpers.h"
 #include "Video.h"
 #include "VideoFile.h"
+#include "WorkProfile.h"
 #include "ui/Text.h"
 
 #if JUCE_WINDOWS
@@ -944,6 +946,9 @@ void apply (te::Edit& e, const Document& d, const Prepared& p, const Placement& 
 
         if (! existing) track = TrackHelpers::addAudioTrack (e, lane.stereo, lane.name, lane.track->colour);
         if (track == nullptr) continue;
+
+        // Una locucion de referencia no debe sonar en la mezcla: su pista nace en «Sin salida». Las que ya estaban, como esten
+        if (! existing && WorkProfile::isGuide (lane.track->sortedTo)) Routing::setOutput (*track, { Routing::Output::Type::none, {}, {} });
 
         auto* um = &e.getUndoManager();
         if (lane.track->sortedTo.isNotEmpty()) track->state.setProperty (sortedToId, lane.track->sortedTo, um);

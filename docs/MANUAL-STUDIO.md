@@ -151,7 +151,9 @@ Elige varias con Ctrl + clic en el nombre. La que eliges en Edición queda elegi
 3. **Igualar** pone la referencia al mismo volumen que tu mezcla, en LUFS. La primera vez tarda, porque mide las dos. Así no te engaña la que suena más fuerte.
 4. Si cambias mucho la mezcla: clic derecho en la letra > **Medir otra vez la mezcla y la referencia**.
 
-La referencia no se exporta ni se oye por Connect. Es solo para ti.
+La referencia no se exporta ni se oye por Connect. Es solo para ti. Con **Mezcla** puesta no se oye nunca, aunque su medidor se mueva.
+
+No es lo mismo que la **locución de referencia** que viene en un AAF o en un zip. Esa va a su pista, **Loc referencia**, que nace en **Sin salida**: la ves, pero no suena. Para oírla, elige una salida en Mezcla.
 
 **Dim, Mono y Mute**, arriba, solo cambian tus altavoces. No afectan a lo que exportas. Pulsa Mono de vez en cuando: si algo desaparece, hay un problema de fase.
 

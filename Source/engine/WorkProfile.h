@@ -50,5 +50,8 @@ struct WorkProfile
     //==============================================================================
     /** Las palabras de un nombre, sin extension, acentos, mayusculas ni numeros: «LOC_Ref-02.wav» -> loc, ref. */
     static juce::StringArray wordsOf (const juce::String&);
+
+    /** Una pista de voz que solo sirve de guia («Loc referencia», «Voz guía»): no va en la mezcla. */
+    static bool isGuide (const juce::String& track);
 };
 } // namespace txs

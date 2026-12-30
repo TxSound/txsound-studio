@@ -20,6 +20,17 @@ te::PanLaw of (const te::Edit&);
 /** La guarda y la pone en las pistas que ya hay. */
 void set (te::Edit&, te::PanLaw);
 
+//==============================================================================
+/** Una pista de audio mono se mide antes del panorama: marca lo mismo este donde este, y no mas ni menos por la ley elegida. */
+bool metersMono (const te::AudioTrack&);
+
+/** Que lado leer detras del panorama (el que mas suena) y por cuanto multiplicarlo para saber lo que habia antes. */
+struct Tap { int channel = 0; float gain = 1.0f; };
+Tap beforePan (const te::VolumeAndPanPlugin&);          // vale en el hilo de audio
+
+/** Lo mismo para los medidores de las controladoras. Una vez, al arrancar el motor. */
+void install();
+
 /** La que toca a esa pista, al crearla o al cambiarla de formato. Sin ley guardada no hace nada. */
 void applyTo (te::AudioTrack&, bool monoAudio);
 } // namespace txs::PanLaw

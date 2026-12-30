@@ -6,6 +6,7 @@
 #include "SessionGuard.h"
 #include "AafSort.h"
 #include "MeterTapPlugin.h"
+#include "PanLaw.h"
 #include "TrackGain.h"
 #include "OfflineChain.h"
 #include "PluginShelf.h"
@@ -202,6 +203,7 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
     engine->getPluginManager().createBuiltInType<TrackGainPlugin>();
     Basics::install (engine->getPluginManager());
     Solo::install();
+    PanLaw::install();
     InputMonitor::install();
     selectionManager = std::make_unique<te::SelectionManager> (*engine);
 

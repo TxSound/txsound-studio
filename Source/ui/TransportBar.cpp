@@ -58,7 +58,7 @@ TransportBar::TransportBar (AppContext& c) : ctx (c)
             if (auto e = ctx.edit())
             {
                 const double t = e->getTransport().getPosition().inSeconds();
-                ed->setText (SessionTc::display (*e) == SessionTc::Display::minSec ? Fmt::minSec (t) : SessionTc::format (*e, t), false);
+                ed->setText (SessionTc::formatAs (*e, t, SessionTc::display (*e)), false);
                 ed->selectAll();
                 ed->setJustification (juce::Justification::centred);
             }
@@ -69,11 +69,11 @@ TransportBar::TransportBar (AppContext& c) : ctx (c)
         if (e == nullptr) return;
 
         juce::String error;
-        if (auto t = SessionTc::display (*e) == SessionTc::Display::minSec ? SessionTc::parseMinSec (counter.getText(), error)
-                                                                          : SessionTc::parse (*e, counter.getText(), error))
+        const auto shown = SessionTc::display (*e);
+        if (auto t = SessionTc::parseAs (*e, counter.getText(), error, shown))
             e->getTransport().setPosition (te::TimePosition::fromSeconds (*t));
         else
-            txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Ir a un TC"), error);
+            txs::notice (juce::MessageBoxIconType::WarningIcon, shown == SessionTc::Display::bars ? T ("Ir a un compás") : shown == SessionTc::Display::minSec ? T ("Ir a un tiempo") : T ("Ir a un TC"), error);
     };
 
     counterSub.setInterceptsMouseClicks (true, false);
@@ -282,7 +282,7 @@ void TransportBar::timerCallback()
     auto& tc = e->getTransport();
     const auto pos = tc.getPosition();
 
-    const auto bars = Fmt::barsBeats (*e, pos);
+    const auto bars = SessionTc::formatAs (*e, pos.inSeconds(), SessionTc::Display::bars);
     const auto secs = Fmt::minSec (pos.inSeconds());
     const auto tcText = SessionTc::format (*e, pos.inSeconds());
     const auto fps = T (SessionTc::rate (*e).name);

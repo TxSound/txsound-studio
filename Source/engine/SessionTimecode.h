@@ -41,6 +41,13 @@ std::optional<double> parse (const te::Edit&, const juce::String& text, juce::St
 /** Lo mismo con el contador en minutos y segundos: "90", "1:30" o "1:30,5", desde el principio de la sesion. */
 std::optional<double> parseMinSec (const juce::String& text, juce::String& error);
 
+/** Lo mismo con el contador en compases: "17", "17.3" (compas y tiempo) o "17.3.480" (y fraccion, de 0 a 959). */
+std::optional<double> parseBars (const te::Edit&, const juce::String& text, juce::String& error);
+
+/** Un instante como lo ensena el contador (TC, compases o min:seg), y lo que se escribe, en ese mismo formato. */
+juce::String formatAs (const te::Edit&, double timelineSeconds, Display);
+std::optional<double> parseAs (const te::Edit&, const juce::String& text, juce::String& error, Display);
+
 /**
     Cambia fps e inicio. Con keepClipsAtTimecode los clips, el cursor y el ciclo se desplazan para
     seguir en el mismo TC (como «Mantener el timecode» en Pro Tools); falla, sin tocar nada, si

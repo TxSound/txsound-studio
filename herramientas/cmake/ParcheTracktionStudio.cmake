@@ -393,6 +393,19 @@ function(txs_parche_tracktion_medidores TE_DIR)
     file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
 endfunction()
 
+# txsTrackLevels (0.66): los niveles de una pista (dB) antes de mandarlos a la controladora.
+function(txs_parche_tracktion_niveles TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_niveles_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    set(f "${TE_DIR}/plugins/internal/tracktion_LevelMeter")
+    _txs_cambiar("${f}.h" "class LevelMeterPlugin " "/** TxSound: los niveles de una pista (dB), antes de mandarlos a la controladora. */\ninline std::function<void (Track&, float& left, float& right)> txsTrackLevels;\n\nclass LevelMeterPlugin ")
+    _txs_cambiar("${f}.cpp" "            auto l = measurer.getLevelCache();\n" "            auto l = measurer.getLevelCache();\n\n            if (auto t = getOwnerTrack(); t != nullptr && txsTrackLevels)\n                txsTrackLevels (*t, l.first, l.second);\n\n")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
 # Un solo deshacer (0.30). Al mover un clip, Tracktion ordena la pista un momento despues, con deshacer. Si el temporizador
 # que cierra los pasos saltaba entre medias (equipo cargado, operacion larga), el orden quedaba en un paso aparte y el
 # primer Ctrl+Z parecia no hacer nada. Ahora, antes de cerrar un paso, se ordena lo que este pendiente.
@@ -567,6 +580,7 @@ function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     txs_parche_tracktion_escucha("${te}")
     txs_parche_tracktion_control_room("${te}")
     txs_parche_tracktion_medidores("${te}")
+    txs_parche_tracktion_niveles("${te}")
     txs_parche_tracktion_tomas("${te}")
     txs_parche_tracktion_tomas_seguras("${te}")
     txs_parche_tracktion_sin_salida("${te}")

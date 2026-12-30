@@ -22,6 +22,31 @@ te::PanLaw of (const te::Edit& e)
     return te::PanLawLinear;
 }
 
+bool metersMono (const te::AudioTrack& t)     { return Routing::kind (t) == Routing::Kind::audio && ! TrackHelpers::isStereo (t); }
+
+Tap beforePan (const te::VolumeAndPanPlugin& v)
+{
+    static const float unity = te::decibelsToVolumeFaderPosition (0.0f);
+    float l = 1.0f, r = 1.0f;
+    te::getGainsFromVolumeFaderPositionAndPan (unity, v.panParam->getCurrentValue(), v.getPanLaw(), l, r);
+    return l >= r ? Tap { 0, 1.0f / juce::jmax (0.1f, l) } : Tap { 1, 1.0f / juce::jmax (0.1f, r) };
+}
+
+void install()
+{
+    te::txsTrackLevels = [] (te::Track& t, float& left, float& right)
+    {
+        auto* at = dynamic_cast<te::AudioTrack*> (&t);
+        if (at == nullptr || ! metersMono (*at)) return;
+
+        if (auto* v = at->getVolumePlugin())
+        {
+            const auto tap = beforePan (*v);
+            left = right = (tap.channel == 0 ? left : right) + juce::Decibels::gainToDecibels (tap.gain);
+        }
+    };
+}
+
 void applyTo (te::AudioTrack& t, bool monoAudio)
 {
     if (! isStored (t.edit)) return;

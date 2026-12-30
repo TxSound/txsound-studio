@@ -1,6 +1,7 @@
 #include "TrackGain.h"
 #include "Exporter.h"
 #include "MeterTapPlugin.h"
+#include "PanLaw.h"
 #include "Routing.h"
 #include "TrackHelpers.h"
 #include "dsp/Loudness.h"
@@ -263,7 +264,19 @@ Result fit (te::Edit& e, const std::vector<Item>& items)
         for (auto& c : all)
         {
             surveys.push_back (std::make_unique<LevelSurvey> (c.item.kind, rate));
-            auto f = [s = surveys.back().get()] (const float* left, const float* right, int n) { s->add (left, right, n); };
+            Exporter::Listener f = [s = surveys.back().get()] (const float* left, const float* right, int n) { s->add (left, right, n); };
+
+            // Una mono, como su medidor: sin contar el panorama
+            if (auto t = c.item.track; t != nullptr && PanLaw::metersMono (*t))
+                if (te::VolumeAndPanPlugin::Ptr v = t->getVolumePlugin())
+                    f = [s = surveys.back().get(), v, mono = std::vector<float>()] (const float* left, const float* right, int n) mutable
+                    {
+                        const auto tap = PanLaw::beforePan (*v);
+                        mono.resize ((size_t) n);
+                        juce::FloatVectorOperations::copyWithMultiply (mono.data(), tap.channel == 0 || right == nullptr ? left : right, tap.gain, n);
+                        s->add (mono.data(), nullptr, n);
+                    };
+
             if (c.item.track != nullptr) tracks[c.item.track->itemID] = f;
             else                         master = f;
         }

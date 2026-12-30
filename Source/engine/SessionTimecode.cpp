@@ -111,6 +111,59 @@ std::optional<double> parseMinSec (const juce::String& text, juce::String& error
     return std::nullopt;
 }
 
+std::optional<double> parseBars (const te::Edit& e, const juce::String& text, juce::String& error)
+{
+    juce::StringArray parts;
+    parts.addTokens (text.trim(), ".,|: ", {});
+    parts.removeEmptyStrings();
+    bool ok = parts.size() >= 1 && parts.size() <= 3;
+    for (auto& p : parts) ok = ok && p.length() <= 5 && p.containsOnly ("0123456789");
+
+    if (ok)
+    {
+        const int bar = parts[0].getIntValue(), beat = parts.size() > 1 ? parts[1].getIntValue() : 1, ticks = parts[2].getIntValue();
+
+        if (bar >= 1 && beat >= 1 && ticks < 960)
+        {
+            const auto start = e.tempoSequence.toTime (te::tempo::BarsAndBeats { bar - 1, {} });
+            const int beats = e.tempoSequence.getTimeSigAt (start).numerator;
+
+            if (beat > beats)
+            {
+                error = T ("El compás ") + juce::String (bar) + T (" tiene ") + juce::String (beats) + T (" tiempos: no hay un tiempo ") + juce::String (beat) + ".";
+                return std::nullopt;
+            }
+
+            if (const double t = e.tempoSequence.toTime (te::tempo::BarsAndBeats { bar - 1, te::BeatDuration::fromBeats (beat - 1 + ticks / 960.0) }).inSeconds(); t < 24.0 * 3600.0)
+                return juce::jmax (0.0, t);
+        }
+    }
+
+    error = T ("«") + text.trim() + T ("» no es un compás válido. Escribe el compás (17), el compás y el tiempo (17.3) o también la fracción, de 0 a 959 (17.3.480).");
+    return std::nullopt;
+}
+
+juce::String formatAs (const te::Edit& e, double t, Display d)
+{
+    if (d == Display::timecode) return format (e, t);
+
+    if (d == Display::minSec)
+    {
+        const auto ms = juce::roundToInt (std::abs (t) * 1000.0);
+        return (t < 0 ? "-" : "") + juce::String::formatted ("%d:%02d.%03d", ms / 60000, (ms / 1000) % 60, ms % 1000);
+    }
+
+    // Primero se redondea a la fraccion: 3 | 4 | 959,9 es el 1 del compas siguiente
+    const auto beat = te::BeatPosition::fromBeats (std::round (e.tempoSequence.toBeats (te::TimePosition::fromSeconds (t)).inBeats() * 960.0) / 960.0);
+    const auto bb = e.tempoSequence.toBarsAndBeats (e.tempoSequence.toTime (beat) + te::TimeDuration::fromSeconds (1.0e-7));
+    return juce::String::formatted ("%d | %d | %03d", bb.bars + 1, bb.getWholeBeats() + 1, juce::jlimit (0, 959, juce::roundToInt (bb.getFractionalBeats().inBeats() * 960.0)));
+}
+
+std::optional<double> parseAs (const te::Edit& e, const juce::String& text, juce::String& error, Display d)
+{
+    return d == Display::bars ? parseBars (e, text, error) : d == Display::minSec ? parseMinSec (text, error) : parse (e, text, error);
+}
+
 juce::Result change (te::Edit& e, const tc::Rate& newRate, std::int64_t newStart, bool keep)
 {
     const double oldStartSec = startSeconds (e);

@@ -14,6 +14,7 @@
 #include "engine/TrackTools.h"
 #include "engine/TrackHelpers.h"
 #include "engine/MeterTapPlugin.h"
+#include "engine/PanLaw.h"
 #include "engine/Monitor.h"
 #include "engine/TrackGain.h"
 #include "MonitorControls.h"
@@ -837,14 +838,31 @@ public:
         if (auto lm = track->getLevelMeterPlugin())
         {
             levelPlugin = lm;
-            levelClient.txsTap = [this] (const juce::AudioBuffer<float>& b, int start, int num)
+            levelClient.txsTap = [this, mono = PanLaw::metersMono (*track) && volume != nullptr] (const juce::AudioBuffer<float>& b, int start, int num)
             {
+                // Una mono, sin contar el panorama
+                if (mono)
+                {
+                    const auto tap = PanLaw::beforePan (*volume);
+                    if (tap.channel < b.getNumChannels())
+                        detector.process (b.getReadPointer (tap.channel, start), nullptr, num, track->edit.engine.getDeviceManager().getSampleRate(), tap.gain);
+                    return;
+                }
+
                 if (b.getNumChannels() > 0)
                     detector.process (b.getReadPointer (0, start), b.getNumChannels() > 1 ? b.getReadPointer (1, start) : nullptr, num,
                                       track->edit.engine.getDeviceManager().getSampleRate());
             };
             lm->measurer.addClient (levelClient);
-            meter.source = [this] (int ch) { return levelClient.getAndClearAudioLevel (ch).dB; };
+            meter.source = [this] (int ch)
+            {
+                if (volume == nullptr || ! PanLaw::metersMono (*track))
+                    return levelClient.getAndClearAudioLevel (ch).dB;
+
+                const auto tap = PanLaw::beforePan (*volume);
+                const float sides[] { levelClient.getAndClearAudioLevel (0).dB, levelClient.getAndClearAudioLevel (1).dB };
+                return sides[tap.channel] <= -99.0f ? -100.0f : sides[tap.channel] + juce::Decibels::gainToDecibels (tap.gain);
+            };
             meter.reading = [this] (int ch) { return detector.get (ch); };
         }
 

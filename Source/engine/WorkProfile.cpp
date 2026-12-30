@@ -95,6 +95,17 @@ juce::StringArray WorkProfile::names()
     return r;
 }
 
+bool WorkProfile::isGuide (const juce::String& track)
+{
+    bool guide = false;
+    for (auto& w : wordsOf (track))
+    {
+        if (w.startsWith ("mus")) return false;
+        guide = guide || w == "ref" || w == "guia" || w == "scratch" || w.startsWith ("referenc");
+    }
+    return guide;
+}
+
 juce::StringArray WorkProfile::wordsOf (const juce::String& raw)
 {
     auto s = raw.trim();

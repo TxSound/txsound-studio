@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 30 dic 2026 · Versión en curso: **0.65.1** (rama `g1-revision`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 30 dic 2026 · Versión en curso: **0.66.0** (rama `g2-notas-fallos`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -47,6 +47,11 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - Si no viene ningún AAF, los audios se reparten como antes, por su carpeta y su timecode.
   - Probar con zips de trabajo reales: que cada vídeo quede con su AAF y que el resumen cuadre con lo que traía el zip.
 - **Masterizador 1.2.0** (su repositorio, rama `siempre-midiendo`). Encargo del 29/12, bloque 6. Ya medía siempre que pasaba audio, pero al mover un mando pedía «Medir de nuevo»; ahora empieza sola al soltarlo. La automatización no la reinicia. El sonido no cambia.
+- **0.66.0, notas de Chema: fallos** (rama `g2-notas-fallos`). ENCARGO-2 del 30/12, bloque A.
+  - **Medidor de una pista mono:** solo se leía el lado izquierdo, detrás del panorama. Ahora se lee el lado que más suena y se descuenta el panorama (`PanLaw::beforePan`): marca lo que había antes, sin contar tampoco la ley de panorama. Igual en «Ajustar al objetivo» y en las controladoras (gancho `txsTrackLevels`). En las sesiones con ley de −3 dB, el medidor de las mono marca 3 dB más que en la 0.65: el sonido no cambia. En Edición no había medidor.
+  - **Contador en compases:** se edita en el formato que se ve (`SessionTc::parseAs` y `formatAs`): 17, 17.3 o 17.3.480.
+  - **«Las referencias siempre suenan»:** las pistas A, B y C callan con «Mezcla» puesta en los diez casos probados: reproducir, solo de otra, solo de ellas, ciclo, grabar, tras exportar, tras medirlas, con salida propia del Control Room, tras deshacer y al abrir. La que sonaba era **«Loc referencia»**: al repartir un AAF se creaba con salida al Master. Ahora nace en «Sin salida» (`WorkProfile::isGuide`). En las sesiones ya hechas no se cambia: hay que ponerla a mano.
+  - Batería nueva: `notas`.
 - **0.65.1, revisión** (rama `g1-revision`). Encargo del 30/12, mediodía. Sin funciones nuevas: fallos encontrados repasando de la 0.61 a la 0.65. Lista completa en `docs/REVISION-30-DICIEMBRE.md`.
   - **Sesión dañada que se abría vacía** y al cerrar se guardaba encima: `Autosave::isReadable` mira ahora también que el archivo esté cerrado. Era la causa del fallo suelto de `cambio`.
   - **Tarjeta:** una sesión sin frecuencia guardada vuelve a la que tenía puesta el usuario (`SoundCard::restoreRate`).
