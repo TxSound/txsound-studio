@@ -100,6 +100,27 @@ Para moverte: **Intro** vuelve al inicio, **Tab** salta al siguiente corte y **C
 
 ![Detectar silencio](manual/15-silencio.png)
 
+### Sincronizar tomas
+
+Para juntar dos grabaciones del **mismo sonido**: la cámara y la grabadora, o dos micros. No sirve para dos interpretaciones distintas.
+
+1. Elige los clips con Ctrl + clic y ve a **Edición > Sincronizar tomas…**
+2. Marca la que **manda**: es la que no se mueve. De entrada, la más larga.
+3. Mira la tabla: cuánto se mueve cada una y con qué **seguridad**. Si no encaja, lo dice y no la toca.
+4. Elige una fila y escúchala: **Las dos a la vez** o **Una en cada lado**. Prueba al principio y al final.
+5. Pulsa **Mover el clip**. Un solo Ctrl+Z lo deshace.
+
+![Sincronizar tomas](manual/17-sincronizar.png)
+
+| Si la tabla dice… | Qué hacer |
+|---|---|
+| Seguridad **media** o **baja** | Escúchala antes. Puede ser música que se repite, mucho eco o una toma muy corta |
+| **Deriva** en ppm | Los relojes van distintos y al final se separan. Marca **Corregir la deriva**: Studio hace una copia y el original no se toca |
+| **A saltos** | Hay un corte o faltan cuadros. Divide el clip por donde dice y sincroniza cada parte |
+| Polaridad **invertida** | Al sumarlas se restan. Marca **Dar la vuelta** |
+
+**Con vídeo**, marca como principal la toma de la cámara: así el vídeo no se mueve. Si lo mueves, queda en el cuadro más cercano.
+
 ### Copiar una pieza entera
 
 Una pieza es lo que hay dentro de un **marcador de ciclo**: todas las pistas, con su automatización, sus textos y su vídeo.

@@ -2,6 +2,7 @@
 #include "EditView.h"
 #include "TrackActions.h"
 #include "SilencePanel.h"
+#include "SyncPanel.h"
 #include "engine/PieceCopy.h"
 #include "FormatCheck.h"
 #include "Notice.h"
@@ -2712,6 +2713,7 @@ public:
         menu.addItem (T ("Normalizar clip…"), [this] { owner.normaliseSelection(); });
         menu.addItem (T ("Nivelar voz…"), [this] { owner.levelVoice(); });
         menu.addItem (T ("Detectar silencio…"), [this] { owner.detectSilence(); });
+        menu.addItem (T ("Sincronizar tomas…"), owner.getSelectedClips().size() > 1, false, [this] { owner.syncTakes(); });
 
         juce::PopupMenu repairMenu;
         repairMenu.addItem (T ("De-click… (chasquidos, cortes)"), [this] { owner.repairClicks (ClipRepair::Kind::click); });
@@ -3379,6 +3381,16 @@ void EditView::detectSilence()
     if (auto* p = VoiceLevelPanel::active()) p->finish (false);
     const auto r = selectionBounds();
     SilencePanel::show (ctx, clips, r.start, r.end, [view = juce::Component::SafePointer<EditView> (this)] { if (view != nullptr) view->lanes->repaint(); });
+}
+
+void EditView::syncTakes()
+{
+    if (ctx.edit() == nullptr) return;
+    if (auto* p = ClipRepairPanel::active()) p->finish (false);
+    if (auto* p = VoiceLevelPanel::active()) p->finish (false);
+    if (auto* p = SilencePanel::active()) p->finish (false);
+    if (OfflineChain::beforeSave) OfflineChain::beforeSave();       // lo que se este oyendo en directo, a su archivo
+    SyncPanel::show (ctx, getSelectedClips());
 }
 
 //==============================================================================

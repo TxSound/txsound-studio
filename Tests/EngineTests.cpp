@@ -668,6 +668,7 @@ int oirCarpeta (const juce::File&);                       // AafTests.cpp (0.47)
 void pruebasReparto();
 int pruebasSesionNueva();                                 // SesionNuevaTests.cpp (0.65)
 int pruebasSilencio();                                    // EdicionMasTests.cpp (0.64)
+int pruebasSincronizar (const juce::String&);                                 // SincronizarTests.cpp (0.68)
 int pruebasRanuras();                                     // RanurasTests.cpp (0.63)
 int pruebasGuion();                                       // GuionTests.cpp (0.62)
 
@@ -707,6 +708,9 @@ int main (int argc, char** argv)
 
     if (que.isEmpty() || que == "silencio")
         pruebasSilencio();
+
+    if (que.isEmpty() || que == "sincronizar")
+        pruebasSincronizar (argc > 2 ? argv[2] : "");
 
     if (que.isEmpty() || que == "ranuras")
         pruebasRanuras();

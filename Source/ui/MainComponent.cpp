@@ -1069,7 +1069,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::togglePreRoll, Cmd::togglePostRoll, Cmd::identifyAudio, Cmd::mountVersions,
                   Cmd::duplicateTrack, Cmd::duplicateTrackEmpty, Cmd::convertTrack,
                   Cmd::detectSilence, Cmd::copyPiece, Cmd::pastePiece, Cmd::duplicatePiece,
-                  Cmd::muteClips, Cmd::linkTracks, Cmd::toggleGroups, Cmd::toggleComments, Cmd::soloFollowsClip });
+                  Cmd::muteClips, Cmd::linkTracks, Cmd::toggleGroups, Cmd::toggleComments, Cmd::soloFollowsClip, Cmd::syncTakes });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -1110,6 +1110,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::importToNewTracks: set (T ("Importar audio en pistas nuevas…"), "Archivo"); break;
         case Cmd::trackList:       set (T ("Lista de pistas (ver y ocultar)…"), "Pista"); break;
         case Cmd::detectSilence:   set (T ("Detectar silencio…"), "Edición"); break;
+        case Cmd::syncTakes:       set (T ("Sincronizar tomas…"), "Edición"); break;
         case Cmd::copyPiece:       set (T ("Copiar la pieza del cursor (marcador de ciclo)"), "Edición"); break;
         case Cmd::pastePiece:      set (T ("Pegar la pieza en el cursor"), "Edición"); break;
         case Cmd::duplicatePiece:  set (T ("Duplicar la pieza del cursor más adelante"), "Edición"); break;
@@ -1455,6 +1456,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::deleteTrack:      editView.deleteSelectedTrack(); break;
         case Cmd::trackList:        showMixer (false); editView.showTrackList(); break;
         case Cmd::detectSilence:        editView.detectSilence(); break;
+        case Cmd::syncTakes:            editView.syncTakes(); break;
         case Cmd::copyPiece:            editView.copyPiece(); break;
         case Cmd::pastePiece:           editView.pastePiece(); break;
         case Cmd::duplicatePiece:       editView.duplicatePiece(); break;
@@ -1590,6 +1592,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::offlineProcess);
             m.addSeparator();
             add (Cmd::split); add (Cmd::trimStart); add (Cmd::trimEnd); add (Cmd::fadeIn); add (Cmd::fadeOut); add (Cmd::normalize); add (Cmd::levelVoice); add (Cmd::detectSilence);
+            add (Cmd::syncTakes);
             add (Cmd::declick); add (Cmd::demouth); add (Cmd::unrepair);
             m.addSeparator();
             add (Cmd::muteClips); add (Cmd::invertPolarity);

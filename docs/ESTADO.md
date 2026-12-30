@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 30 dic 2026 · Versión en curso: **0.67.0** (rama `g3-notas-mejoras`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 30 dic 2026 · Versión en curso: **0.68.0** (rama `h1-sincronizar`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -47,6 +47,12 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - Si no viene ningún AAF, los audios se reparten como antes, por su carpeta y su timecode.
   - Probar con zips de trabajo reales: que cada vídeo quede con su AAF y que el resumen cuadre con lo que traía el zip.
 - **Masterizador 1.2.0** (su repositorio, rama `siempre-midiendo`). Encargo del 29/12, bloque 6. Ya medía siempre que pasaba audio, pero al mover un mando pedía «Medir de nuevo»; ahora empieza sola al soltarlo. La automatización no la reinicia. El sonido no cambia.
+- **0.68.0, sincronizar tomas** (rama `h1-sincronizar`). ENCARGO-3 del 30/12. Qué probar, precisión y casos en que falla: `docs/PRUEBAS-SINCRONIZAR.md`.
+  - **Cálculo** (`SyncFinder`, sin interfaz ni sesión, para el alineador de fase): primero la forma de la energía en 7 bandas; después, correlación con el espectro blanqueado en muchos puntos, la recta que mejor los une (desfase y deriva) y el ajuste por debajo de la muestra. Da también polaridad, saltos, otros sitios donde encaja y seguridad.
+  - **Clips** (`ClipSync`): dónde va cada uno, la copia con la deriva corregida (`.sinc`), lo que va con la toma (pistas enlazadas y su vídeo) y la escucha previa.
+  - **Archivos a otra frecuencia que la sesión:** Tracktion los hace sonar dos muestras de archivo tarde (medido). Al sincronizar se descuenta. En el resto de Studio sigue igual que siempre.
+  - **Ventana** (`SyncPanel`): todo por detrás, se puede cancelar y es un solo deshacer.
+  - Baterías nuevas: `sincronizar` (motor, en cinco partes) y `sincroniza` (la ventana). `sincronizar limites` y `sincronizar medir` solo informan.
 - **0.67.0, notas de Chema: mejoras** (rama `g3-notas-mejoras`). ENCARGO-2 del 30/12, bloque B. Qué probar: `docs/PRUEBAS-NOTAS-30-DICIEMBRE.md`.
   - **Grupos enlazados** (`TrackGroups`): se guardan en la sesión (`TXGROUPS`) y en cada pista (`txGroups`). El volumen es relativo y se deshace de una vez. Una versión anterior abre la sesión y no hace caso de los grupos.
   - **Importar por el nombre** (`TrackMatch`, `TrackMatchPanel`): diccionario de instrumentos en español e inglés; L y R se unen si son mono y duran lo mismo, salvo que la sesión tenga una pista para cada lado.

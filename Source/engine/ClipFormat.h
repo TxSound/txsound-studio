@@ -48,6 +48,9 @@ juce::Result rewrite (te::Engine&, const juce::File& source, const juce::File& f
 /** Carpeta Audio de la sesion. */
 juce::File audioFolderOf (const te::Edit&);
 
+/** Deja hecho el archivo mono de ese estereo, para que cambiarlo despues en un clip sea inmediato. Cualquier hilo. */
+juce::Result prepareMono (te::Engine&, const juce::File& folder, const juce::File& stereo, Mono);
+
 /** Al llevarlo a esa pista hay que sumarlo a mono. */
 bool needsMono (const te::Clip&, const te::AudioTrack&);
 

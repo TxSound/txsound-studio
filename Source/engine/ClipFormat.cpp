@@ -83,20 +83,19 @@ juce::StringPairArray metadata (const juce::String& description, std::optional<d
 
 //==============================================================================
 /** Archivo mono con la suma de los canales, o con uno de ellos. Si ya se hizo antes con ese mismo archivo, se aprovecha. */
-juce::Result monoFile (te::Edit& e, const juce::File& source, Mono from, juce::File& result)
+juce::Result monoFile (te::Engine& engine, const juce::File& folder, const juce::File& source, Mono from, juce::File& result)
 {
-    auto r = open (e.engine, source);
+    auto r = open (engine, source);
 
     if (r == nullptr || r->numChannels < 2)
         return cannotRead (source);
 
     const auto mark = "TxSound " + monoName (from) + " " + juce::String::toHexString ((source.getFileName() + juce::String (source.getSize())
                                                                      + juce::String (source.getLastModificationTime().toMilliseconds())).hashCode64());
-    const auto folder = audioFolder (e);
     const auto name = source.getFileNameWithoutExtension() + (from == Mono::sum ? ".mono" : "." + monoName (from));
 
     for (auto& f : folder.findChildFiles (juce::File::findFiles, false, name + "*.wav"))
-        if (auto old = open (e.engine, f))
+        if (auto old = open (engine, f))
             if (old->numChannels == 1 && old->lengthInSamples == r->lengthInSamples
                  && old->metadataValues.getValue (juce::WavAudioFormat::bwavDescription, {}) == mark)
             {
@@ -125,6 +124,11 @@ juce::Result monoFile (te::Edit& e, const juce::File& source, Mono from, juce::F
 
                          return true;
                      });
+}
+
+juce::Result monoFile (te::Edit& e, const juce::File& source, Mono from, juce::File& result)
+{
+    return monoFile (e.engine, audioFolder (e), source, from, result);
 }
 
 //==============================================================================
@@ -648,6 +652,12 @@ void swapBack (te::Edit& e, const Swaps& before)
 }
 
 juce::File audioFolderOf (const te::Edit& e)        { return audioFolder (e); }
+
+juce::Result prepareMono (te::Engine& e, const juce::File& folder, const juce::File& stereo, Mono m)
+{
+    juce::File made;
+    return monoFile (e, folder, stereo, m, made);
+}
 
 juce::Result rewrite (te::Engine& engine, const juce::File& source, const juce::File& folder, const juce::String& ending, juce::File& result,
                       const std::function<bool (juce::AudioBuffer<float>&, juce::int64 at, int num)>& change, juce::int64 extra)

@@ -142,6 +142,7 @@ public:
     bool isGainLineOn() const                   { return gainTool.on; }
     void toggleGainLine();
     void detectSilence();
+    void syncTakes();
     void copyPiece (te::MarkerClip* = nullptr);         // sin marcador: el de ciclo en el que esta el cursor
     void pastePiece();                                  // en el cursor
     void duplicatePiece (te::MarkerClip* = nullptr);    // en el primer sitio libre que haya detras

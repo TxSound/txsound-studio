@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.67.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.68.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -132,6 +132,8 @@ set(TXSTUDIO_S2C_SOURCES
     Source/engine/TrackTools.cpp
     Source/engine/TrackGroups.cpp
     Source/engine/TrackMatch.cpp
+    Source/engine/SyncFinder.cpp
+    Source/engine/ClipSync.cpp
     Source/engine/MeterDetector.cpp
     Source/engine/VoiceLevel.cpp
     Source/engine/ClickRepair.cpp
@@ -254,6 +256,7 @@ set(TXSTUDIO_APP_SOURCES
     Source/ui/AggregatePanel.cpp
     Source/ui/VoiceLevelPanel.cpp
     Source/ui/SilencePanel.cpp
+    Source/ui/SyncPanel.cpp
     Source/ui/ClipRepairPanel.cpp
     Source/ui/ExportDialog.cpp
     Source/ui/MarkerWindow.cpp
@@ -339,7 +342,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     juce_add_console_app(TxStudioEngineTests PRODUCT_NAME "TxStudioEngineTests")
     txs_recurso_al_dia(TxStudioEngineTests)
     target_sources(TxStudioEngineTests PRIVATE
-        Tests/EngineTests.cpp Tests/EdicionTests.cpp Tests/AutomatizacionTests.cpp Tests/MezclaTests.cpp Tests/ExportarTests.cpp Tests/AutoguardadoTests.cpp Tests/TomasSegurasTests.cpp Tests/PlantillasTests.cpp Tests/FormatoTests.cpp Tests/GuionTests.cpp Tests/RanurasTests.cpp Tests/EdicionMasTests.cpp Tests/SesionNuevaTests.cpp Tests/VideoTests.cpp Tests/TarjetasTests.cpp Tests/VozTests.cpp Tests/ReparaTests.cpp Tests/AafTests.cpp Tests/TalkTests.cpp Tests/BasicosTests.cpp ${TXSTUDIO_S2C_SOURCES} Source/engine/SessionTimecode.cpp Source/engine/Timecode.cpp Source/engine/Markers.cpp
+        Tests/EngineTests.cpp Tests/EdicionTests.cpp Tests/AutomatizacionTests.cpp Tests/MezclaTests.cpp Tests/ExportarTests.cpp Tests/AutoguardadoTests.cpp Tests/TomasSegurasTests.cpp Tests/PlantillasTests.cpp Tests/FormatoTests.cpp Tests/GuionTests.cpp Tests/RanurasTests.cpp Tests/EdicionMasTests.cpp Tests/SincronizarTests.cpp Tests/SesionNuevaTests.cpp Tests/VideoTests.cpp Tests/TarjetasTests.cpp Tests/VozTests.cpp Tests/ReparaTests.cpp Tests/AafTests.cpp Tests/TalkTests.cpp Tests/BasicosTests.cpp ${TXSTUDIO_S2C_SOURCES} Source/engine/SessionTimecode.cpp Source/engine/Timecode.cpp Source/engine/Markers.cpp
         Source/engine/Templates.cpp Source/engine/Routing.cpp Source/engine/TrackHelpers.cpp Source/engine/MeterTapPlugin.cpp Source/engine/Monitor.cpp
         Source/engine/Normalize.cpp Source/engine/HuiSurface.cpp Source/engine/StudioMackie.cpp Source/engine/FaderCalibrator.cpp Source/engine/Controllers.cpp
         common/Source/dsp/Loudness.cpp)
@@ -360,6 +363,11 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     add_test(NAME TxStudioScriptTests COMMAND TxStudioEngineTests guion)
     add_test(NAME TxStudioSlotTests COMMAND TxStudioEngineTests ranuras)
     add_test(NAME TxStudioSilenceTests COMMAND TxStudioEngineTests silencio)
+    add_test(NAME TxStudioSyncTests COMMAND TxStudioEngineTests sincronizar cortas)
+    add_test(NAME TxStudioSyncMusicTests COMMAND TxStudioEngineTests sincronizar musica)
+    add_test(NAME TxStudioSyncDriftTests COMMAND TxStudioEngineTests sincronizar hora)
+    add_test(NAME TxStudioSyncClipTests COMMAND TxStudioEngineTests sincronizar sesion)
+    add_test(NAME TxStudioSyncJumpTests COMMAND TxStudioEngineTests sincronizar saltos)
     add_test(NAME TxStudioNewSessionTests COMMAND TxStudioEngineTests sesionnueva)
     add_test(NAME TxStudioRecordTests COMMAND TxStudioEngineTests grabacion)
     add_test(NAME TxStudioAutomationTests COMMAND TxStudioEngineTests automatizacion)
@@ -380,7 +388,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     # Interfaz completa con raton simulado dentro del programa (ventana fuera de la pantalla)
     juce_add_console_app(TxStudioUiTests PRODUCT_NAME "TxStudioUiTests")
     txs_recurso_al_dia(TxStudioUiTests)
-    target_sources(TxStudioUiTests PRIVATE Tests/UiTests.cpp Tests/GuiaTests.cpp Tests/InstrumentosTests.cpp Tests/RatonReal.cpp Tests/PistasTests.cpp Tests/ConexionTests.cpp Tests/MaterialTests.cpp Tests/PluginsTests.cpp Tests/OfflineTests.cpp Tests/MediosTests.cpp Tests/TextosTests.cpp Tests/CambioTests.cpp Tests/RevisionTests.cpp Tests/GrandeTests.cpp Tests/NotasTests.cpp Tests/TeclasTests.cpp Tests/PiezasTests.cpp Tests/MemoriaTests.cpp Tests/ManualTests.cpp Tests/NivelesTests.cpp Tests/ReferenciasTests.cpp Tests/EdicionTests.cpp ${TXSTUDIO_APP_SOURCES})
+    target_sources(TxStudioUiTests PRIVATE Tests/UiTests.cpp Tests/GuiaTests.cpp Tests/InstrumentosTests.cpp Tests/RatonReal.cpp Tests/PistasTests.cpp Tests/ConexionTests.cpp Tests/MaterialTests.cpp Tests/PluginsTests.cpp Tests/OfflineTests.cpp Tests/MediosTests.cpp Tests/TextosTests.cpp Tests/CambioTests.cpp Tests/RevisionTests.cpp Tests/GrandeTests.cpp Tests/NotasTests.cpp Tests/SincronizaTests.cpp Tests/TeclasTests.cpp Tests/PiezasTests.cpp Tests/MemoriaTests.cpp Tests/ManualTests.cpp Tests/NivelesTests.cpp Tests/ReferenciasTests.cpp Tests/EdicionTests.cpp ${TXSTUDIO_APP_SOURCES})
     target_include_directories(TxStudioUiTests PRIVATE Source common/Source)
     target_compile_definitions(TxStudioUiTests PRIVATE ${_txdefs} JUCE_ASIO=0)
     if(MSVC)    # simbolos: si se cierra de golpe, la pila dice donde
@@ -397,7 +405,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     target_link_libraries(TxStudioUiTests PRIVATE txs_libaaf)
     add_test(NAME TxStudioUiTests COMMAND TxStudioUiTests)
     add_test(NAME TxStudioGuideTests COMMAND TxStudioUiTests guia)
-    foreach(suite pistas conexion material plugins offline medios textos cambio revision combina grande notas teclas piezas memoria manual niveles referencias vigilante)
+    foreach(suite pistas conexion material plugins offline medios textos cambio revision combina grande notas sincroniza teclas piezas memoria manual niveles referencias vigilante)
         add_test(NAME TxStudioUi_${suite} COMMAND TxStudioUiTests ${suite})
         set_tests_properties(TxStudioUi_${suite} PROPERTIES RUN_SERIAL TRUE)
     endforeach()
