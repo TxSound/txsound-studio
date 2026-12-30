@@ -1,6 +1,6 @@
 # Sincronizar tomas (0.68.0): qué probar en 10 minutos
 
-Instalador: `C:\TxSound\Instaladores\studio\en-pruebas\TxSound-Studio-Setup-0.68.0.exe`. Lleva dentro toda la 0.67.0. El de la 0.67.0 sigue en `Instaladores\studio`, para que la pruebes antes.
+Instalador: `C:\TxSound\Instaladores\studio\en-pruebas\TxSound-Studio-Setup-0.68.0.exe`. Lleva dentro toda la 0.67.1. Los de la 0.67.0 y la 0.67.1 están en `Instaladores\studio`, para que los pruebes antes.
 
 Hace falta una toma que tengas grabada dos veces: cámara y grabadora, o dos micros. Trabaja en una copia de la sesión.
 

@@ -4651,6 +4651,11 @@ void EditView::importFrom (const juce::StringArray& paths, bool toNewTracks)
     askWhere (paths, canHold ? target : nullptr, at, false);
 }
 
+static void notImported (const juce::StringArray& files)
+{
+    txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Importar audio"), T ("No se han podido importar:\n") + files.joinIntoString ("\n"));
+}
+
 void EditView::askWhere (const juce::StringArray& paths, te::AudioTrack* onto, double time, bool dropped)
 {
     te::AudioTrack::Ptr target (onto != nullptr && Routing::isSourceTrack (*onto) ? onto : nullptr);
@@ -4690,11 +4695,14 @@ void EditView::importByName (const juce::StringArray& paths, double time)
 {
     auto e = ctx.edit();
     std::vector<TrackMatch::Source> sources;
+    juce::StringArray lost;
 
     for (auto& p : paths)
-        if (te::AudioFile f (e->engine, juce::File (p)); isAudioFile (p) && f.isValid())
-            sources.push_back ({ juce::File (p), f.getNumChannels(), f.getLength() });
+        if (! isAudioFile (p)) continue;
+        else if (te::AudioFile f (e->engine, juce::File (p)); f.isValid()) sources.push_back ({ juce::File (p), f.getNumChannels(), f.getLength() });
+        else lost.add (juce::File (p).getFileName());
 
+    if (! lost.isEmpty()) notImported (lost);
     if (sources.empty()) return;
 
     TrackMatchPanel::show (ctx, TrackMatch::propose (*e, sources), time, [o = juce::Component::SafePointer<EditView> (this), e, time] (std::vector<TrackMatch::Row> rows)
@@ -4709,8 +4717,8 @@ void EditView::importByName (const juce::StringArray& paths, double time)
                 if (! r.skip)
                     for (auto& f : r.files)
                     {
-                        const auto in = o->takeIn ({ f.file.getFullPathName() });
-                        if (in.isEmpty()) { lost.add (f.file.getFileName()); r.skip = true; break; }
+                        const auto in = o->takeIn ({ f.file.getFullPathName() }, lost);
+                        if (in.isEmpty()) { r.skip = true; break; }
                         f.file = in[0];
                     }
 
@@ -4720,13 +4728,13 @@ void EditView::importByName (const juce::StringArray& paths, double time)
         const auto before = FormatCheck::clipsNow (*e);
         lost.addArray (TrackMatch::apply (*e, rows, time));
         o->rebuildIfNeeded();
-        if (! lost.isEmpty()) txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Importar audio"), T ("No se han podido poner:\n") + lost.joinIntoString ("\n"));
+        if (! lost.isEmpty()) notImported (lost);
         FormatCheck::afterImport (o->ctx, before);
     });
 }
 
 /** Copia en la carpeta de la sesion (como «Copy» al importar en Pro Tools). */
-juce::Array<juce::File> EditView::takeIn (const juce::StringArray& files)
+juce::Array<juce::File> EditView::takeIn (const juce::StringArray& files, juce::StringArray& lost)
 {
     auto e = ctx.edit();
     auto audioDir = e->editFileRetriever().getParentDirectory().getChildFile ("Audio");
@@ -4737,26 +4745,28 @@ juce::Array<juce::File> EditView::takeIn (const juce::StringArray& files)
     {
         juce::File src (path);
 
-        if (! isAudioFile (path) || ! src.existsAsFile())
+        if (! isAudioFile (path))
             continue;
+
+        if (! src.existsAsFile()) { lost.add (src.getFileName()); continue; }
 
         auto dest = audioDir.getChildFile (src.getFileName());
 
         if (! src.isAChildOf (audioDir))
         {
-            if (dest.existsAsFile() && dest.getSize() != src.getSize())
+            // El mismo nombre y tamano no basta: dos exportaciones de la misma duracion miden igual
+            if (dest.existsAsFile() && ! dest.hasIdenticalContentTo (src))
                 dest = audioDir.getNonexistentChildFile (src.getFileNameWithoutExtension(), src.getFileExtension(), false);
 
-            if (! dest.existsAsFile())
-                src.copyFileTo (dest);
+            if (! dest.existsAsFile() && ! src.copyFileTo (dest)) { dest.deleteFile(); lost.add (src.getFileName()); continue; }
         }
         else
         {
             dest = src;
         }
 
-        if (te::AudioFile (e->engine, dest).isValid())
-            ready.add (dest);
+        if (te::AudioFile (e->engine, dest).isValid())  ready.add (dest);
+        else                                            lost.add (src.getFileName());
     }
 
     return ready;
@@ -4776,7 +4786,9 @@ void EditView::importFiles (const juce::StringArray& files, te::AudioTrack* targ
     bool first = true;
     juce::MouseCursor::showWaitCursor();
     const juce::ScopeGuard cursor { [] { juce::MouseCursor::hideWaitCursor(); } };
-    const auto ready = takeIn (files);
+    juce::StringArray lost;
+    const auto ready = takeIn (files, lost);
+    if (! lost.isEmpty()) notImported (lost);
 
     auto channelsOf = [e] (const juce::File& f) { return te::AudioFile (e->engine, f).getNumChannels(); };
     auto failed = [] (const juce::Result& r) { txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Importar audio"), r.getErrorMessage()); };

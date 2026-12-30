@@ -53,6 +53,10 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - **Archivos a otra frecuencia que la sesión:** Tracktion los hace sonar dos muestras de archivo tarde (medido). Al sincronizar se descuenta. En el resto de Studio sigue igual que siempre.
   - **Ventana** (`SyncPanel`): todo por detrás, se puede cancelar y es un solo deshacer.
   - Baterías nuevas: `sincronizar` (motor, en cinco partes) y `sincroniza` (la ventana). `sincronizar limites` y `sincronizar medir` solo informan.
+- **0.67.1, revisión de la 0.67.0** (rama `g3-notas-mejoras`). Sin funciones nuevas.
+  - **Importar un archivo con el mismo nombre y tamaño que otro de la sesión** usaba el que ya estaba, aunque el sonido fuera distinto: por ejemplo, la mezcla corregida de la misma duración. Ahora se compara el contenido. El fallo venía de antes de la 0.67. En una sesión donde haya pasado, hay que volver a importar el archivo.
+  - **Archivos que no se pueden leer o copiar:** no se importaban y no se decía. Ahora sale un aviso con sus nombres.
+  - **Importar por el nombre:** «Lead», «Loop», «Base» o «Acústica» no encontraban la pista que se llama igual.
 - **0.67.0, notas de Chema: mejoras** (rama `g3-notas-mejoras`). ENCARGO-2 del 30/12, bloque B. Qué probar: `docs/PRUEBAS-NOTAS-30-DICIEMBRE.md`.
   - **Grupos enlazados** (`TrackGroups`): se guardan en la sesión (`TXGROUPS`) y en cada pista (`txGroups`). El volumen es relativo y se deshace de una vez. Una versión anterior abre la sesión y no hace caso de los grupos.
   - **Importar por el nombre** (`TrackMatch`, `TrackMatchPanel`): diccionario de instrumentos en español e inglés; L y R se unen si son mono y duran lo mismo, salvo que la sesión tenga una pista para cada lado.

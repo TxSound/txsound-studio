@@ -144,7 +144,9 @@ float score (const Name& f, const Name& t)
             s += instrument ? 4.0f : 1.5f;
         }
 
-    if (! says) return 0.0f;
+    // El mismo nombre, aunque sea solo «Lead», «Loop» o «Acustica»
+    const bool clash = ! f.numbers.isEmpty() && ! t.numbers.isEmpty() && f.numbers.getLast() != t.numbers.getLast();
+    if (! says && (f.words.isEmpty() || f.words != t.words || clash)) return 0.0f;
 
     // Dos instrumentos distintos no son el mismo aunque compartan otra palabra: «Guitar room» y «Drum room»
     for (auto* pair : { &f, &t })

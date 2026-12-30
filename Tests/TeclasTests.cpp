@@ -250,6 +250,29 @@ int pruebasTeclas()
             esperar (200);
             ver (juce::Component::getCurrentlyModalComponent() == nullptr, "formato: si se elige en Ajustes, no pregunta");
             FormatCheck::setPolicy (e.engine, FormatCheck::Policy::ask);
+
+            // Dos archivos distintos con el mismo nombre y el mismo tamano: cada clip, el suyo
+            auto otro = [&] (const char* carpeta, float v) { return escribir (dir.getChildFile (carpeta).getChildFile ("Mezcla.wav"), 1.0, [v] (double) { return v; }); };
+            const auto v1 = otro ("Uno", 0.1f), v2 = otro ("Dos", 0.3f), v3 = otro ("Tres", 0.1f);
+            juce::Array<juce::File> usados;
+            for (auto& f : { v1, v2, v3 })
+            {
+                vista->importFiles ({ f.getFullPathName() }, pista, 20.0 + 2.0 * usados.size(), EditView::Import::onTrack);
+                esperar (100);
+                usados.add (clip()->getOriginalFile());
+            }
+            ver (v1.getSize() == v2.getSize() && usados[0].hasIdenticalContentTo (v1) && usados[1].hasIdenticalContentTo (v2) && usados[0] != usados[1], "importar: el mismo nombre y tamano con otro sonido no se confunde");
+            ver (usados[2] == usados[0], "importar: el mismo sonido otra vez usa la copia que ya habia");
+
+            // Uno que no se puede leer: se dice
+            const auto roto = dir.getChildFile ("Roto.wav");
+            roto.replaceWithText ("esto no es audio");
+            const int habia = pista->getClips().size();
+            vista->importFiles ({ roto.getFullPathName() }, pista, 40.0, EditView::Import::onTrack);
+            esperar (200);
+            ver (pista->getClips().size() == habia && juce::Component::getCurrentlyModalComponent() != nullptr, "importar: si no se puede leer, avisa");
+            if (auto* m = juce::Component::getCurrentlyModalComponent()) m->exitModalState (0);
+            esperar (200);
         }
 
         tr.stop (false, false);
