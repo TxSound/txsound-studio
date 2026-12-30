@@ -121,6 +121,24 @@ Para juntar dos grabaciones del **mismo sonido**: la cámara y la grabadora, o d
 
 **Con vídeo**, marca como principal la toma de la cámara: así el vídeo no se mueve. Si lo mueves, queda en el cuadro más cercano.
 
+### Ajustar una música a una duración
+
+La música de un anuncio de 30 segundos tiene que quedar en 20, con su principio y su final de verdad.
+
+1. Elige el clip de música y ve a **Edición > Ajustar música a una duración…** Sin nada elegido, te pide un archivo: por ejemplo, el stem de música sin ducking de otra sesión.
+2. Elige la **duración**: 20, 30, 15 u otra.
+3. Mira las tres **propuestas**. En color, lo que se queda de la música; en gris, lo que se va.
+4. Pulsa **Oír la unión**: repite desde dos segundos antes hasta dos después. Si no te convence, muévela con **Compás −1** y **Compás +1**, o elige otra propuesta.
+5. Pulsa **Poner en la sesión**. Quedan clips normales, con su fundido cruzado. Un solo Ctrl+Z lo deshace.
+
+![Ajustar música](manual/18-musica.png)
+
+| Si pone… | Qué significa |
+|---|---|
+| **Estirar un +0,4 %** | Lo que falta para clavar la duración. El tono no cambia. Puedes quitarlo: acabará un poco antes |
+| **Dudosa** | No hay un sitio bueno para unir. Escúchala entera antes de usarla |
+| Aviso de **voz cantada** | Un corte puede partir una frase. Usa la versión instrumental si la tienes |
+
 ### Copiar una pieza entera
 
 Una pieza es lo que hay dentro de un **marcador de ciclo**: todas las pistas, con su automatización, sus textos y su vídeo.

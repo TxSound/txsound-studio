@@ -1096,7 +1096,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd,
                   Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows, Cmd::guide, Cmd::channelEditor,
                   Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::newFromFolder, Cmd::saveTemplate, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect, Cmd::offlineProcess, Cmd::pluginBrowser, Cmd::mediaBrowser, Cmd::textTrack, Cmd::textWindow, Cmd::addReferenceTrack,
-                  Cmd::togglePreRoll, Cmd::togglePostRoll, Cmd::identifyAudio, Cmd::mountVersions, Cmd::fetchTotales,
+                  Cmd::togglePreRoll, Cmd::togglePostRoll, Cmd::identifyAudio, Cmd::mountVersions, Cmd::fetchTotales, Cmd::fitMusic,
                   Cmd::duplicateTrack, Cmd::duplicateTrackEmpty, Cmd::convertTrack,
                   Cmd::detectSilence, Cmd::copyPiece, Cmd::pastePiece, Cmd::duplicatePiece,
                   Cmd::muteClips, Cmd::linkTracks, Cmd::toggleGroups, Cmd::toggleComments, Cmd::soloFollowsClip, Cmd::syncTakes });
@@ -1294,6 +1294,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::identifyAudio:    set (T ("Qué es cada audio, según el guion"), "Ventana"); info.setTicked (identifyWindow != nullptr); break;
         case Cmd::mountVersions:    set (T ("Montar las demás versiones copiando la primera"), "Edición"); break;
         case Cmd::fetchTotales:     set (T ("Traer Totales de otro trabajo…"), "Edición"); break;
+        case Cmd::fitMusic:         set (T ("Ajustar música a una duración…"), "Edición"); break;
         case Cmd::togglePreRoll:    set (T ("Pre-roll: oír antes de grabar o del tramo elegido"), "Transporte");
             if (auto e = studio.getEdit()) info.setTicked (Recorder::isPreRollOn (*e));
             break;
@@ -1489,6 +1490,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::trackList:        showMixer (false); editView.showTrackList(); break;
         case Cmd::detectSilence:        editView.detectSilence(); break;
         case Cmd::syncTakes:            editView.syncTakes(); break;
+        case Cmd::fitMusic:             editView.fitMusic(); break;
         case Cmd::copyPiece:            editView.copyPiece(); break;
         case Cmd::pastePiece:           editView.pastePiece(); break;
         case Cmd::duplicatePiece:       editView.duplicatePiece(); break;
@@ -1624,7 +1626,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::offlineProcess);
             m.addSeparator();
             add (Cmd::split); add (Cmd::trimStart); add (Cmd::trimEnd); add (Cmd::fadeIn); add (Cmd::fadeOut); add (Cmd::normalize); add (Cmd::levelVoice); add (Cmd::detectSilence);
-            add (Cmd::syncTakes);
+            add (Cmd::syncTakes); add (Cmd::fitMusic);
             add (Cmd::declick); add (Cmd::demouth); add (Cmd::unrepair);
             m.addSeparator();
             add (Cmd::muteClips); add (Cmd::invertPolarity);

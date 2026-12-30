@@ -34,6 +34,7 @@ int pruebasAutomatizacion();                             // AutomatizacionTests.
 int pruebasExportar();                                   // ExportarTests.cpp (marcadores de ciclo, exportacion y cola)
 int pruebasMezcla();                                     // MezclaTests.cpp (llave, solos, polaridad)
 int pruebasAutoguardado();                               // AutoguardadoTests.cpp (copias y recuperacion)
+int pruebasMusica (int cuantas);                             // MusicaTests.cpp (ajustar musica a una duracion)
 int pruebasCola();                                          // ColaTests.cpp (exportar con la cola de la reverb)
 int pruebasTomasSeguras (int veces);                     // TomasSegurasTests.cpp (grabar tras exportar, cambios de dispositivo)
 int pruebasPlantillas();                                 // PlantillasTests.cpp (plantillas de sesion)
@@ -732,6 +733,9 @@ int main (int argc, char** argv)
 
     if (que.isEmpty() || que == "exportar")
         pruebasExportar();
+
+    if (que.isEmpty() || que == "musica")
+        pruebasMusica (argc > 2 ? juce::String (argv[2]).getIntValue() : 48);
 
     if (que.isEmpty() || que == "cola")
         pruebasCola();

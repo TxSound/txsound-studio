@@ -83,8 +83,9 @@ namespace Cmd
         muteClips, linkTracks, toggleGroups, toggleComments, soloFollowsClip,       // 0.67
         syncTakes,          // 0.68
         fetchTotales,       // 0.69
+        fitMusic,           // 0.71
 
-        lastCommand = syncTakes                  // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        lastCommand = fitMusic                   // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

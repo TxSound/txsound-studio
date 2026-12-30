@@ -4,6 +4,7 @@
 #include "TrackActions.h"
 #include "SilencePanel.h"
 #include "SyncPanel.h"
+#include "MusicPanel.h"
 #include "engine/PieceCopy.h"
 #include "FormatCheck.h"
 #include "Notice.h"
@@ -2717,6 +2718,7 @@ public:
         menu.addItem (T ("Nivelar voz…"), [this] { owner.levelVoice(); });
         menu.addItem (T ("Detectar silencio…"), [this] { owner.detectSilence(); });
         menu.addItem (T ("Sincronizar tomas…"), owner.getSelectedClips().size() > 1, false, [this] { owner.syncTakes(); });
+        menu.addItem (T ("Ajustar música a una duración…"), owner.getSelectedClips().size() == 1, false, [this] { owner.fitMusic(); });
 
         juce::PopupMenu repairMenu;
         repairMenu.addItem (T ("De-click… (chasquidos, cortes)"), [this] { owner.repairClicks (ClipRepair::Kind::click); });
@@ -3384,6 +3386,15 @@ void EditView::detectSilence()
     if (auto* p = VoiceLevelPanel::active()) p->finish (false);
     const auto r = selectionBounds();
     SilencePanel::show (ctx, clips, r.start, r.end, [view = juce::Component::SafePointer<EditView> (this)] { if (view != nullptr) view->lanes->repaint(); });
+}
+
+void EditView::fitMusic()
+{
+    if (ctx.edit() == nullptr) return;
+    if (OfflineChain::beforeSave) OfflineChain::beforeSave();
+    const auto clips = getSelectedClips();
+    if (clips.size() > 1) return txs::notice (juce::MessageBoxIconType::InfoIcon, T ("Ajustar música"), T ("Elige un solo clip de música, o ninguno para usar un archivo."));
+    MusicPanel::choose (ctx, clips.isEmpty() ? nullptr : clips.getFirst());
 }
 
 void EditView::syncTakes()

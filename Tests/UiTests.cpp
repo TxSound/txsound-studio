@@ -60,6 +60,7 @@ int pruebasCambio();                                   // CambioTests.cpp (cambi
 int pruebasRevision();                                // RevisionTests.cpp (0.65.1: lo que ha salido al revisar)
 int pruebasCombina();                                 // RevisionTests.cpp (cosas que se usan juntas)
 int pruebasNotas (const juce::File&);                  // NotasTests.cpp (0.66 y 0.67)
+int pruebasMusicaVentana (const juce::File&);          // MusicaUiTests.cpp (0.71)
 int pruebasSincroniza (const juce::File&);             // SincronizaTests.cpp (0.68)
 int pruebasGrande (const juce::File&);                 // GrandeTests.cpp (60 pistas y 500 clips: tiempos)
 int pruebasTextos (const juce::File& capturas);        // TextosTests.cpp (pista de textos, guion y transcripcion)
@@ -180,6 +181,9 @@ int main (int argc, char** argv)
 
     if (argc > 1 && juce::String (argv[1]) == "sincroniza")
         return pruebasSincroniza (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
+
+    if (argc > 1 && juce::String (argv[1]) == "musica")
+        return pruebasMusicaVentana (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
 
     if (argc > 1 && juce::String (argv[1]) == "teclas")
         return pruebasTeclas();

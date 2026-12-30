@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 30 dic 2026 · Versión en curso: **0.70.0** (rama `j2-plantillas`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 30 dic 2026 · Versión en curso: **0.71.0** (rama `j3-musica-a-medida`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -47,6 +47,12 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - Si no viene ningún AAF, los audios se reparten como antes, por su carpeta y su timecode.
   - Probar con zips de trabajo reales: que cada vídeo quede con su AAF y que el resumen cuadre con lo que traía el zip.
 - **Masterizador 1.2.0** (su repositorio, rama `siempre-midiendo`). Encargo del 29/12, bloque 6. Ya medía siempre que pasaba audio, pero al mover un mando pedía «Medir de nuevo»; ahora empieza sola al soltarlo. La automatización no la reinicia. El sonido no cambia.
+- **0.71.0, música a medida** (rama `j3-musica-a-medida`). ENCARGO-5, bloque D. Qué probar y cifras: `docs/PRUEBAS-ZIP-Y-PLANTILLAS.md`.
+  - **Análisis y propuestas** (`MusicFit`): tempo, pulsos, compás de 3 o de 4, armonía, timbre y nivel. Une solo de compás a compás, con uno a tres cortes, y conserva el principio y el final. Si no cabe ninguna unión de compases enteros, une a mitad de compás y lo marca como dudoso.
+  - **Estiramiento** propio de hasta un 2 %, que solo repite o salta trozos cortos: el tono no cambia y las uniones caen a la muestra.
+  - **En la sesión** (`MusicPlace`): una copia en su carpeta y clips normales con fundido cruzado. Si no cabe en su pista, va a otra de su familia.
+  - **Voz cantada:** se detecta con el complemento de transcripción, solo si la música es un clip de la sesión.
+  - **Corregido de la 0.69:** la tecla que se le pusiera a «Traer Totales de otro trabajo» no se guardaba en un perfil de atajos propio.
 - **0.70.0, plantillas y la cola al exportar** (rama `j2-plantillas`). ENCARGO-5, bloques B y C. Qué probar: `docs/PRUEBAS-ZIP-Y-PLANTILLAS.md`.
   - **Siete plantillas** (`Templates`): spot o promo de TV, cuña, banda para grabar, mezcla musical, podcast, documental y programa. Las sesiones y las plantillas propias de antes se abren igual.
   - **Stems** (`Stems`): en su carpeta, que suma al master. Al exportar, la carpeta se abre en sus stems. «Música sin ducking» y «M+E» están en «Sin salida»: la música les llega por un envío antes del Ducker (`txBeforeInserts`), alineada a la muestra.
