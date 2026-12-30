@@ -32,6 +32,10 @@ public:
     /** Una tira de canal suelta, para el editor de canal. onInsert: al pulsar un insert (true: ya se ve, sin ventana). */
     static std::unique_ptr<juce::Component> createStrip (AppContext&, te::AudioTrack&, std::function<void()> scan, std::function<bool (te::Plugin&)> onInsert);
 
+    /** El campo de comentario debajo de cada canal. Del equipo, no de la sesion. */
+    static bool areCommentsShown (AppContext&);
+    void showComments (bool);
+
     std::function<void()> onScanPluginsRequested;
     std::function<void (te::AudioTrack&)> onEditChannel;        // boton «e» de una tira
 

@@ -32,6 +32,8 @@ namespace
             { Cmd::addCycleMarker,  KP (KP::insertKey, shift, 0) },
             { Cmd::cycleScroll,     KP ('f', ctrl | shift, 0) },
             { Cmd::mixerWindow,     KP ('m', ctrl | shift, 0) },
+            { Cmd::muteClips,       KP ('m', alt, 0) },             // Mute/Unmute Objects de Cubase y Nuendo
+            { Cmd::toggleGroups,    KP ('g', shift | alt, 0) },
             { Cmd::cursorLeft,      KP (KP::leftKey) },
             { Cmd::cursorRight,     KP (KP::rightKey) },
             { Cmd::nudgeLeft,       KP (KP::leftKey, ctrl, 0) },
@@ -268,6 +270,8 @@ namespace
             { Cmd::trimStart,       KP ('a', 0, 0) },            // Trim Start to Insertion y Trim End to Insertion
             { Cmd::trimEnd,         KP ('s', 0, 0) },
             { Cmd::duplicateTimes,  KP ('r', alt, 0) },          // Repeat
+            { Cmd::muteClips,       KP ('m', ctrl, 0) },         // Mute Clips
+            { Cmd::linkTracks,      KP ('g', ctrl, 0) },         // Group Tracks
             { Cmd::toggleMixer,     KP ('=', ctrl, 0) },
             // Pro Tools usa Ctrl+] / Ctrl+[ (teclado US). En un teclado espanol los corchetes
             // van con AltGr, asi que se anaden Ctrl + / Ctrl - (teclas directas).

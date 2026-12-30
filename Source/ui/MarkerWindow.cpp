@@ -6,15 +6,32 @@
 
 namespace txs
 {
+/** En que se ven y se escriben los tiempos de los marcadores (0.67): lo que diga el contador o lo elegido en su ventana. */
+static const char* formatKey = "txMarkerTime";      // 0: como el contador; si no, SessionTc::Display + 1
+
+static int chosenFormat (AppContext& ctx)     { return juce::jlimit (0, 3, ctx.studio.getEngine().getPropertyStorage().getPropertiesFile().getIntValue (formatKey, 0)); }
+
+static SessionTc::Display displayFor (AppContext& ctx, const te::Edit& e)
+{
+    const int c = chosenFormat (ctx);
+    return c == 0 ? SessionTc::display (e) : (SessionTc::Display) (c - 1);
+}
+
+static juce::String unitName (SessionTc::Display d)
+{
+    return d == SessionTc::Display::bars ? T ("compás | tiempo | fracción") : d == SessionTc::Display::minSec ? T ("min:seg") : juce::String ("TC");
+}
+
 void editMarker (AppContext& ctx, te::MarkerClip& mk, std::function<void()> onDone)
 {
+    const auto how = displayFor (ctx, mk.edit);
     const bool cycle = Markers::isCycle (mk);
     auto* w = new juce::AlertWindow (cycle ? T ("Marcador de ciclo") : T ("Marcador"), {}, juce::MessageBoxIconType::NoIcon);
     w->addTextEditor ("name", mk.getName(), T ("Nombre"));
-    w->addTextEditor ("start", SessionTc::format (mk.edit, Markers::timeOf (mk)), cycle ? T ("Inicio (TC)") : juce::String ("TC"));
+    w->addTextEditor ("start", SessionTc::formatAs (mk.edit, Markers::timeOf (mk), how), (cycle ? T ("Inicio") : T ("Posición")) + " (" + unitName (how) + ")");
 
     if (cycle)
-        w->addTextEditor ("end", SessionTc::format (mk.edit, Markers::endOf (mk)), T ("Final (TC)"));
+        w->addTextEditor ("end", SessionTc::formatAs (mk.edit, Markers::endOf (mk), how), T ("Final (") + unitName (how) + ")");
 
     struct Note : juce::Component
     {
@@ -46,10 +63,10 @@ void editMarker (AppContext& ctx, te::MarkerClip& mk, std::function<void()> onDo
     w->addButton (T ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
     w->setLookAndFeel (&ctx.lnf);
 
-    // Solo se cambia lo que se ha tocado: el TC escrito es de cuadros enteros y el marcador puede estar entre dos
+    // Solo se cambia lo que se ha tocado: lo escrito va redondeado y el marcador puede estar entre dos cuadros
     const auto oldStart = w->getTextEditorContents ("start"), oldEnd = w->getTextEditorContents ("end");
 
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([w, note, cycle, oldStart, oldEnd, onDone, m = Markers::Ptr (&mk)] (int r)
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([w, note, cycle, how, oldStart, oldEnd, onDone, m = Markers::Ptr (&mk)] (int r)
     {
         if (r != 1) return;
 
@@ -60,11 +77,11 @@ void editMarker (AppContext& ctx, te::MarkerClip& mk, std::function<void()> onDo
 
         if (startChanged)
         {
-            if (auto t = SessionTc::parse (m->edit, newStart, error)) { b += endChanged ? 0.0 : *t - a; a = *t; }
+            if (auto t = SessionTc::parseAs (m->edit, newStart, error, how)) { b += endChanged ? 0.0 : *t - a; a = *t; }
         }
 
         if (endChanged && error.isEmpty())
-            if (auto t = SessionTc::parse (m->edit, newEnd, error)) b = *t;
+            if (auto t = SessionTc::parseAs (m->edit, newEnd, error, how)) b = *t;
 
         if (error.isEmpty() && cycle && b <= a)
             error = T ("El final tiene que ir después del inicio.");
@@ -98,6 +115,22 @@ MarkerList::MarkerList (AppContext& c) : ctx (c)
     filter.setSelectedId (1, juce::dontSendNotification);
     filter.onChange = [this] { signature = "-"; timerCallback(); };
     addAndMakeVisible (filter);
+
+    format.addItem (T ("Como el contador"), 1);
+    format.addItem (T ("Timecode"), 2);
+    format.addItem (T ("Compases"), 3);
+    format.addItem (T ("Minutos y segundos"), 4);
+    format.setSelectedId (chosenFormat (ctx) + 1, juce::dontSendNotification);
+    format.onChange = [this]
+    {
+        ctx.studio.getEngine().getPropertyStorage().getPropertiesFile().setValue (formatKey, format.getSelectedId() - 1);
+        timerCallback();
+    };
+    HelpCatalog::tag (format, "markers.time");
+    formatLabel.setJustificationType (juce::Justification::centredRight);
+    formatLabel.setColour (juce::Label::textColourId, txui::dim);
+    addAndMakeVisible (format);
+    addAndMakeVisible (formatLabel);
 
     auto& h = table.getHeader();
     const auto flags = juce::TableHeaderComponent::visible | juce::TableHeaderComponent::resizable;
@@ -146,7 +179,10 @@ MarkerList::MarkerList (AppContext& c) : ctx (c)
 void MarkerList::resized()
 {
     auto r = getLocalBounds().reduced (10);
-    filter.setBounds (r.removeFromTop (28).removeFromLeft (200));
+    auto top = r.removeFromTop (28);
+    filter.setBounds (top.removeFromLeft (200));
+    format.setBounds (top.removeFromRight (190));
+    formatLabel.setBounds (top.removeFromRight (90));
     r.removeFromTop (8);
     auto b = r.removeFromBottom (32);
     const int w = (b.getWidth() - 5 * 6) / 6;
@@ -190,8 +226,8 @@ void MarkerList::paintCell (juce::Graphics& g, int row, int column, int w, int h
     }
 
     if (column == number)               s = juce::String (row + 1);
-    else if (column == start)           s = SessionTc::format (m->edit, Markers::timeOf (*m));
-    else if (column == end && cycle)    s = SessionTc::format (m->edit, Markers::endOf (*m));
+    else if (column == start)           s = SessionTc::formatAs (m->edit, Markers::timeOf (*m), displayFor (ctx, m->edit));
+    else if (column == end && cycle)    s = SessionTc::formatAs (m->edit, Markers::endOf (*m), displayFor (ctx, m->edit));
     else if (column == name)            s = m->getName();
     else if (column == note)            s = Markers::note (*m).replaceCharacters ("\r\n", "  ");
 
@@ -251,7 +287,7 @@ void MarkerList::timerCallback()
             if (f == 1 || Markers::isCycle (*m) == (f == 3))
             {
                 now.add (m);
-                sig << m->itemID.toString() << m->getName() << Markers::timeOf (*m) << "-" << Markers::endOf (*m) << Markers::note (*m) << Markers::colour (*m).toString() << ";";
+                sig << m->itemID.toString() << m->getName() << Markers::timeOf (*m) << "-" << Markers::endOf (*m) << Markers::note (*m) << Markers::colour (*m).toString() << SessionTc::formatAs (*e, Markers::timeOf (*m), displayFor (ctx, *e)) << ";";
             }
 
     if (sig == signature)

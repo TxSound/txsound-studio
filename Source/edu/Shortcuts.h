@@ -80,8 +80,9 @@ namespace Cmd
         identifyAudio, mountVersions,
         duplicateTrack, duplicateTrackEmpty, convertTrack,
         detectSilence, copyPiece, pastePiece, duplicatePiece,
+        muteClips, linkTracks, toggleGroups, toggleComments, soloFollowsClip,       // 0.67
 
-        lastCommand = duplicatePiece                  // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        lastCommand = soloFollowsClip                  // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

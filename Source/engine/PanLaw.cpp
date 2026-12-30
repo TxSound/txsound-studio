@@ -8,9 +8,19 @@ static const juce::Identifier txPanLaw ("txPanLaw");
 
 const std::vector<Choice>& choices()
 {
-    static const std::vector<Choice> c { { te::PanLawLinear, "0 dB en el centro" }, { te::PanLaw2point5dBCenter, "−2,5 dB" }, { te::PanLaw3dBCenter, "−3 dB" },
-                                         { te::PanLaw4point5dBCenter, "−4,5 dB" }, { te::PanLaw6dBCenter, "−6 dB" } };
+    static const std::vector<Choice> c {
+        { te::PanLawLinear,          "0 dB en el centro", "Como las sesiones antiguas de Studio: entera en el centro y 6 dB más fuerte a un lado." },
+        { te::PanLaw2point5dBCenter, "−2,5 dB",           "Casi como −3 dB, con el centro un poco más presente." },
+        { te::PanLaw3dBCenter,       "−3 dB",             "La habitual: al mover una voz de lado a lado suena igual de fuerte." },
+        { te::PanLaw4point5dBCenter, "−4,5 dB",           "Término medio entre −3 y −6 dB, como algunas mesas." },
+        { te::PanLaw6dBCenter,       "−6 dB",             "Para mezclas que se van a oír en mono: el nivel no cambia al mover la pista." } };
     return c;
+}
+
+int indexOf (te::PanLaw law)
+{
+    for (int i = 0; i < (int) choices().size(); ++i) if (choices()[(size_t) i].law == law) return i;
+    return 0;
 }
 
 bool isStored (const te::Edit& e)       { return e.state.hasProperty (txPanLaw); }

@@ -34,6 +34,9 @@ En `Source/edu/Shortcuts.cpp`, la primera parte de cada perfil es lo que sale en
 - **Todos (0.45):** Mayús + I pone la pista elegida en «Entrada» (se oye siempre lo que entra) o la devuelve a «Auto».
 - **Todos (0.51):** F7 abre el procesado offline directo del clip elegido.
 
+- **Todos (0.67):** Alt + M, mute de los clips elegidos (la de Cubase y Nuendo); Alt + Mayús + G activa y desactiva los grupos enlazados.
+  Con el perfil de Pro Tools, además, Ctrl + M (Mute Clips) y Ctrl + G (nuevo grupo con las pistas elegidas).
+
 ## Teclado español (0.42)
 
 Los manuales dan teclas del teclado americano. Studio mira qué teclado hay puesto en Windows y las adapta:

@@ -11,6 +11,7 @@
 #include "engine/ClipFormat.h"
 #include "MarkerHeader.h"
 #include "engine/MediaIndex.h"
+#include "engine/TrackGroups.h"
 
 namespace txs
 {
@@ -110,6 +111,10 @@ public:
     enum class Import { dropped, onTrack, newTracks };
     void importFiles (const juce::StringArray&, te::AudioTrack* target, double time, Import);
 
+    /** Varios archivos a la vez: en la elegida, cada uno en una nueva o cada uno en la suya, por el nombre. */
+    void askWhere (const juce::StringArray&, te::AudioTrack* target, double time, bool dropped);
+    void importByName (const juce::StringArray&, double time);
+
     // Ver y ocultar pistas (suenan igual)
     void showTrackList();
     void toggleInputMonitor();                  // las elegidas: escuchar siempre la entrada, o Auto
@@ -165,6 +170,18 @@ public:
     void selectTracksTo (te::AudioTrack&);          // desde la principal hasta esa
     void selectAllTracks();
 
+    /** Lo que afecta a un boton de la cabecera: las elegidas a mano y las enlazadas con ellas para eso. Con Alt, solo esa. */
+    juce::Array<te::AudioTrack*> peersFor (te::AudioTrack&, TrackGroups::Link) const;
+
+    /** Grupos enlazados: suma a los clips elegidos los que estan en el mismo sitio en las pistas de su grupo. */
+    void addLinkedClips();
+    ClipOps::Clips linkedWith (te::Clip&) const;
+
+    /** «El solo sigue al clip» (0.67). Del equipo; apagado de entrada. */
+    bool isSoloFollowing() const                { return soloFollows; }
+    void setSoloFollowing (bool);
+    void toggleGroups();
+
     /** A que pistas afecta lo que se hace en una: a todas las elegidas si es una de ellas; si no, solo a esa. */
     juce::Array<te::AudioTrack*> tracksFor (te::AudioTrack&) const;
     juce::Array<te::AudioClipBase*> getSelectedClips() const;
@@ -197,6 +214,7 @@ public:
 
     void editSelectionTc()                      { info.editStart(); }
     void invertPolarity();
+    void muteSelection();                       // clips o tramo seleccionados: callados, o vuelven a sonar si ya lo estaban todos
     void repairClicks (ClipRepair::Kind);       // clips o tramo seleccionados
     void unrepair();                            // vuelven al archivo de antes de reparar
     void levelVoice();                          // clips o tramo seleccionados
@@ -216,7 +234,13 @@ public:
     juce::Point<int> toLanes (const juce::Component& from, juce::Point<int>) const;
     int lanesHeight() const;
 
-    static constexpr int headerWidth = 210, infoHeight = 28, toolbarHeight = 30, rulerHeight = 70, defaultTrackHeight = 86, minTrackHeight = 54, maxTrackHeight = 360, takeHeight = 38, autoHeight = 58, scrollSize = 14;
+    /** Ancho de las cabeceras de pista: arrastrando su borde (0.67). Del equipo, no de la sesion. */
+    static inline int headerWidth = 228;
+    static constexpr int minHeaderWidth = 210, usualHeaderWidth = 228, maxHeaderWidth = 520;
+    void setHeaderWidth (int);
+    void fitHeaderWidth();                      // al nombre mas largo
+
+    static constexpr int infoHeight = 28, toolbarHeight = 30, rulerHeight = 70, defaultTrackHeight = 86, minTrackHeight = 54, maxTrackHeight = 360, takeHeight = 38, autoHeight = 58, scrollSize = 14;
 
     /** Altura de la pista (sin sus carriles); se guarda con la sesion. */
     static int trackH (const te::AudioTrack&);
@@ -261,6 +285,7 @@ public:
 
 private:
     class Ruler;
+    class HeaderGrip;
     class Lanes;
     class TrackHeader;
 
@@ -309,6 +334,13 @@ private:
     juce::String trackSignature;
     te::EditItemID selectedTrackID;             // la principal
     juce::Array<te::EditItemID> selectedTracks; // todas, tambien la principal
+    juce::Array<te::EditItemID> carriedTracks;  // de ellas, las que ha elegido su grupo y no un clic
+    void carryLinked (te::AudioTrack&);
+    void addLinkedRange();                      // al tramo elegido, las pistas enlazadas
+    juce::Array<te::AudioTrack*> withLinked (juce::Array<te::AudioTrack*>, TrackGroups::Link) const;
+    juce::Array<juce::File> takeIn (const juce::StringArray&);          // copia en la carpeta de la sesion; los que se pueden abrir
+    std::unique_ptr<HeaderGrip> headerGrip;
+    bool soloFollows = false;
 
     double viewStart = 0.0, pixelsPerSecond = 40.0;
     float waveWheel = 0.0f, gainWheel = 0.0f;

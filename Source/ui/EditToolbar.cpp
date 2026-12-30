@@ -10,7 +10,7 @@ static const double rolls[] = { 1.0, 2.0, 3.0, 5.0, 10.0 };
 
 EditToolbar::EditToolbar (AppContext& c, GainTool& g) : ctx (c), gain (g)
 {
-    for (auto* b : { &grid, &punch, &recover, &gainLine, &wave, &preRollButton, &postRollButton })
+    for (auto* b : { &grid, &punch, &recover, &gainLine, &wave, &soloFollow, &preRollButton, &postRollButton })
     {
         b->setWantsKeyboardFocus (false);
         addAndMakeVisible (b);
@@ -74,6 +74,10 @@ EditToolbar::EditToolbar (AppContext& c, GainTool& g) : ctx (c), gain (g)
     recover.onClick = [this] { ctx.commands.invokeDirectly (Cmd::recoverLast, true); };
     gainLine.onClick = [this] { ctx.commands.invokeDirectly (Cmd::toggleGainLine, true); };
     wave.onClick = [this] { showWaveMenu(); };
+    soloFollow.onClick = [this] { ctx.commands.invokeDirectly (Cmd::soloFollowsClip, false); refresh(); };
+    soloFollow.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffe8c547));
+    soloFollow.setColour (juce::TextButton::textColourOnId, juce::Colours::black);
+    HelpCatalog::tag (soloFollow, "edit.soloFollows");
     HelpCatalog::tag (wave, "edit.waveZoom");
     gainLevel.onChange = [this]
     {
@@ -108,17 +112,21 @@ void EditToolbar::resized()
 {
     auto r = getLocalBounds().reduced (6, 3);
     separators.clear();
-    auto put = [&r] (juce::Component& c, int w) { c.setBounds (r.removeFromLeft (w).reduced (1, 0)); };
+    float squeeze = 1.0f;       // si aun asi no cabe, todo un poco mas estrecho
+    auto put = [&r, &squeeze] (juce::Component& c, int w) { c.setBounds (r.removeFromLeft (juce::roundToInt ((float) w * squeeze)).reduced (1, 0)); };
     auto gap = [&]
     {
-        r.removeFromLeft (7);
+        const int half = juce::roundToInt (7.0f * squeeze);
+        r.removeFromLeft (half);
         separators.push_back (r.getX());
-        r.removeFromLeft (7);
+        r.removeFromLeft (half);
     };
 
     // Con la interfaz ampliada en una pantalla pequena no cabe todo: sobran los rotulos, no los botones
-    const bool roomy = getWidth() >= 1330, tight = getWidth() < 1200;
-    const int less = getWidth() < 1062 ? 14 : 0;
+    const bool roomy = getWidth() >= 1390, tight = getWidth() < 1270;
+    const int less = getWidth() < 1160 ? 14 : 0;
+    const int wanted = 66 + 96 + 96 + 96 + 116 + 62 + 66 + 84 + 124 + 92 + 84 + 88 + 5 * 14 - 4 * less + (roomy ? 118 : 0) + (tight ? 0 : 144);
+    squeeze = juce::jmin (1.0f, (float) r.getWidth() / (float) wanted);
     for (juce::Component* c : { (juce::Component*) &nudgeLabel, (juce::Component*) &recordLabel })
         c->setVisible (roomy);
     for (juce::Component* c : { (juce::Component*) &preRoll, (juce::Component*) &postRoll })
@@ -143,6 +151,8 @@ void EditToolbar::resized()
     put (gainLevel, 92);
     gap();
     put (wave, 84);
+    gap();
+    put (soloFollow, 88);
 }
 
 void EditToolbar::showWaveMenu()
@@ -203,6 +213,7 @@ void EditToolbar::timerCallback()
     select (gainLevel, gain.syllables ? 2 : 1);
     gainLevel.setEnabled (gain.on);
     wave.setButtonText (T ("Onda ") + EditView::waveZoomText (EditView::waveZoom (*e)));
+    soloFollow.setToggleState (ctx.studio.getEngine().getPropertyStorage().getPropertiesFile().getBoolValue ("txSoloFollows", false), juce::dontSendNotification);
     wave.setToggleState (EditView::waveZoom (*e) != 1.0f, juce::dontSendNotification);
 }
 

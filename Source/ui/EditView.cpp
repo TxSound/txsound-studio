@@ -20,6 +20,12 @@
 #include "Dialogs.h"
 #include "MarkerWindow.h"
 #include "engine/Routing.h"
+#include "engine/Solo.h"
+#include "engine/TrackMatch.h"
+#include "CommentBox.h"
+#include "GroupsUi.h"
+#include "TrackLevel.h"
+#include "TrackMatchPanel.h"
 #include "engine/Normalize.h"
 #include "engine/ClipGain.h"
 #include "engine/ClipOps.h"
@@ -85,7 +91,7 @@ public:
             g.fillPath (flag);
             g.drawVerticalLine ((int) x, 0.0f, (float) markerH);
             g.setColour (txui::text);
-            const auto label = dragging ? m->getName() + "  " + SessionTc::format (*e, Markers::timeOf (*m)) : m->getName();
+            const auto label = dragging ? m->getName() + "  " + SessionTc::formatAs (*e, Markers::timeOf (*m), SessionTc::display (*e)) : m->getName();
             g.drawText (label, (int) x + 10, 1, 220, markerH - 2, juce::Justification::centredLeft, true);
 
             if (Markers::note (*m).isNotEmpty())
@@ -149,7 +155,7 @@ public:
 
         // El nombre se queda a la vista aunque el inicio este fuera
         auto text = r.withLeft (juce::jmax (0.0f, x1)).reduced (5.0f, 0.0f);
-        const auto label = dragging ? m.getName() + "  " + SessionTc::format (e, Markers::timeOf (m)) + " - " + SessionTc::format (e, Markers::endOf (m)) : m.getName();
+        const auto label = dragging ? m.getName() + "  " + SessionTc::formatAs (e, Markers::timeOf (m), SessionTc::display (e)) + " - " + SessionTc::formatAs (e, Markers::endOf (m), SessionTc::display (e)) : m.getName();
 
         if (Markers::note (m).isNotEmpty() && text.getWidth() > 24.0f)
             paintNote (g, text.removeFromRight (10.0f).getX(), r.getY() + 2.0f);
@@ -420,6 +426,7 @@ private:
 //  Cabecera de pista
 //==============================================================================
 class EditView::TrackHeader : public juce::Component,
+                              public juce::TooltipClient,
                               private juce::Timer
 {
 public:
@@ -463,6 +470,17 @@ public:
             addAndMakeVisible (fold);
         }
 
+        addChildComponent (groups);
+        groups.update();
+        addChildComponent (comment);
+        meter.look = [this] { return MeterStyle::look ({ &track->edit, track.get() }); };
+        meter.onMenu = [this] { MeterStyle::showMenu (owner.ctx, { &track->edit, track.get() }, meter); };
+        HelpCatalog::tag (meter, "mix.meter");
+        addAndMakeVisible (meter);
+        HelpCatalog::tag (unit, "meter.unit");
+        unit.onClick = [this] { MeterStyle::showUnits (owner.ctx, { &track->edit, track.get() }, unit); };
+        addAndMakeVisible (unit);
+
         for (int i = 0; i < Automation::lanes (t).size(); ++i)
             addAndMakeVisible (laneHeaders.add (new AutoLaneHeader (t, i)));
 
@@ -485,7 +503,7 @@ public:
         if (InputMonitorButton::canMonitor (t))
         {
             monitor = std::make_unique<InputMonitorButton> (t);
-            monitor->peers = [this] { return peers(); };
+            monitor->peers = [this] { return peers (TrackGroups::arm); };
             addAndMakeVisible (*monitor);
         }
 
@@ -506,16 +524,16 @@ public:
         arm.onClick  = [this]
         {
             const bool on = ! TrackHelpers::isArmed (*track);
-            for (auto t : peers())
+            for (auto t : peers (TrackGroups::arm))
                 if (Routing::isSourceTrack (*t))
                     TrackHelpers::setArmed (*t, on);
         };
-        solo.peers = [this] { return peers(); };
+        solo.peers = [this] { return peers (TrackGroups::solo); };
 
         mute.onClick = [this]
         {
             const bool was = track->isMuted (false);
-            for (auto t : peers())
+            for (auto t : peers (TrackGroups::mute))
                 if (t->isMuted (false) == was)
                     Automation::pressMute (*t);
             timerCallback();
@@ -574,13 +592,31 @@ public:
     {
         const int h = trackH (*track);
         auto r = getLocalBounds().withHeight (h).reduced (10, h < 70 ? 1 : 6);
+        r.removeFromRight (2);
+        meter.setBounds (r.removeFromRight (meterWidth).withTrimmedBottom (h < 70 ? 3 : 0));
+        r.removeFromRight (4);
         r.removeFromLeft (2 + juce::jmin (5, Folders::depth (*track)) * indent);
         auto top = r.removeFromTop (24);
+
+        // En que mide el medidor y sus grupos: en la linea del formato o, si es baja, en la del nombre
+        auto place = [this] (juce::Rectangle<int>& row)
+        {
+            unit.setBounds (row.removeFromRight (unitWidth).withSizeKeepingCentre (unitWidth, 14));
+            row.removeFromRight (3);
+            if (groups.isVisible()) { groups.setBounds (row.removeFromRight (GroupsUi::Chip::width).withSizeKeepingCentre (GroupsUi::Chip::width, 18)); row.removeFromRight (2); }
+        };
+        if (h < 80) place (top);
+
         if (fold.isVisible()) fold.setBounds (top.removeFromLeft (24).reduced (1, 2));
         if (midi != nullptr) midi->setBounds (top.removeFromRight (30).reduced (2));
         name.setBounds (top);
         format.setVisible (h >= 80);
-        if (format.isVisible()) format.setBounds (r.removeFromTop (16));
+        if (format.isVisible())
+        {
+            auto line = r.removeFromTop (16);
+            place (line);
+            format.setBounds (line);
+        }
         auto buttons = r.removeFromTop (26);
 
         arm.setBounds (buttons.removeFromLeft (monitor != nullptr ? 28 : 31).reduced (2, 1));
@@ -592,11 +628,22 @@ public:
         autoShow.setBounds (buttons.removeFromRight (24).reduced (1));
         autoMode.setBounds (buttons.reduced (1));
 
+        comment.setVisible (r.getHeight() >= 24);
+        comment.setBounds (r.withTrimmedTop (4));
+
         for (int i = 0; i < laneHeaders.size(); ++i)
             laneHeaders[i]->setBounds (8, trackH (*track) + takes * takeHeight + i * autoHeight, getWidth() - 8, autoHeight);
     }
 
     void setTakes (int n)       { if (takes != n) { takes = n; resized(); repaint(); } }
+
+    juce::String getTooltip() override      { return track->getName(); }
+
+    /** Lo que tendria que medir la cabecera para que el nombre se lea entero. */
+    int wantedWidth() const
+    {
+        return getWidth() - name.getWidth() + juce::roundToInt (std::ceil (juce::GlyphArrangement::getStringWidth (name.getFont(), track->getName()))) + 14;
+    }
 
     /** Borde de abajo de la pista (encima de sus carriles): cambia su altura. */
     bool onEdge (int y) const           { return std::abs (y - (trackH (*track) - 3)) <= 4; }
@@ -708,6 +755,7 @@ public:
         });
         menu.addSeparator();
         TrackActions::addToMenu (menu, owner.ctx, owner.tracksFor (*track));
+        GroupsUi::addToMenu (menu, owner.ctx, *track, all);
         menu.addSeparator();
         menu.addItem (T ("Quitar todos los plugins"), std::any_of (all.begin(), all.end(), [] (auto s) { return ! TrackHelpers::getInserts (s->pluginList).isEmpty(); }), false,
                       [o = juce::Component::SafePointer<EditView> (&owner)] { if (o != nullptr) o->removePlugins(); });
@@ -786,10 +834,17 @@ public:
     }
 
 private:
-    juce::Array<te::AudioTrack*> peers() const
+    juce::Array<te::AudioTrack*> peers (TrackGroups::Link what) const     { return owner.peersFor (*track, what); }
+
+    struct UnitChip : juce::Component
     {
-        return juce::ModifierKeys::currentModifiers.isAltDown() ? juce::Array<te::AudioTrack*> { track.get() } : owner.tracksFor (*track);
-    }
+        std::function<void()> onClick;
+        const MeterStyle::Unit* shown = nullptr;
+        UnitChip()                                              { setMouseCursor (juce::MouseCursor::PointingHandCursor); setRepaintsOnMouseActivity (true); }
+        void paint (juce::Graphics& g) override                 { if (shown != nullptr) LevelMeter::paintUnit (g, getLocalBounds().toFloat(), *shown, isMouseOver()); }
+        void mouseDown (const juce::MouseEvent&) override       { if (onClick) onClick(); }
+        void set (const MeterStyle::Unit* u)                    { if (std::exchange (shown, u) != u) repaint(); }
+    };
 
     void timerCallback() override
     {
@@ -801,6 +856,12 @@ private:
         solo.update();
         mute.setToggleState (track->isMuted (false), juce::dontSendNotification);
         autoMode.update();
+        if (groups.update()) resized();
+        if (comment.isVisible()) comment.update();
+
+        const auto l = MeterStyle::look ({ &track->edit, track.get() });
+        level.detector.setOwnKind (l.own ? std::optional (l.unit->kind) : std::nullopt);
+        unit.set (l.unit);
 
         if (midi != nullptr)            // lo que falta para que suene, a la vista
         {
@@ -840,9 +901,42 @@ private:
     SoloButton solo { *track };
     AutoModeButton autoMode { [this] { return track != nullptr ? &track->edit : nullptr; }, track.get() };
     juce::OwnedArray<AutoLaneHeader> laneHeaders;
+    static constexpr int meterWidth = 12, unitWidth = 38;
+    LevelMeter meter;
+    TrackLevel level { *track, meter };
+    UnitChip unit;
+    GroupsUi::Chip groups { owner.ctx, *track };
+    CommentBox comment { *track };
     int takes = 0, resizeFrom = 0;
     bool autoMuted = false, narrowOnUp = false, moved = false;
     juce::Colour lastColour;
+};
+
+/** Borde derecho de las cabeceras: arrastrarlo las ensancha. Doble clic: al nombre mas largo. */
+class EditView::HeaderGrip : public juce::Component
+{
+public:
+    explicit HeaderGrip (EditView& o) : owner (o)
+    {
+        setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+        setRepaintsOnMouseActivity (true);
+        HelpCatalog::tag (*this, "track.width");
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        if (! isMouseOverOrDragging()) return;
+        g.setColour (txui::accent.withAlpha (0.8f));
+        g.fillRect (getWidth() - 3, 0, 2, getHeight());
+    }
+
+    void mouseDown (const juce::MouseEvent&) override           { from = headerWidth; }
+    void mouseDrag (const juce::MouseEvent& m) override         { if (m.mouseWasDraggedSinceMouseDown()) owner.setHeaderWidth (from + m.getEventRelativeTo (&owner).getDistanceFromDragStartX()); }
+    void mouseDoubleClick (const juce::MouseEvent&) override    { owner.fitHeaderWidth(); }
+
+private:
+    EditView& owner;
+    int from = 0;
 };
 
 //==============================================================================
@@ -957,6 +1051,7 @@ public:
                 if (leaving) g.beginTransparencyLayer (0.3f);
                 if (ac != nullptr) drawClip (g, *ac, i, sel.isSelected (c), colour);
                 else               drawMidiClip (g, *mc, i, sel.isSelected (c), colour);
+                if (c->isMuted())  drawMuted (g, *c, i);
                 if (leaving) g.endTransparencyLayer();
 
                 if (ac != nullptr && owner.takesHeight (i) > 0)
@@ -1130,6 +1225,27 @@ public:
     }
 
     //==========================================================================
+    /** Un clip callado: apagado y con su icono, un altavoz tachado. */
+    void drawMuted (juce::Graphics& g, te::Clip& clip, int row)
+    {
+        const auto r = clipBounds (clip, row);
+        if (r.getRight() < 0 || r.getX() > (float) getWidth()) return;
+        g.setColour (juce::Colour (0xff15181c).withAlpha (0.66f));
+        g.fillRoundedRectangle (r, 4.0f);
+
+        if (r.getWidth() < 20.0f || r.getHeight() < 34.0f) return;
+        const auto b = juce::Rectangle<float> (juce::jmax (r.getX() + 4.0f, juce::jmin (4.0f, r.getRight() - 24.0f)), r.getY() + 17.0f, 18.0f, 16.0f);
+        g.setColour (juce::Colour (0xff4f8be0));
+        g.fillRoundedRectangle (b, 3.0f);
+        juce::Path p;
+        p.addRectangle (b.getX() + 3.5f, b.getCentreY() - 2.0f, 3.0f, 4.0f);
+        p.addTriangle (b.getX() + 5.0f, b.getCentreY(), b.getX() + 10.0f, b.getY() + 3.0f, b.getX() + 10.0f, b.getBottom() - 3.0f);
+        g.setColour (juce::Colours::white);
+        g.fillPath (p);
+        g.drawLine (b.getX() + 11.5f, b.getCentreY() - 2.5f, b.getRight() - 2.0f, b.getCentreY() + 2.5f, 1.4f);
+        g.drawLine (b.getX() + 11.5f, b.getCentreY() + 2.5f, b.getRight() - 2.0f, b.getCentreY() - 2.5f, 1.4f);
+    }
+
     // Clips MIDI de las pistas de instrumento: se ven sus notas; se mueven, se recortan, se dividen y se copian como los de audio
 
     void drawMidiClip (juce::Graphics& g, te::MidiClip& clip, int trackIndex, bool selected, juce::Colour colour)
@@ -1219,6 +1335,7 @@ public:
 
         dragTrackIndex = trackIndexAt (m.y);
         owner.selectTrack (owner.tracks[dragTrackIndex]);
+        followSolo (dragTrackIndex, m);
         marked = {};
         mode = midiModeAt (clip, m.getPosition());
 
@@ -1231,13 +1348,16 @@ public:
         if (! popup && (m.mods.isShiftDown() || m.mods.isCommandDown()))
         {
             if (sel.isSelected (&clip)) sel.deselect (&clip);
-            else                        sel.addToSelection (&clip);
+            else                      { sel.addToSelection (&clip); owner.addLinkedClips(); }
             mode = Mode::none;
             return repaint();
         }
 
         if (! ((popup || mode == Mode::move) && sel.isSelected (&clip)))
+        {
             sel.selectOnly (&clip);
+            owner.addLinkedClips();
+        }
 
         if (popup)
         {
@@ -1253,6 +1373,7 @@ public:
         block = ClipOps::movable (sel);
         blockOffset = origStart - ClipOps::startOf (block);
         carried = Automation::ClipMove (block);
+        holdCompanions (clip);
         owner.video->beginCarry();
         e.getUndoManager().beginNewTransaction ("Editar clip");
         repaint();
@@ -1284,6 +1405,7 @@ public:
             midiClip->setEnd (te::TimePosition::fromSeconds (juce::jmax (origStart + 0.02, snapped (origEnd + dt))), true);
         }
 
+        moveCompanions (*midiClip);
         repaint();
     }
 
@@ -1294,7 +1416,7 @@ public:
         if (mode == Mode::move && ! m.mouseWasDraggedSinceMouseDown())
         {
             owner.video->deselect();
-            if (block.size() > 1) owner.ctx.selection().selectOnly (clip.get());
+            if (block.size() > 1) { owner.ctx.selection().selectOnly (clip.get()); owner.addLinkedClips(); }
         }
 
         if (mode == Mode::move && trackShift != 0 && shiftAllowed)
@@ -1317,6 +1439,7 @@ public:
         dragging = inSync = false;
         carried = {};
         midiClip = nullptr;
+        companions.clear();
         block.clear();
         mode = Mode::none;
         repaint();
@@ -1328,6 +1451,7 @@ public:
         menu.addSectionHeader (clip.getName() + "   " + juce::String (clip.getSequence().getNumNotes()) + T (" notas"));
         menu.addItem (T ("Ciclo a la selección"), [this] { owner.loopToSelection(); });
         TrackColours::addToMenu (menu, ClipOps::movable (owner.ctx.selection()));
+        addMuteItem (menu, clip);
         menu.addSeparator();
         menu.addItem (T ("Copiar"), [this] { owner.copySelection(); });
         menu.addItem (T ("Cortar"), [this] { owner.cutSelection(); });
@@ -1995,6 +2119,8 @@ public:
         if (juce::isPositiveAndBelow (h.trackIndex, owner.tracks.size()))
             owner.selectTrack (owner.tracks[h.trackIndex]);
 
+        if (h.clip != nullptr) followSolo (h.trackIndex, m);
+
         if (h.clip == nullptr)
         {
             owner.ctx.selection().deselectAll();
@@ -2112,7 +2238,7 @@ public:
         if (! toggleOnUp && (m.mods.isShiftDown() || m.mods.isCommandDown()))
         {
             if (sel.isSelected (h.clip)) sel.deselect (h.clip);
-            else                         sel.addToSelection (h.clip);
+            else                       { sel.addToSelection (h.clip); owner.addLinkedClips(); }
             mode = Mode::none;
             repaint();
             return;
@@ -2121,7 +2247,10 @@ public:
         // Clic derecho sobre un clip ya seleccionado: el menu actua sobre toda la seleccion
         // Tambien al arrastrar un clip de una seleccion: se mueven todos (si solo se hace clic, queda ese)
         if (! toggleOnUp && ! ((m.mods.isPopupMenu() || h.mode == Mode::move) && sel.isSelected (h.clip)))
+        {
             sel.selectOnly (h.clip);
+            owner.addLinkedClips();
+        }
 
         if (m.mods.isPopupMenu())
         {
@@ -2141,6 +2270,7 @@ public:
         block = toggleOnUp && ! sel.isSelected (h.clip) ? ClipOps::Clips { h.clip } : ClipOps::movable (sel);
         blockOffset = origStart - ClipOps::startOf (block);
         carried = Automation::ClipMove (block);
+        holdCompanions (*h.clip);
         owner.video->beginCarry();
         e->getUndoManager().beginNewTransaction ("Editar clip");
         repaint();
@@ -2169,6 +2299,7 @@ public:
             for (int i = juce::jmin (a, b < 0 ? a : b); i <= juce::jmax (a, b); ++i)
                 owner.rangeTracks.add (owner.tracks[i]->itemID);
 
+            owner.addLinkedRange();
             return repaint();
         }
 
@@ -2278,7 +2409,62 @@ public:
                 break;
         }
 
+        moveCompanions (*dragClip);
         repaint();
+    }
+
+    //==========================================================================
+    // Grupos enlazados: recortar o fundir un clip hace lo mismo en los que estan en su sitio en las otras pistas del grupo
+    struct Companion { te::Clip::Ptr clip; double start, end, offset, in, out; };
+    std::vector<Companion> companions;
+
+    static te::TimeDuration fadeOf (te::Clip& c, bool in)
+    {
+        auto* a = dynamic_cast<te::AudioClipBase*> (&c);
+        return a == nullptr ? te::TimeDuration() : in ? a->getFadeIn() : a->getFadeOut();
+    }
+
+    void holdCompanions (te::Clip& lead)
+    {
+        companions.clear();
+        if (mode != Mode::trimStart && mode != Mode::trimEnd && mode != Mode::fadeIn && mode != Mode::fadeOut) return;
+        for (auto* c : owner.linkedWith (lead))
+            companions.push_back ({ c, c->getPosition().getStart().inSeconds(), c->getPosition().getEnd().inSeconds(), c->getPosition().getOffset().inSeconds(),
+                                    fadeOf (*c, true).inSeconds(), fadeOf (*c, false).inSeconds() });
+    }
+
+    void moveCompanions (te::Clip& lead)
+    {
+        const auto now = lead.getPosition();
+        for (auto& c : companions)
+        {
+            auto* audio = dynamic_cast<te::AudioClipBase*> (c.clip.get());
+            const double len = c.end - c.start;
+
+            if (mode == Mode::trimStart)
+                c.clip->setStart (te::TimePosition::fromSeconds (juce::jlimit (juce::jmax (0.0, c.start - c.offset), c.end - 0.01, c.start + now.getStart().inSeconds() - origStart)), true, false);
+            else if (mode == Mode::trimEnd)
+            {
+                const double src = audio != nullptr ? audio->getSourceLength().inSeconds() / juce::jmax (0.0001, audio->getSpeedRatio()) : 0.0;
+                c.clip->setEnd (te::TimePosition::fromSeconds (juce::jlimit (c.start + 0.01, src > 0.0 ? c.start + src - c.offset : c.end + 3600.0, c.end + now.getEnd().inSeconds() - origEnd)), true);
+            }
+            else if (mode == Mode::fadeIn && audio != nullptr)
+                audio->setFadeIn (te::TimeDuration::fromSeconds (juce::jlimit (0.0, len - c.out, fadeOf (lead, true).inSeconds())));
+            else if (mode == Mode::fadeOut && audio != nullptr)
+                audio->setFadeOut (te::TimeDuration::fromSeconds (juce::jlimit (0.0, len - c.in, fadeOf (lead, false).inSeconds())));
+        }
+    }
+
+    /** «El solo sigue al clip»: un clic normal en un clip de otra pista le pasa el solo. */
+    void followSolo (int row, const juce::MouseEvent& m)
+    {
+        if (owner.soloFollows && ! m.mods.isPopupMenu() && ! m.mods.isAnyModifierKeyDown() && juce::isPositiveAndBelow (row, owner.tracks.size()))
+            Solo::follow (*owner.tracks[row]);
+    }
+
+    void addMuteItem (juce::PopupMenu& menu, te::Clip& clip)
+    {
+        menu.addItem (clip.isMuted() ? T ("Volver a oír el clip") : T ("Mute del clip"), true, clip.isMuted(), [this] { owner.muteSelection(); });
     }
 
     void mouseUp (const juce::MouseEvent& m) override
@@ -2306,12 +2492,12 @@ public:
         {
             auto& sel = owner.ctx.selection();
             if (sel.isSelected (dragClip.get())) sel.deselect (dragClip.get());
-            else                                 sel.addToSelection (dragClip.get());
+            else                               { sel.addToSelection (dragClip.get()); owner.addLinkedClips(); }
         }
         else if (dragClip != nullptr && mode == Mode::move && ! m.mouseWasDraggedSinceMouseDown())
         {
             owner.video->deselect();
-            if (block.size() > 1) owner.ctx.selection().selectOnly (dragClip.get());
+            if (block.size() > 1) { owner.ctx.selection().selectOnly (dragClip.get()); owner.addLinkedClips(); }
         }
 
         if (dragClip != nullptr && mode == Mode::move && trackShift != 0 && shiftAllowed)
@@ -2372,6 +2558,7 @@ public:
 
         carried = {};
         dragClip = nullptr;
+        companions.clear();
         block.clear();
         mode = Mode::none;
         repaint();
@@ -2436,12 +2623,13 @@ public:
             moveMenu.addItem (T ("(sin marcadores)"), false, false, [] {});
 
         for (auto mk : markers)
-            moveMenu.addItem (T ("Al marcador: ") + mk->getName() + "   " + SessionTc::format (clip.edit, Markers::timeOf (*mk)),
+            moveMenu.addItem (T ("Al marcador: ") + mk->getName() + "   " + SessionTc::formatAs (clip.edit, Markers::timeOf (*mk), SessionTc::display (clip.edit)),
                               [this, t = Markers::timeOf (*mk)] { owner.moveClipsTo (t); });
 
         menu.addSubMenu (T ("Mover"), moveMenu);
         menu.addItem (T ("Ciclo a la selección"), [this] { owner.loopToSelection(); });
         TrackColours::addToMenu (menu, ClipOps::movable (owner.ctx.selection()));
+        addMuteItem (menu, clip);
 
         // Un estereo en pista mono: que canal suena
         {
@@ -2531,11 +2719,13 @@ public:
         repairMenu.addSeparator();
         repairMenu.addItem (T ("Volver al audio sin reparar"), ClipRepair::originalOf (clip) != juce::File(), false, [this] { owner.unrepair(); });
         menu.addSubMenu ("Reparar", repairMenu);
-        menu.addItem (T ("Quitar fundidos"), [c = te::AudioClipBase::Ptr (&clip)]
+        menu.addItem (T ("Quitar fundidos"), [this, c = te::AudioClipBase::Ptr (&clip)]
         {
             c->edit.getUndoManager().beginNewTransaction ("Quitar fundidos");
-            c->setFadeIn ({});
-            c->setFadeOut ({});
+            auto all = owner.linkedWith (*c);
+            all.add (c.get());
+            for (auto* x : all)
+                if (auto* a = dynamic_cast<te::AudioClipBase*> (x)) { a->setFadeIn ({}); a->setFadeOut ({}); }
         });
 
         juce::PopupMenu gainMenu;
@@ -2624,6 +2814,7 @@ public:
         hover = marked = {};
         dragClip = nullptr;
         midiClip = nullptr;
+        companions.clear();
         block.clear();
         carried = {};
         autoEditor.clear();
@@ -2656,8 +2847,13 @@ EditView::EditView (AppContext& c) : ctx (c)
     addAndMakeVisible (*markerHeader);
     addAndMakeVisible (*lanes);
     addAndMakeVisible (headerHolder);
+    auto& props = ctx.studio.getEngine().getPropertyStorage().getPropertiesFile();
+    headerWidth = juce::jlimit (minHeaderWidth, maxHeaderWidth, props.getIntValue ("txHeaderWidth", usualHeaderWidth));
+    soloFollows = props.getBoolValue ("txSoloFollows", false);
     addAndMakeVisible (hScroll);
     addAndMakeVisible (vScroll);
+    headerGrip = std::make_unique<HeaderGrip> (*this);
+    addAndMakeVisible (*headerGrip);
     hScroll.addListener (this);
     vScroll.addListener (this);
     hScroll.setAutoHide (false);
@@ -2682,6 +2878,7 @@ void EditView::editChanged()
     trackSignature = {};
     selectedTrackID = {};
     selectedTracks.clear();
+    carriedTracks.clear();
     clearTimeSelection();
     lanes->clearThumbnails();
     video->sessionChanged();
@@ -2718,7 +2915,9 @@ void EditView::resized()
     texts->setVisible (textHeight > 0);
     texts->setBounds (r.removeFromTop (textHeight));
 
-    headerHolder.setBounds (r.removeFromLeft (headerWidth));
+    const auto side = r.removeFromLeft (headerWidth);
+    headerHolder.setBounds (side);
+    headerGrip->setBounds (side.withLeft (side.getRight() - 6).withTop (video->getY()));
     lanes->setBounds (r);
 
     for (int i = 0; i < headers.size(); ++i)
@@ -2728,6 +2927,36 @@ void EditView::resized()
     }
 
     updateScrollBars();
+}
+
+void EditView::setHeaderWidth (int w)
+{
+    w = juce::jlimit (minHeaderWidth, maxHeaderWidth, w);
+    if (w == headerWidth) return;
+    headerWidth = w;
+    ctx.studio.getEngine().getPropertyStorage().getPropertiesFile().setValue ("txHeaderWidth", w);
+    resized();
+    video->resized();
+    texts->resized();
+    repaint();
+}
+
+void EditView::fitHeaderWidth()
+{
+    int w = usualHeaderWidth;
+    for (auto h : headers) w = juce::jmax (w, h->wantedWidth() + 1);
+    setHeaderWidth (w);
+}
+
+void EditView::toggleGroups()
+{
+    if (auto e = ctx.edit()) showNotice (GroupsUi::toggleAll (*e));
+}
+
+void EditView::setSoloFollowing (bool on)
+{
+    soloFollows = on;
+    ctx.studio.getEngine().getPropertyStorage().getPropertiesFile().setValue ("txSoloFollows", on);
 }
 
 static const juce::Identifier txHeight ("txHeight");
@@ -3300,9 +3529,13 @@ void EditView::selectTrack (te::AudioTrack* t)
 {
     selectedTrackID = t != nullptr ? t->itemID : te::EditItemID();
     selectedTracks.clear();
+    carriedTracks.clear();
 
     if (t != nullptr)
+    {
         selectedTracks.add (selectedTrackID);
+        carryLinked (*t);
+    }
 
     // Si una controladora habia seleccionado otra pista, la seleccion de pantalla manda
     for (auto other : ctx.selection().getItemsOfType<te::AudioTrack>())
@@ -3313,6 +3546,65 @@ void EditView::selectTrack (te::AudioTrack* t)
         h->repaint();
 
     lanes->repaint();
+}
+
+/** Las de su grupo, si enlaza la seleccion y se ven. */
+void EditView::carryLinked (te::AudioTrack& t)
+{
+    if (TrackGroups::isAlone()) return;
+    for (auto* x : TrackGroups::linked (t, TrackGroups::select))
+        if (x != &t && tracks.contains (x) && selectedTracks.addIfNotAlreadyThere (x->itemID))
+            carriedTracks.add (x->itemID);
+}
+
+juce::Array<te::AudioTrack*> EditView::withLinked (juce::Array<te::AudioTrack*> from, TrackGroups::Link what) const
+{
+    auto r = from;
+    for (auto* t : from)
+        for (auto* x : TrackGroups::linked (*t, what)) r.addIfNotAlreadyThere (x);
+    return r;
+}
+
+juce::Array<te::AudioTrack*> EditView::peersFor (te::AudioTrack& t, TrackGroups::Link what) const
+{
+    if (TrackGroups::isAlone()) return { &t };
+
+    // Lo que solo esta elegido porque lo ha elegido su grupo no cuenta: manda lo que enlace cada grupo
+    juce::Array<te::AudioTrack*> chosen;
+    if (isTrackSelected (t) && ! carriedTracks.contains (t.itemID))
+        for (auto* x : getSelectedTracks()) if (! carriedTracks.contains (x->itemID)) chosen.add (x);
+    chosen.addIfNotAlreadyThere (&t);
+    return withLinked (chosen, what);
+}
+
+/** Los que estan en el mismo sitio que ese clip en las otras pistas de su grupo. */
+ClipOps::Clips EditView::linkedWith (te::Clip& c) const
+{
+    ClipOps::Clips r;
+    auto* t = dynamic_cast<te::AudioTrack*> (c.getTrack());
+    if (t == nullptr) return r;
+    const auto p = c.getPosition();
+
+    for (auto* x : TrackGroups::linked (*t, TrackGroups::edit))
+        if (x != t)
+            for (auto* o : x->getClips())
+                if (std::abs ((o->getPosition().getStart() - p.getStart()).inSeconds()) < 0.002 && std::abs ((o->getPosition().getEnd() - p.getEnd()).inSeconds()) < 0.002)
+                    r.add (o);
+    return r;
+}
+
+void EditView::addLinkedClips()
+{
+    if (auto e = ctx.edit(); e == nullptr || ! TrackGroups::anyOn (*e)) return;
+    for (auto* c : ClipOps::movable (ctx.selection()))
+        for (auto* o : linkedWith (*c))
+            if (! ctx.selection().isSelected (o)) ctx.selection().addToSelection (o);
+}
+
+void EditView::addLinkedRange()
+{
+    if (auto e = ctx.edit(); e != nullptr && TrackGroups::anyOn (*e))
+        for (auto* t : withLinked (tracksInRange(), TrackGroups::edit)) rangeTracks.addIfNotAlreadyThere (t->itemID);
 }
 
 juce::Array<te::AudioTrack*> EditView::getSelectedTracks() const
@@ -3337,15 +3629,19 @@ void EditView::toggleTrackSelection (te::AudioTrack& t)
 
     if (! now.contains (t.itemID))
     {
+        const auto was = carriedTracks;
         selectTrack (&t);
-        for (auto& id : now) selectedTracks.addIfNotAlreadyThere (id);
+        for (auto& id : now) if (selectedTracks.addIfNotAlreadyThere (id) && was.contains (id)) carriedTracks.add (id);
     }
     else if (now.size() > 1)            // siempre queda una
     {
         now.removeFirstMatchingValue (t.itemID);
         const auto main = selectedTrackID == t.itemID ? now.getLast() : selectedTrackID;
+        auto was = carriedTracks;
+        was.removeFirstMatchingValue (main);
         for (auto x : tracks) if (x->itemID == main) selectTrack (x);
         selectedTracks = now;
+        carriedTracks = was;
     }
 
     for (auto h : headers) h->repaint();
@@ -3361,7 +3657,10 @@ void EditView::selectTracksTo (te::AudioTrack& t)
 
     selectTrack (tracks[a]);            // la principal no cambia: otro Mayus + clic amplia o reduce desde ella
     for (int i = juce::jmin (a, b); i <= juce::jmax (a, b); ++i)
+    {
         selectedTracks.addIfNotAlreadyThere (tracks[i]->itemID);
+        carriedTracks.removeFirstMatchingValue (tracks[i]->itemID);
+    }
 }
 
 void EditView::selectAllTracks()
@@ -3405,6 +3704,8 @@ void EditView::setTimeSelection (double a, double b)
         if (rangeTracks.isEmpty() && ! rangeVideo)
             for (auto t : getSelectedTracks())
                 rangeTracks.add (t->itemID);
+
+        addLinkedRange();
     }
 
     ctx.selection().deselectAll();
@@ -3564,6 +3865,29 @@ void EditView::invertPolarity()
     lanes->repaint();
 }
 
+void EditView::muteSelection()
+{
+    auto e = ctx.edit();
+
+    if (e == nullptr)
+        return;
+
+    if (allInSelection().isEmpty())
+        return showNotice (T ("Elige antes uno o varios clips, o un tramo"));
+
+    e->getUndoManager().beginNewTransaction (T ("Mute de clip"));
+    const auto clips = clipsToEdit();
+    const bool all = std::all_of (clips.begin(), clips.end(), [] (te::Clip* c) { return c->isMuted(); });
+
+    for (auto c : clips)
+    {
+        c->setMuted (! all);
+        c->state.removeProperty ("txIdentifiedMute", &e->getUndoManager());        // desde ahora lo decide quien edita, no «Identificar»
+    }
+
+    lanes->repaint();
+}
+
 void EditView::setSelectionGain (float db)
 {
     auto e = ctx.edit();
@@ -3617,10 +3941,11 @@ ClipOps::Clips EditView::clipsAtCursor() const
     auto clips = ClipOps::movable (ctx.selection());
 
     if (auto e = ctx.edit(); e != nullptr && clips.isEmpty() && ! video->hasSelection() && ! videoActive)
-        if (auto track = getSelectedTrack())
-            for (auto c : track->getClips())
-                if (c->getPosition().time.contains (e->getTransport().getPosition()))
-                    clips.add (c);
+        if (auto selected = getSelectedTrack())
+            for (auto* track : TrackGroups::linked (*selected, TrackGroups::edit))
+                for (auto c : track->getClips())
+                    if (c->getPosition().time.contains (e->getTransport().getPosition()))
+                        clips.add (c);
 
     return clips;
 }
@@ -4065,8 +4390,20 @@ void EditView::filesDropped (const juce::StringArray& files, int x, int y)
 
     auto p = lanes->getLocalPoint (this, juce::Point<int> (x, y));
     const int idx = lanes->trackIndexAt (p.y);
-    importFiles (files, juce::isPositiveAndBelow (idx, tracks.size()) ? tracks[idx] : nullptr,
-                 juce::jmax (0.0, xToTime ((float) p.x)), Import::dropped);
+    auto* target = juce::isPositiveAndBelow (idx, tracks.size()) ? tracks[idx] : nullptr;
+    const double time = juce::jmax (0.0, xToTime ((float) p.x));
+
+    // Varios: se pregunta, salvo dos mono sobre una estereo (el L y el R) o si no hay pistas donde repartirlos
+    juce::StringArray audio;
+    for (auto& f : files) if (isAudioFile (f)) audio.add (f);
+    auto mono = [this] (const juce::String& f) { return te::AudioFile (ctx.edit()->engine, juce::File (f)).getNumChannels() == 1; };
+    const bool pair = audio.size() == 2 && target != nullptr && Routing::isSourceTrack (*target) && TrackHelpers::isStereo (*target) && mono (audio[0]) && mono (audio[1]);
+    const auto all = te::getAudioTracks (*ctx.edit());
+
+    if (audio.size() > 1 && ! pair && std::any_of (all.begin(), all.end(), [] (auto t) { return Routing::kind (*t) == Routing::Kind::audio && ! Reference::is (*t); }))
+        return askWhere (audio, target, time, true);
+
+    importFiles (files, target, time, Import::dropped);
 }
 
 bool EditView::isInterestedInDragSource (const SourceDetails& d)    { return ctx.edit() != nullptr && (PluginCatalog::isDrag (d.description) || MediaPiece::isDrag (d.description)); }
@@ -4290,41 +4627,99 @@ void EditView::importFrom (const juce::StringArray& paths, bool toNewTracks)
         return;
 
     const double at = e->getTransport().getPosition().inSeconds();
-    te::AudioTrack::Ptr target = toNewTracks ? nullptr : getSelectedTrack();
+    auto* target = toNewTracks ? nullptr : getSelectedTrack();
+    const bool canHold = target != nullptr && Routing::isSourceTrack (*target);     // las FX y los grupos no tienen clips
 
-    if (target == nullptr || ! Routing::isSourceTrack (*target))        // las FX y los grupos no tienen clips
+    if (toNewTracks || (paths.size() == 1 && ! canHold))
         return importFiles (paths, nullptr, at, Import::newTracks);
 
     if (paths.size() == 1)
-        return importFiles (paths, target.get(), at, Import::onTrack);
+        return importFiles (paths, target, at, Import::onTrack);
 
-    juce::AlertWindow::showYesNoCancelBox (juce::MessageBoxIconType::QuestionIcon, T ("Importar audio"),
-                                           juce::String (paths.size()) + T (" archivos. ¿Dónde los pongo?"),
-                                           T ("En «") + target->getName() + T ("», uno detrás de otro"), T ("Cada uno en una pista nueva"), "Cancelar", this,
-                                           juce::ModalCallbackFunction::create ([o = juce::Component::SafePointer<EditView> (this), e, target, paths, at] (int r)
-                                           {
-                                               if (r != 0 && o != nullptr && o->ctx.edit() == e)
-                                                   o->importFiles (paths, target.get(), at, r == 1 ? Import::onTrack : Import::newTracks);
-                                           }));
+    askWhere (paths, canHold ? target : nullptr, at, false);
 }
 
-void EditView::importFiles (const juce::StringArray& files, te::AudioTrack* target, double time, Import how)
+void EditView::askWhere (const juce::StringArray& paths, te::AudioTrack* onto, double time, bool dropped)
+{
+    te::AudioTrack::Ptr target (onto != nullptr && Routing::isSourceTrack (*onto) ? onto : nullptr);
+    auto* w = new juce::AlertWindow (T ("Importar audio"), juce::String (paths.size()) + T (" archivos. ¿Dónde los pongo?"), juce::MessageBoxIconType::QuestionIcon, this);
+
+    // Los botones, uno debajo de otro: con nombres de pista largos no caben en fila
+    struct Choices : juce::Component
+    {
+        juce::OwnedArray<juce::TextButton> buttons;
+        void resized() override { for (int i = 0; i < buttons.size(); ++i) buttons[i]->setBounds (0, i * 36, getWidth(), 30); }
+    };
+    auto choices = std::make_shared<Choices>();
+    auto add = [&choices, w] (const juce::String& text, int result)
+    {
+        auto* b = choices->buttons.add (new juce::TextButton (text));
+        b->onClick = [w, result] { w->exitModalState (result); };
+        choices->addAndMakeVisible (b);
+    };
+    add (T ("Cada uno en su pista, por el nombre…"), 3);
+    if (target != nullptr)
+        add (dropped ? T ("El primero en «") + target->getName() + T ("» y los demás en pistas nuevas") : T ("En «") + target->getName() + T ("», uno detrás de otro"), 1);
+    add (T ("Cada uno en una pista nueva"), 2);
+    choices->setSize (420, choices->buttons.size() * 36);
+    w->addCustomComponent (choices.get());
+    w->addButton (T ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->setLookAndFeel (&ctx.lnf);
+
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([o = juce::Component::SafePointer<EditView> (this), e = ctx.edit(), target, paths, time, dropped, choices] (int r)
+    {
+        if (r == 0 || o == nullptr || o->ctx.edit() != e) return;
+        if (r == 3) return o->importByName (paths, time);
+        o->importFiles (paths, r == 1 ? target.get() : nullptr, time, r == 2 ? Import::newTracks : dropped ? Import::dropped : Import::onTrack);
+    }), true);
+}
+
+void EditView::importByName (const juce::StringArray& paths, double time)
 {
     auto e = ctx.edit();
+    std::vector<TrackMatch::Source> sources;
 
-    if (e == nullptr)
-        return;
+    for (auto& p : paths)
+        if (te::AudioFile f (e->engine, juce::File (p)); isAudioFile (p) && f.isValid())
+            sources.push_back ({ juce::File (p), f.getNumChannels(), f.getLength() });
 
+    if (sources.empty()) return;
+
+    TrackMatchPanel::show (ctx, TrackMatch::propose (*e, sources), time, [o = juce::Component::SafePointer<EditView> (this), e, time] (std::vector<TrackMatch::Row> rows)
+    {
+        if (o == nullptr || o->ctx.edit() != e) return;
+        juce::StringArray lost;
+
+        {
+            juce::MouseCursor::showWaitCursor();
+            const juce::ScopeGuard cursor { [] { juce::MouseCursor::hideWaitCursor(); } };
+            for (auto& r : rows)
+                if (! r.skip)
+                    for (auto& f : r.files)
+                    {
+                        const auto in = o->takeIn ({ f.file.getFullPathName() });
+                        if (in.isEmpty()) { lost.add (f.file.getFileName()); r.skip = true; break; }
+                        f.file = in[0];
+                    }
+
+            e->getUndoManager().beginNewTransaction (T ("Importar por el nombre"));
+        }
+
+        const auto before = FormatCheck::clipsNow (*e);
+        lost.addArray (TrackMatch::apply (*e, rows, time));
+        o->rebuildIfNeeded();
+        if (! lost.isEmpty()) txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Importar audio"), T ("No se han podido poner:\n") + lost.joinIntoString ("\n"));
+        FormatCheck::afterImport (o->ctx, before);
+    });
+}
+
+/** Copia en la carpeta de la sesion (como «Copy» al importar en Pro Tools). */
+juce::Array<juce::File> EditView::takeIn (const juce::StringArray& files)
+{
+    auto e = ctx.edit();
     auto audioDir = e->editFileRetriever().getParentDirectory().getChildFile ("Audio");
     audioDir.createDirectory();
-    e->getUndoManager().beginNewTransaction ("Importar audio");
-    const auto before = FormatCheck::clipsNow (*e);
-    const juce::ScopeGuard check { [&] { FormatCheck::afterImport (ctx, before); } };
-
-    bool first = true;
     juce::Array<juce::File> ready;
-    juce::MouseCursor::showWaitCursor();
-    const juce::ScopeGuard cursor { [] { juce::MouseCursor::hideWaitCursor(); } };
 
     for (auto& path : files)
     {
@@ -4333,7 +4728,6 @@ void EditView::importFiles (const juce::StringArray& files, te::AudioTrack* targ
         if (! isAudioFile (path) || ! src.existsAsFile())
             continue;
 
-        // Copia en la carpeta de la sesion (como "Copy" al importar en Pro Tools)
         auto dest = audioDir.getChildFile (src.getFileName());
 
         if (! src.isAChildOf (audioDir))
@@ -4352,6 +4746,25 @@ void EditView::importFiles (const juce::StringArray& files, te::AudioTrack* targ
         if (te::AudioFile (e->engine, dest).isValid())
             ready.add (dest);
     }
+
+    return ready;
+}
+
+void EditView::importFiles (const juce::StringArray& files, te::AudioTrack* target, double time, Import how)
+{
+    auto e = ctx.edit();
+
+    if (e == nullptr)
+        return;
+
+    e->getUndoManager().beginNewTransaction ("Importar audio");
+    const auto before = FormatCheck::clipsNow (*e);
+    const juce::ScopeGuard check { [&] { FormatCheck::afterImport (ctx, before); } };
+
+    bool first = true;
+    juce::MouseCursor::showWaitCursor();
+    const juce::ScopeGuard cursor { [] { juce::MouseCursor::hideWaitCursor(); } };
+    const auto ready = takeIn (files);
 
     auto channelsOf = [e] (const juce::File& f) { return te::AudioFile (e->engine, f).getNumChannels(); };
     auto failed = [] (const juce::Result& r) { txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Importar audio"), r.getErrorMessage()); };
@@ -5019,8 +5432,9 @@ void EditView::showMarkerMenu (te::MarkerClip& mk)
     using P = Markers::Ptr;
     const bool cycle = Markers::isCycle (mk);
     juce::PopupMenu menu;
-    menu.addSectionHeader (mk.getName() + "   " + SessionTc::format (mk.edit, Markers::timeOf (mk))
-                             + (cycle ? " - " + SessionTc::format (mk.edit, Markers::endOf (mk)) : juce::String()));
+    const auto how = SessionTc::display (mk.edit);
+    menu.addSectionHeader (mk.getName() + "   " + SessionTc::formatAs (mk.edit, Markers::timeOf (mk), how)
+                             + (cycle ? " - " + SessionTc::formatAs (mk.edit, Markers::endOf (mk), how) : juce::String()));
     menu.addItem (T ("Editar… (nombre, TC y anotación)"), [this, m = P (&mk)] { editMarker (*m); });
     menu.addItem (T ("Ir al marcador"), [m = P (&mk)] { m->edit.getTransport().setPosition (m->getPosition().getStart()); });
     menu.addSubMenu ("Color", TrackColours::markerMenu ({ &mk }, [this] { ruler->repaint(); lanes->repaint(); }, ruler.get()));

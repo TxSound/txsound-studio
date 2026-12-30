@@ -298,6 +298,36 @@ static void askNumber (const juce::String& title, const juce::String& text, cons
     }), true);
 }
 
+static juce::PopupMenu unitsFor (const Held& h, const Look& l)
+{
+    juce::PopupMenu r;
+    r.addItem (T ("La general (") + T (unit().label) + ")", true, ! l.own, [h] { apply (h, {}, {}); });
+    for (juce::PopupMenu::MenuItemIterator i (unitMenu ([h] (juce::String id) { apply (h, id, {}); }, l.own ? l.unit : nullptr)); i.next();)
+    {
+        auto item = i.getItem();
+        if (! l.own) item.isTicked = false;
+        r.addItem (item);
+    }
+    return r;
+}
+
+void showUnits (AppContext& ctx, Channel c, juce::Component& target)
+{
+    juce::PopupMenu general;
+    auto& props = ctx.studio.getEngine().getPropertyStorage().getPropertiesFile();
+    for (juce::PopupMenu::MenuItemIterator i (unitMenu ([&props] (juce::String id) { auto s = get(); s.unit = id; set (s, props); })); i.next();)
+        general.addItem (i.getItem());
+
+    const auto at = juce::PopupMenu::Options().withTargetComponent (&target);
+    if (c.edit == nullptr) return general.showMenuAsync (at);
+
+    const Held h (ctx, channelsFor (ctx, c));
+    auto menu = unitsFor (h, look (c));
+    menu.addSeparator();
+    menu.addSubMenu (T ("Cambiar la general, la de todos los medidores"), general);
+    menu.showMenuAsync (at);
+}
+
 void showMenu (AppContext& ctx, Channel c, juce::Component& target)
 {
     if (c.edit == nullptr) return showMenu (ctx);
@@ -306,17 +336,10 @@ void showMenu (AppContext& ctx, Channel c, juce::Component& target)
     const auto l = look (c);
     const bool loud = MeterDetector::isLoudness (l.unit->kind);
     const auto unitId = juce::String (l.unit->id);
-    juce::PopupMenu menu, unitsOfIt, targets, ready;
+    juce::PopupMenu menu, targets, ready;
+    const auto unitsOfIt = unitsFor (h, l);
 
     menu.addSectionHeader (h.list.size() > 1 ? juce::String (h.list.size()) + T (" pistas elegidas") : c.track != nullptr ? c.track->getName() : juce::String ("Master"));
-
-    unitsOfIt.addItem (T ("La general (") + T (unit().label) + ")", true, ! l.own, [h] { apply (h, {}, {}); });
-    for (juce::PopupMenu::MenuItemIterator i (unitMenu ([h] (juce::String id) { apply (h, id, {}); }, l.own ? l.unit : nullptr)); i.next();)
-    {
-        auto item = i.getItem();
-        if (! l.own) item.isTicked = false;
-        unitsOfIt.addItem (item);
-    }
 
     const bool pinned = l.own && stateOf (c).hasProperty (txMeterTarget);
     if (loud) targets.addItem (T ("El de la sesión"), true, l.own && ! pinned, [h, unitId] { apply (h, unitId, {}); });

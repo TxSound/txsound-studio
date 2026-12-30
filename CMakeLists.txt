@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.66.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.67.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -130,6 +130,8 @@ set(TXSTUDIO_S2C_SOURCES
     Source/engine/Transcriber.cpp
     Source/engine/PieceCopy.cpp
     Source/engine/TrackTools.cpp
+    Source/engine/TrackGroups.cpp
+    Source/engine/TrackMatch.cpp
     Source/engine/MeterDetector.cpp
     Source/engine/VoiceLevel.cpp
     Source/engine/ClickRepair.cpp
@@ -230,6 +232,8 @@ set(TXSTUDIO_APP_SOURCES
     Source/ui/PlayKey.cpp
     Source/ui/FormatCheck.cpp
     Source/ui/TrackActions.cpp
+    Source/ui/GroupsUi.cpp
+    Source/ui/TrackMatchPanel.cpp
     Source/ui/ScriptPlanPanel.cpp
     Source/ui/IdentifyPanel.cpp
     Source/ui/PluginPicker.cpp

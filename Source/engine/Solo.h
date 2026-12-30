@@ -30,6 +30,10 @@ int count (te::Edit&);
 bool isSafe (const te::AudioTrack&);
 void setSafe (te::AudioTrack&, bool);
 
+/** «El solo sigue al clip» (0.67): si hay alguna pista en solo, el solo pasa a esta (y a las que esten enlazadas con ella) y se
+    quita de las demas. Sin ninguna en solo no hace nada, y tampoco si esta esta en solo safe o es de referencia. */
+void follow (te::AudioTrack&);
+
 /** Como se ve el boton S. */
 enum class Light { off, solo, linked, safe };
 Light light (te::AudioTrack&);

@@ -30,6 +30,9 @@ void LevelMeter::timerCallback()
         maximum = level[0] = level[1] = hold[0] = hold[1] = -100.0f;
     }
 
+    const std::array<float, 5> was { level[0], level[1], hold[0], hold[1], maximum };
+    const bool lit = clipped[0] || clipped[1];
+
     for (int c = 0; c < juce::jlimit (1, 2, numChannels()); ++c)
     {
         const float peak = source (c), v = peaks ? peak : reading (c);
@@ -43,14 +46,38 @@ void LevelMeter::timerCallback()
             clipped[c] = true;
     }
 
-    repaint();
+    // En silencio, una vez por segundo: por si han cambiado los colores o el objetivo
+    if (was != std::array<float, 5> { level[0], level[1], hold[0], hold[1], maximum } || lit != (clipped[0] || clipped[1]) || ++idle >= 30)
+    {
+        idle = 0;
+        repaint();
+    }
+}
+
+void LevelMeter::mouseMove (const juce::MouseEvent& m)
+{
+    const bool over = showsUnit() && m.y >= getHeight() - unitHeight;
+    setMouseCursor (over ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+    if (over != std::exchange (overUnit, over)) repaint();
+}
+
+void LevelMeter::paintUnit (juce::Graphics& g, juce::Rectangle<float> r, const MeterStyle::Unit& unit, bool lit)
+{
+    g.setColour (lit ? txui::accent.withAlpha (0.35f) : juce::Colour (0xff2a3038));
+    g.fillRoundedRectangle (r, 3.0f);
+    g.setColour (lit ? juce::Colours::white : txui::text.withAlpha (0.85f));
+    g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
+    g.drawFittedText (T (unit.label), r.toNearestInt().reduced (1, 0), juce::Justification::centred, 1, 0.6f);
 }
 
 void LevelMeter::mouseDown (const juce::MouseEvent& m)
 {
-    if (m.mods.isPopupMenu())
+    const bool onLabel = showsUnit() && m.y >= getHeight() - unitHeight;
+
+    if (m.mods.isPopupMenu() || onLabel)
     {
-        if (onMenu) onMenu();
+        if (onLabel && ! m.mods.isPopupMenu() && onUnit) onUnit();
+        else if (onMenu) onMenu();
         return;
     }
 
@@ -101,16 +128,17 @@ void LevelMeter::paint (juce::Graphics& g)
     auto full = getLocalBounds().toFloat();
     const bool roomy = full.getWidth() >= 44.0f;
 
-    // Pico mas alto, en la unidad elegida, y nombre de la unidad
+    // En que mide: siempre a la vista
+    if (showsUnit())
+        paintUnit (g, full.removeFromBottom ((float) unitHeight).withTrimmedTop (2.0f), unit, overUnit);
+
+    // Pico mas alto, en la unidad elegida
     if (roomy)
     {
-        auto top = full.removeFromTop (14.0f), bottom = full.removeFromBottom (12.0f);
+        auto top = full.removeFromTop (14.0f);
         g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
         g.setColour (clipped[0] || clipped[1] ? txui::hot : maximum > -99.0f ? txui::text : txui::dim);
         g.drawText (maximum > -99.0f ? juce::String (maximum + (float) unit.offset, 1) : T ("-∞"), top, juce::Justification::centredRight, false);
-        g.setFont (juce::FontOptions (9.0f));
-        g.setColour (txui::dim);
-        g.drawText (T (unit.label), bottom, juce::Justification::centredRight, false);
     }
 
     const float gutter = roomy ? 21.0f : full.getWidth() > 24.0f ? 16.0f : 0.0f;

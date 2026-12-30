@@ -37,7 +37,8 @@ private:
     void updateButtons();
 
     AppContext& ctx;
-    juce::ComboBox filter;
+    juce::ComboBox filter, format;
+    juce::Label formatLabel { {}, T ("Tiempo en") };
     juce::TableListBox table;
     juce::ReferenceCountedArray<te::MarkerClip> markers;
     juce::String signature = "-";

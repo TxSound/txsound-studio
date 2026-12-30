@@ -449,7 +449,7 @@ int pruebasPistas (const juce::File& capturas)
                 if (auto* tira = mez == nullptr ? nullptr : dentro<juce::Component> (*mez, [&] (juce::Component& k) { return k.getProperties()["txTrack"].toString() == extra[12]->itemID.toString(); }))
                 {
                     Dedo dedo { main };
-                    const auto q = main.getLocalPoint (tira, juce::Point<int> (tira->getWidth() / 2, tira->getHeight() - 14)).toFloat();
+                    const auto q = main.getLocalPoint (tira, juce::Point<int> (tira->getWidth() / 2, tira->getHeight() - 14 - 42)).toFloat();       // el nombre: debajo va el comentario
                     dedo.bajar (q.x, q.y);
                     dedo.soltar (q.x, q.y);
                 }

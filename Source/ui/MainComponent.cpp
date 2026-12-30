@@ -21,7 +21,10 @@
 #include "UiScale.h"
 #include "engine/TrackHelpers.h"
 #include "engine/Markers.h"
+#include "engine/PanLaw.h"
 #include "engine/Routing.h"
+#include "engine/TrackGroups.h"
+#include "GroupsUi.h"
 #include "engine/Folders.h"
 #include "engine/ClipOps.h"
 #include "engine/Clipboard.h"
@@ -631,7 +634,7 @@ void MainComponent::newFromFolder (const juce::File& f)
             start = tc::parse (info.startTc.toStdString(), *rate).value_or (0);
         }
 
-        return studio.createSession (o.name, o.templateId, rate->id, start, { o.format, te::PanLawLinear });
+        return studio.createSession (o.name, o.templateId, rate->id, start, { o.format, PanLaw::forNewSessions });
     };
     h.onVideo = [sp = juce::Component::SafePointer<MainComponent> (this)] { if (sp != nullptr) sp->showVideo (true); };
     h.checkScript = [this] (const juce::String& file, const juce::String& profile, ScriptPlan::Plan p, std::function<void (std::optional<ScriptPlan::Plan>)> then) { ScriptPlanUi::show (ctx, file, profile, std::move (p), std::move (then)); };
@@ -1065,7 +1068,8 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::newFromFolder, Cmd::saveTemplate, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect, Cmd::offlineProcess, Cmd::pluginBrowser, Cmd::mediaBrowser, Cmd::textTrack, Cmd::textWindow, Cmd::addReferenceTrack,
                   Cmd::togglePreRoll, Cmd::togglePostRoll, Cmd::identifyAudio, Cmd::mountVersions,
                   Cmd::duplicateTrack, Cmd::duplicateTrackEmpty, Cmd::convertTrack,
-                  Cmd::detectSilence, Cmd::copyPiece, Cmd::pastePiece, Cmd::duplicatePiece });
+                  Cmd::detectSilence, Cmd::copyPiece, Cmd::pastePiece, Cmd::duplicatePiece,
+                  Cmd::muteClips, Cmd::linkTracks, Cmd::toggleGroups, Cmd::toggleComments, Cmd::soloFollowsClip });
 }
 
 void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info)
@@ -1109,6 +1113,13 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::copyPiece:       set (T ("Copiar la pieza del cursor (marcador de ciclo)"), "Edición"); break;
         case Cmd::pastePiece:      set (T ("Pegar la pieza en el cursor"), "Edición"); break;
         case Cmd::duplicatePiece:  set (T ("Duplicar la pieza del cursor más adelante"), "Edición"); break;
+        case Cmd::muteClips:       set (T ("Mute de los clips elegidos"), "Edición"); break;
+        case Cmd::linkTracks:      set (T ("Enlazar las pistas elegidas (grupo)…"), "Pista"); break;
+        case Cmd::toggleGroups:    set (T ("Activar o desactivar los grupos enlazados"), "Pista");
+            info.setTicked (hasEdit && TrackGroups::anyOn (*studio.getEdit()));
+            break;
+        case Cmd::toggleComments:  set (T ("Comentarios en Mezcla"), "Ventana"); info.setTicked (MixerView::areCommentsShown (ctx)); break;
+        case Cmd::soloFollowsClip: set (T ("El solo sigue al clip"), "Edición"); info.setTicked (editView.isSoloFollowing()); break;
         case Cmd::duplicateTrack:  set (T ("Duplicar las pistas elegidas"), "Pista"); break;
         case Cmd::duplicateTrackEmpty: set (T ("Duplicar las pistas elegidas, sin clips"), "Pista"); break;
         case Cmd::convertTrack:    set (T ("Convertir de mono a estéreo, o al revés"), "Pista"); break;
@@ -1447,6 +1458,11 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::copyPiece:            editView.copyPiece(); break;
         case Cmd::pastePiece:           editView.pastePiece(); break;
         case Cmd::duplicatePiece:       editView.duplicatePiece(); break;
+        case Cmd::muteClips:            editView.muteSelection(); break;
+        case Cmd::linkTracks:           GroupsUi::ask (ctx, editView.getSelectedTracks()); break;
+        case Cmd::toggleGroups:         editView.toggleGroups(); break;
+        case Cmd::toggleComments:       mixerView.showComments (! MixerView::areCommentsShown (ctx)); break;
+        case Cmd::soloFollowsClip:      editView.setSoloFollowing (! editView.isSoloFollowing()); break;
         case Cmd::duplicateTrack:       TrackActions::duplicate (ctx, editView.getSelectedTracks(), true); break;
         case Cmd::duplicateTrackEmpty:  TrackActions::duplicate (ctx, editView.getSelectedTracks(), false); break;
         case Cmd::convertTrack:         if (auto* t = editView.getSelectedTrack()) TrackActions::convert (ctx, editView.getSelectedTracks(), ! TrackHelpers::isStereo (*t)); break;
@@ -1576,7 +1592,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::split); add (Cmd::trimStart); add (Cmd::trimEnd); add (Cmd::fadeIn); add (Cmd::fadeOut); add (Cmd::normalize); add (Cmd::levelVoice); add (Cmd::detectSilence);
             add (Cmd::declick); add (Cmd::demouth); add (Cmd::unrepair);
             m.addSeparator();
-            add (Cmd::invertPolarity);
+            add (Cmd::muteClips); add (Cmd::invertPolarity);
+            m.addSeparator();
+            add (Cmd::soloFollowsClip);
             m.addSeparator();
             add (Cmd::selectByTimecode);
             break;
@@ -1587,6 +1605,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::addFxTrack); add (Cmd::addGroupTrack); add (Cmd::addFolderTrack); add (Cmd::addReferenceTrack);
             m.addSeparator();
             add (Cmd::duplicateTrack); add (Cmd::duplicateTrackEmpty); add (Cmd::convertTrack);
+            m.addSeparator();
+            add (Cmd::linkTracks); add (Cmd::toggleGroups);
             m.addSeparator();
             add (Cmd::trackList); add (Cmd::hideTracks); add (Cmd::showAllTracks);
             m.addSeparator();
@@ -1647,7 +1667,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addItem (T ("Ajustes del talkback…"), [this] { TalkbackPanel::show (ctx); });
             break;
         case 5:
-            add (Cmd::toggleMixer); add (Cmd::mixerWindow); add (Cmd::channelEditor); add (Cmd::pluginBrowser); add (Cmd::mediaBrowser); add (Cmd::midiKeyboard); add (Cmd::closePluginWindows);
+            add (Cmd::toggleMixer); add (Cmd::mixerWindow); add (Cmd::toggleComments); add (Cmd::channelEditor); add (Cmd::pluginBrowser); add (Cmd::mediaBrowser); add (Cmd::midiKeyboard); add (Cmd::closePluginWindows);
             add (Cmd::videoTrack); add (Cmd::videoWindow); add (Cmd::videoTimecode); add (Cmd::textTrack); add (Cmd::textWindow); add (Cmd::identifyAudio); add (Cmd::videoToConnect);
             m.addSeparator();
             UiScale::addToMenu (m, ctx);

@@ -80,6 +80,9 @@ namespace MeterStyle
     void showMenu (AppContext&, Channel, juce::Component& target);
     std::vector<Channel> channelsFor (AppContext&, Channel);
 
+    /** Clic en la etiqueta de la unidad: solo la lista de unidades, para ese canal; sin canal, la general. */
+    void showUnits (AppContext&, Channel, juce::Component& target);
+
     /** Mide esos canales y mueve su ganancia de entrada, nunca el fader. Avisa solo si alguno no llega. */
     void fit (AppContext&, const std::vector<Channel>&);
 }

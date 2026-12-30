@@ -1,4 +1,5 @@
 #include "SurfaceAutomation.h"
+#include "TrackGroups.h"
 
 namespace txs
 {
@@ -28,7 +29,7 @@ te::AudioTrack* SurfaceAutomation::selected() const
 void SurfaceAutomation::pressMute (int channel)
 {
     if (auto t = track (channel))
-        Automation::pressMute (*t);
+        TrackGroups::pressMute (*t);       // con las de su grupo
 }
 
 bool SurfaceAutomation::isAutoMuted (int channel) const

@@ -33,7 +33,7 @@ private:
 
     AppContext& ctx;
     GainTool& gain;
-    juce::TextButton grid { "Rejilla" }, punch { "Pinchazo in/out" }, recover { "Recuperar" }, gainLine { "Ganancia de clip" }, wave { T ("Onda ×1") };
+    juce::TextButton grid { "Rejilla" }, punch { "Pinchazo in/out" }, recover { "Recuperar" }, gainLine { "Ganancia de clip" }, wave { T ("Onda ×1") }, soloFollow { T ("Solo al clip") };
     juce::ComboBox gridUnit, nudgeUnit, recordMode, preRoll, postRoll, gainLevel;
     juce::Label nudgeLabel, recordLabel;
     juce::TextButton preRollButton { "Pre-roll" }, postRollButton { "Post-roll" };

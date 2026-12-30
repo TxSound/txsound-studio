@@ -77,6 +77,14 @@ Editar un clip **no cambia el archivo**. Ctrl+Z deshace.
 
 Para moverte: **Intro** vuelve al inicio, **Tab** salta al siguiente corte y **Ctrl+Alt+A** enseña toda la sesión.
 
+**Varios audios a la vez:** si los sueltas en la sesión, Studio pregunta. Con **Cada uno en su pista, por el nombre**, «Kick» va a tu pista «Bombo» y «OH L» y «OH R», juntos a la de overheads. Revisa la tabla, cambia lo que esté mal y pulsa **Importar**. Todos empiezan en el mismo punto.
+
+**Callar un clip:** clic derecho > **Mute del clip**, o **Alt+M** (con el perfil de Pro Tools, Ctrl+M). Vale para varios a la vez y para un tramo. Se ven atenuados y con un altavoz tachado.
+
+**El solo sigue al clip:** botón **Solo al clip**, en la barra de edición. Con una pista en solo, haz clic en un clip de otra: el solo pasa a esa, también reproduciendo.
+
+**Ver los nombres enteros:** arrastra el borde derecho de las cabeceras. Doble clic lo ajusta al nombre más largo.
+
 **Ganancia con la rueda:** pon el ratón sobre el clip y gira la rueda con **Alt**. Cada paso son 0,5 dB; con **Alt + Mayús**, 0,1. Si hay varios clips elegidos, cambian todos.
 
 **Duplicar varias veces:** Ctrl+K. Di cuántas copias y qué separación, en segundos, cuadros o compases.
@@ -130,12 +138,24 @@ Elige varias con Ctrl + clic en el nombre. La que eliges en Edición queda elegi
 | Pasarla a estéreo o a mono | **Pista > Convertir de mono a estéreo, o al revés** |
 | Esconderla | **Pista > Lista de pistas**. **E** la quita de Edición y **M**, de Mezcla. Escondida, sigue sonando |
 | Verlas todas otra vez | **Pista > Mostrar todas las pistas** |
+| Apuntar algo en ella | Escribe en su **comentario**, debajo del nombre en Mezcla. Se oculta en **Ventana > Comentarios en Mezcla**. Si la ventana es baja, no sale |
+
+### Enlazar pistas
+
+Para mover a la vez los dos overheads o toda la batería:
+
+1. Elige las pistas con Ctrl + clic y ve a **Pista > Enlazar las pistas elegidas (grupo)…**
+2. Marca qué se enlaza: volumen, mute, solo, armar, selección y edición. El volumen conserva la diferencia entre ellas.
+3. Cada pista del grupo lleva una **letra** en Edición y en Mezcla. Clic en ella para desactivar el grupo, cambiarlo o deshacerlo.
+
+**Mover una sola** sin romper el grupo: hazlo con **Alt** pulsado. **Alt+Mayús+G** desactiva y activa todos los grupos.
 
 ### Un objetivo para cada pista
 
 ![Medidor con objetivo](manual/11-objetivo.png)
 
 1. Clic derecho en el medidor de la pista y elige un **preajuste**: **Percusión** (pico, -10 dBFS), **Instrumentos** (RMS, -18 dBFS) o **Master** (LUFS, el de la sesión). También puedes elegir tú la **unidad** y el **objetivo**.
+   Debajo del medidor siempre pone en qué mide (dBFS, RMS, LUFS…). Clic ahí para cambiarlo.
 2. Una raya marca el objetivo en el medidor. El color cambia al llegar.
 3. Pulsa **Ajustar al objetivo**. Studio mide la pista entera y mueve su **ganancia de entrada**, que va antes de los plugins. El fader no se toca. Verás la ganancia encima, por ejemplo «G +6.0».
 4. Si no te gusta, **Ctrl + Z**.

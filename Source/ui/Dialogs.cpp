@@ -122,7 +122,18 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
     soundBits.addItem (T ("32 bits flotante"), 32);
     soundBits.setSelectedId (24, juce::dontSendNotification);
     for (auto& c : PanLaw::choices()) panLaw.addItem (T (c.name), panLaw.getNumItems() + 1);
-    panLaw.setSelectedId (1, juce::dontSendNotification);
+    panLaw.setSelectedId (PanLaw::indexOf (PanLaw::forNewSessions) + 1, juce::dontSendNotification);
+    panHelp.setFont (juce::FontOptions (12.0f));
+    panHelp.setColour (juce::Label::textColourId, txui::dim);
+    panHelp.setMinimumHorizontalScale (0.75f);
+    panHelp.setBorderSize ({ 0, 2, 0, 2 });
+    panLaw.onChange = [this]
+    {
+        const auto& c = PanLaw::choices()[(size_t) juce::jlimit (0, (int) PanLaw::choices().size() - 1, panLaw.getSelectedId() - 1)];
+        panHelp.setText (T ("Panorama, ") + T (c.name) + ": " + T (c.help), juce::dontSendNotification);
+    };
+    panLaw.onChange();
+    addAndMakeVisible (panHelp);
     for (auto* b : { &soundRate, &soundBits, &panLaw }) addAndMakeVisible (b);
     HelpCatalog::tag (soundRate, "session.sound");
     HelpCatalog::tag (soundBits, "session.sound");
@@ -506,7 +517,8 @@ void StartScreen::resized()
             fields.removeFromLeft (12);
         }
     }
-    l.removeFromTop (gap);
+    panHelp.setBounds (l.removeFromTop (compact ? 16 : 20));
+    l.removeFromTop (compact ? 3 : gap - 4);
 
     if (! compact)
         locationLabel.setBounds (l.removeFromTop (labelH));

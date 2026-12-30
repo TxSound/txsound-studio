@@ -2,6 +2,7 @@
 #include "Routing.h"
 #include "Reference.h"
 #include "Sidechain.h"
+#include "TrackGroups.h"
 #include <set>
 
 namespace txs::Solo
@@ -218,6 +219,19 @@ void toggle (te::AudioTrack& t, bool exclusive)
             o->setSolo (false);
 
     t.setSolo (! wasOnly);
+}
+
+void follow (te::AudioTrack& t)
+{
+    if (isSafe (t) || Reference::is (t) || count (t.edit) == 0) return;
+
+    const auto wanted = TrackGroups::linked (t, TrackGroups::solo);
+
+    // Primero se pone el nuevo y luego se quitan los otros: en ningun momento se queda la sesion sin solo, que seria oirlo todo
+    for (auto* o : wanted)
+        if (! isSafe (*o) && ! o->isSolo (false)) o->setSolo (true);
+    for (auto* o : te::getAudioTracks (t.edit))
+        if (! wanted.contains (o) && o->isSolo (false)) o->setSolo (false);
 }
 
 bool isSafe (const te::AudioTrack& t)      { return (bool) t.state.getProperty (txSoloSafe, false); }

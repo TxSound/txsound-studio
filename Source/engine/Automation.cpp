@@ -1,5 +1,6 @@
 #include "Automation.h"
 #include "Routing.h"
+#include "TrackGroups.h"
 #include "TrackHelpers.h"
 
 namespace txs
@@ -498,7 +499,10 @@ Automation::Automation (te::Edit& e) : edit (e)
     {
         if (juce::MessageManager::existsAndIsCurrentThread())
             if (auto a = of (p.getEdit()))
+            {
                 a->event (p, ev, old);
+                TrackGroups::parameterEvent (p, ev, old);
+            }
     };
 
     refreshBypass (edit, nullptr);
@@ -513,6 +517,7 @@ Automation::~Automation()
 {
     stopTimer();
     finishAll();
+    TrackGroups::forget (edit);
     auto& v = instances();
     v.erase (std::remove (v.begin(), v.end(), this), v.end());
 

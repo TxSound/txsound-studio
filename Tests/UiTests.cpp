@@ -294,9 +294,9 @@ int main (int argc, char** argv)
             ver (f.isEmpty(), "ayuda: toda la ventana de edicion", f.joinIntoString ("; "));
         }
 
-        // Coordenadas de la vista: x = 210 + segundos * 40; las filas, a partir de la regla
+        // Coordenadas de la vista: x = cabecera + segundos * 40; las filas, a partir de la regla
         const float filas = (float) main.getLocalPoint (tool, juce::Point<int> (0, tool->getHeight() + EditView::rulerHeight)).y;
-        auto x = [] (double s) { return 210.0f + (float) s * 40.0f; };
+        auto x = [] (double s) { return (float) EditView::headerWidth + (float) s * 40.0f; };
         auto fila = [&] (int n) { const float alto[] { 0, 86, 172, 372, 458 }; return filas + alto[n]; };
         foto ("1-edicion.png");
 
@@ -1234,7 +1234,16 @@ int main (int argc, char** argv)
                 r.esperar (200);
                 auto pregunta = dynamic_cast<juce::AlertWindow*> (juce::ModalComponentManager::getInstance()->getModalComponent (0));
                 ver (pregunta != nullptr && te::getAudioTracks (e).size() == pistas, "varios archivos: pregunta donde");
-                if (pregunta != nullptr) pregunta->triggerButtonClick (T ("En «") + loc->getName() + T ("», uno detrás de otro"));
+                if (pregunta != nullptr)
+                {
+                    std::function<void (juce::Component&)> pulsa = [&] (juce::Component& c)
+                    {
+                        for (auto* h : c.getChildren())
+                            if (auto* b = dynamic_cast<juce::TextButton*> (h); b != nullptr && b->getButtonText() == T ("En «") + loc->getName() + T ("», uno detrás de otro")) return b->triggerClick();
+                            else pulsa (*h);
+                    };
+                    pulsa (*pregunta);
+                }
                 r.esperar (300);
                 ver (te::getAudioTracks (e).size() == pistas && loc->getClips().size() == 3 && cercano (inicio (loc->getClips().getLast()), 31.0), "en la elegida: uno detras de otro", juce::String (loc->getClips().size()));
                 e.getUndoManager().undo();
@@ -1250,10 +1259,10 @@ int main (int argc, char** argv)
 
             // Zoom en la regla: el punto donde se pincha no se mueve
             const float regla = filas - 8;
-            const double t0 = vista->xToTime (400.0f - 210.0f);
+            const double t0 = vista->xToTime (400.0f - (float) EditView::headerWidth);
             r.ahora += juce::RelativeTime::seconds (1.0);
             r.arrastrar (400, regla, 400, regla + 90);
-            ver (std::abs (vista->timeToX (t0 + 1.0) - vista->timeToX (t0) - 160.0f) < 2.0f && std::abs (vista->timeToX (t0) - 190.0f) < 1.5f, "regla: arrastrar hacia abajo acerca", juce::String (vista->timeToX (t0 + 1.0) - vista->timeToX (t0)));
+            ver (std::abs (vista->timeToX (t0 + 1.0) - vista->timeToX (t0) - 160.0f) < 2.0f && std::abs (vista->timeToX (t0) - (400.0f - (float) EditView::headerWidth)) < 1.5f, "regla: arrastrar hacia abajo acerca", juce::String (vista->timeToX (t0 + 1.0) - vista->timeToX (t0)));
             foto ("14-zoom.png");
             r.arrastrar (400, regla, 400, regla - 90);
             ver (std::abs (vista->timeToX (1.0) - vista->timeToX (0.0) - 40.0f) < 0.5f && std::abs (vista->timeToX (0.0)) < 1.5f, "y hacia arriba aleja");

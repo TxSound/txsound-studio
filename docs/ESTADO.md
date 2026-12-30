@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 30 dic 2026 · Versión en curso: **0.66.0** (rama `g2-notas-fallos`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 30 dic 2026 · Versión en curso: **0.67.0** (rama `g3-notas-mejoras`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -47,6 +47,13 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - Si no viene ningún AAF, los audios se reparten como antes, por su carpeta y su timecode.
   - Probar con zips de trabajo reales: que cada vídeo quede con su AAF y que el resumen cuadre con lo que traía el zip.
 - **Masterizador 1.2.0** (su repositorio, rama `siempre-midiendo`). Encargo del 29/12, bloque 6. Ya medía siempre que pasaba audio, pero al mover un mando pedía «Medir de nuevo»; ahora empieza sola al soltarlo. La automatización no la reinicia. El sonido no cambia.
+- **0.67.0, notas de Chema: mejoras** (rama `g3-notas-mejoras`). ENCARGO-2 del 30/12, bloque B. Qué probar: `docs/PRUEBAS-NOTAS-30-DICIEMBRE.md`.
+  - **Grupos enlazados** (`TrackGroups`): se guardan en la sesión (`TXGROUPS`) y en cada pista (`txGroups`). El volumen es relativo y se deshace de una vez. Una versión anterior abre la sesión y no hace caso de los grupos.
+  - **Importar por el nombre** (`TrackMatch`, `TrackMatchPanel`): diccionario de instrumentos en español e inglés; L y R se unen si son mono y duran lo mismo, salvo que la sesión tenga una pista para cada lado.
+  - **Mute de clip**, **solo que sigue al clip**, **comentarios** (`txComment`), **ancho de cabeceras**, **unidad a la vista en cada medidor** y **marcadores en el formato que se elija**.
+  - **Ley de panorama:** −3 dB en las sesiones nuevas, también en las que salen de una carpeta o un zip. Las que ya existen no cambian.
+  - En las cabeceras de Edición hay ahora un medidor por pista: el ancho de fábrica pasa de 210 a 228.
+  - Batería `notas`: contador, medidores, referencias y las nueve mejoras.
 - **0.66.0, notas de Chema: fallos** (rama `g2-notas-fallos`). ENCARGO-2 del 30/12, bloque A.
   - **Medidor de una pista mono:** solo se leía el lado izquierdo, detrás del panorama. Ahora se lee el lado que más suena y se descuenta el panorama (`PanLaw::beforePan`): marca lo que había antes, sin contar tampoco la ley de panorama. Igual en «Ajustar al objetivo» y en las controladoras (gancho `txsTrackLevels`). En las sesiones con ley de −3 dB, el medidor de las mono marca 3 dB más que en la 0.65: el sonido no cambia. En Edición no había medidor.
   - **Contador en compases:** se edita en el formato que se ve (`SessionTc::parseAs` y `formatAs`): 17, 17.3 o 17.3.480.

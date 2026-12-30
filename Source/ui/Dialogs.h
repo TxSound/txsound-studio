@@ -56,6 +56,7 @@ private:
     juce::Image logo;
     juce::Label newTitle, nameLabel, templateLabel, templateInfo, recentTitle, locationLabel, locationPath, rateLabel, startLabel;
     juce::ComboBox rateBox, soundRate, soundBits, panLaw;
+    juce::Label panHelp;                                        // que hace la ley elegida
     juce::Label soundLabel, bitsLabel, panLabel;
     juce::TextButton materialButton { T ("Según el material…") };
     juce::TextEditor startEditor;

@@ -11,8 +11,10 @@ namespace te = tracktion;
 */
 namespace txs::PanLaw
 {
-struct Choice { te::PanLaw law; const char* name; };
-const std::vector<Choice>& choices();           // la primera, la de siempre
+struct Choice { te::PanLaw law; const char* name; const char* help; };
+const std::vector<Choice>& choices();           // la primera, la de antes de la 0.65
+constexpr te::PanLaw forNewSessions = te::PanLaw3dBCenter;      // la que viene puesta al crear una sesion (0.67)
+int indexOf (te::PanLaw);
 
 bool isStored (const te::Edit&);
 te::PanLaw of (const te::Edit&);

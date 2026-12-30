@@ -26,6 +26,13 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     std::function<void()> onMenu;
 
+    /** Pastilla con la unidad, para ponerla al lado. Clic: cambiarla. */
+    static void paintUnit (juce::Graphics&, juce::Rectangle<float>, const MeterStyle::Unit&, bool lit);
+    std::function<void()> onUnit;                       // clic en la unidad, abajo del todo; sin ella, onMenu
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override   { if (std::exchange (overUnit, false)) repaint(); }
+    static constexpr int unitHeight = 15;
+
     float shown (int channel) const                     { return level[juce::jlimit (0, 1, channel)]; }     // dBFS o LUFS
 
     /** Valores que se marcan en la escala, ya en esa unidad. */
@@ -36,6 +43,10 @@ private:
     int bars() const;                                   // la sonoridad es una sola, de los dos canales
 
     MeterStyle::Look current() const    { return look ? look() : MeterStyle::look(); }
+
+    bool showsUnit() const              { return getWidth() >= 30 && getHeight() >= 90; }
+    bool overUnit = false;
+    int idle = 0;                                       // sin cambios no se vuelve a pintar
 
     const void* lastUnit = nullptr;
     float maximum = -100.0f;                            // pico mas alto desde el ultimo clic

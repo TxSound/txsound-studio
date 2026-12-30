@@ -14,7 +14,9 @@
 #include "engine/TrackTools.h"
 #include "engine/TrackHelpers.h"
 #include "engine/MeterTapPlugin.h"
-#include "engine/PanLaw.h"
+#include "TrackLevel.h"
+#include "CommentBox.h"
+#include "GroupsUi.h"
 #include "engine/Monitor.h"
 #include "engine/TrackGain.h"
 #include "MonitorControls.h"
@@ -125,6 +127,17 @@ namespace
             setSkewFactorFromMidPoint (-12.0);
             setDoubleClickReturnValue (true, 0.0);
             setWantsKeyboardFocus (false);
+        }
+
+        /** En una pista enlazada, Alt la mueve a ella sola; en las demas, Alt + clic la pone a 0 dB, como siempre. */
+        std::function<bool()> altIsAlone;
+
+        void mouseDown (const juce::MouseEvent& m) override
+        {
+            const bool alone = altIsAlone && altIsAlone();
+            setDoubleClickReturnValue (true, 0.0, alone ? juce::ModifierKeys() : juce::ModifierKeys (juce::ModifierKeys::altModifier));
+            setVelocityModeParameters (1.0, 1, 0.0, true, alone ? juce::ModifierKeys::commandModifier : juce::ModifierKeys::ctrlAltCommandModifiers);
+            juce::Slider::mouseDown (m);
         }
 
         ~DbFader() override  { setLookAndFeel (nullptr); }
@@ -693,6 +706,7 @@ static bool updateFit (juce::TextButton& b, juce::Label& g, const MeterStyle::Lo
 }
 
 class MixerView::ChannelStrip : public juce::Component,
+                                public juce::TooltipClient,
                                 public juce::DragAndDropTarget,
                                 private juce::Timer
 {
@@ -775,6 +789,7 @@ public:
 
         HelpCatalog::tag (meter, "mix.meter");
         meter.onMenu = [this] { MeterStyle::showMenu (ctx, channel(), meter); };
+        meter.onUnit = [this] { MeterStyle::showUnits (ctx, channel(), meter); };
         meter.look = [this] { return MeterStyle::look (channel()); };
         addAndMakeVisible (meter);
         setUp (fitButton, [this] { MeterStyle::fit (ctx, MeterStyle::channelsFor (ctx, channel())); });
@@ -794,9 +809,14 @@ public:
         HelpCatalog::tag (arm, "track.arm");
 
         HelpCatalog::tag (mute, "track.mute");
-        arm.onClick  = [this] { TrackHelpers::setArmed (*track, ! TrackHelpers::isArmed (*track)); };
-
-        mute.onClick = [this] { Automation::pressMute (*track); };
+        // Con las de su grupo enlazado; con Alt, solo esta
+        arm.onClick  = [this] { TrackGroups::pressArm (*track); };
+        mute.onClick = [this] { TrackGroups::pressMute (*track); };
+        solo.peers = [this] { return TrackGroups::linked (*track, TrackGroups::solo); };
+        fader.altIsAlone = [this] { return TrackGroups::linked (*track, TrackGroups::volume).size() > 1; };
+        addChildComponent (groups);
+        groups.update();
+        addChildComponent (comment);
         editButton.setWantsKeyboardFocus (false);
         editButton.onClick = [this] { if (onEdit) onEdit (*track); };
         HelpCatalog::tag (editButton, "mix.editChannel");
@@ -835,47 +855,16 @@ public:
             addTouch (pan, [this] { return volume != nullptr ? volume->panParam : nullptr; });
         }
 
-        if (auto lm = track->getLevelMeterPlugin())
-        {
-            levelPlugin = lm;
-            levelClient.txsTap = [this, mono = PanLaw::metersMono (*track) && volume != nullptr] (const juce::AudioBuffer<float>& b, int start, int num)
-            {
-                // Una mono, sin contar el panorama
-                if (mono)
-                {
-                    const auto tap = PanLaw::beforePan (*volume);
-                    if (tap.channel < b.getNumChannels())
-                        detector.process (b.getReadPointer (tap.channel, start), nullptr, num, track->edit.engine.getDeviceManager().getSampleRate(), tap.gain);
-                    return;
-                }
-
-                if (b.getNumChannels() > 0)
-                    detector.process (b.getReadPointer (0, start), b.getNumChannels() > 1 ? b.getReadPointer (1, start) : nullptr, num,
-                                      track->edit.engine.getDeviceManager().getSampleRate());
-            };
-            lm->measurer.addClient (levelClient);
-            meter.source = [this] (int ch)
-            {
-                if (volume == nullptr || ! PanLaw::metersMono (*track))
-                    return levelClient.getAndClearAudioLevel (ch).dB;
-
-                const auto tap = PanLaw::beforePan (*volume);
-                const float sides[] { levelClient.getAndClearAudioLevel (0).dB, levelClient.getAndClearAudioLevel (1).dB };
-                return sides[tap.channel] <= -99.0f ? -100.0f : sides[tap.channel] + juce::Decibels::gainToDecibels (tap.gain);
-            };
-            meter.reading = [this] (int ch) { return detector.get (ch); };
-        }
-
-        meter.numChannels = [this] { return TrackHelpers::isStereo (*track) ? 2 : 1; };
         startTimerHz (24);
         timerCallback();
     }
 
-    ~ChannelStrip() override
-    {
-        if (auto lm = dynamic_cast<te::LevelMeterPlugin*> (levelPlugin.get()))
-            lm->measurer.removeClient (levelClient);
-    }
+    ~ChannelStrip() override = default;
+
+    /** El nombre entero, que en un canal estrecho no cabe. */
+    juce::String getTooltip() override      { return name.getBounds().contains (getMouseXYRelative()) ? track->getName() : juce::String(); }
+
+    void setCommentShown (bool b)           { if (commentWanted != b) { commentWanted = b; resized(); } }
 
     void paint (juce::Graphics& g) override
     {
@@ -911,6 +900,8 @@ public:
         auto set = ctx.selectedTracks != nullptr ? ctx.selectedTracks() : TrackActions::Tracks();
         if (! set.contains (track.get())) set = { track.get() };
         TrackActions::addToMenu (menu, ctx, set);
+        GroupsUi::addToMenu (menu, ctx, *track, set);
+        menu.addCommandItem (&ctx.commands, Cmd::toggleComments);
         menu.addItem (T ("Ocultar solo en Mezcla"), [t = track] { Folders::setHidden (*t, Folders::View::mix, true); });
 
         if (Folders::isFolder (*track))
@@ -929,6 +920,8 @@ public:
     void resized() override
     {
         auto r = getLocalBounds().reduced (6, 6);
+        comment.setVisible (commentWanted && getHeight() >= commentFrom);      // en una pantalla baja, el sitio es para el fader
+        if (comment.isVisible()) { comment.setBounds (r.removeFromBottom (commentHeight)); r.removeFromBottom (2); }
         name.setBounds (r.removeFromBottom (22));
         r.removeFromBottom (2);
 
@@ -940,6 +933,7 @@ public:
         mute.setBounds (buttons.reduced (1));
         auto modes = r.removeFromBottom (20);
         if (editButton.isVisible()) editButton.setBounds (modes.removeFromRight (22).reduced (1));
+        if (groups.isVisible()) groups.setBounds (modes.removeFromRight (GroupsUi::Chip::width));
         autoMode.setBounds (modes.reduced (1));
         r.removeFromBottom (4);
 
@@ -1057,7 +1051,7 @@ private:
             return;
 
         auto l = MeterStyle::look (channel());
-        detector.setOwnKind (l.own ? std::optional (l.unit->kind) : std::nullopt);
+        level.detector.setOwnKind (l.own ? std::optional (l.unit->kind) : std::nullopt);
         if (Reference::is (*track)) l.target.reset();       // se iguala con la mezcla, no con un objetivo
         if (updateFit (fitButton, gainLabel, l, TrackGain::get (track->pluginList))) resized();
 
@@ -1079,6 +1073,8 @@ private:
         }
 
         autoMode.update();
+        if (groups.update()) resized();
+        if (comment.isVisible()) comment.update();
 
         if (const bool m = ! track->isMuted (false) && Automation::isAutoMuted (*track); m != autoMuted)
         {
@@ -1146,9 +1142,6 @@ private:
     AppContext& ctx;
     te::AudioTrack::Ptr track;
     te::VolumeAndPanPlugin::Ptr volume;
-    te::Plugin::Ptr levelPlugin;
-    MeterDetector detector;
-    te::LevelMeasurer::Client levelClient;
     juce::Array<te::WaveInputDevice*> inputs;
     int inputTick = 0, fastTick = 0;
     bool autoMuted = false, chosen = false;
@@ -1172,6 +1165,11 @@ private:
     juce::TextButton editButton { "e" };
     DbFader fader;
     LevelMeter meter;
+    TrackLevel level { *track, meter };
+    GroupsUi::Chip groups { ctx, *track };
+    CommentBox comment { *track };
+    bool commentWanted = false;
+    static constexpr int commentHeight = 40, commentFrom = 520;
     juce::TextButton arm { "R" }, mute { "M" };
     std::unique_ptr<InputMonitorButton> monitor;        // solo en las de audio
     SoloButton solo { *track };
@@ -1295,6 +1293,7 @@ public:
 
         HelpCatalog::tag (meter, "mix.meter");
         meter.onMenu = [this] { MeterStyle::showMenu (ctx, { ctx.edit(), nullptr }, meter); };
+        meter.onUnit = [this] { MeterStyle::showUnits (ctx, { ctx.edit(), nullptr }, meter); };
         meter.look = [this] { return MeterStyle::look ({ ctx.edit(), nullptr }); };
         addAndMakeVisible (meter);
         setUp (fitButton, [this] { MeterStyle::fit (ctx, { { ctx.edit(), nullptr } }); });
@@ -1551,6 +1550,7 @@ public:
         addAndMakeVisible (meter);
         HelpCatalog::tag (meter, "monitor.meter");
         meter.onMenu = [this] { MeterStyle::showMenu (ctx); };
+        meter.onUnit = [this] { MeterStyle::showUnits (ctx, {}, meter); };
         meter.source = [] (int ch) { return Monitor::getAndResetPeak (ch); };
         meter.reading = [] (int ch) { return Monitor::getReading (ch); };
 
@@ -1768,6 +1768,19 @@ void MixerView::changeListenerCallback (juce::ChangeBroadcaster*)
     if (monitor != nullptr) monitor->resized();
 }
 
+static const char* commentsKey = "txMixComments";
+
+bool MixerView::areCommentsShown (AppContext& c)
+{
+    return c.studio.getEngine().getPropertyStorage().getPropertiesFile().getBoolValue (commentsKey, true);
+}
+
+void MixerView::showComments (bool on)
+{
+    ctx.studio.getEngine().getPropertyStorage().getPropertiesFile().setValue (commentsKey, on);
+    for (auto s : strips) s->setCommentShown (on);
+}
+
 void MixerView::timerCallback()
 {
     rebuildIfNeeded();
@@ -1818,6 +1831,7 @@ void MixerView::rebuildIfNeeded()
         for (auto t : Folders::visibleTracks (*e, Folders::View::mix))
         {
             stripHolder.addAndMakeVisible (strips.add (new ChannelStrip (ctx, *t, scan)));
+            strips.getLast()->setCommentShown (areCommentsShown (ctx));
             strips.getLast()->setOnEdit ([this] (te::AudioTrack& tr) { if (onEditChannel) onEditChannel (tr); });
         }
 
