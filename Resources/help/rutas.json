@@ -62,8 +62,8 @@
       "porque": "El archivo se copia dentro de la sesión. Comprueba que tienes los derechos de esa música para lo que vas a hacer."
     },
     "ducking": {
-      "titulo": "Haz que la música baje con la voz", "vista": "mezcla", "senala": "mix.insert", "pista": "{musica}", "hecho": "llave",
-      "texto": "La plantilla pone TxSound Ducker en «{musica}» y le manda la voz. Ábrelo, reproduce y ajusta cuánto baja: entre 8 y 14 dB suele bastar.",
+      "titulo": "Haz que la música baje con la voz", "vista": "mezcla", "senala": "mix.insert", "pista": "{ducker}", "hecho": "llave",
+      "texto": "La plantilla pone TxSound Ducker en «{ducker}» y le manda la voz. Ábrelo, reproduce y ajusta cuánto baja: entre 8 y 14 dB suele bastar.",
       "porque": "La voz hace de llave: el Ducker la escucha y baja la música solo mientras se habla. Si no lo tienes instalado, hazlo a mano con la automatización del volumen."
     },
     "faders": {
@@ -138,7 +138,7 @@
         { "id": "musica", "usa": "musica", "si": { "partida": "video|nada" } },
         "ducking", "faders", "mono", "sonoridad",
         { "id": "stems", "titulo": "Prepara los stems", "vista": "mezcla", "senala": "mix.output", "pista": "{voz}",
-          "texto": "Comprueba que cada pista sale por su bus: la voz por «Stem Voces», la música por «Stem Música» y los efectos por «Stem Efectos».",
+          "texto": "Comprueba que cada pista sale por su bus: la voz por «Stem Locución», la música por «Stem Música» y los efectos por «Stem Efectos».",
           "porque": "Con los stems se puede hacer otra versión, por ejemplo en otro idioma, sin volver a mezclar. Muchas agencias los piden." },
         "exportar", "comprobar"
       ]
@@ -182,7 +182,7 @@
 
     {
       "id": "podcast", "nombre": "Pódcast", "resumen": "Una o dos voces, con sintonía.",
-      "plantilla": "podcast", "voz": "Locutor 1", "musica": "Música", "sonoridad": [-16, -1, "Podcast (-16 LUFS)"],
+      "plantilla": "podcast", "voz": "Voz 1", "musica": "Música 1", "sonoridad": [-16, -1, "Podcast (-16 LUFS)"],
       "preguntas": [
         { "id": "voz", "texto": "¿Cómo vas a grabar?", "opciones": [
           { "id": "grabar", "texto": "Lo grabo aquí", "nota": "Cada persona con su micro y en su pista." },
@@ -195,8 +195,8 @@
         "crear",
         { "id": "tarjeta", "usa": "tarjeta", "si": { "voz": "grabar" } },
         { "id": "entrada", "usa": "entrada", "si": { "voz": "grabar" } },
-        { "id": "entrada2", "titulo": "Y la del segundo micro", "vista": "mezcla", "senala": "mix.input", "pista": "Locutor 2", "si": { "voz": "grabar", "gente": "dos" },
-          "texto": "En «Locutor 2», elige la otra entrada. Cada persona debe mover solo su medidor.",
+        { "id": "entrada2", "titulo": "Y la del segundo micro", "vista": "mezcla", "senala": "mix.input", "pista": "Voz 2", "si": { "voz": "grabar", "gente": "dos" },
+          "texto": "En «Voz 2», elige la otra entrada. Cada persona debe mover solo su medidor.",
           "porque": "Con cada voz en su pista podrás quitar una tos sin tocar lo que dice el otro." },
         { "id": "armar", "usa": "armar", "si": { "voz": "grabar" } },
         { "id": "nivel", "usa": "nivel", "si": { "voz": "grabar" } },
@@ -213,7 +213,7 @@
 
     {
       "id": "cancion", "nombre": "Grabar una canción", "resumen": "Con claqueta o sobre una base, por tomas.",
-      "plantilla": "banda", "voz": "Voz", "musica": "Guitarra 1", "sonoridad": [-14, -1, "Música en plataformas (-14 LUFS)"],
+      "plantilla": "banda", "voz": "Voz dinámico", "musica": "Guitarra 1 DI", "sonoridad": [-14, -1, "Música en plataformas (-14 LUFS)"],
       "preguntas": [
         { "id": "base", "texto": "¿Qué vas a grabar?", "opciones": [
           { "id": "banda", "texto": "Los instrumentos y la voz", "nota": "Con metrónomo, pista a pista.", "plantilla": "banda" },
@@ -233,7 +233,7 @@
         { "id": "base", "titulo": "Trae la base", "vista": "edicion", "orden": "importToNewTracks", "hecho": "clips", "si": { "base": "base" },
           "texto": "Importa la base: se crea una pista para ella. Colócala al principio de la sesión.",
           "porque": "Grabarás encima sin tocarla. Baja su fader si necesitas oírte mejor." },
-        { "id": "instrumentos", "titulo": "Graba los instrumentos", "vista": "edicion", "senala": "track.arm", "pista": "Bajo", "hecho": "grabado", "si": { "base": "banda" },
+        { "id": "instrumentos", "titulo": "Graba los instrumentos", "vista": "edicion", "senala": "track.arm", "pista": "Bajo DI", "hecho": "grabado", "si": { "base": "banda" },
           "texto": "De uno en uno: elige su entrada en el Mezclador, arma su pista con la R, ajusta el nivel y graba. Empieza por la batería o por una guitarra de guía.",
           "porque": "El ritmo es la base: si los demás tocan encima de algo firme, todo encaja." },
         "entrada", "armar",
@@ -254,7 +254,7 @@
 
     {
       "id": "mezcla", "nombre": "Mezclar una canción", "resumen": "Ya tienes las pistas grabadas.",
-      "plantilla": "mezcla", "voz": "Voz", "musica": "Teclados", "sonoridad": [-14, -1, "Música en plataformas (-14 LUFS)"],
+      "plantilla": "mezcla", "voz": "Voz dinámico", "musica": "Teclados", "sonoridad": [-14, -1, "Música en plataformas (-14 LUFS)"],
       "preguntas": [
         { "id": "partida", "texto": "¿Cómo tienes las pistas?", "opciones": [
           { "id": "sueltas", "texto": "Un archivo por instrumento", "nota": "Un multipista exportado de otro programa." },
@@ -289,8 +289,8 @@
           "texto": "Pon un compresor en la voz y en el bajo. Con 3 a 6 dB de reducción en lo más fuerte suele bastar.",
           "porque": "Son las dos pistas que deben oírse siempre. Compara con y sin él al mismo volumen: lo más fuerte siempre parece mejor." },
         { "id": "reverb", "titulo": "Pon espacio con la reverb", "vista": "mezcla", "senala": "mix.send", "pista": "{voz}", "hecho": "envio",
-          "texto": "Envía a la pista «Reverb» la voz, la caja y los coros. Sube el envío hasta oírla y bájalo un poco.",
-          "porque": "Una sola reverb para todos los pone en la misma sala. En la pista FX va al 100 %: la cantidad la decide el envío." },
+          "texto": "La voz ya va a la pista «Voz reverb», que tiene el fader abajo. Súbelo hasta oírla y bájalo un poco. Haz lo mismo con las de coros, batería y guitarras.",
+          "porque": "La reverb pone cada cosa en un sitio. En la pista FX va al 100 %: la cantidad la deciden su fader y el envío." },
         { "id": "auto", "titulo": "Automatiza los cambios", "vista": "edicion", "senala": "auto.show", "pista": "{voz}", "orden": "toggleAutoLanes",
           "texto": "Muestra el carril de volumen de la voz y sube las palabras que se pierdan. Sube un poco los estribillos.",
           "porque": "Una mezcla quieta cansa. Con cambios de 1 o 2 dB, la canción se mueve sin que nadie sepa por qué." },

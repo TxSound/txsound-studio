@@ -118,7 +118,7 @@ int pruebasMaterial (const juce::File& capturas)
             auto loc = pista ("Locución");
             ver (loc != nullptr && loc->getClips().isEmpty() && Markers::getCycles (e).isEmpty(), "plantillas: sin los clips ni los marcadores");
             ver (loc != nullptr && std::abs (loc->getVolumePlugin()->getVolumeDb() + 7.0f) < 0.05f && loc->pluginList.findFirstPluginOfType<BasicReverb>() != nullptr, "plantillas: con sus niveles y sus plugins");
-            ver (Routing::currentOutput (*loc).label == u ("Stem Voces"), "plantillas: y sus salidas", Routing::currentOutput (*loc).label);
+            ver (Routing::currentOutput (*loc).label == u ("Stem Locución"), "plantillas: y sus salidas", Routing::currentOutput (*loc).label);
             ver (SessionTc::startText (e) == "01:00:00:00" && juce::String (SessionTc::rate (e).id) == "25", "plantillas: el TC, el que se pide", SessionTc::startText (e));
             ver (Templates::getLoudnessTarget (e) == -23.0f, "plantillas: y su sonoridad");
             ver (studio.getSessionFile().getFileNameWithoutExtension() == "Desde plantilla" && studio.getSessionFile().getParentDirectory().getChildFile ("Audio").isDirectory(), "plantillas: en su carpeta");

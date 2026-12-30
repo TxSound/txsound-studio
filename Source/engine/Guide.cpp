@@ -125,9 +125,13 @@ std::vector<Step> Progress::steps() const
     const auto level = loudness();
     auto number = [] (const juce::var& v) { return juce::String (juce::roundToInt ((double) v)).replaceCharacter ('-', (juce::juce_wchar) 0x2212); };
     const auto* t = Templates::find (templateId());
+    // La misma ruta con otra plantilla puede no tener esa pista («Voz dinámico» en Banda, «Voz» en Voz)
+    auto voice = r->voice;
+    if (t != nullptr && ! t->tracks.empty() && std::none_of (t->tracks.begin(), t->tracks.end(), [&] (auto& d) { return d.name == voice; })) voice = t->tracks.front().name;
+    const auto ducker = t != nullptr && t->ducking.track.isNotEmpty() ? t->ducking.track : r->music;
     const auto fill = [&, templateName = t != nullptr ? t->name : juce::String()] (juce::String& s)
     {
-        s = s.replace ("{voz}", r->voice).replace ("{musica}", r->music).replace ("{plantilla}", templateName);
+        s = s.replace ("{voz}", voice).replace ("{ducker}", ducker).replace ("{musica}", r->music).replace ("{plantilla}", templateName);
         if (level.isArray()) s = s.replace ("{lufs}", number (level[0])).replace ("{pico}", number (level[1]));
     };
 

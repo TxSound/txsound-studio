@@ -5,6 +5,7 @@
 #include "MeterTapPlugin.h"
 #include "Mp3.h"
 #include "Routing.h"
+#include "Stems.h"
 #include "SessionTimecode.h"
 #include "dsp/Loudness.h"
 #include "ui/Text.h"
@@ -220,7 +221,64 @@ struct Through final : juce::OutputStream
 using Progress = std::function<bool (double)>;     // false: cancelar
 
 /** Del intermedio al archivo final: ganancia, mono, dither y formato. Se escribe con otro nombre y se renombra al acabar. */
-juce::String convert (const juce::File& source, const Format& f, const juce::StringPairArray& meta, FileResult& r, const Progress& progress)
+/** Hasta donde llega un render hecho con sitio de sobra para la cola. samples 0: entero. fade: si la cola no acaba a tiempo. */
+struct End { juce::int64 samples = 0, fade = 0; };
+
+struct UntilReader final : juce::AudioFormatReader
+{
+    UntilReader (std::unique_ptr<juce::AudioFormatReader> r, End e) : juce::AudioFormatReader (nullptr, "TxSound"), from (std::move (r)), end (e)
+    {
+        sampleRate = from->sampleRate;
+        bitsPerSample = from->bitsPerSample;
+        numChannels = from->numChannels;
+        usesFloatingPointData = true;           // el intermedio es siempre de 32 bits en coma flotante
+        lengthInSamples = juce::jmin (from->lengthInSamples, end.samples);
+    }
+
+    bool readSamples (int* const* dest, int chans, int offset, juce::int64 start, int n) override
+    {
+        clearSamplesBeyondAvailableLength (dest, chans, offset, start, n, lengthInSamples);
+        if (n <= 0) return true;
+        const bool ok = from->readSamples (dest, chans, offset, start, n);
+        for (int c = 0; end.fade > 0 && c < chans; ++c)
+            if (auto* x = reinterpret_cast<float*> (dest[c]))
+                for (int i = 0; i < n; ++i)
+                    if (const auto left = lengthInSamples - 1 - (start + i); left < end.fade) x[offset + i] *= (float) left / (float) end.fade;
+        return ok;
+    }
+
+    std::unique_ptr<juce::AudioFormatReader> from;
+    const End end;
+};
+
+std::unique_ptr<juce::AudioFormatReader> openUntil (std::unique_ptr<juce::AudioFormatReader> r, const End& e)
+{
+    if (r == nullptr || e.samples <= 0 || (e.samples >= r->lengthInSamples && e.fade <= 0)) return r;
+    return std::make_unique<UntilReader> (std::move (r), e);
+}
+
+/** La ultima muestra que suena en ese archivo, desde el final y sin pasar de from. -90 dBFS ya es silencio. */
+juce::int64 lastSound (const juce::File& f, juce::int64 from)
+{
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatReader> r (wav.createReaderFor (f.createInputStream().release(), true));
+    if (r == nullptr) return from;
+    constexpr int n = 16384;
+    const float silence = juce::Decibels::decibelsToGain (-90.0f);
+    juce::AudioBuffer<float> b (2, n);
+    for (auto end = r->lengthInSamples; end > from;)
+    {
+        const auto start = juce::jmax (from, end - n);
+        const int count = (int) (end - start);
+        r->read (&b, 0, count, start, true, true);
+        for (int i = count; --i >= 0;)
+            if (std::abs (b.getSample (0, i)) > silence || std::abs (b.getSample (1, i)) > silence) return start + i + 1;
+        end = start;
+    }
+    return from;
+}
+
+juce::String convert (const juce::File& source, const Format& f, const juce::StringPairArray& meta, FileResult& r, const Progress& progress, const End& until)
 {
     const auto writeError = T ("No se puede escribir en ") + r.file.getFullPathName();
     juce::AudioFormatManager fm;
@@ -231,6 +289,7 @@ juce::String convert (const juce::File& source, const Format& f, const juce::Str
     if (reader == nullptr || reader->lengthInSamples <= 0
          || source.getSize() < reader->lengthInSamples * (juce::int64) reader->numChannels * (juce::int64) reader->bitsPerSample / 8)
         return T ("El render intermedio no está completo. Comprueba que hay sitio en el disco: ") + source.getParentDirectory().getParentDirectory().getFullPathName();
+    reader = openUntil (std::move (reader), until);
 
     const auto partial = r.file.getSiblingFile (r.file.getFileName() + ".parcial");
     partial.deleteFile();
@@ -347,7 +406,7 @@ struct FinishJob : te::ThreadPoolJobWithProgress
 
                 if (job.level != Level::none)
                 {
-                    measureFile (i.source, lufs, peak, unused, job.format.mono);
+                    measureFile (i.source, lufs, peak, unused, job.format.mono, end);
 
                     if (job.level == Level::peak)
                     {
@@ -373,7 +432,7 @@ struct FinishJob : te::ThreadPoolJobWithProgress
             {
                 progress = base + step * (float) p * 0.9f;
                 return ! shouldExit();
-            });
+            }, end);
 
             if (error.isEmpty())
             {
@@ -395,9 +454,10 @@ struct FinishJob : te::ThreadPoolJobWithProgress
         return jobHasFinished;
     }
 
-    static void measureFile (const juce::File&, float& lufs, float& truePeakDb, double& lengthSeconds, bool asMono);
+    static void measureFile (const juce::File&, float& lufs, float& truePeakDb, double& lengthSeconds, bool asMono, const End& = {});
 
     const Job& job;
+    End end;
     std::vector<Item> items;
     juce::StringPairArray meta;
     size_t next = 0;
@@ -406,7 +466,7 @@ struct FinishJob : te::ThreadPoolJobWithProgress
     bool finished = false;
 };
 
-void FinishJob::measureFile (const juce::File& file, float& lufs, float& truePeakDb, double& lengthSeconds, bool asMono)
+void FinishJob::measureFile (const juce::File& file, float& lufs, float& truePeakDb, double& lengthSeconds, bool asMono, const End& until)
 {
     lufs = truePeakDb = -100.0f;
     lengthSeconds = 0.0;
@@ -443,7 +503,7 @@ void FinishJob::measureFile (const juce::File& file, float& lufs, float& truePea
 
     juce::AudioFormatManager fm;
     fm.registerBasicFormats();
-    std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (file));
+    auto reader = openUntil (std::unique_ptr<juce::AudioFormatReader> (fm.createReaderFor (file)), until);
 
     if (reader == nullptr)
         return;
@@ -660,7 +720,10 @@ juce::Array<te::AudioTrack*> stems (te::Edit& e)
 
     for (auto t : te::getAudioTracks (e))
         if (const auto o = Routing::currentOutput (*t).type; o != Routing::Output::Type::group && o != Routing::Output::Type::keyOnly && o != Routing::Output::Type::reference && o != Routing::Output::Type::none && o != Routing::Output::Type::listen)
-            r.add (t);
+        {
+            // La carpeta «Stems» no es un stem: lo son los buses que lleva dentro, tambien los que no van al master (0.70)
+            if (Stems::isFolder (*t)) r.addArray (Stems::inside (*t)); else r.add (t);
+        }
 
     return r;
 }
@@ -690,6 +753,26 @@ juce::StringArray notes (const Job& j, const FileResult& f)
         r.add (T ("El MP3, ya descodificado, pasa de 0 dBTP y puede distorsionar al escucharlo. El nivel no se ha tocado."));
 
     return r;
+}
+
+/** El sitio que hay para la cola de una pieza: hasta el siguiente clip. Si alguno sigue sonando en su final, ninguno: no seria la cola,
+    sino lo que viene despues. */
+static double tailRoom (te::Edit& e, const Job& j, const Piece& piece)
+{
+    if (! j.tail) return 0.0;
+    double most = juce::jlimit (0.1, 120.0, j.tailSeconds);
+    for (auto* t : te::getAudioTracks (e))
+    {
+        if (Reference::is (*t) || Listen::is (*t)) continue;
+        for (auto* c : t->getClips())
+        {
+            const auto p = c->getPosition();
+            if (p.getEnd().inSeconds() <= piece.end + 0.0005) continue;
+            if (Routing::isNoOutput (*t) && ! j.tracks.contains (t->itemID)) continue;
+            most = juce::jmin (most, p.getStart().inSeconds() - piece.end);
+        }
+    }
+    return most < 0.01 ? 0.0 : most;
 }
 
 Result run (te::Edit& edit, const Job& asked)
@@ -740,7 +823,8 @@ Result run (te::Edit& edit, const Job& asked)
         p.bitDepth = 32;                // coma flotante, sin recortes
         p.sampleRateForAudio = job.format.rate;
         p.blockSizeForAudio = 512;
-        p.time = { te::TimePosition::fromSeconds (piece.start), te::TimePosition::fromSeconds (piece.end) };
+        const double room = tailRoom (edit, job, piece);
+        p.time = { te::TimePosition::fromSeconds (piece.start), te::TimePosition::fromSeconds (piece.end + room) };
         p.tracksToDo = te::toBitSet (te::getAllTracks (edit));
         p.usePlugins = true;
         p.useMasterPlugins = job.mix;
@@ -783,6 +867,19 @@ Result run (te::Edit& edit, const Job& asked)
 
         FinishJob finish (T ("Guardando ") + what, job);
 
+        // La cola, hasta donde suena lo que mas dura: la mezcla y las pistas salen con el mismo largo
+        double grown = 0.0;
+        if (room > 0.0)
+        {
+            const auto exact = te::toSamples (te::TimeDuration::fromSeconds (piece.end - piece.start), job.format.rate), most = te::toSamples (p.time.getLength(), job.format.rate);
+            auto last = job.mix ? lastSound (rendered, exact) : exact;
+            for (auto& [id, tap] : taps) if (tap.inGraph) last = juce::jmax (last, lastSound (tap.file, juce::jmax (exact, last)));
+            const bool cut = last >= most - 1;
+            finish.end = { cut ? most : last, cut ? (juce::int64) (juce::jmin (0.25, room / 2.0) * job.format.rate) : 0 };
+            grown = (double) (finish.end.samples - exact) / job.format.rate;
+            if (cut) result.warnings.add (T ("La cola de «") + what + T ("» no ha llegado al silencio en ") + juce::String (room, 1).replaceCharacter ('.', ',') + T (" s: acaba con un fundido corto."));
+        }
+
         if (job.mix)
         {
             FinishJob::Item i;
@@ -823,7 +920,10 @@ Result run (te::Edit& edit, const Job& asked)
 
         for (auto& i : finish.items)
             if (i.done)
+            {
+                i.result.tail = grown;
                 result.files.push_back (i.result);
+            }
     }
 
     temp.deleteRecursively();
@@ -987,6 +1087,8 @@ static Job fromTree (te::Edit& e, const juce::ValueTree& v)
     j.folder = loadFolder (e, v["folder"].toString());
     j.pattern = v["pattern"].toString();
     j.replace = v["replace"];
+    j.tail = v["tail"];
+    j.tailSeconds = juce::jlimit (0.1, 120.0, (double) v.getProperty ("tailSeconds", 10.0));
     j.done = v["done"];
     j.level = v.hasProperty ("level") ? (Level) juce::jlimit (0, 2, (int) v["level"]) : (bool) v["normalise"] ? Level::loudness : Level::none;
     j.lufs = v.getProperty ("lufs", -16.0f);
@@ -1012,6 +1114,8 @@ static juce::ValueTree toTree (te::Edit& e, const Job& j, const juce::Identifier
     v.setProperty ("folder", storeFolder (e, j.folder), nullptr);
     v.setProperty ("pattern", j.pattern, nullptr);
     v.setProperty ("replace", j.replace, nullptr);
+    v.setProperty ("tail", j.tail, nullptr);
+    v.setProperty ("tailSeconds", j.tailSeconds, nullptr);
     v.setProperty ("normalise", j.level == Level::loudness, nullptr);        // para las versiones de antes
     v.setProperty ("level", (int) j.level, nullptr);
     v.setProperty ("lufs", j.lufs, nullptr);

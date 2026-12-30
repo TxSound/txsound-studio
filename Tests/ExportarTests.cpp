@@ -1,5 +1,6 @@
 // Pruebas de marcadores de ciclo, anotaciones y exportacion (0.9.0): piezas, stems, nombres, formatos y cola.
 #include "Tarjeta.h"
+#include "Retraso.h"
 #include "engine/Exporter.h"
 #include "engine/Markers.h"
 #include "engine/Mp3.h"
@@ -13,35 +14,6 @@ using namespace txs;
 
 namespace
 {
-/** Retrasa la senal 700 muestras y lo declara, como un limitador con anticipacion. */
-struct RetrasoPlugin : te::Plugin
-{
-    explicit RetrasoPlugin (te::PluginCreationInfo i) : te::Plugin (i) {}
-    ~RetrasoPlugin() override                           { notifyListenersOfDeletion(); }
-    static constexpr const char* xmlTypeName = "txpruebaretraso";
-    static constexpr int muestras = 700;
-    juce::String getName() const override               { return "Retraso"; }
-    juce::String getPluginType() override               { return xmlTypeName; }
-    juce::String getSelectableDescription() override    { return "Retraso"; }
-    double getLatencySeconds() override                 { return muestras / sampleRate; }
-    void initialise (const te::PluginInitialisationInfo&) override { for (auto& m : memoria) m.assign ((size_t) muestras, 0.0f); pos = 0; }
-    void deinitialise() override {}
-    void applyToBuffer (const te::PluginRenderContext& rc) override
-    {
-        for (int i = 0; i < rc.bufferNumSamples; ++i)
-        {
-            for (int c = 0; c < juce::jmin (2, rc.destBuffer->getNumChannels()); ++c)
-            {
-                auto* d = rc.destBuffer->getWritePointer (c, rc.bufferStartSample);
-                std::swap (d[i], memoria[(size_t) c][(size_t) pos]);
-            }
-            pos = (pos + 1) % muestras;
-        }
-    }
-    std::array<std::vector<float>, 2> memoria;
-    int pos = 0;
-};
-
 /** Ventana de progreso que se cancela en la tarea numero n. */
 struct UiCancelable : UiPruebas
 {

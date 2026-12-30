@@ -2706,7 +2706,7 @@ int main (int argc, char** argv)
             const auto res = studio.createSession ("Spot nuevo", "spot", "25", 0);
             r.esperar (500);
             main.setSize (1400, 860);
-            ver (res.wasOk() && studio.getEdit() != nullptr && te::getAudioTracks (*studio.getEdit()).size() == 8, "crear un Spot de TV", res.getErrorMessage());
+            ver (res.wasOk() && studio.getEdit() != nullptr && te::getAudioTracks (*studio.getEdit()).size() == 17, "crear un Spot de TV", res.getErrorMessage() + " " + juce::String (studio.getEdit() != nullptr ? te::getAudioTracks (*studio.getEdit()).size() : 0));
             for (int i = juce::ModalComponentManager::getInstance()->getNumModalComponents(); --i >= 0;)
                 if (auto a = dynamic_cast<juce::AlertWindow*> (juce::ModalComponentManager::getInstance()->getModalComponent (i)))
                     a->exitModalState (0);

@@ -2,6 +2,7 @@
 #include "ClipFormat.h"
 #include "Markers.h"
 #include "Routing.h"
+#include "TrackFamily.h"
 #include "SessionTimecode.h"
 #include "TrackHelpers.h"
 #include "Video.h"
@@ -949,6 +950,7 @@ void apply (te::Edit& e, const Document& d, const Prepared& p, const Placement& 
 
         // Una locucion de referencia no debe sonar en la mezcla: su pista nace en «Sin salida». Las que ya estaban, como esten
         if (! existing && WorkProfile::isGuide (lane.track->sortedTo)) Routing::setOutput (*track, { Routing::Output::Type::listen, {}, {} });
+        if (! existing && lane.track->sortedTo.isNotEmpty()) TrackFamily::settle (*track, lane.track->sortedTo);       // por el mismo stem que las demas
 
         auto* um = &e.getUndoManager();
         if (lane.track->sortedTo.isNotEmpty()) track->state.setProperty (sortedToId, lane.track->sortedTo, um);

@@ -297,6 +297,7 @@ void setPreFader (te::AuxSendPlugin& s, bool pre)
 
     te::Plugin::Ptr keep (&s);
     s.removeFromParent();
+    keep->state.removeProperty ("txBeforeInserts", &s.edit.getUndoManager());       // Stems.h: deja de ir delante de los inserts
     const int vi = volumeIndex (*list);
     list->insertPlugin (keep, vi < 0 ? list->size() : (pre ? vi : vi + 1), nullptr);
 }

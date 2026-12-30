@@ -1,4 +1,5 @@
 #include "TrackHelpers.h"
+#include "Stems.h"
 #include "PanLaw.h"
 #include "MidiIn.h"
 #include "MeterTapPlugin.h"
@@ -397,7 +398,7 @@ void insertPluginAt (te::PluginList& list, te::Plugin::Ptr plugin, int slot, boo
             // (y antes de los envios pre-fader: como en Pro Tools, los envios salen tras los inserts)
             if ((! isMaster && (dynamic_cast<te::VolumeAndPanPlugin*> (p) != nullptr
                                   || dynamic_cast<AutoMutePlugin*> (p) != nullptr
-                                  || dynamic_cast<te::AuxSendPlugin*> (p) != nullptr))
+                                  || (dynamic_cast<te::AuxSendPlugin*> (p) != nullptr && ! Stems::isBeforeInserts (*p))))
                  || dynamic_cast<MeterTapPlugin*> (p) != nullptr
                  || dynamic_cast<MonitorControlPlugin*> (p) != nullptr)
             {

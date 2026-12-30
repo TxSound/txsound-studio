@@ -21,7 +21,7 @@ namespace
             { "snare", "caja", "sn", "sd", "snr" },
             { "hihat", "hh", "hat", "hats", "hi+hat", "charles", "charli", "charleston" },
             { "overhead", "oh", "ohs", "overheads", "over+head", "aereo", "aereos" },
-            { "room", "rooms", "sala", "ambiente" },
+            { "room", "rooms", "sala", "ambiente", "ambientes", "amb", "ambience", "atmos" },
             { "tom", "toms", "timbal", "timbales" },
             { "floor", "base", "goliat" },
             { "ride" }, { "crash", "plato", "platos", "cymbal", "cymbals" },
@@ -36,7 +36,20 @@ namespace
             { "vocal", "voz", "voces", "vox", "vocals", "voice", "voc", "vx" }, { "choir", "coro", "coros", "bv", "bvs", "bgv", "bgvs", "backing" },
             { "lead", "principal", "solista", "ld" },
             { "click", "claqueta", "metronomo" }, { "loop", "loops" },
-            { "music", "musica", "mus" }, { "effects", "efectos", "fx", "sfx", "efecto" }, { "narration", "locucion", "loc", "locutor", "locutora", "narracion" } };
+            { "music", "musica", "mus" }, { "effects", "efectos", "fx", "sfx", "efecto" }, { "narration", "locucion", "loc", "locutor", "locutora", "narracion", "narrador", "narrator", "voiceover", "voice+over", "vo", "off" },
+            // Audiovisual (0.70)
+            { "totals", "totales", "total", "tot", "sot", "sots", "tot+sp" },
+            { "original", "tot+vo", "totales+vo", "total+vo", "sot+vo", "version+original" },
+            { "versions", "versiones", "vers", "cierres" },
+            { "reference", "referencia", "ref", "guia", "maqueta" },
+            { "dialogue", "dialogos", "dialogo", "dialog", "dial", "dx", "dlg" },
+            { "interview", "entrevista", "entrevistas", "itv" },
+            { "location", "sonido+directo", "directo" },
+            { "others", "otros", "otro", "varios" },
+            // Donde esta el micro
+            { "in", "dentro", "inside" }, { "out", "fuera", "outside" }, { "top", "arriba", "up" }, { "bottom", "abajo", "bot", "btm", "under" },
+            { "di", "linea", "line", "direct" }, { "on", "on+axis", "onaxis" }, { "offaxis", "off+axis" },
+            { "dynamic", "dinamico", "dyn", "din" }, { "condenser", "condensador", "cond", "cdr" } };
         return d;
     }
 
@@ -53,7 +66,9 @@ namespace
 
     bool isQualifier (const juce::String& w)      // dicen como es, no que es
     {
-        return w == "floor" || w == "acoustic" || w == "electric" || w == "lead" || w == "loop";
+        return w == "floor" || w == "acoustic" || w == "electric" || w == "lead" || w == "loop"
+            || w == "versions" || w == "in" || w == "out" || w == "top" || w == "bottom"
+            || w == "di" || w == "on" || w == "offaxis" || w == "dynamic" || w == "condenser";
     }
 
     juce::StringArray tokens (const juce::String& raw)

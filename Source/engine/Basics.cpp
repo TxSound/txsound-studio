@@ -77,6 +77,7 @@ const BasicPlugin::Info& BasicCompressor::description()
             { "Pegamento de grupo", { { "threshold", -14 }, { "ratio", 2 }, { "attack", 30 }, { "release", 250 }, { "knee", 10 }, { "makeup", 1.5f }, { "keyLowCut", 100 } } },
             { "Bajar la música con la voz (con llave)", { { "threshold", -36 }, { "ratio", 3 }, { "attack", 40 }, { "release", 450 }, { "knee", 10 } } },
             { "Batería en paralelo", { { "threshold", -30 }, { "ratio", 8 }, { "attack", 3 }, { "release", 90 }, { "knee", 4 }, { "makeup", 10 }, { "mix", 40 } } },
+            { "Paralelo, muy comprimido", { { "threshold", -32 }, { "ratio", 10 }, { "attack", 5 }, { "release", 120 }, { "knee", 4 }, { "makeup", 8 }, { "mix", 100 } } },
         } };
     return i;
 }
@@ -155,6 +156,8 @@ const BasicPlugin::Info& BasicReverb::description()
             { "Placa para voz", { { "type", 2 }, { "decay", 1.8f }, { "preDelay", 35 }, { "size", 50 }, { "damping", 9000 }, { "lowCut", 220 }, { "mix", 20 } } },
             { "Sala grande", { { "type", 1 }, { "decay", 2.8f }, { "preDelay", 28 }, { "size", 75 }, { "damping", 5500 }, { "lowCut", 140 }, { "mix", 25 } } },
             { "Catedral", { { "type", 1 }, { "decay", 6.5f }, { "preDelay", 45 }, { "size", 100 }, { "damping", 3800 }, { "lowCut", 120 }, { "mix", 35 } } },
+            { "Room corta para FX", { { "type", 0 }, { "decay", 0.45f }, { "preDelay", 4 }, { "size", 30 }, { "damping", 7000 }, { "lowCut", 180 }, { "mix", 100 } } },
+            { "Placa corta para la escucha", { { "type", 2 }, { "decay", 1.2f }, { "preDelay", 20 }, { "size", 40 }, { "damping", 7500 }, { "lowCut", 200 }, { "mix", 100 } } },
             { "Para pista FX (100 %)", { { "type", 1 }, { "decay", 1.9f }, { "preDelay", 25 }, { "size", 55 }, { "damping", 6500 }, { "lowCut", 180 }, { "mix", 100 } } },
         } };
     return i;

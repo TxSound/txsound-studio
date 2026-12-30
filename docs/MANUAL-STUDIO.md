@@ -11,7 +11,7 @@ Las teclas son las de fábrica (perfil de Pro Tools). Se cambian en **Archivo > 
 ![Pantalla de inicio](manual/01-inicio.png)
 
 1. Escribe un **nombre** para la sesión.
-2. Elige una **plantilla**. Para un anuncio, «Spot de TV». Debajo dice qué pistas trae y a qué sonoridad exporta.
+2. Elige una **plantilla**. Para un anuncio, «Spot o promo de TV» o «Cuña de radio». Debajo dice qué pistas trae y a qué sonoridad exporta.
 3. Elige los **fps** (25 en España) y el **TC de inicio**.
 4. Mira el **sonido**: 48 kHz y 24 bits valen para casi todo. La **ley de panorama** déjala como está.
 5. Pulsa **Crear sesión**.
@@ -20,7 +20,7 @@ Las teclas son las de fábrica (perfil de Pro Tools). Se cambian en **Archivo > 
 
 Al abrir una sesión, tu tarjeta se pone a su frecuencia. Una sesión antigua, que no la guarda, usa la que tuvieras puesta.
 
-![Sesión con la plantilla Spot de TV](manual/02-sesion.png)
+![Sesión con la plantilla Spot o promo de TV](manual/02-sesion.png)
 
 Arriba está el transporte. A la izquierda, las pistas. A la derecha, la línea de tiempo.
 
@@ -144,9 +144,16 @@ Pulsa **Mezcla**, arriba a la derecha.
 1. Empieza por la voz. Deja su fader cerca de 0 y coloca lo demás alrededor.
 2. **Plugins:** clic en un hueco **A** a **E** y escribe parte del nombre. Studio ya trae Ecualizador, Compresor, Reverb, Delay, Chorus y Phaser. Puedes dejar huecos vacíos entre medias. **Arrastra** un plugin para moverlo a otro hueco o a otra pista; con **Alt**, lo copias. Se lleva sus ajustes y su automatización.
 3. **Reverb compartida:** crea una pista FX (**Pista > Nueva pista de efectos**), pon la reverb en ella y mándale señal con un **Envío**.
-4. **Música que baja sola:** en las plantillas Spot de TV, Podcast y Cuña ya está preparado con TxSound Ducker. Tiene que estar instalado.
-5. **Grupos:** en Spot de TV, cada pista va a su «Stem». Mueve el fader del stem para subir o bajar todo ese grupo.
-6. **Mira el nivel** en el Master, en LUFS. El objetivo sale debajo.
+4. **Música que baja sola:** en las plantillas de TV, cuña, podcast, documental y programa ya está preparado con TxSound Ducker. Tiene que estar instalado.
+5. **Grupos:** en Spot o promo de TV, cada pista va a su «Stem», dentro de la carpeta Stems. Mueve el fader del stem para subir o bajar todo ese grupo.
+6. **Grabar y mezclar una banda** son dos plantillas. En la de mezcla, cada instrumento trae sus efectos con el fader abajo: para oír uno, súbelo.
+7. **Mira el nivel** en el Master, en LUFS. El objetivo sale debajo.
+
+### Stems que no van al Master
+
+Las plantillas de TV traen la **música sin ducking**; documental y programa, además, el **M+E**: música, efectos y ambientes, sin voces. No suenan en la mezcla. Salen al exportar los stems, o solos si los marcas.
+
+En la tira del M+E hay un botón para elegir si su música baja con la voz: **Sin ducking**, **Ducking: música** o **Ducking: todo**. No cambia el Master.
 
 ### Trabajar con las pistas
 
@@ -317,13 +324,14 @@ Sirve para grabar a una locución que está en otro sitio, con una o dos persona
 | Pódcast | −16 LUFS |
 | Plataformas de música | −14 LUFS |
 
-6. Pulsa **Exportar ahora**.
+6. **Incluir la cola:** alarga el archivo hasta que se apaga la reverb del final, con el máximo que elijas. Va activada en la sesión entera. En los marcadores de ciclo va apagada: ahí la duración tiene que ser exacta.
+7. Pulsa **Exportar ahora**.
 
 ![Exportado](manual/09-exportado.png)
 
-7. Lee el informe: duración, LUFS y pico real. Pulsa **Mostrar en carpeta** y **escucha el archivo entero** antes de enviarlo.
+8. Lee el informe: duración, LUFS y pico real. Pulsa **Mostrar en carpeta** y **escucha el archivo entero** antes de enviarlo.
 
-**La cola.** Guarda varios trabajos y los exporta seguidos. **Quitar lo exportado** deja solo lo pendiente. **Vaciar cola** los quita todos; los archivos ya hechos se quedan.
+**La lista de trabajos (cola).** Guarda varios trabajos y los exporta seguidos. **Quitar lo exportado** deja solo lo pendiente. **Vaciar cola** los quita todos; los archivos ya hechos se quedan.
 
 Studio solo sube o baja el volumen: **no limita**. Si no llega a la sonoridad sin pasar del techo, lo dice. Entonces baja los picos en la mezcla, con un compresor o un limitador.
 

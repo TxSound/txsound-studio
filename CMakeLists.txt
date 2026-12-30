@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.69.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.70.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -164,6 +164,8 @@ set(TXSTUDIO_S2C_SOURCES
     Source/engine/TrackGain.cpp
     Source/engine/Listen.cpp
     Source/engine/PairUp.cpp
+    Source/engine/Stems.cpp
+    Source/engine/TrackFamily.cpp
     Source/engine/Fetch.cpp
     Source/engine/Reference.cpp
     Source/engine/Solo.cpp
@@ -346,7 +348,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     juce_add_console_app(TxStudioEngineTests PRODUCT_NAME "TxStudioEngineTests")
     txs_recurso_al_dia(TxStudioEngineTests)
     target_sources(TxStudioEngineTests PRIVATE
-        Tests/EngineTests.cpp Tests/TrabajosTests.cpp Tests/EdicionTests.cpp Tests/AutomatizacionTests.cpp Tests/MezclaTests.cpp Tests/ExportarTests.cpp Tests/AutoguardadoTests.cpp Tests/TomasSegurasTests.cpp Tests/PlantillasTests.cpp Tests/FormatoTests.cpp Tests/GuionTests.cpp Tests/RanurasTests.cpp Tests/EdicionMasTests.cpp Tests/SincronizarTests.cpp Tests/SesionNuevaTests.cpp Tests/VideoTests.cpp Tests/TarjetasTests.cpp Tests/VozTests.cpp Tests/ReparaTests.cpp Tests/AafTests.cpp Tests/TalkTests.cpp Tests/BasicosTests.cpp ${TXSTUDIO_S2C_SOURCES} Source/engine/SessionTimecode.cpp Source/engine/Timecode.cpp Source/engine/Markers.cpp Tests/SincroTests.cpp Tests/AzarTests.cpp
+        Tests/EngineTests.cpp Tests/TrabajosTests.cpp Tests/EdicionTests.cpp Tests/AutomatizacionTests.cpp Tests/MezclaTests.cpp Tests/ExportarTests.cpp Tests/ColaTests.cpp Tests/AutoguardadoTests.cpp Tests/TomasSegurasTests.cpp Tests/PlantillasTests.cpp Tests/FormatoTests.cpp Tests/GuionTests.cpp Tests/RanurasTests.cpp Tests/EdicionMasTests.cpp Tests/SincronizarTests.cpp Tests/SesionNuevaTests.cpp Tests/VideoTests.cpp Tests/TarjetasTests.cpp Tests/VozTests.cpp Tests/ReparaTests.cpp Tests/AafTests.cpp Tests/TalkTests.cpp Tests/BasicosTests.cpp ${TXSTUDIO_S2C_SOURCES} Source/engine/SessionTimecode.cpp Source/engine/Timecode.cpp Source/engine/Markers.cpp Tests/SincroTests.cpp Tests/AzarTests.cpp
         Source/engine/Templates.cpp Source/engine/Routing.cpp Source/engine/TrackHelpers.cpp Source/engine/MeterTapPlugin.cpp Source/engine/Monitor.cpp
         Source/engine/Normalize.cpp Source/engine/HuiSurface.cpp Source/engine/StudioMackie.cpp Source/engine/FaderCalibrator.cpp Source/engine/Controllers.cpp
         common/Source/dsp/Loudness.cpp)
@@ -377,6 +379,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     add_test(NAME TxStudioAutomationTests COMMAND TxStudioEngineTests automatizacion)
     add_test(NAME TxStudioMixTests COMMAND TxStudioEngineTests mezcla)
     add_test(NAME TxStudioExportTests COMMAND TxStudioEngineTests exportar)
+    add_test(NAME TxStudioTailTests COMMAND TxStudioEngineTests cola)
     add_test(NAME TxStudioVoiceTests COMMAND TxStudioEngineTests voz)
     add_test(NAME TxStudioRepairTests COMMAND TxStudioEngineTests repara)
     add_test(NAME TxStudioAutosaveTests COMMAND TxStudioEngineTests autoguardado)

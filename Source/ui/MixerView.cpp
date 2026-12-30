@@ -24,6 +24,7 @@
 #include "engine/PluginShelf.h"
 #include "engine/Templates.h"
 #include "engine/Routing.h"
+#include "engine/Stems.h"
 #include "engine/Folders.h"
 #include "AutoLanes.h"
 #include "KeyMenu.h"
@@ -786,6 +787,16 @@ public:
             HelpCatalog::tag (routeInfo, kind == Routing::Kind::fx ? "track.fx" : "track.group");
         }
 
+        if (Stems::isMe (*track))
+        {
+            // El M+E: si la voz lo baja, y a que
+            routeInfo.setVisible (false);
+            addAndMakeVisible (dipButton);
+            HelpCatalog::tag (dipButton, "mix.me");
+            dipButton.setWantsKeyboardFocus (false);
+            dipButton.onClick = [this] { dipClicked(); };
+        }
+
         if (isInstrument)
         {
             input.setVisible (false);
@@ -959,6 +970,7 @@ public:
 
         input.setBounds (r.getX(), r.getY(), r.getWidth(), 22);
         routeInfo.setBounds (r.getX(), r.getY(), r.getWidth(), 22);
+        dipButton.setBounds (r.getX(), r.getY(), r.getWidth(), 22);
         auto first = r.removeFromTop (22);
         if (midi != nullptr) midi->setBounds (first.removeFromRight (26).withTrimmedLeft (2));
         instrumentButton.setBounds (first);
@@ -1135,6 +1147,13 @@ private:
         {
             output.update();
 
+            if (dipButton.isVisible())
+            {
+                const auto d = Stems::dipOf (*track);
+                dipButton.setButtonText (Stems::nameOf (d));
+                dipButton.setColour (juce::TextButton::textColourOffId, d == Stems::Dip::none ? txui::text : juce::Colour (0xffd6a13f));
+            }
+
             if (kind == Routing::Kind::fx)
             {
                 int n = 0;
@@ -1159,6 +1178,23 @@ private:
         }
     }
 
+    void dipClicked()
+    {
+        juce::PopupMenu m;
+        auto add = [&] (Stems::Dip d, const juce::String& text)
+        {
+            m.addItem (text, true, Stems::dipOf (*track) == d, [t = track, d]
+            {
+                t->edit.getUndoManager().beginNewTransaction (T ("Ducking del M+E"));
+                if (const auto r = Stems::setDip (*t, d); r.failed()) txs::notice (juce::MessageBoxIconType::InfoIcon, T ("Ducking del M+E"), r.getErrorMessage());
+            });
+        };
+        add (Stems::Dip::none, T ("Sin ducking: la voz no lo baja"));
+        add (Stems::Dip::music, T ("Con ducking solo en la música"));
+        add (Stems::Dip::everything, T ("Con ducking en todo: música, efectos y ambientes"));
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&dipButton));
+    }
+
     AppContext& ctx;
     te::AudioTrack::Ptr track;
     te::VolumeAndPanPlugin::Ptr volume;
@@ -1175,6 +1211,7 @@ private:
     OutputBox output { *track };
     juce::OwnedArray<SendRow> sends;
     juce::Label routeInfo;
+    juce::TextButton dipButton;
     bool isInstrument = false;
     juce::TextButton instrumentButton;
     std::unique_ptr<MidiButton> midi;

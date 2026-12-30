@@ -150,6 +150,8 @@ juce::Result saveExport (te::Edit& e, const std::vector<Exporter::Job>& jobs, co
                                      : j.folder == sessionFolder (e) ? juce::String (".") : j.folder.getFullPathName());
         o->setProperty ("nombre", j.pattern);
         o->setProperty ("sustituir", j.replace);
+        o->setProperty ("cola", j.tail);
+        o->setProperty ("cola_max", j.tailSeconds);
         if (j.format.type == Exporter::Type::mp3) o->setProperty ("kbps", j.format.kbps);
         o->setProperty ("nivel", j.level == Exporter::Level::loudness ? "sonoridad" : j.level == Exporter::Level::peak ? "pico" : "ninguno");
         o->setProperty ("normalizar", j.level == Exporter::Level::loudness);        // para las versiones de antes
@@ -205,6 +207,8 @@ std::vector<Exporter::Job> loadExport (te::Edit& e, const Entry& entry, juce::St
             j.folder = juce::File::isAbsolutePath (folder) ? juce::File (folder) : sessionFolder (e).getChildFile (folder.isEmpty() ? juce::String (exportsFolder) : folder);
             if (const auto p = x["nombre"].toString(); p.isNotEmpty()) j.pattern = p;
             j.replace = x["sustituir"];
+            j.tail = x["cola"];             // las de antes de la 0.70 no lo dicen: cortan donde acaba el ultimo clip, como entonces
+            j.tailSeconds = juce::jlimit (0.1, 120.0, (double) x.getProperty ("cola_max", 10.0));
             j.format.kbps = juce::jlimit (64, 320, (int) x.getProperty ("kbps", 320));
             const auto level = x["nivel"].toString().trim().toLowerCase();
             j.level = level == "sonoridad" ? Exporter::Level::loudness : level == "pico" ? Exporter::Level::peak

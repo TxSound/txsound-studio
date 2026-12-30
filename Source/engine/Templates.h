@@ -17,7 +17,31 @@ namespace txs::Templates
         juce::String sendTo;        // pista FX a la que envia, post-fader
         float sendDb = 0.0f;
         const char* insert = nullptr;   // plugin incluido en Studio (las FX, 100 % humedas)
+
+        // 0.70
+        enum class Heard { normal, listen, none };
+        struct Send { juce::String to; float db; };
+        std::vector<Send> more;         // otros envios
+        const char* preset = nullptr;   // ajuste del plugin (sin decirlo, el ultimo: el de las pistas FX)
+        float pan = 0.0f, level = 0.0f; // fader en dB; -100, abajo del todo
+        Heard heard = Heard::normal;    // «Solo escucha» o «Sin salida»
+        juce::String pair, note;        // enlazada con las de la misma pareja; comentario
+
+        TrackDef send (const char* to, float db = 0.0f) const   { auto d = *this; d.more.push_back ({ juce::String::fromUTF8 (to), db }); return d; }
+        TrackDef at (float db) const                            { auto d = *this; d.level = db; return d; }
+        TrackDef side (float p, const char* group) const        { auto d = *this; d.pan = p; d.pair = juce::String::fromUTF8 (group); return d; }
+        TrackDef fxOf (const char* plugin, const char* set) const { auto d = *this; d.insert = plugin; d.preset = set; return d; }
+        TrackDef only (Heard h) const                           { auto d = *this; d.heard = h; return d; }
+        TrackDef say (const char* text) const                   { auto d = *this; d.note = juce::String::fromUTF8 (text); return d; }
     };
+
+    /** Los stems que no van al master (Stems.h). La música les llega desde el bus del Ducker. */
+    struct Extra
+    {
+        juce::String dry, me;                   // «Stem Música sin ducking», «Stem M+E»
+        juce::StringArray meFrom;               // que mas lleva el M+E: efectos y ambientes
+    };
+
 
     /** «Llave» (bus solo llave) con envios de las voces, y TxSound Ducker en la musica escuchandola. */
     struct Ducking
@@ -37,6 +61,7 @@ namespace txs::Templates
         juce::String loudnessNorm;       // norma de referencia (texto para el alumno)
         bool barsDisplay = false;        // regla y contador en compases (musica); si no, en timecode
         Ducking ducking;
+        Extra extra;
     };
 
     const std::vector<Template>& getAll();

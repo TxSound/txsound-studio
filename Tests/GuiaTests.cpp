@@ -132,7 +132,7 @@ int pruebasGuia (const juce::File& capturas)
         guia->answer ("destino", "web");
         esperar (400);
         auto plantilla = dynamic_cast<juce::ComboBox*> (guia->pointingAt());
-        ver (guia->getSteps().size() == 25 - 2 && plantilla != nullptr && plantilla->getText() == "Spot de TV", "contestadas las preguntas, elige la plantilla y la senala", juce::String ((int) guia->getSteps().size()));
+        ver (guia->getSteps().size() == 25 - 2 && plantilla != nullptr && plantilla->getText() == juce::String::fromUTF8 ("Spot o promo de TV"), "contestadas las preguntas, elige la plantilla y la senala", juce::String ((int) guia->getSteps().size()));
         foto ("62-guia-crear.png");
 
         // --- Al crear la sesion pasa al paso siguiente, con la sonoridad que se ha dicho

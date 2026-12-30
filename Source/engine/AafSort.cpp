@@ -1,5 +1,6 @@
 #include "AafSort.h"
 #include "Routing.h"
+#include "TrackFamily.h"
 #include "SessionTimecode.h"
 #include "TrackHelpers.h"
 #include "ui/Text.h"
@@ -22,7 +23,6 @@ juce::String base (const juce::String& name)
     return cut.length() < t.length() && cut.endsWithChar (' ') ? cut.trimEnd() : t;
 }
 
-juce::String layerName (const juce::String& track, int n)       { return n == 0 ? track : track + " " + juce::String (n + 1); }
 
 bool overlaps (te::AudioTrack& t, const std::vector<Aaf::Clip>& clips, double zero)
 {
@@ -199,26 +199,17 @@ std::unique_ptr<Result> sort (te::Edit& e, const Aaf::Document& d, const Aaf::Pr
         for (auto* x : layer.pieces) t.clips.push_back (x->clip);
 
         // Una pista de la sesion con ese nombre, si tiene sitio. Nunca se borra nada de lo que ya haya
-        for (int n = 0; t.name.isEmpty() && n < 200; ++n)
+        for (auto* there : TrackFamily::of (e, layer.to))
         {
-            const auto name = layerName (layer.to, n);
-            te::AudioTrack* there = nullptr;
-
-            for (auto* k : te::getAudioTracks (e))
-                if (there == nullptr && k->getName().trim().equalsIgnoreCase (name)) there = k;
-
-            if (there == nullptr)
-            {
-                if (! taken.contains (name, true)) t.name = name;
-                continue;
-            }
-
-            if (used.contains (there->itemID) || ! Routing::isSourceTrack (*there) || TrackHelpers::isInstrumentTrack (*there) || overlaps (*there, t.clips, zero)) continue;
+            if (used.contains (there->itemID) || overlaps (*there, t.clips, zero)) continue;
             t.name = there->getName();
             r->where.destinations[i].track = there->itemID;
             r->where.destinations[i].keep = true;
             used.add (there->itemID);
+            break;
         }
+
+        if (t.name.isEmpty()) t.name = TrackFamily::nextName (e, layer.to, taken);
 
         taken.add (t.name);
     }

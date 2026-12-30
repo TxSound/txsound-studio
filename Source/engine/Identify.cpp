@@ -4,6 +4,7 @@
 #include "Listen.h"
 #include "Intake.h"
 #include "Routing.h"
+#include "TrackFamily.h"
 #include "SessionTimecode.h"
 #include "TrackHelpers.h"
 #include "ui/Text.h"
@@ -575,16 +576,13 @@ static juce::Result put (te::Edit& e, Entry& x, const WorkProfile& p)
     auto* um = &e.getUndoManager();
     const auto to = trackFor (x.decision.role, p);
     const double a = clip->getPosition().getStart().inSeconds(), z = clip->getPosition().getEnd().inSeconds();
-    auto isOne = [&] (const juce::String& name) { return name.trim().equalsIgnoreCase (to) || (name.trim().startsWithIgnoreCase (to + " ") && name.trim().substring (to.length()).trim().containsOnly ("0123456789")); };
+    const auto family = TrackFamily::of (e, to);
 
-    if (! isOne (from->getName()))
+    if (! family.contains (from))
     {
         te::AudioTrack* target = nullptr;
-        int used = 0;
-        for (auto* t : te::getAudioTracks (e))
+        for (auto* t : family)
         {
-            if (! isOne (t->getName()) || ! Routing::isSourceTrack (*t) || TrackHelpers::isInstrumentTrack (*t)) continue;
-            ++used;
             bool free = target == nullptr;
             for (auto* k : t->getClips())
             {
@@ -598,17 +596,17 @@ static juce::Result put (te::Edit& e, Entry& x, const WorkProfile& p)
                 free = free && crossed;
             }
             if (free) target = t;
-
         }
 
         const bool fresh = target == nullptr;
         if (fresh)
         {
             const auto* d = p.find (to);
-            target = TrackHelpers::addAudioTrack (e, TrackHelpers::isStereo (*from), used == 0 ? to : to + " " + juce::String (used + 1), d != nullptr ? juce::Colour (d->colour) : juce::Colour());
+            target = TrackHelpers::addAudioTrack (e, TrackHelpers::isStereo (*from), TrackFamily::nextName (e, to), d != nullptr ? juce::Colour (d->colour) : juce::Colour());
         }
         if (target == nullptr) return juce::Result::fail (T ("No se puede crear la pista."));
         if (fresh && x.decision.role == Role::reference) Routing::setOutput (*target, { Routing::Output::Type::listen, {}, {} });
+        if (fresh) TrackFamily::settle (*target, to);
         const auto r = ClipFormat::move ({ { clip, target } });
         if (r.failed()) { if (fresh) e.deleteTrack (target); return r; }
         clip->state.setProperty (Aaf::sortedToId, to, um);
@@ -626,6 +624,8 @@ static juce::Result put (te::Edit& e, Entry& x, const WorkProfile& p)
     if (x.decision.mute && ! clip->isMuted()) { clip->setMuted (true); clip->state.setProperty (mutedId, true, um); }
     else if (! x.decision.mute && ours)       { clip->setMuted (false); clip->state.removeProperty (mutedId, um); }
 
+    // Si el fader de la pista ya baja la version original (Totales VO), no se baja dos veces
+    if (auto* at = dynamic_cast<te::AudioTrack*> (clip->getTrack()); at != nullptr && x.decision.gainDb < 0.0f && TrackFamily::isLowered (*at)) x.decision.gainDb = 0.0f;
     const float was = clip->state[gainId];
     if (std::abs (was - x.decision.gainDb) > 0.001f)
     {

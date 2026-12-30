@@ -52,6 +52,11 @@ struct Job
     bool mix = true;
     juce::Array<te::EditItemID> tracks;
 
+    // La cola (0.70): lo que sigue sonando al acabar el ultimo clip, hasta el silencio y como mucho tailSeconds. Apagada, el archivo
+    // dura justo lo que la pieza
+    bool tail = false;
+    double tailSeconds = 10.0;
+
     bool done = false;                      // en la cola: ya exportado
     Format format;
     juce::File folder;
@@ -85,6 +90,7 @@ struct FileResult
     float lufs = -100.0f, truePeak = -100.0f, gainDb = 0.0f;       // medidos en el archivo ya escrito (MP3: ya descodificado)
     float missingDb = 0.0f;                 // lo que falta para la sonoridad pedida, si lo impide el techo
     double seconds = 0.0;
+    double tail = 0.0;                      // lo que se ha alargado
     bool limitedByPeak = false, silent = false, clipped = false, measured = false;
 };
 

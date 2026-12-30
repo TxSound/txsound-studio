@@ -115,7 +115,12 @@ ExportComponent::ExportComponent (AppContext& c, Selection s) : ctx (c), selecti
     what.setItemEnabled (byRange, selection.end > selection.start);
     what.setItemEnabled (byLoop, loop.getLength() > te::TimeDuration());
     what.setItemEnabled (byCycles, ! Markers::getCycles (*e).isEmpty());
-    what.onChange = [this] { update(); };
+    // En la sesion entera, con la cola; en lo que tiene que durar exacto, no
+    what.onChange = [this] { tail.setToggleState (what.getSelectedId() == bySession, juce::dontSendNotification); update(); };
+    tail.onClick = [this] { update(); };
+    for (int s : { 2, 5, 10, 20, 30, 60 }) tailMost.addItem (T ("Máximo ") + juce::String (s) + " s", s);
+    tailMost.onChange = [this] { update(); };
+    for (auto* c : std::initializer_list<juce::Component*> { &tail, &tailMost }) { HelpCatalog::tag (*c, "export.tail"); addAndMakeVisible (c); }
     HelpCatalog::tag (what, "export.pieces");
     HelpCatalog::tag (cycles, "export.pieces");
     addAndMakeVisible (what);
@@ -261,6 +266,8 @@ void ExportComponent::show (const std::optional<Exporter::Job>& last)
         j.truePeak = Templates::getTruePeakCeiling (*e);
     }
 
+    tailMost.setSelectedId (10, juce::dontSendNotification);
+    for (int s : { 2, 5, 10, 20, 30, 60 }) if (std::abs (j.tailSeconds - s) < 0.5) tailMost.setSelectedId (s, juce::dontSendNotification);
     destination = j.folder;
     pattern.setText (j.pattern, juce::dontSendNotification);
 
@@ -290,6 +297,10 @@ void ExportComponent::show (const std::optional<Exporter::Job>& last)
     }
     else
         what.setSelectedId (selection.isRange ? byRange : cyclesBefore ? byCycles : bySession, juce::dontSendNotification);
+
+    // Si es el mismo tipo de trabajo que la ultima vez, como se dejo
+    const auto now = job().what;
+    tail.setToggleState (last && last->what == now ? last->tail : now == Exporter::What::session, juce::dontSendNotification);
 
     update();
 }
@@ -329,6 +340,8 @@ Exporter::Job ExportComponent::job() const
     j.folder = destination;
     j.pattern = pattern.getText();
     j.replace = replace.getToggleState();
+    j.tail = tail.getToggleState();
+    j.tailSeconds = juce::jmax (2, tailMost.getSelectedId());
     j.level = level.getSelectedId() == levelLoudness ? Exporter::Level::loudness : level.getSelectedId() == levelPeak ? Exporter::Level::peak : Exporter::Level::none;
     j.lufs = juce::jlimit (-60.0f, 0.0f, target.getText().replaceCharacter (',', '.').getFloatValue());
     j.truePeak = juce::jlimit (-20.0f, 0.0f, tp.getText().replaceCharacter (',', '.').getFloatValue());
@@ -339,6 +352,8 @@ void ExportComponent::update()
 {
     auto e = ctx.edit();
     if (e == nullptr) return;
+
+    tailMost.setEnabled (tail.getToggleState());
 
     // El MP3 no pasa de 48 kHz
     const bool mp3 = formats[juce::jmax (0, format.getSelectedId() - 1)].type == Exporter::Type::mp3;
@@ -669,6 +684,12 @@ void ExportComponent::resized()
     // Izquierda: piezas y canales
     whatLabel.setBounds (left.removeFromTop (22));
     what.setBounds (left.removeFromTop (28));
+    left.removeFromTop (6);
+    {
+        auto t = left.removeFromTop (26);
+        tailMost.setBounds (t.removeFromRight (130));
+        tail.setBounds (t);
+    }
     left.removeFromTop (6);
     cycles.setBounds (left.removeFromTop (juce::jmax (72, left.getHeight() * 32 / 100)));
     left.removeFromTop (6);

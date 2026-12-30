@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 30 dic 2026 · Versión en curso: **0.68.1** (rama `h1-sincronizar`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 30 dic 2026 · Versión en curso: **0.70.0** (rama `j2-plantillas`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -47,6 +47,14 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - Si no viene ningún AAF, los audios se reparten como antes, por su carpeta y su timecode.
   - Probar con zips de trabajo reales: que cada vídeo quede con su AAF y que el resumen cuadre con lo que traía el zip.
 - **Masterizador 1.2.0** (su repositorio, rama `siempre-midiendo`). Encargo del 29/12, bloque 6. Ya medía siempre que pasaba audio, pero al mover un mando pedía «Medir de nuevo»; ahora empieza sola al soltarlo. La automatización no la reinicia. El sonido no cambia.
+- **0.70.0, plantillas y la cola al exportar** (rama `j2-plantillas`). ENCARGO-5, bloques B y C. Qué probar: `docs/PRUEBAS-ZIP-Y-PLANTILLAS.md`.
+  - **Siete plantillas** (`Templates`): spot o promo de TV, cuña, banda para grabar, mezcla musical, podcast, documental y programa. Las sesiones y las plantillas propias de antes se abren igual.
+  - **Stems** (`Stems`): en su carpeta, que suma al master. Al exportar, la carpeta se abre en sus stems. «Música sin ducking» y «M+E» están en «Sin salida»: la música les llega por un envío antes del Ducker (`txBeforeInserts`), alineada a la muestra.
+  - **M+E:** interruptor en su tira. «Ducking: todo» es una copia del Ducker de la música, puesta en el M+E.
+  - **El Ducker va en el Stem Música**, no en la pista. Con el mismo material, el master sale como en la 0.69 (diferencia por debajo de −100 dB).
+  - **Familias de pistas** (`TrackFamily`): «Música 2» y las que se creen de más salen por el mismo stem, también al importar un AAF o al repartir.
+  - **La cola** (`Exporter`): se renderiza con sitio de sobra y se corta donde todo baja de −90 dBFS. Mezcla y stems, del mismo largo. Nunca entra en el clip siguiente. Los trabajos y plantillas de exportación de antes siguen exactos.
+  - **Pruebas nuevas:** baterías `plantillas` (sumas, alineación, M+E) y `cola`.
 - **0.69.0, zip y guion con material real** (rama `j1-zip-guion`). ENCARGO-5, bloque A. Qué probar: `docs/PRUEBAS-ZIP-Y-PLANTILLAS.md`.
   - **Guiones** .odt y .rtf (`ScriptText`), y varios documentos en un zip (`ScriptPlan::join`). El que no se puede leer sale lo primero en el resumen. Arreglado de paso: en un .docx, dos palabras en trozos distintos podían salir juntas.
   - **Reparto por pruebas que suman** (`Identify::decide`): nombre, guion, lo que dice, idioma, sonido, duración, vecinos de su pista y el otro AAF. La voz que dice la Locución es la referencia, en cualquier idioma. La letra de una canción no la saca de Música.

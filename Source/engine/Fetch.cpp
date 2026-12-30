@@ -1,6 +1,7 @@
 #include "Fetch.h"
 #include "Identify.h"
 #include "Routing.h"
+#include "TrackFamily.h"
 #include "TrackHelpers.h"
 #include "ui/Text.h"
 
@@ -136,18 +137,17 @@ Put place (te::Edit& e, const std::vector<Found>& found, const juce::StringArray
         {
             const double end = at + f.end - f.start;
             te::AudioTrack* track = nullptr;
-            int last = 0;
-            for (auto* t : te::getAudioTracks (e))
+            for (auto* t : TrackFamily::of (e, "Totales"))
             {
-                const auto n = t->getName().trim();
-                const bool one = n.equalsIgnoreCase ("Totales") || (n.startsWithIgnoreCase ("Totales ") && n.substring (8).trim().containsOnly ("0123456789"));
-                if (! one || ! Routing::isSourceTrack (*t)) continue;
-                last = juce::jmax (last, juce::jmax (1, n.substring (7).getIntValue()));
                 bool free = track == nullptr && TrackHelpers::isStereo (*t) == stereo;
                 for (auto* c : t->getClips()) free = free && (c->getPosition().getEnd().inSeconds() <= at + 0.0005 || c->getPosition().getStart().inSeconds() >= end - 0.0005);
                 if (free) track = t;
             }
-            if (track == nullptr) track = TrackHelpers::addAudioTrack (e, stereo, last == 0 ? juce::String ("Totales") : "Totales " + juce::String (last + 1));
+            if (track == nullptr)
+            {
+                track = TrackHelpers::addAudioTrack (e, stereo, TrackFamily::nextName (e, "Totales"));
+                if (track != nullptr) TrackFamily::settle (*track, "Totales");
+            }
             if (track == nullptr) { r.problems.add (T ("No se puede crear la pista.")); continue; }
             if (auto c = track->insertWaveClip (f.line.substring (0, 40), to, { { te::TimePosition::fromSeconds (at), te::TimePosition::fromSeconds (end) }, te::TimeDuration::fromSeconds (f.start) }, false))
             {

@@ -83,7 +83,8 @@ private:
     juce::ComboBox what, format, rate, level, preset;
     CheckList cycles, channels;
     juce::TextEditor pattern, target, tp, report;
-    juce::ToggleButton mono { T ("Mono (suma de los dos canales)") }, replace { T ("Sustituir los archivos que ya existan") };
+    juce::ToggleButton mono { T ("Mono (suma de los dos canales)") }, replace { T ("Sustituir los archivos que ya existan") }, tail { T ("Incluir la cola") };
+    juce::ComboBox tailMost;
     juce::TextButton mixOnly { "Solo mezcla" }, allStems { "Stems" }, allTracks { "Pistas" }, chooseButton { T ("Cambiar…") }, tokens { T ("Insertar…") },
                      addButton { T ("Añadir a la cola") }, removeButton { "Quitar de la cola" }, clearDoneButton { "Quitar lo exportado" }, clearButton { "Vaciar cola" }, exportButton { "Exportar ahora" },
                      queueButton { "Exportar la cola" }, templatesButton { T ("Plantillas…") }, revealButton { T ("Mostrar en carpeta") };
