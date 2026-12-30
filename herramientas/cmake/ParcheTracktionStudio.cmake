@@ -575,6 +575,187 @@ function(txs_parche_tracktion_tarjeta TE_DIR)
     file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
 endfunction()
 
+# Guardar (0.67.2). La sesion nueva sustituia a la anterior borrandola primero y poniendo la otra despues: si Studio o el equipo
+# se paraban entre las dos cosas, no quedaba ninguna. Ahora Windows las cambia de una vez.
+function(txs_parche_tracktion_guardar TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_guardar_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    _txs_cambiar("${TE_DIR}/model/edit/tracktion_EditFileOperations.cpp" "        if (! tempFile.moveFileTo (editFile))"
+                 "        if (! tempFile.replaceFileIn (editFile) && ! tempFile.moveFileTo (editFile))      // TxSound: de una vez")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
+# Disco con problemas al grabar (0.67.2).
+#   - Si el disco se llena o se desconecta a media toma, Tracktion paraba sin decir nada: ahora avisa.
+#   - Si al parar no se pueden separar las vueltas de un ciclo, no ponia ningun clip: la grabacion se quedaba suelta en la carpeta.
+#     Ahora el clip se pone con la grabacion entera.
+function(txs_parche_tracktion_disco TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_disco_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    set(c "${TE_DIR}/playback/devices/tracktion_WaveInputDevice.cpp")
+    _txs_cambiar("${c}" "    stopTimer();\n    TransportControl::stopAllTransports (engine, false, false);\n"
+                 "    stopTimer();\n    TransportControl::stopAllTransports (engine, false, false);\n    engine.getUIBehaviour().showWarningMessage (TRANS(\"Audio recording failed to write to disk!\"));      // TxSound\n")
+    _txs_cambiar("${c}" "                return tl::unexpected (TRANS(\"Couldn't create audio files for multiple takes\"));\n"
+                 "            {\n                // TxSound: la grabacion sigue entera en su archivo; se queda con ella, sin tomas\n                for (int i = filesCreated.size(); --i > 0;)\n                    filesCreated[i].deleteFile();\n\n                filesCreated.removeRange (1, filesCreated.size());\n                extraTakes.clear();\n                engine.getUIBehaviour().showWarningMessage (TRANS(\"Couldn't create audio files for multiple takes\"));\n            }\n")
+    _txs_cambiar("${c}" "takeFile, takeRange) < 0)\n                return false;\n" "takeFile, takeRange) < 0)\n            {\n                takeFile.deleteFile();\n                return false;\n            }\n")
+    _txs_cambiar("${c}" "            tempFile.moveFileTo (recordedFile.getFile());\n            filesCreated.add"
+                 "            if (! tempFile.replaceFileIn (recordedFile.getFile()) && ! tempFile.moveFileTo (recordedFile.getFile()))\n                return false;\n\n            filesCreated.add")
+    _txs_cambiar("${c}" "            return true;\n        }\n\n        return false;\n    }\n\n    juce::Array<Clip*> applyRetrospectiveRecord"
+                 "            return true;\n        }\n\n        tempFile.deleteFile();\n        return false;\n    }\n\n    juce::Array<Clip*> applyRetrospectiveRecord")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
+# Cruces automaticos (0.67.2). Tracktion solo los recalculaba al cambiar el inicio o la duracion de un clip: al pasarlo a otra pista sin
+# moverlo en el tiempo, o al quitar el de al lado, sonaba con el cruce de antes (o sin cruce) hasta volver a abrir la sesion.
+function(txs_parche_tracktion_cruces TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_cruces_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    _txs_cambiar("${TE_DIR}/model/clips/tracktion_ClipOwner.cpp" "                clipOwner.clipAddedOrRemoved();\n\n"
+                 "                clipOwner.clipAddedOrRemoved();\n\n            if (! edit.isLoading())      // TxSound: los cruces con los que ahora tiene al lado\n                for (auto o : objects)\n                    if (auto acb = dynamic_cast<AudioClipBase*> (o))\n                        acb->txsRefreshFades();\n\n")
+    set(h "${TE_DIR}/model/clips/tracktion_AudioClipBase.h")
+    set(c "${TE_DIR}/model/clips/tracktion_AudioClipBase.cpp")
+    _txs_cambiar("${h}" "    void updateAutoCrossfadesAsync (bool updateOverlapped);\n"
+                 "    void updateAutoCrossfadesAsync (bool updateOverlapped);\n    void txsRefreshFades();      // TxSound: lo mismo, sin tocar los fundidos guardados\n")
+    _txs_cambiar("${h}" "updateCrossfadesOverlappedFlag = 1 };" "updateCrossfadesOverlappedFlag = 1, txsRefreshFlag = 2 };")
+    _txs_cambiar("${h}" "    void updateAutoCrossfades (bool updateOverlapped);\n" "    void updateAutoCrossfades (bool updateOverlapped);\n    void txsWorkOutAutoFades();\n")
+    _txs_cambiar("${c}" "[this] { updateAutoCrossfades (true); });\n" "[this] { updateAutoCrossfades (true); });\n    asyncFunctionCaller.addFunction (txsRefreshFlag, [this] { if (autoCrossfade) txsWorkOutAutoFades(); });\n")
+    _txs_cambiar("${c}" "void AudioClipBase::updateAutoCrossfades (bool updateOverlapped)\n"
+                 "void AudioClipBase::txsRefreshFades()\n{\n    if (autoCrossfade)\n        asyncFunctionCaller.updateAsync (txsRefreshFlag);\n}\n\nvoid AudioClipBase::txsWorkOutAutoFades()\n{\n    const auto prevClip = getOverlappingClip (ClipDirection::previous), nextClip = getOverlappingClip (ClipDirection::next);\n    const auto len = getPosition().getLength();\n    autoFadeIn  = prevClip != nullptr ? prevClip->getPosition().getEnd() - getPosition().getStart() : TimeDuration (fadeIn);\n    autoFadeOut = nextClip != nullptr ? getPosition().getEnd() - nextClip->getPosition().getStart() : TimeDuration (fadeOut);\n\n    if (autoFadeIn + autoFadeOut > len)\n    {\n        const double scale = len / (autoFadeIn + autoFadeOut);\n        autoFadeIn = autoFadeIn * scale;\n        autoFadeOut = autoFadeOut * scale;\n    }\n}\n\nvoid AudioClipBase::updateAutoCrossfades (bool updateOverlapped)\n")
+    # Dos clips que acaban a la vez se cruzaban o no segun el ultimo decimal, que cambia al abrir la sesion. Ahora siempre como en el caso exacto
+    _txs_cambiar("${c}" "                         && ! getPosition().time.contains (c->getPosition().getEnd()))\n" "                         && c->getPosition().getEnd() >= getPosition().getEnd() - TimeDuration::fromSeconds (1.0e-6))     // TxSound: sin depender del redondeo\n")
+    _txs_cambiar("${c}" "                         && ! getPosition().time.contains (c->getPosition().getStart()))\n" "                         && c->getPosition().getStart() < getPosition().getStart() - TimeDuration::fromSeconds (1.0e-6))\n")
+    # El margen: por un redondeo volvia a escribirlos, y eso, justo despues de deshacer, borraba lo que se podia rehacer
+    _txs_cambiar("${c}" "    // check the fades don't overrun\n    if (fadeIn + fadeOut > len)\n    {\n        const double scale = len / (fadeIn + fadeOut);"
+                 "    // check the fades don't overrun\n    if (fadeIn + fadeOut > len + TimeDuration::fromSeconds (1.0e-9))\n    {\n        const double scale = len / (fadeIn + fadeOut);")
+    _txs_cambiar("${c}" "    if (tree == state)\n    {\n        if (id == IDs::fadeInType || id == IDs::fadeOutType\n"
+                 "    if (tree == state)\n    {\n        if (id == IDs::fadeIn || id == IDs::fadeOut)\n            txsRefreshFades();\n\n        if (id == IDs::fadeInType || id == IDs::fadeOutType\n")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
+# Donde cae lo que entra (0.67.2). Tracktion lo calculaba con un reloj que, ya en marcha, va un bloque por detras de lo que suena: al
+# entrar al vuelo, con pinchazo o con pre-roll, lo grabado quedaba un bloque (el bufer de la tarjeta) antes que grabando desde
+# parado, que cae bien. Ahora es siempre la posicion del bloque que va a sonar en esa misma llamada de la tarjeta.
+function(txs_parche_tracktion_bloque TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_bloque_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    _txs_cambiar("${TE_DIR}/playback/tracktion_EditPlaybackContext.h" "    TimePosition globalStreamTimeToEditTimeUnlooped (double) const;\n"
+                 "    TimePosition globalStreamTimeToEditTimeUnlooped (double) const;\n\n    /** TxSound: donde empieza el bloque que se va a procesar en esta llamada de la tarjeta, sin contar las vueltas. Hilo de audio. */\n    TimePosition txsNextBlockStartUnlooped() const;\n")
+    set(c "${TE_DIR}/playback/tracktion_EditPlaybackContext.cpp")
+    _txs_cambiar("${c}" "    std::optional<TimePosition> getPendingPositionChange() const\n    {\n"
+                 "    TimePosition txsNextBlockStart() const\n    {\n        // Recien arrancado o tras un salto, la posicion pendiente se aplica al procesar este mismo bloque\n        if (positionUpdatePending.load (std::memory_order_acquire) && ! pendingPositionJumpTimeValid.load (std::memory_order_acquire))\n            return TimePosition::fromSeconds (pendingPosition.load (std::memory_order_acquire));\n\n        return TimePosition::fromSamples (playHead.referenceSamplePositionToTimelinePositionUnlooped (playHead.getReferenceSampleRange().getEnd()), getSampleRate());\n    }\n\n    std::optional<TimePosition> getPendingPositionChange() const\n    {\n")
+    _txs_cambiar("${c}" "TimePosition EditPlaybackContext::globalStreamTimeToEditTimeUnlooped (double globalStreamTime) const\n"
+                 "TimePosition EditPlaybackContext::txsNextBlockStartUnlooped() const\n{\n    return nodePlaybackContext ? nodePlaybackContext->txsNextBlockStart() : TimePosition();\n}\n\nTimePosition EditPlaybackContext::globalStreamTimeToEditTimeUnlooped (double globalStreamTime) const\n")
+    _txs_cambiar("${TE_DIR}/playback/devices/tracktion_WaveInputDevice.cpp" "            const auto blockStart = context.globalStreamTimeToEditTimeUnlooped (streamTime);\n"
+                 "            const auto blockStart = context.txsNextBlockStartUnlooped();      // TxSound: no por streamTime\n")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
+# Si una escritura falla, JUCE ya no escribe nada mas en ese archivo, tampoco la cabecera: el audio esta dentro, pero el WAV dice que
+# dura lo que duraba la ultima vez que se actualizo (o nada), y esa toma se descartaba (0.67.2).
+function(txs_parche_tracktion_cabecera TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_cabecera_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    set(c "${TE_DIR}/playback/devices/tracktion_WaveInputDevice.cpp")
+    _txs_cambiar("${c}" "class WaveInputDeviceInstance  : public InputDeviceInstance\n"
+"/** TxSound: pone en la cabecera de un WAV lo que hay de verdad en el archivo. Solo si dice menos. No ocupa mas disco. */
+static void txsRepairHeader (const juce::File& f)
+{
+    juce::int64 lengthAt = 0, start = 0, size = 0;
+    int frame = 0, begin = 0;
+
+    {
+        juce::FileInputStream in (f);
+        size = in.getTotalLength();
+
+        if (in.failedToOpen() || size < 100 || size > 0xfffffff0ll)
+            return;
+
+        // Al fallar, JUCE deja a cero el principio, hasta el relleno que va delante de «fmt »
+        const auto first = in.readInt();
+
+        for (int at : { 48, 72 })
+        {
+            in.setPosition (at);
+
+            if (first == 0 && in.readInt() == juce::ByteOrder::makeInt ('f', 'm', 't', ' '))
+                begin = at;
+        }
+
+        if (begin == 0 && first != juce::ByteOrder::makeInt ('R', 'I', 'F', 'F'))
+            return;
+
+        in.setPosition (begin > 0 ? begin : 12);
+
+        while (in.getPosition() + 8 <= size)
+        {
+            const auto type = in.readInt();
+            const auto at = in.getPosition();
+            const auto length = (juce::int64) (juce::uint32) in.readInt();
+
+            if (type == juce::ByteOrder::makeInt ('f', 'm', 't', ' '))
+            {
+                in.setPosition (at + 4 + 12);
+                frame = in.readShort();
+            }
+
+            if (type == juce::ByteOrder::makeInt ('d', 'a', 't', 'a'))
+            {
+                if (at + 4 + length + 1 < size)
+                {
+                    lengthAt = at;
+                    start = at + 4;
+                }
+
+                break;
+            }
+
+            in.setPosition (at + 4 + length + (length & 1));
+        }
+    }
+
+    if (lengthAt == 0 || frame <= 0)
+        return;
+
+    juce::FileOutputStream out (f);
+
+    if (out.openedOk() && out.setPosition (lengthAt))
+    {
+        out.writeInt ((int) (juce::uint32) ((size - start) / frame * frame));
+        out.setPosition (4);
+        out.writeInt ((int) (juce::uint32) (size - 8));
+
+        if (begin > 0)
+        {
+            out.setPosition (0);
+            out.writeInt (juce::ByteOrder::makeInt ('R', 'I', 'F', 'F'));
+            out.setPosition (8);
+            out.writeInt (juce::ByteOrder::makeInt ('W', 'A', 'V', 'E'));
+            out.writeInt (juce::ByteOrder::makeInt ('J', 'U', 'N', 'K'));
+            out.writeInt (begin - 20);
+        }
+    }
+}
+
+class WaveInputDeviceInstance  : public InputDeviceInstance\n")
+    _txs_cambiar("${c}" "        rc->closeFileWriter();\n" "        rc->closeFileWriter();\n        txsRepairHeader (rc->file);\n")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
 function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     set(te "${TRACKTION_MODULES_DIR}/tracktion_engine")
     txs_parche_tracktion_escucha("${te}")
@@ -597,6 +778,11 @@ function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     txs_parche_tracktion_entrada_extra("${te}")
     txs_parche_tracktion_preroll("${te}")
     txs_parche_tracktion_tarjeta("${te}")
+    txs_parche_tracktion_guardar("${te}")
+    txs_parche_tracktion_disco("${te}")
+    txs_parche_tracktion_cruces("${te}")
+    txs_parche_tracktion_bloque("${te}")
+    txs_parche_tracktion_cabecera("${te}")
     set(marca "${te}/txs_parche_studio_1.txt")
     if(EXISTS "${marca}")
         return()

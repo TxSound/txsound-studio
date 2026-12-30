@@ -75,6 +75,79 @@ int pruebasCambio()
         }
        #endif
 
+       #if JUCE_WINDOWS
+        // --- Ni la sesion ni su copia se pueden escribir (disco lleno, desconectado): se rescata en otro sitio (0.67.2)
+        {
+            const auto rescate = dir.getChildFile ("mas").getChildFile ("Rescatadas"), copias = Autosave::folderFor (uno);
+            StudioEngine::rescueFolders() = { dir.getChildFile ("tapon").getChildFile ("x"), rescate };
+            dir.getChildFile ("tapon").replaceWithText ("no es una carpeta");
+            ver (studio.openSession (uno).wasOk(), "salir: abre");
+            auto voz = escribir (uno.getSiblingFile ("Audio").getChildFile ("voz.wav"), 1.0, [] (double) { return 0.3f; });
+            primera()->insertWaveClip ("voz.wav", voz, { { seg (0), seg (1) }, {} }, false);
+            esperar (300);
+
+            int salidas = 0;
+            main.askToQuit ([&] { ++salidas; });
+            ver (salidas == 1 && ! studio.getEdit()->hasChangedSinceSaved(), "salir: si se puede guardar, sin preguntar nada");
+
+            copias.deleteRecursively();
+            copias.replaceWithText ("ocupado");
+            const auto antes = uno.loadFileAsString();
+            studio.getEdit()->getUndoManager().beginNewTransaction();
+            primera()->setName ("Solo en memoria");
+            esperar (50);
+            Vigilante::esperados = true;
+            Vigilante::gracia = 500;
+
+            {
+                auto* ocupado = _wfsopen (uno.getFullPathName().toWideCharPointer(), L"rb", _SH_DENYRW);
+                const std::unique_ptr<FILE, int (*) (FILE*)> suelta (ocupado, [] (FILE* f) { return f != nullptr ? std::fclose (f) : 0; });
+                const auto kept = studio.saveBeforeQuit();
+                ver (! kept.saved && kept.copy.isAChildOf (rescate), "salir: sin poder guardar ni copiar, se rescata en otro sitio", kept.copy.getFullPathName());
+                main.askToQuit ([&] { ++salidas; });
+                esperar (1500);
+                ver (salidas == 1 && studio.getEdit() != nullptr && primera()->getName() == "Solo en memoria", "salir: sin poder guardar, Studio no se cierra solo");
+                studio.closeSession();
+                esperar (1200);
+            }
+
+            Vigilante::esperados = false;
+            Vigilante::gracia = 8000;
+            const auto rescatadas = rescate.findChildFiles (juce::File::findFiles, false, "*.txstudio");
+            ver (uno.loadFileAsString() == antes && ! rescatadas.isEmpty(), "salir: la sesion guardada sigue entera y hay una rescatada", juce::String (rescatadas.size()));
+            copias.deleteFile();
+
+            if (! rescatadas.isEmpty() && studio.openSession (rescatadas.getLast()).wasOk())
+            {
+                auto clip = dynamic_cast<te::WaveAudioClip*> (primera()->getClips().getFirst());
+                ver (primera()->getName() == "Solo en memoria" && clip != nullptr && clip->getName() == "voz.wav" && clip->getOriginalFile() == voz && voz.existsAsFile(), "salir: la rescatada se abre con lo ultimo y con su audio",
+                     clip != nullptr ? clip->getOriginalFile().getFullPathName() : juce::String());
+            }
+            else ver (false, "salir: la rescatada se abre");
+            studio.closeSession();
+        }
+       #endif
+
+        // --- Guardar como, mas adentro: el audio que esta fuera de la sesion se sigue encontrando (0.67.2)
+        {
+            ver (studio.openSession (dos).wasOk(), "guardar como: abre");
+            auto fuera = escribir (dir.getChildFile ("Material").getChildFile ("fuera.wav"), 1.0, [] (double) { return 0.3f; });
+            auto dentro = escribir (dos.getSiblingFile ("Audio").getChildFile ("dentro.wav"), 1.0, [] (double) { return 0.3f; });
+            auto pista = primera();
+            pista->insertWaveClip ("fuera", fuera, { { seg (0), seg (1) }, {} }, false);
+            pista->insertWaveClip ("dentro", dentro, { { seg (2), seg (3) }, {} }, false);
+            esperar (100);
+            for (auto c : pista->getClips())        // con ruta relativa, como los deja importar sin copiar
+                dynamic_cast<te::WaveAudioClip*> (c)->getSourceFileReference().setToDirectFileReference (c->getName() == "fuera" ? fuera : dentro, true);
+            const auto hondo = dir.getChildFile ("a").getChildFile ("b").getChildFile ("Tres");
+            ver (StudioEngine::copySessionFiles (dos.getParentDirectory(), hondo, {}).wasOk() && studio.saveSessionAs ("Tres", hondo).wasOk(), "guardar como: en otra carpeta, mas adentro");
+            juce::StringArray donde;
+            for (auto c : primera()->getClips()) donde.add (dynamic_cast<te::WaveAudioClip*> (c)->getOriginalFile().getFullPathName());
+            ver (donde.size() == 2 && donde.contains (fuera.getFullPathName()) && donde.contains (hondo.getChildFile ("Audio").getChildFile ("dentro.wav").getFullPathName()),
+                 "guardar como: el audio de fuera se encuentra, y el de dentro es la copia", donde.joinIntoString (" | "));
+            studio.closeSession();
+        }
+
         // --- Cambiar de sesion mientras se graba: la toma queda en la suya
         {
             Tarjeta tarjeta (studio.getEngine());

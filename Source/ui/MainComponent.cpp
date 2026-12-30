@@ -333,6 +333,36 @@ juce::PopupMenu MainComponent::copiesMenu()
     return m;
 }
 
+void MainComponent::askToQuit (std::function<void()> quit)
+{
+    if (askingToQuit)
+        return;
+
+    askingToQuit = true;            // al guardar puede salir un aviso, y se puede volver a pulsar la X
+    const auto kept = studio.saveBeforeQuit();
+
+    if (kept.saved)
+    {
+        askingToQuit = false;
+        return quit();
+    }
+
+    const auto where = kept.copy.isDirectory() ? T ("Lo que has hecho está en una copia, y se te ofrecerá recuperarla al abrir la sesión:\n") + kept.copy.getFullPathName()
+                     : kept.copy != juce::File() ? T ("Lo que has hecho está en otro sitio. Ábrela desde ahí:\n") + kept.copy.getFullPathName()
+                     : T ("Tampoco se ha podido hacer una copia: si cierras, pierdes lo que no está guardado.");
+
+    auto* w = new juce::AlertWindow (T ("La sesión no se ha podido guardar"), T ("Comprueba que hay sitio en el disco, que sigue conectado y que ningún otro programa tiene abierta la sesión.\n\n") + where,
+                                     juce::MessageBoxIconType::WarningIcon);
+    w->addButton (T ("Seguir en Studio"), 0, juce::KeyPress (juce::KeyPress::returnKey), juce::KeyPress (juce::KeyPress::escapeKey));
+    w->addButton (T ("Cerrar igualmente"), 1);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MainComponent> (this), quit] (int result)
+    {
+        if (safe == nullptr) return;
+        safe->askingToQuit = false;
+        if (result == 1) quit();
+    }), true);
+}
+
 void MainComponent::prepareToQuit()
 {
     studio.closeSession();

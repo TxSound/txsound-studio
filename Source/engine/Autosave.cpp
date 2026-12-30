@@ -88,8 +88,6 @@ bool Autosave::copyNow()
         edit.flushState();
 
     lastTime = juce::Time::getMillisecondCounterHiRes();
-    lastChangeCopied = change;
-    pluginsPending = ! quiet;
 
     // La posicion del cursor y la hora del ultimo cambio van en la sesion, pero no son motivo para otra copia
     auto state = edit.state.createCopy();
@@ -102,8 +100,18 @@ bool Autosave::copyNow()
     for (size_t i = 0; i < bytes.getDataSize(); ++i)
         content = (content ^ static_cast<const juce::uint8*> (bytes.getData())[i]) * 1099511628211ull;
 
+    // Solo cuando la copia existe de verdad: si no se puede escribir, se vuelve a intentar aunque no haya mas cambios
+    const auto copied = [this, change, quiet]
+    {
+        lastChangeCopied = change;
+        pluginsPending = ! quiet;
+    };
+
     if (content == lastContent && markerFor (session).existsAsFile())
+    {
+        copied();
         return false;
+    }
 
     const auto now = juce::Time::getCurrentTime();
     const auto folder = folderFor (session);
@@ -114,6 +122,8 @@ bool Autosave::copyNow()
     // La copia primero y la marca despues: si se corta a medias, la marca sigue senalando a la anterior, que esta entera
     if (! folderOk || xml == nullptr || ! xml->writeTo (file) || ! markerFor (session).replaceWithText (file.getFileName()))
     {
+        file.deleteFile();          // a medias no sirve, y ocupa sitio
+
         if (! std::exchange (errorShown, true) && onError)
             onError (folder.getFullPathName());
 
@@ -121,6 +131,7 @@ bool Autosave::copyNow()
     }
 
     lastContent = content;
+    copied();
 
     const auto all = copies (session);
 
@@ -129,6 +140,59 @@ bool Autosave::copyNow()
             all[i].file.deleteFile();
 
     return true;
+}
+
+bool Autosave::isSafe() const
+{
+    return ! edit.hasChangedSinceSaved() || (edit.getTimeOfLastChange() == lastChangeCopied && ! pluginsPending && markerFor (edit.editFileRetriever()).existsAsFile());
+}
+
+//==============================================================================
+/** Las rutas de audio y video relativas a la sesion, completas. */
+static void makeAbsolute (juce::ValueTree v, const juce::File& folder)
+{
+    static const juce::StringArray kinds { "wav", "wave", "bwf", "w64", "rf64", "aif", "aiff", "caf", "flac", "ogg", "mp3", "m4a", "aac", "mov", "mp4", "m4v", "mxf", "avi", "mkv", "webm", "mpg", "mts" };
+
+    for (int i = 0; i < v.getNumProperties(); ++i)
+    {
+        const auto id = v.getPropertyName (i);
+        const auto text = v[id].isString() ? v[id].toString() : juce::String();
+
+        if (id == te::IDs::name || juce::File::isAbsolutePath (text) || ! kinds.contains (text.fromLastOccurrenceOf (".", false, false), true))
+            continue;
+
+        if (id == te::IDs::source || text.containsAnyOf ("/\\"))
+            v.setProperty (id, folder.getChildFile (text).getFullPathName(), nullptr);
+    }
+
+    for (auto child : v)
+        makeAbsolute (child, folder);
+}
+
+juce::File Autosave::rescue (const juce::Array<juce::File>& folders)
+{
+    if (rescued.existsAsFile() && lastRescued == edit.getTimeOfLastChange())
+        return rescued;
+
+    const auto session = edit.editFileRetriever();
+    auto state = edit.state.createCopy();
+    makeAbsolute (state, session.getParentDirectory());
+    const auto xml = state.createXml();
+    const auto name = session.getFileNameWithoutExtension() + juce::Time::getCurrentTime().formatted (" (rescatada %d-%m %H.%M)");
+
+    for (const auto& folder : folders)
+    {
+        if (xml == nullptr || ! folder.createDirectory())
+            continue;
+
+        if (const auto file = folder.getNonexistentChildFile (name, session.getFileExtension()); xml->writeTo (file) && isReadable (file))
+        {
+            lastRescued = edit.getTimeOfLastChange();
+            return rescued = file;
+        }
+    }
+
+    return {};
 }
 
 //==============================================================================

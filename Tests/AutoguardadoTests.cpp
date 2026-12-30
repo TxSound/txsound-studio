@@ -189,6 +189,7 @@ int pruebasAutoguardado()
     renombrar (*pista, "Cambio 7");
     ver (! copia.copyNow() && avisos == 1, "pero una sola vez");
     carpeta.deleteFile();
+    ver (copia.copyNow() && copia.isSafe() && Autosave::pending (sesion)->file.loadFileAsString().contains ("Cambio 7"), "en cuanto se puede, la hace, aunque no haya mas cambios");
     renombrar (*pista, "Cambio 8");
     ver (copia.copyNow(), "y sigue intentandolo");
 
