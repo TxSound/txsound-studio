@@ -1114,7 +1114,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::convertTrack:    set (T ("Convertir de mono a estéreo, o al revés"), "Pista"); break;
         case Cmd::hideTracks:      set (T ("Ocultar las pistas elegidas"), "Pista"); break;
         case Cmd::showAllTracks:   set (T ("Mostrar todas las pistas"), "Pista");
-            info.setActive (hasEdit && Folders::numHidden (*studio.getEdit()) > 0);
+            info.setActive (hasEdit && (Folders::numHidden (*studio.getEdit()) > 0 || Folders::numHidden (*studio.getEdit(), Folders::View::mix) > 0));
             break;
         case Cmd::importVideo:     set (T ("Importar vídeo…"), "Archivo"); break;
         case Cmd::importAaf:       set (T ("Importar AAF…"), "Archivo"); break;
@@ -1250,7 +1250,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             if (auto e = studio.getEdit()) info.setTicked (Recorder::isPunchOn (*e));
             break;
         case Cmd::identifyAudio:    set (T ("Qué es cada audio, según el guion"), "Ventana"); info.setTicked (identifyWindow != nullptr); break;
-        case Cmd::mountVersions:    set (T ("Montar las demás versiones copiando la primera"), "Editar"); break;
+        case Cmd::mountVersions:    set (T ("Montar las demás versiones copiando la primera"), "Edición"); break;
         case Cmd::togglePreRoll:    set (T ("Pre-roll: oír antes de grabar o del tramo elegido"), "Transporte");
             if (auto e = studio.getEdit()) info.setTicked (Recorder::isPreRollOn (*e));
             break;
@@ -1563,7 +1563,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             add (Cmd::copy); add (Cmd::cut); add (Cmd::paste); add (Cmd::duplicate); add (Cmd::duplicateTimes); add (Cmd::deleteSelection);
             m.addSeparator();
-            add (Cmd::copyPiece); add (Cmd::pastePiece); add (Cmd::duplicatePiece);
+            add (Cmd::copyPiece); add (Cmd::pastePiece); add (Cmd::duplicatePiece); add (Cmd::mountVersions);
             m.addSeparator();
             add (Cmd::spotClip); add (Cmd::clipToCursor); add (Cmd::clipEndToCursor); add (Cmd::clipToStart); add (Cmd::clipToEnd);
             m.addSeparator();

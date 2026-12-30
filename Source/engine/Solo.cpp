@@ -264,8 +264,9 @@ static bool matters (const juce::ValueTree& v)
 
 void Watcher::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& id)
 {
-    if (v.hasType (te::IDs::TRACK) && id == txNoOutput)
-        edit.restartPlayback();         // tambien al deshacer: sus envios se deciden al montar el grafo
+    // Tambien al deshacer: los envios de una «Sin salida» se deciden al montar el grafo, y dependen de si su bus es de solo llave
+    if (v.hasType (te::IDs::TRACK) && (id == txNoOutput || id == txKeyOnly))
+        edit.restartPlayback();
 
     if (v.hasType (te::IDs::TRACK) ? id == txNoOutput || id == txSoloSafe || id == txKeyOnly || id == txReference
                                    : id == te::IDs::sidechainSourceID ? true

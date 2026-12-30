@@ -1,6 +1,7 @@
 #include "Identify.h"
 #include "AafImport.h"
 #include "ClipFormat.h"
+#include "Intake.h"
 #include "Routing.h"
 #include "SessionTimecode.h"
 #include "TrackHelpers.h"
@@ -401,8 +402,9 @@ static juce::Result put (te::Edit& e, Entry& x, const WorkProfile& p)
         if (r.failed()) { if (fresh) e.deleteTrack (target); return r; }
         clip->state.setProperty (Aaf::sortedToId, to, um);
 
-        // Una pista que solo estaba para el, y en silencio: su Mute pasa al clip y se quita la pista vacia de los audios sin usar
-        if (from->isMuted (false) && from->getClips().isEmpty()) e.deleteTrack (from);
+        // Se quita la pista vacia de los audios sin usar (en naranja y en Mute, puesta por Studio para el). Una del usuario, nunca
+        if (from->isMuted (false) && from->getClips().isEmpty() && from->getColour() == Intake::spareColour
+             && TrackHelpers::getInserts (from->pluginList).isEmpty() && Routing::getSends (*from).isEmpty()) e.deleteTrack (from);
     }
 
     // En una pista «Sin salida» no suena: no hace falta callar el clip
@@ -552,7 +554,8 @@ void Listener::run()
             }
 
             const auto &vo = items[i], &dub = items[(size_t) d.partner];
-            const double a = juce::jmax (vo.heard.start, dub.heard.start), z = juce::jmin (vo.heard.end, dub.heard.end);
+            // blendOf mira 30 s: leer mas solo gasta memoria (una hora de entrevista, mas de 1 GB)
+            const double a = juce::jmax (vo.heard.start, dub.heard.start), z = juce::jmin (vo.heard.end, dub.heard.end, a + 30.0);
             const auto r = blendOf (readMono (dub.file, dub.offset + a - dub.heard.start, z - a), readMono (vo.file, vo.offset + a - vo.heard.start, z - a), 16000.0, [this] { return threadShouldExit(); });
 
             if (r.state == Blend::State::yes)

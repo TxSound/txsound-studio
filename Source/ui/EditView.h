@@ -315,6 +315,7 @@ private:
     juce::uint32 gainWheelTime = 0;                     // girar seguido es un solo deshacer
     juce::Array<te::EditItemID> gainWheelClips;
     te::EditItemID copiedPiece;
+    juce::File copiedFrom;                              // la sesion de esa pieza
     te::MarkerClip* pieceAtCursor();
     te::AudioClipBase* clipUnder (juce::Point<int> inLanes) const;
     void putPiece (te::MarkerClip&, double to, const juce::String& undoName);

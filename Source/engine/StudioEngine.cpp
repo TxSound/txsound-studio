@@ -412,8 +412,10 @@ void StudioEngine::attachEdit (std::unique_ptr<te::Edit> newEdit)
                                                    T ("La última vez, Studio se cerró mientras cargaba los plugins de la escucha. Para que puedas trabajar, "
                                                       "esta vez no se han cargado.\n\nVuelve a ponerlos en el mezclador, en la tira Escucha."));
 
-    // La tarjeta, a la frecuencia de la sesion. Las que no la guardan, como este
-    if (const auto f = SessionFormat::of (*edit); SessionFormat::isStored (*edit) && ! SoundCard::useRate (*engine, f.rate))
+    // La tarjeta, a la frecuencia de la sesion. Las que no la guardan, a la que tenia puesta el usuario
+    if (! SessionFormat::isStored (*edit))
+        SoundCard::restoreRate (*engine);
+    else if (const auto f = SessionFormat::of (*edit); ! SoundCard::useRate (*engine, f.rate))
         engine->getUIBehaviour().showWarningAlert (T ("Frecuencia de la sesión"), T ("La sesión va a ") + SessionFormat::rateText (f.rate)
             + T (" y la tarjeta de sonido no se ha podido poner a esa frecuencia. Suena bien, pero se grabará a la que tiene la tarjeta."));
 

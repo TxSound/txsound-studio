@@ -13,7 +13,7 @@ namespace txs::TrackTools
 {
 namespace
 {
-/** Los carriles de automatizacion que se ven de un plugin se van con el. */
+/** Los carriles de automatizacion que se ven de un plugin se van con el, y vuelven al deshacer. */
 void moveLanes (te::AudioTrack& from, te::AudioTrack& to, const juce::String& id)
 {
     auto left = Automation::lanes (from), there = Automation::lanes (to);
@@ -21,9 +21,10 @@ void moveLanes (te::AudioTrack& from, te::AudioTrack& to, const juce::String& id
     for (int i = left.size(); --i >= 0;)
         if (left[i].startsWith (id + ":")) { gone.insert (0, left[i]); left.remove (i); }
     if (gone.isEmpty()) return;
-    Automation::setLanes (from, left);
+    auto* um = &from.edit.getUndoManager();
     there.addArray (gone);
-    Automation::setLanes (to, there);
+    from.state.setProperty ("txAutoLanes", left.joinIntoString ("|"), um);
+    to.state.setProperty ("txAutoLanes", there.joinIntoString ("|"), um);
 }
 } // namespace
 
@@ -70,6 +71,13 @@ Moved moveInsert (te::Plugin& p, te::PluginList& to, int slot, bool isMaster, bo
 
     auto* owner = dynamic_cast<te::AudioTrack*> (placed->getOwnerTrack());
     if (! copy && source != nullptr && owner != nullptr) moveLanes (*source, *owner, placed->itemID.toString());
+
+    if (owner == nullptr && Sidechain::source (*placed) != nullptr)
+    {
+        const auto name = Sidechain::source (*placed)->getName();
+        Sidechain::setSource (*placed, nullptr);
+        return { placed, T ("Se ha quitado la llave «") + name + T ("»: en el master no se puede usar.") };
+    }
 
     if (auto* key = Sidechain::source (*placed); key != nullptr && (key == owner || (owner != nullptr && Sidechain::createsLoop (*placed, *key))))
     {

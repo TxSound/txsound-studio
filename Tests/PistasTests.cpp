@@ -484,6 +484,16 @@ int pruebasPistas (const juce::File& capturas)
                 ver (std::abs (k->getGainDB() - g0 - 0.9f) < 0.01f, "rueda: con Mayus, 0,1", juce::String (k->getGainDB(), 2));
                 um.undo();
                 ver (std::abs (k->getGainDB() - g0) < 0.01f, "rueda: girar seguido es un solo deshacer", juce::String (k->getGainDB(), 2));
+                rueda (px (2.0), fila, 0.25f, juce::ModifierKeys::altModifier);
+                um.beginNewTransaction ("Otra cosa");
+                const auto nombreP1 = ts[0]->getName();
+                ts[0]->setName ("P1 otra");
+                rueda (px (2.0), fila, 0.25f, juce::ModifierKeys::altModifier);
+                um.undo();
+                ver (std::abs (k->getGainDB() - g0 - 0.5f) < 0.01f && ts[0]->getName() == "P1 otra", "rueda: otra cosa entre medias no se junta en el mismo deshacer", juce::String (k->getGainDB(), 2) + " " + ts[0]->getName());
+                um.undo();
+                um.undo();
+                ver (std::abs (k->getGainDB() - g0) < 0.01f && ts[0]->getName() == nombreP1, "rueda: y cada una se deshace por su lado");
                 const auto otro = dynamic_cast<te::AudioClipBase*> (ts[1]->getClips()[0]);
                 const float g1 = otro->getGainDB();
                 studio.getSelectionManager().selectOnly (k);

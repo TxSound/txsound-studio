@@ -22,13 +22,14 @@ juce::String describe (Format);
 juce::String rateText (double rate);
 
 /** El de un archivo. En los comprimidos (MP3, OGG, M4A) los bits son 0: no cuentan. Vacio si no se puede leer. */
-std::optional<Format> of (te::Engine&, const juce::File&);
+std::optional<Format> of (te::Engine&, const juce::File&, double* seconds = nullptr);
 bool matches (Format file, Format session);
 
 /** El que mejor le va a ese material: la frecuencia con mas minutos (los comprimidos solo cuentan si no hay otra cosa) y 24 bits, o
     32 si algo viene en coma flotante. different: los que no van a esa frecuencia. Vacio si no se puede leer ninguno. */
 struct Proposal { Format format; int read = 0, different = 0; };
-std::optional<Proposal> propose (te::Engine&, const juce::Array<juce::File>&);
+/** Abre los archivos: con muchos, fuera del hilo de la interfaz. «stop» lo corta y se queda con lo leido. */
+std::optional<Proposal> propose (te::Engine&, const juce::Array<juce::File>&, const std::function<bool()>& stop = {});
 
 /** Copia del archivo en «folder» con ese formato, igual de larga y al mismo tono. Si ya se hizo antes, la aprovecha. Un
     archivo en coma flotante que pasa de 0 dBFS se queda en coma flotante, para no recortarlo. Cualquier hilo.

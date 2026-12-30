@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 29 dic 2026 · Versión en curso: **0.65.0** (rama `f5-sesion-nueva`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 30 dic 2026 · Versión en curso: **0.65.1** (rama `g1-revision`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -47,6 +47,14 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - Si no viene ningún AAF, los audios se reparten como antes, por su carpeta y su timecode.
   - Probar con zips de trabajo reales: que cada vídeo quede con su AAF y que el resumen cuadre con lo que traía el zip.
 - **Masterizador 1.2.0** (su repositorio, rama `siempre-midiendo`). Encargo del 29/12, bloque 6. Ya medía siempre que pasaba audio, pero al mover un mando pedía «Medir de nuevo»; ahora empieza sola al soltarlo. La automatización no la reinicia. El sonido no cambia.
+- **0.65.1, revisión** (rama `g1-revision`). Encargo del 30/12, mediodía. Sin funciones nuevas: fallos encontrados repasando de la 0.61 a la 0.65. Lista completa en `docs/REVISION-30-DICIEMBRE.md`.
+  - **Sesión dañada que se abría vacía** y al cerrar se guardaba encima: `Autosave::isReadable` mira ahora también que el archivo esté cerrado. Era la causa del fallo suelto de `cambio`.
+  - **Tarjeta:** una sesión sin frecuencia guardada vuelve a la que tenía puesta el usuario (`SoundCard::restoreRate`).
+  - **Quitar plugins o borrar pistas:** antes de abrir el paso de deshacer hay que llamar a `TrackHelpers::keepSettings`; Tracktion suelta el plugin al cabo de un segundo y deshacer lo crea de nuevo desde la sesión.
+  - **Mezcla:** `TrackHelpers::insertSlots` da las cinco ranuras de una pasada. En lo que se repite a menudo, no usar `insertAt` ranura a ranura.
+  - Baterías nuevas: `revision`, `combina` y `grande` (60 pistas y 500 clips, con tiempos y topes).
+  - Manual y ayuda al día hasta la 0.65.1. «Montar las demás versiones» ya está en el menú Edición.
+  - Probar: abrir una sesión a 44,1 y después una antigua, con la tarjeta de verdad; quitar un plugin de otra marca, esperar unos segundos y deshacer.
 - **0.65.0, sesión nueva** (rama `f5-sesion-nueva`). Encargo del 29/12, bloque 5.
   - **Al crear la sesión** se eligen muestreo (44,1 a 96 kHz), bits de grabación (24 o 32 flotante), fps, inicio y ley de panorama. «Según el material…» lee los audios y vídeos y propone muestreo, bits y fps. «Desde carpeta o zip…» lo propone solo con una carpeta; con un zip empieza en 48 kHz.
   - Al abrir una sesión que guarda su muestreo, la **tarjeta se pone a esa frecuencia**; si no puede, lo dice.
@@ -84,7 +92,7 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - **Barra espaciadora en cualquier ventana**, también en las de plugins de otras marcas. No la coge cuando se escribe. Un plugin que dibuja sus propios campos de texto no avisa a Windows de que se está escribiendo: por eso, tras pulsar letras en su ventana, la barra es suya unos segundos (o hasta Intro o Esc). En el navegador de medios, escuchar pasa a Mayús + barra.
   - **Otra frecuencia de muestreo.** Un WAV de 44,1 kHz en una sesión a 48 ya conservaba duración y tono; ahora hay prueba. Al importar algo que no va a la frecuencia o a los bits de la sesión, avisa una vez y ofrece una copia convertida; el original no se toca, y se deshace junto con la importación. En Ajustes > Audio se puede dejar fijo. En vídeo, si los fps no son los de la sesión, una casilla convierte una copia, que dura lo mismo.
   - **Tarjeta que no está.** Si la elegida no se puede abrir, Studio lo dice y ofrece reintentar, elegir otra o seguir sin sonido. No pone otra ni olvida la elegida. Sin elección previa: el ASIO del fabricante, después Windows, y al final los ASIO genéricos y ASIO4ALL.
-  - Baterías: 33 de 35 pasan con ctest; las otras dos, al repetirlas. `plugins` fallaba en ctest porque una ventana de Windows esperaba un clic: arreglado en la 0.62.0. `cambio` falló una vez de seis en «si la otra está dañada»; no se ha encontrado la causa.
+  - Baterías: 33 de 35 pasan con ctest; las otras dos, al repetirlas. `plugins` fallaba en ctest porque una ventana de Windows esperaba un clic: arreglado en la 0.62.0. `cambio` falló una vez de seis en «si la otra está dañada»; la causa se encontró en la 0.65.1: una sesión cortada tras un espacio o un «=» se daba por buena.
   - Probar: apagar la interfaz, abrir Studio, encenderla y pulsar Reintentar. La barra espaciadora con la ventana de varios plugins de otras marcas delante, y escribiendo el nombre de un preset en ellos.
 - **0.60.0, pistas de referencia** (rama `e2-pistas-de-referencia`). Hasta tres, A, B y C. Pista > Nueva pista de referencia, o clic en una letra sin usar del Control Room, y se elige el archivo: entra entero, al principio de la sesión. También vale dar a una pista de audio la salida «Referencia A».
   - **Selector Mezcla / A / B / C** en el Control Room, con un fundido de 30 ms y en el mismo punto de la sesión. Otro clic en la misma letra vuelve a la mezcla. Al abrir una sesión se oye siempre la mezcla.

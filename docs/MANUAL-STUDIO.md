@@ -1,10 +1,10 @@
 # TxSound Studio: manual para alumnos
 
-Versión 0.60.0. Cada capítulo son pasos cortos: hazlos en orden con el programa abierto. Las capturas y los pasos se han comprobado en el programa.
+Versión 0.65.1. Cada capítulo son pasos cortos: hazlos en orden con el programa abierto. Las capturas y los pasos se han comprobado en el programa.
 
 Las teclas son las de fábrica (perfil de Pro Tools). Se cambian en **Archivo > Ajustes > Atajos**. Si no sabes qué es algo, pasa el ratón por encima: la barra de abajo lo explica y dice cómo se llama en Pro Tools y en Nuendo.
 
-1. [Empezar](#1-empezar) · 2. [Grabar](#2-grabar) · 3. [Editar](#3-editar) · 4. [Mezclar](#4-mezclar) · 5. [Vídeo](#5-vídeo) · 6. [AAF](#6-aaf) · 7. [Carpeta o zip](#7-carpeta-o-zip) · 8. [Connect](#8-connect) · 9. [Exportar](#9-exportar) · 10. [Si algo no va](#10-si-algo-no-va)
+1. [Empezar](#1-empezar) · 2. [Grabar](#2-grabar) · 3. [Editar](#3-editar) · 4. [Mezclar](#4-mezclar) · 5. [Vídeo](#5-vídeo) · 6. [AAF](#6-aaf) · 7. [Carpeta o zip](#7-carpeta-o-zip) · 8. [Connect](#8-connect) · 9. [Exportar](#9-exportar) · 10. [Si algo no va](#10-si-algo-no-va) · 11. [Cómo se llama en Pro Tools y Nuendo](#11-cómo-se-llama-en-pro-tools-y-nuendo)
 
 ## 1. Empezar
 
@@ -12,8 +12,13 @@ Las teclas son las de fábrica (perfil de Pro Tools). Se cambian en **Archivo > 
 
 1. Escribe un **nombre** para la sesión.
 2. Elige una **plantilla**. Para un anuncio, «Spot de TV». Debajo dice qué pistas trae y a qué sonoridad exporta.
-3. Elige la **frecuencia** (25 fps en España) y el **TC de inicio**.
-4. Pulsa **Crear sesión**.
+3. Elige los **fps** (25 en España) y el **TC de inicio**.
+4. Mira el **sonido**: 48 kHz y 24 bits valen para casi todo. La **ley de panorama** déjala como está.
+5. Pulsa **Crear sesión**.
+
+**¿No sabes qué poner?** Pulsa **Según el material…** y elige los audios y vídeos, o su carpeta. Studio los lee y propone muestreo, bits y fps. No los importa.
+
+Al abrir una sesión, tu tarjeta se pone a su frecuencia. Una sesión antigua, que no la guarda, usa la que tuvieras puesta.
 
 ![Sesión con la plantilla Spot de TV](manual/02-sesion.png)
 
@@ -21,7 +26,7 @@ Arriba está el transporte. A la izquierda, las pistas. A la derecha, la línea 
 
 La primera vez:
 
-- **Archivo > Ajustes > Audio:** elige tu tarjeta, con ASIO si lo tiene.
+- **Archivo > Ajustes > Audio:** elige tu tarjeta, con ASIO si lo tiene. Si un día está apagada, Studio lo dice: enciéndela y pulsa **Reintentar**.
 - **Archivo > Ajustes > Plugins:** pulsa «Buscar plugins nuevos».
 
 **Guardar:** Ctrl+S. Todo va a la carpeta de la sesión: las grabaciones en `Audio` y lo exportado en `Exportaciones`.
@@ -39,6 +44,13 @@ La primera vez:
 6. Quita la **R** para oír lo grabado.
 
 ![La toma](manual/04-toma.png)
+
+**Pre-roll y post-roll.** Están en la barra de edición, cada uno con su duración.
+
+- **Pre-roll:** oyes un poco antes de empezar a grabar, o antes del tramo elegido. Se graba desde el cursor.
+- **Post-roll:** al acabar el pinchazo o el tramo, sigue sonando un poco y se para solo.
+
+**La barra espaciadora** reproduce y para también con la ventana de un plugin delante. Si estás escribiendo un nombre, escribe un espacio.
 
 **Otras formas de grabar**
 
@@ -65,7 +77,34 @@ Editar un clip **no cambia el archivo**. Ctrl+Z deshace.
 
 Para moverte: **Intro** vuelve al inicio, **Tab** salta al siguiente corte y **Ctrl+Alt+A** enseña toda la sesión.
 
+**Ganancia con la rueda:** pon el ratón sobre el clip y gira la rueda con **Alt**. Cada paso son 0,5 dB; con **Alt + Mayús**, 0,1. Si hay varios clips elegidos, cambian todos.
+
+**Duplicar varias veces:** Ctrl+K. Di cuántas copias y qué separación, en segundos, cuadros o compases.
+
 **Clic derecho en el clip** para más: «Nivelar voz» iguala las palabras, y «De-click» y «De-mouth click» quitan clics. El original se conserva.
+
+### Quitar los silencios
+
+1. Elige el clip y ve a **Edición > Detectar silencio…**
+2. Mueve el **umbral**. Lo sombreado es lo que Studio toma por silencio.
+3. Deja algo de **margen**, para no comerte el principio ni el final de las palabras.
+4. **Separar** corta por ahí. **Borrar silencios** los quita. Lo demás no se mueve.
+
+![Detectar silencio](manual/15-silencio.png)
+
+### Copiar una pieza entera
+
+Una pieza es lo que hay dentro de un **marcador de ciclo**: todas las pistas, con su automatización, sus textos y su vídeo.
+
+1. Pon el cursor dentro de la pieza.
+2. **Duplicar la pieza del cursor más adelante** la copia en el primer sitio libre.
+3. O **Copiar la pieza del cursor**, mueve el cursor y **Pegar la pieza en el cursor**. Si ahí ya hay algo, pregunta antes de quitarlo.
+
+Un solo Ctrl+Z la quita entera. Se pega en la misma sesión de la que sale.
+
+### Si un audio va a otra frecuencia
+
+Suena bien igual, sin tocar nada. Studio te deja elegir: **dejarlo como está** o **convertir una copia**. El original no cambia. Para que no pregunte, está en Ajustes, en «Audio con otro formato».
 
 ## 4. Mezclar
 
@@ -74,11 +113,23 @@ Pulsa **Mezcla**, arriba a la derecha.
 ![Mezcla](manual/06-mezcla.png)
 
 1. Empieza por la voz. Deja su fader cerca de 0 y coloca lo demás alrededor.
-2. **Plugins:** clic en un hueco **A** a **E** y escribe parte del nombre. Studio ya trae Ecualizador, Compresor, Reverb, Delay, Chorus y Phaser.
+2. **Plugins:** clic en un hueco **A** a **E** y escribe parte del nombre. Studio ya trae Ecualizador, Compresor, Reverb, Delay, Chorus y Phaser. Puedes dejar huecos vacíos entre medias. **Arrastra** un plugin para moverlo a otro hueco o a otra pista; con **Alt**, lo copias. Se lleva sus ajustes y su automatización.
 3. **Reverb compartida:** crea una pista FX (**Pista > Nueva pista de efectos**), pon la reverb en ella y mándale señal con un **Envío**.
 4. **Música que baja sola:** en las plantillas Spot de TV, Podcast y Cuña ya está preparado con TxSound Ducker. Tiene que estar instalado.
 5. **Grupos:** en Spot de TV, cada pista va a su «Stem». Mueve el fader del stem para subir o bajar todo ese grupo.
 6. **Mira el nivel** en el Master, en LUFS. El objetivo sale debajo.
+
+### Trabajar con las pistas
+
+Elige varias con Ctrl + clic en el nombre. La que eliges en Edición queda elegida en Mezcla, y al revés.
+
+| Quiero… | Cómo |
+|---|---|
+| Copiar una pista | **Pista > Duplicar las pistas elegidas**. O «sin clips»: solo plugins, envíos y salida |
+| Que no suene, pero guardarla | En su salida, **Sin salida**. No suena ni en solo, no va en la mezcla ni en los stems. Se puede exportar sola |
+| Pasarla a estéreo o a mono | **Pista > Convertir de mono a estéreo, o al revés** |
+| Esconderla | **Pista > Lista de pistas**. **E** la quita de Edición y **M**, de Mezcla. Escondida, sigue sonando |
+| Verlas todas otra vez | **Pista > Mostrar todas las pistas** |
 
 ### Un objetivo para cada pista
 
@@ -149,7 +200,16 @@ Para cuando te llega todo junto: AAF, vídeos y audios.
    - Los AAF van uno detrás de otro, cada uno con un marcador con su nombre.
    - Cada vídeo va con su AAF.
    - Los audios que ningún AAF usa quedan en pistas propias, en **silencio** y en color **naranja**. Escúchalos: a veces son totales doblados.
-4. Lee el **resumen** del final. Dice qué ha entrado, dónde, y qué tienes que comprobar. También queda escrito en la carpeta de la sesión.
+4. **Si trae el guion**, sale una tabla con lo que Studio ha entendido: título, duraciones, versiones y qué es cada línea. Corrígela antes de seguir. Elige una o varias líneas y pulsa **T** (Totales), **L** (Locución) o **N** (no hablado). El próximo guion parecido saldrá mejor.
+
+![La tabla del guion](manual/16-guion.png)
+
+5. **Cada versión tiene su sitio**, con su marcador, aunque esté vacía. Si no hay guion, dilo en **Versiones**, al crear la sesión.
+6. Lee el **resumen** del final. Dice qué ha entrado, dónde, y qué tienes que comprobar. También queda escrito en la carpeta de la sesión.
+
+**Qué es cada audio.** En **Ventana > Qué es cada audio, según el guion**, Studio escucha las voces en tu equipo y las compara con el guion. Hace falta el complemento de transcripción. Lo dudoso sale en naranja: escúchalo. Si cambias el tipo, el clip cambia de pista.
+
+**Montar las demás versiones.** Termina la primera versión de cada duración y elige **Edición > Montar las demás versiones copiando la primera**. Después cambias solo lo distinto. Donde ya hay algo, no toca nada.
 
 ## 8. Connect
 
@@ -200,6 +260,8 @@ Sirve para grabar a una locución que está en otro sitio, con una o dos persona
 
 7. Lee el informe: duración, LUFS y pico real. Pulsa **Mostrar en carpeta** y **escucha el archivo entero** antes de enviarlo.
 
+**La cola.** Guarda varios trabajos y los exporta seguidos. **Quitar lo exportado** deja solo lo pendiente. **Vaciar cola** los quita todos; los archivos ya hechos se quedan.
+
 Studio solo sube o baja el volumen: **no limita**. Si no llega a la sonoridad sin pasar del techo, lo dice. Entonces baja los picos en la mezcla, con un compresor o un limitador.
 
 ## 10. Si algo no va
@@ -208,8 +270,31 @@ Studio solo sube o baja el volumen: **no limita**. Si no llega a la sonoridad si
 |---|---|
 | No se oye nada | La salida en Ajustes > Audio. Si hay una pista en **S**. **Mute** y el nivel de escucha, arriba |
 | No entra el micro | Que la pista tenga entrada y la **R** en rojo |
+| Una pista no suena ni en **S** | Que su salida no sea **Sin salida** |
+| Dice que falta la tarjeta | Enciéndela y pulsa **Reintentar**. O sigue sin sonido: se puede editar igual |
+| Al abrir, la tarjeta cambia de frecuencia | Es lo normal: va a la de la sesión. Si no puede, lo dice |
 | Me oigo con retraso | Baja el búfer a 64 o 128 en Ajustes > Audio. O apaga el altavoz de la pista y escúchate por la tarjeta |
 | Se oyen cortes al mezclar | Sube el búfer a 512 o 1024 |
 | La música no baja con la voz | Que TxSound Ducker esté instalado y puesto en la pista Música, con la «Llave» elegida |
 | Falta audio en un AAF | «Buscar en una carpeta» al importar. Si no aparece, pide que lo exporten con el audio dentro |
 | Se cerró sin guardar | Vuelve a abrir la sesión: ofrece recuperar los cambios. Si no, Archivo > Copias automáticas |
+
+## 11. Cómo se llama en Pro Tools y Nuendo
+
+| En Studio | En Pro Tools | En Nuendo |
+|---|---|---|
+| Muestreo y bits de grabación | Sample Rate / Bit Depth | Configuración del proyecto |
+| Ley de panorama | Pan Depth | Ley de panorama estéreo |
+| Pre-roll y post-roll | Pre-roll / Post-roll (Ctrl+K) | Pre-roll / Post-roll |
+| Audio con otro formato | Importar audio > Convert | Preferencias > Edición > Audio |
+| Ganancia de clip (Alt + rueda) | Clip Gain | Volumen del evento |
+| Detectar silencio | Strip Silence (Ctrl+U) | Detectar silencios |
+| Duplicar varias veces | Repeat (Alt+R) | Repetir |
+| Huecos A a E de plugins | Inserts A a J | Inserciones |
+| Duplicar pista | Duplicate Track | Duplicar pista |
+| Sin salida | Output > No Output | Salida: sin bus |
+| Lista de pistas, E y M | Tracks List | Pestaña Visibilidad |
+| Marcador de ciclo (una pieza) | Selección guardada en un Memory Location | Marcador de ciclo |
+| Copiar una pieza entera | Seleccionar todas las pistas y copiar | Rango en todas las pistas y copiar |
+| Cola de exportación | Bounces guardados | Cola de exportación |
+| Guion, qué es cada audio y montar versiones | No tiene equivalente directo | No tiene equivalente directo |

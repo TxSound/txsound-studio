@@ -42,7 +42,15 @@ juce::Result copyTo (te::Edit& e, double start, double end, double to, const juc
     const te::TimeRange target { te::TimePosition::fromSeconds (to), te::TimePosition::fromSeconds (to + end - start) };
     const bool any = Clipboard::copy (e, clips, Video::clips (e), Clipboard::Span { start, end });
     for (auto* t : te::getAudioTracks (e)) if (Routing::isSourceTrack (*t)) te::deleteRegion (*t, target);
-    for (auto& i : Texts::items (e)) if (i.end() > to + 0.001 && i.start() < to + end - start - 0.001) Texts::remove (e, i);
+    for (auto& i : Texts::items (e))
+    {
+        // El que asoma por un borde es de lo de al lado: se recorta, como los clips
+        const double a = i.start(), z = i.end(), stop = to + end - start;
+        if (z <= to + 0.001 || a >= stop - 0.001) continue;
+        if (a < to - 0.1)        Texts::setRange (e, i, a, to - a);
+        else if (z > stop + 0.1) Texts::setRange (e, i, stop, z - stop);
+        else                     Texts::remove (e, i);
+    }
 
     if (any)
     {
@@ -94,8 +102,15 @@ Mounted mountVersions (te::Edit& e)
         {
             auto& s = slots[i];
             if (isUsed (e, s.start, s.end)) { r.skipped.add (s.name); continue; }
-            if (const auto done = copyTo (e, first.start, first.end, s.start, s.name, false); done.failed()) r.problems.add (s.name + ": " + done.getErrorMessage());
-            else ++r.copied;
+            if (const auto done = copyTo (e, first.start, first.end, s.start, s.name, false); done.failed())
+            {
+                // Pegar deshace el paso entero si falla, tambien las ya copiadas: que no se diga que estan, ni quede una a medias
+                e.getUndoManager().undoCurrentTransactionOnly();
+                r.copied = 0;
+                r.problems.add (s.name + ": " + done.getErrorMessage());
+                return r;
+            }
+            ++r.copied;
         }
     }
     return r;

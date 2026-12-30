@@ -13,6 +13,7 @@ class StartScreen : public juce::Component,
 {
 public:
     explicit StartScreen (AppContext&);
+    ~StartScreen() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -29,6 +30,11 @@ public:
     void filesDropped (const juce::StringArray&, int, int) override;
     juce::TextButton& getFolderButton()                         { return folderButton; }
 
+    /** Lee el material en otro hilo y propone el formato. */
+    void propose (const juce::Array<juce::File>&);
+    bool isProposing() const                                    { return proposing; }
+    StudioEngine::Sound getSound() const;
+
     void chooseTemplate (const juce::String& templateId);       // desde el Asistente guiado
 
 private:
@@ -36,9 +42,9 @@ private:
     void paintListBoxItem (int row, juce::Graphics&, int w, int h, bool selected) override;
     void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
 
-    StudioEngine::Sound getSound() const;
     void readMaterial();                                        // elige archivos o una carpeta y propone el formato
-    void propose (const juce::Array<juce::File>&);
+    struct Material;
+    void showProposal (const Material&);
     void updateTemplateInfo();
     void fillTemplates();
     juce::StringArray templateIds;                              // las propias, despues de las de Studio
@@ -64,6 +70,10 @@ private:
                      openRecentButton { T ("Abrir") };
     juce::ListBox recentList;
     juce::StringArray recent;
+
+    bool proposing = false;
+    std::atomic<bool> stopReading { false };
+    juce::ThreadPool reader { 1 };                              // lo ultimo: se para antes de soltar lo demas
 };
 
 namespace Dialogs

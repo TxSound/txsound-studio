@@ -314,6 +314,15 @@ te::Plugin* insertAt (te::PluginList& list, int slot)
     return nullptr;
 }
 
+std::array<te::Plugin*, maxInserts> insertSlots (te::PluginList& list)
+{
+    std::array<te::Plugin*, maxInserts> r {};
+    const auto inserts = getInserts (list);
+    const auto slots = slotsOf (inserts);
+    for (int i = 0; i < inserts.size(); ++i) if (juce::isPositiveAndBelow (slots[(size_t) i], maxInserts)) r[(size_t) slots[(size_t) i]] = inserts[i];
+    return r;
+}
+
 int freeSlot (te::PluginList& list)
 {
     const auto slots = slotsOf (getInserts (list));
@@ -321,6 +330,23 @@ int freeSlot (te::PluginList& list)
     if (slots.back() + 1 < maxInserts) return slots.back() + 1;
     for (int i = 0; i < maxInserts; ++i) if (std::find (slots.begin(), slots.end(), i) == slots.end()) return i;
     return -1;
+}
+
+void keepSettings (te::Plugin& p)
+{
+    // Lo apunta con un paso de deshacer que no debe quedar: ni suelto, ni al deshacer lo anterior con los ajustes de antes
+    auto& um = p.edit.getUndoManager();
+    um.beginNewTransaction();
+    p.flushPluginStateToValueTree();
+    if (um.getNumActionsInCurrentTransaction() == 0) return;
+    const auto now = p.state.createCopy();
+    um.undoCurrentTransactionOnly();
+    for (int i = 0; i < now.getNumProperties(); ++i) p.state.setProperty (now.getPropertyName (i), now.getProperty (now.getPropertyName (i)), nullptr);
+}
+
+void keepSettings (te::AudioTrack& t)
+{
+    for (auto p : t.pluginList) if (dynamic_cast<te::ExternalPlugin*> (p) != nullptr) keepSettings (*p);
 }
 
 void removeInsert (te::Plugin& p)

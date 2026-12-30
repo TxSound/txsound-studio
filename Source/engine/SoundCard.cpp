@@ -41,7 +41,14 @@ static bool openAsio (juce::AudioDeviceManager& dm, const juce::String& name)
     return dm.setAudioDeviceSetup (setup, false).isEmpty() && dm.getCurrentAudioDevice() != nullptr;
 }
 
-bool useRate (te::Engine& e, double rate)
+static const char *rateBeforeKey = "txCardRateBefore", *rateOursKey = "txCardRateOurs", *rateCardKey = "txCardRateOf";
+
+static void forgetRate (juce::PropertiesFile& f)
+{
+    for (auto* k : { rateBeforeKey, rateOursKey, rateCardKey }) f.removeValue (k);
+}
+
+static bool changeRate (te::Engine& e, double rate)
 {
     auto& dm = e.getDeviceManager().deviceManager;
     auto* d = dm.getCurrentAudioDevice();
@@ -51,13 +58,45 @@ bool useRate (te::Engine& e, double rate)
     for (auto r : d->getAvailableSampleRates()) has = has || std::abs (r - rate) < 1.0;
     if (! has) return false;
 
+    // Una tarjeta que no ha elegido nadie sigue sin elegir: la proxima vez se vuelve a buscar la mejor
+    const bool picked = chosen (e) != nullptr;
     const auto before = dm.getAudioDeviceSetup();
     auto setup = before;
     setup.sampleRate = rate;
-    if (dm.setAudioDeviceSetup (setup, true).isEmpty() && dm.getCurrentAudioDevice() != nullptr
+    if (dm.setAudioDeviceSetup (setup, picked).isEmpty() && dm.getCurrentAudioDevice() != nullptr
          && std::abs (dm.getCurrentAudioDevice()->getCurrentSampleRate() - rate) < 1.0) return true;
-    dm.setAudioDeviceSetup (before, true);
+    dm.setAudioDeviceSetup (before, picked);
     return false;
+}
+
+bool useRate (te::Engine& e, double rate)
+{
+    auto* d = e.getDeviceManager().deviceManager.getCurrentAudioDevice();
+    if (d == nullptr) return true;
+
+    auto& f = e.getPropertyStorage().getPropertiesFile();
+    const double was = d->getCurrentSampleRate();
+    const auto name = d->getName();
+    if (! changeRate (e, rate)) return false;
+    if (std::abs (was - rate) < 1.0) return true;
+
+    // La del usuario: la primera, no la de otra sesion. Si despues la ha cambiado el, manda esa
+    if (f.getValue (rateCardKey) != name || std::abs (f.getDoubleValue (rateOursKey) - was) >= 1.0) f.setValue (rateBeforeKey, was);
+    f.setValue (rateOursKey, rate);
+    f.setValue (rateCardKey, name);
+    return true;
+}
+
+void restoreRate (te::Engine& e)
+{
+    auto* d = e.getDeviceManager().deviceManager.getCurrentAudioDevice();
+    auto& f = e.getPropertyStorage().getPropertiesFile();
+    if (d == nullptr || ! f.containsKey (rateBeforeKey)) return;
+
+    const double before = f.getDoubleValue (rateBeforeKey);
+    const bool ours = f.getValue (rateCardKey) == d->getName() && std::abs (d->getCurrentSampleRate() - f.getDoubleValue (rateOursKey)) < 1.0;
+    forgetRate (f);
+    if (ours) changeRate (e, before);
 }
 
 void recordWith (te::Engine& e, int bits)

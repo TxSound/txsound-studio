@@ -270,6 +270,7 @@ namespace
                 m.addSeparator();
                 m.addItem (T ("Quitar"), [p]
                 {
+                    TrackHelpers::keepSettings (*p);
                     p->edit.getUndoManager().beginNewTransaction (T ("Quitar plugin"));
                     TrackHelpers::removeInsert (*p);
                 });
@@ -622,6 +623,8 @@ void MixerView::showPluginMenu (AppContext& ctx, juce::Component& target, te::Pl
         if (p == nullptr || ctx.edit() != session)
             return;
 
+        if (replace != nullptr) TrackHelpers::keepSettings (*replace);
+
         if (auto ed = ctx.edit())
             ed->getUndoManager().beginNewTransaction (instrTrack != nullptr ? "Elegir instrumento" : "Insertar plugin");
 
@@ -881,6 +884,7 @@ public:
         TrackColours::addToMenu (menu, *track, &name);
         menu.addItem (T ("Quitar todos los plugins"), ! TrackHelpers::getInserts (track->pluginList).isEmpty(), false, [t = track]
         {
+            TrackHelpers::keepSettings (*t);
             t->edit.getUndoManager().beginNewTransaction (T ("Quitar todos los plugins"));
             TrackHelpers::removeInserts ({ t.get() });
         });
@@ -1072,11 +1076,12 @@ private:
             instrumentButton.setColour (juce::TextButton::textColourOffId, instr != nullptr ? txui::text : txui::dim.withAlpha (0.6f));
         }
 
-        const bool full = TrackHelpers::getInserts (track->pluginList).size() >= TrackHelpers::maxInserts;
+        const auto inserts = TrackHelpers::insertSlots (track->pluginList);
+        const bool full = std::find (inserts.begin(), inserts.end(), nullptr) == inserts.end();
 
         for (int i = 0; i < slots.size(); ++i)
         {
-            auto* p = TrackHelpers::insertAt (track->pluginList, i);
+            auto* p = inserts[(size_t) i];
             slots[i]->update (track->pluginList, p);
             slots[i]->setEnabled (p != nullptr || ! full);
         }
@@ -1416,11 +1421,12 @@ private:
         autoMode.update();
         outBox.update();
 
-        const bool full = TrackHelpers::getInserts (e->getMasterPluginList()).size() >= TrackHelpers::maxInserts;
+        const auto inserts = TrackHelpers::insertSlots (e->getMasterPluginList());
+        const bool full = std::find (inserts.begin(), inserts.end(), nullptr) == inserts.end();
 
         for (int i = 0; i < slots.size(); ++i)
         {
-            auto* p = TrackHelpers::insertAt (e->getMasterPluginList(), i);
+            auto* p = inserts[(size_t) i];
             slots[i]->update (e->getMasterPluginList(), p);
             slots[i]->setEnabled (p != nullptr || ! full);
         }
@@ -1595,11 +1601,12 @@ private:
             fader.setValue (Monitor::get().levelDb, juce::dontSendNotification);
 
         dbLabel.setText (fader.getTextFromValue (fader.getValue()) + " dB", juce::dontSendNotification);
-        const bool full = TrackHelpers::getInserts (m->getPlugins()).size() >= TrackHelpers::maxInserts;
+        const auto inserts = TrackHelpers::insertSlots (m->getPlugins());
+        const bool full = std::find (inserts.begin(), inserts.end(), nullptr) == inserts.end();
 
         for (int i = 0; i < slots.size(); ++i)
         {
-            auto* p = TrackHelpers::insertAt (m->getPlugins(), i);
+            auto* p = inserts[(size_t) i];
             slots[i]->update (m->getPlugins(), p);
             slots[i]->setEnabled (p != nullptr || ! full);
         }

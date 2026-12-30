@@ -74,8 +74,14 @@ namespace txs::TrackHelpers
         sesion antigua, que no la llevan, ocupan las primeras. */
     int slotOf (te::Plugin&);                                   // -1 si no es un insert
     te::Plugin* insertAt (te::PluginList&, int slot);           // nullptr: vacia
+    std::array<te::Plugin*, maxInserts> insertSlots (te::PluginList&);     // todas de una pasada: para lo que se mira a menudo
     int freeSlot (te::PluginList&);                             // detras del ultimo; si no cabe, el primer hueco; -1: llena
     void removeInsert (te::Plugin&);                            // los demas se quedan en su ranura
+
+    /** Antes de abrir el paso de deshacer que lo quita: apunta sus ajustes en la sesion. Tracktion suelta un plugin quitado al cabo de
+        un segundo, y deshacer lo volveria a crear como estaba la ultima vez que se guardo. */
+    void keepSettings (te::Plugin&);
+    void keepSettings (te::AudioTrack&);                        // los de toda la pista, antes de borrarla
 
     /** La primera entrada de ese formato que no usa otra pista (nullptr si no hay). */
     te::WaveInputDevice* freeInput (te::AudioTrack&, bool stereo);

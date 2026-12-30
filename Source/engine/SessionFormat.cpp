@@ -47,18 +47,20 @@ juce::String describe (Format f)
     return rateText (f.rate) + (f.bits <= 0 ? juce::String() : ", " + juce::String (f.bits) + (f.bits == 32 ? " bits flotante" : " bits"));
 }
 
-std::optional<Format> of (te::Engine& e, const juce::File& file)
+std::optional<Format> of (te::Engine& e, const juce::File& file, double* seconds)
 {
     const std::unique_ptr<juce::AudioFormatReader> r (file.existsAsFile() ? te::AudioFileUtils::createReaderFor (e, file) : nullptr);
 
     if (r == nullptr || r->sampleRate <= 0.0)
         return {};
 
+    if (seconds != nullptr) *seconds = (double) r->lengthInSamples / r->sampleRate;
+
     const bool plain = file.hasFileExtension ("wav;bwf;w64;rf64;aif;aiff;flac");
     return Format { r->sampleRate, ! plain ? 0 : r->usesFloatingPointData ? 32 : (int) r->bitsPerSample };
 }
 
-std::optional<Proposal> propose (te::Engine& e, const juce::Array<juce::File>& files)
+std::optional<Proposal> propose (te::Engine& e, const juce::Array<juce::File>& files, const std::function<bool()>& stop)
 {
     std::map<int, double> plain, packed;            // segundos de cada frecuencia
     std::map<int, int> count;
@@ -67,11 +69,12 @@ std::optional<Proposal> propose (te::Engine& e, const juce::Array<juce::File>& f
 
     for (auto& file : files)
     {
-        const auto f = of (e, file);
+        if (stop && stop()) break;              // con lo leido hasta ahora
+        double seconds = 0.0;
+        const auto f = of (e, file, &seconds);
         if (! f) continue;
-        const std::unique_ptr<juce::AudioFormatReader> r (te::AudioFileUtils::createReaderFor (e, file));
         const int rate = juce::roundToInt (f->rate);
-        (f->bits > 0 ? plain : packed)[rate] += r != nullptr ? (double) r->lengthInSamples / f->rate : 0.0;
+        (f->bits > 0 ? plain : packed)[rate] += seconds;
         ++count[rate];
         ++p.read;
         floating = floating || f->bits == 32;

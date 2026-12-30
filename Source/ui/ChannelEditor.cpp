@@ -271,6 +271,7 @@ void ChannelEditor::insertMenu (te::Plugin& pl)
     m.addSeparator();
     m.addItem (T ("Quitar"), [p]
     {
+        TrackHelpers::keepSettings (*p);
         p->edit.getUndoManager().beginNewTransaction (T ("Quitar plugin"));
         TrackHelpers::removeInsert (*p);
     });

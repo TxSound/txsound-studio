@@ -234,7 +234,7 @@ private:
             if (! s.taken) empty.add (juce::String (s.seconds) + "\" V" + juce::String (s.version));
         }
         if (! empty.isEmpty())
-            review.add (T ("Sitio reservado, aún vacío, para ") + empty.joinIntoString (", ") + T (". Si salen de la primera: Editar > Montar las demás versiones copiando la primera."));
+            review.add (T ("Sitio reservado, aún vacío, para ") + empty.joinIntoString (", ") + T (". Si salen de la primera: Edición > Montar las demás versiones copiando la primera."));
     }
 
     te::Edit* edit() const      { return ctx.studio.getSessionFile() == session ? ctx.edit() : nullptr; }
@@ -709,7 +709,9 @@ IntakePanel::IntakePanel (AppContext& c, const Intake::Contents& x) : ctx (c), c
     {
         juce::Array<juce::File> files;
         for (auto& a : contents.audios) if (files.size() < 200) files.add (contents.source.getChildFile (a));
-        if (const auto p = SessionFormat::propose (ctx.studio.getEngine(), files))
+        // Un disco de red lento no deja la ventana congelada: medio segundo da para saberlo
+        const auto until = juce::Time::getMillisecondCounter() + 500;
+        if (const auto p = SessionFormat::propose (ctx.studio.getEngine(), files, [until] { return juce::Time::getMillisecondCounter() > until; }))
         {
             if (const int r = juce::roundToInt (p->format.rate); rate.indexOfItemId (r) >= 0) rate.setSelectedId (r, juce::dontSendNotification);
             bits = p->format.bits;

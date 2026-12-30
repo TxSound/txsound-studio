@@ -3131,7 +3131,7 @@ void EditView::wheelGain (te::AudioClipBase& clip, float delta, bool fine)
     juce::Array<te::EditItemID> ids;
     for (auto* c : clips) ids.add (c->itemID);
     const auto now = juce::Time::getMillisecondCounter();
-    if (now - gainWheelTime > 1000 || ids != gainWheelClips) clip.edit.getUndoManager().beginNewTransaction (T ("Ganancia de clip"));
+    if (now - gainWheelTime > 1000 || ids != gainWheelClips || clip.edit.getUndoManager().getCurrentTransactionName() != T ("Ganancia de clip")) clip.edit.getUndoManager().beginNewTransaction (T ("Ganancia de clip"));
     gainWheelTime = now;
     gainWheelClips = ids;
 
@@ -3198,6 +3198,7 @@ void EditView::copyPiece (te::MarkerClip* m)
     if (m == nullptr) m = pieceAtCursor();
     if (m == nullptr) return;
     copiedPiece = m->itemID;
+    copiedFrom = ctx.studio.getSessionFile();
     showNotice (T ("Pieza copiada: ") + m->getName() + T (". Pon el cursor donde la quieras y elige «Pegar la pieza en el cursor»"));
 }
 
@@ -3206,7 +3207,8 @@ void EditView::pastePiece()
     auto* e = ctx.edit();
     if (e == nullptr) return;
     te::MarkerClip* m = nullptr;
-    for (auto* x : Markers::getAll (*e)) if (x->itemID == copiedPiece) m = x;
+    if (copiedFrom == ctx.studio.getSessionFile())         // el mismo numero, en otra sesion, es otra pieza
+        for (auto* x : Markers::getAll (*e)) if (x->itemID == copiedPiece) m = x;
     if (m == nullptr) return showNotice (T ("No hay ninguna pieza copiada"));
 
     const double to = Grid::snap (*e, e->getTransport().getPosition().inSeconds());
@@ -3854,6 +3856,7 @@ void EditView::removePlugins()
     if (ctx.edit() == nullptr || set.isEmpty())
         return;
 
+    for (auto* t : set) TrackHelpers::keepSettings (*t);
     ctx.edit()->getUndoManager().beginNewTransaction (T ("Quitar todos los plugins"));
     const int n = TrackHelpers::removeInserts (set);
     showNotice (n == 0 ? T ("No hay plugins en los inserts") : n == 1 ? T ("Quitado 1 plugin. Deshacer lo devuelve")
@@ -3933,6 +3936,7 @@ void EditView::removeTracks (const juce::Array<te::AudioTrack::Ptr>& all)
     if (e == nullptr)
         return;
 
+    for (auto& t : all) TrackHelpers::keepSettings (*t);        // para que deshacer devuelva los plugins como estan
     e->getUndoManager().beginNewTransaction (all.size() > 1 ? "Eliminar pistas" : "Eliminar pista");
     ctx.selection().deselectAll();
 
@@ -5038,7 +5042,7 @@ void EditView::showMarkerMenu (te::MarkerClip& mk)
         menu.addSeparator();
         menu.addItem (T ("Copiar la pieza completa"), [this, m = P (&mk)] { copyPiece (m.get()); });
         menu.addItem (T ("Duplicar la pieza más adelante"), [this, m = P (&mk)] { duplicatePiece (m.get()); });
-        menu.addItem (T ("Pegar la pieza en el cursor"), copiedPiece.isValid(), false, [this] { pastePiece(); });
+        menu.addItem (T ("Pegar la pieza en el cursor"), copiedPiece.isValid() && copiedFrom == ctx.studio.getSessionFile(), false, [this] { pastePiece(); });
     }
 
     menu.addSeparator();

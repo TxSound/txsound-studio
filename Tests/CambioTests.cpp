@@ -121,6 +121,19 @@ int pruebasCambio()
             const auto rota = dir.getChildFile ("rota.txstudio");
             rota.replaceWithText (uno.loadFileAsString().substring (0, 300));
             ver (studio.openSession (uno).wasOk() && studio.openSession (rota).failed() && studio.getSessionFile() == uno, "cambio: si la otra esta danada, la abierta no se cierra");
+
+            // Cortada por cualquier sitio. Con un solo corte la prueba dependia de lo que cayera justo ahi, distinto en cada sesion:
+            // tras un espacio o un «=», JUCE la daba por buena y se abria vacia (fallo una vez el 29 de diciembre)
+            const auto entera = uno.loadFileAsString().trimEnd();
+            const auto corte = rota.getSiblingFile ("corte.txstudio");
+            juce::StringArray buenas;
+            for (int n = 0; n < entera.length(); n += n < 2500 ? 1 : 37)
+            {
+                corte.replaceWithText (entera.substring (0, n), false, false, nullptr);
+                if (Autosave::isReadable (corte)) buenas.add (juce::String (n));
+            }
+            corte.replaceWithText (entera);
+            ver (buenas.isEmpty() && Autosave::isReadable (corte), "cambio: cortada por cualquier sitio, se nota", juce::String (buenas.size()) + " cortes dados por buenos: " + buenas.joinIntoString (" ").substring (0, 200));
         }
 
         studio.closeSession();

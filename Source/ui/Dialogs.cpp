@@ -214,26 +214,72 @@ void StartScreen::readMaterial()
                                   [this] (const juce::FileChooser& fc) { if (! fc.getResults().isEmpty()) propose (fc.getResults()); });
 }
 
+struct StartScreen::Material
+{
+    std::optional<SessionFormat::Proposal> audio;
+    const tc::Rate* fps = nullptr;              // solo si todos los videos van igual
+    bool mixed = false;
+};
+
+StartScreen::~StartScreen()
+{
+    stopReading = true;
+    reader.removeAllJobs (true, 20000);
+}
+
 void StartScreen::propose (const juce::Array<juce::File>& chosen)
 {
-    constexpr int most = 300;           // de sobra para saberlo, sin hacer esperar
+    // Una carpeta grande o en red tarda: se lee en otro hilo y la ventana sigue viva
+    if (proposing) return;
+    proposing = true;
+    materialButton.setEnabled (false);
+    materialButton.setButtonText (T ("Leyendo…"));
+
     auto& e = ctx.studio.getEngine();
-    const auto known = e.getAudioFileFormatManager().readFormatManager.getWildcardForAllFormats();
-    juce::Array<juce::File> audio, video;
-    auto take = [&] (const juce::File& f)
+    const auto known = e.getAudioFileFormatManager().readFormatManager.getWildcardForAllFormats().removeCharacters ("*");
+    reader.addJob ([this, &e, chosen, known, safe = juce::Component::SafePointer<StartScreen> (this)]
     {
-        if (VideoFile::isVideo (f)) { if (video.size() < 20) video.add (f); }
-        else if (audio.size() < most && f.hasFileExtension (known.removeCharacters ("*"))) audio.add (f);
-    };
-    juce::MouseCursor::showWaitCursor();
-    for (auto& f : chosen)
-    {
-        if (! f.isDirectory()) { take (f); continue; }
-        for (auto& x : juce::RangedDirectoryIterator (f, true)) { take (x.getFile()); if (audio.size() >= most) break; }
-    }
+        constexpr int most = 300, mostSeen = 20000;         // de sobra para saberlo
+        int seen = 0;
+        juce::Array<juce::File> audio, video;
+        auto take = [&] (const juce::File& f)
+        {
+            if (VideoFile::isVideo (f)) { if (video.size() < 20) video.add (f); }
+            else if (audio.size() < most && f.hasFileExtension (known)) audio.add (f);
+        };
+        for (auto& f : chosen)
+        {
+            if (! f.isDirectory()) { take (f); continue; }
+            for (auto& x : juce::RangedDirectoryIterator (f, true)) { take (x.getFile()); if (audio.size() >= most || ++seen >= mostSeen || stopReading) break; }
+        }
+
+        Material m;
+        m.audio = SessionFormat::propose (e, audio, [this] { return stopReading.load(); });
+        for (auto& f : video)
+        {
+            if (stopReading) return;
+            juce::String error;
+            const auto s = VideoFile::open (f, error, 64, 64);
+            if (s == nullptr) continue;
+            const tc::Rate* r = nullptr;
+            for (auto& x : tc::rates()) if (r == nullptr && ! x.drop && x.num * s->info().fpsDen == s->info().fpsNum * x.den) r = &x;
+            if (s->info().startTc.containsChar (';')) for (auto& x : tc::rates()) if (r != nullptr && x.drop && x.num == r->num && x.den == r->den) { r = &x; break; }
+            m.mixed = m.mixed || (r != nullptr && m.fps != nullptr && r != m.fps);
+            if (r != nullptr) m.fps = r;
+        }
+        if (stopReading) return;
+        juce::MessageManager::callAsync ([safe, m] { if (safe != nullptr) safe->showProposal (m); });
+    });
+}
+
+void StartScreen::showProposal (const Material& m)
+{
+    proposing = false;
+    materialButton.setEnabled (true);
+    materialButton.setButtonText (T ("Según el material…"));
 
     juce::StringArray say;
-    if (const auto p = SessionFormat::propose (e, audio))
+    if (const auto& p = m.audio)
     {
         const int rate = juce::roundToInt (p->format.rate);
         if (soundRate.indexOfItemId (rate) >= 0) soundRate.setSelectedId (rate, juce::dontSendNotification);
@@ -241,27 +287,12 @@ void StartScreen::propose (const juce::Array<juce::File>& chosen)
         say.add (T ("Audio: ") + SessionFormat::describe (p->format) + (p->different > 0 ? T (". Van a otra frecuencia ") + juce::String (p->different) + T (" de ") + juce::String (p->read) : juce::String()) + ".");
     }
 
-    // Los fps, solo si todos los videos van igual
-    const tc::Rate* fps = nullptr;
-    bool mixed = false;
-    for (auto& f : video)
-    {
-        juce::String error;
-        const auto s = VideoFile::open (f, error, 64, 64);
-        if (s == nullptr) continue;
-        const tc::Rate* r = nullptr;
-        for (auto& x : tc::rates()) if (r == nullptr && ! x.drop && x.num * s->info().fpsDen == s->info().fpsNum * x.den) r = &x;
-        if (s->info().startTc.containsChar (';')) for (auto& x : tc::rates()) if (r != nullptr && x.drop && x.num == r->num && x.den == r->den) { r = &x; break; }
-        mixed = mixed || (r != nullptr && fps != nullptr && r != fps);
-        if (r != nullptr) fps = r;
-    }
-    if (mixed) say.add (T ("Vídeo: hay varios fps; elígelos tú."));
-    else if (fps != nullptr)
+    if (m.mixed) say.add (T ("Vídeo: hay varios fps; elígelos tú."));
+    else if (auto* fps = m.fps)
     {
         rateBox.setSelectedId ((int) (fps - tc::rates().data()) + 1, juce::dontSendNotification);
         say.add (T ("Vídeo: ") + T (fps->name) + ".");
     }
-    juce::MouseCursor::hideWaitCursor();
     updateTemplateInfo();
     templateInfo.setText ((say.isEmpty() ? T ("Ahí no hay audio ni vídeo que se pueda leer.") : T ("Propuesto según el material. ") + say.joinIntoString (" ")) + "\n\n" + templateInfo.getText(), juce::dontSendNotification);
 }

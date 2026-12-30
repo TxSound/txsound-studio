@@ -156,7 +156,11 @@ std::vector<Autosave::Copy> Autosave::copies (const juce::File& session)
 
 bool Autosave::isReadable (const juce::File& f)
 {
-    return f.existsAsFile() && juce::XmlDocument (f).getDocumentElementIfTagMatches (te::IDs::EDIT.toString()) != nullptr;
+    // Cortado dentro de la primera etiqueta, tras un espacio o un «=», JUCE no da error: hay que ver tambien que este cerrado
+    const auto text = f.existsAsFile() ? f.loadFileAsString().trimEnd() : juce::String();
+    if (! text.endsWith ("</" + te::IDs::EDIT.toString() + ">") && ! text.endsWith ("/>")) return false;
+
+    return juce::XmlDocument (text).getDocumentElementIfTagMatches (te::IDs::EDIT.toString()) != nullptr;
 }
 
 std::optional<Autosave::Copy> Autosave::pending (const juce::File& session)
