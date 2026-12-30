@@ -58,6 +58,11 @@ bool learn (std::vector<Format>&, const Plan& asRead, const Plan& corrected);
 //==============================================================================
 Plan read (const std::vector<ScriptText::Cell>&, const std::vector<Format>& = {});
 
+/** Varios documentos de un mismo trabajo (uno por duracion o por version, o el mismo en dos formatos) en un solo plan. */
+struct Source { juce::String name; Plan plan; };
+struct Joined { Plan plan; juce::StringArray used, repeated, others; };      // others: no parecen un guion
+Joined join (std::vector<Source>);
+
 /** Vuelve a mirar si las versiones cuadran entre duraciones. */
 void check (Plan&);
 

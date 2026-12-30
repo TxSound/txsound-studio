@@ -117,6 +117,9 @@ std::unique_ptr<Result> sort (te::Edit& e, const Aaf::Document& d, const Aaf::Pr
             Aaf::addTrackLevel (x.clip, *lane.track);
             x.clip.pan = x.clip.centred ? 0.0f : lane.track->pan;
             x.clip.sortedAs = x.clip.name;
+            const int source = x.clip.audio.empty() ? -1 : x.clip.audio[0].source;
+            x.clip.sortedFrom = d.name.replaceCharacter ('\t', ' ') + "\t" + juce::String (lane.track->number) + "\t" + lane.track->name.replaceCharacter ('\t', ' ')
+                                 + "\t" + (juce::isPositiveAndBelow (source, (int) d.sources.size()) ? d.sources[(size_t) source].name.replaceCharacter ('\t', ' ') : juce::String());
             pieces.push_back (std::move (x));
         }
 
@@ -162,12 +165,12 @@ std::unique_ptr<Result> sort (te::Edit& e, const Aaf::Document& d, const Aaf::Pr
         {
             auto fits = [x] (const Layer& l)
             {
-                // Se pueden pisar solo lo que dura un fundido cruzado que ya venia en el AAF
+                // Se pueden pisar solo lo que dura un fundido cruzado que ya venia en el AAF, tambien si venia contrapeado en dos pistas (0.69)
                 for (auto* y : l.pieces)
                 {
                     const double over = y->clip.start + y->clip.length - x->clip.start;
                     if (over <= tiny) continue;
-                    if (y != l.pieces.back() || y->from != x->from || over > juce::jmax (x->clip.fadeIn, y->clip.fadeOut) + tiny || over > x->clip.length) return false;
+                    if (y != l.pieces.back() || over > juce::jmax (x->clip.fadeIn, y->clip.fadeOut) + tiny || over > x->clip.length) return false;
                 }
                 return true;
             };

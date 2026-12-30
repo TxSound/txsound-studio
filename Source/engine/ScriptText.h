@@ -5,7 +5,7 @@
 #include <vector>
 
 /**
-    El guion (0.55): saca el texto de un PDF, un Word (.docx) o un archivo de texto, y lo empareja con lo que se ha transcrito.
+    El guion (0.55): saca el texto de un PDF, un Word (.docx), un LibreOffice (.odt), un RTF o un archivo de texto, y lo empareja con lo que se ha transcrito.
     Sin librerias de fuera. Un PDF escaneado no lleva texto: se dice, y se puede pegar a mano.
 */
 namespace txs::ScriptText
@@ -25,7 +25,7 @@ juce::Result readCells (const juce::File&, std::vector<Cell>&);
 juce::Result readPdfCells (const void* data, size_t size, std::vector<Cell>&);
 std::vector<Cell> cellsOf (const juce::StringArray& lines);     // de texto: con tabuladores o barras, columnas
 
-inline const char* const wildcard = "*.pdf;*.docx;*.txt";
+inline const char* const wildcard = "*.pdf;*.docx;*.odt;*.rtf;*.txt";
 
 struct Word { juce::String text; double start = 0.0, end = 0.0; };
 struct Phrase { juce::String text; double start = 0.0, end = 0.0; bool fromScript = false; };

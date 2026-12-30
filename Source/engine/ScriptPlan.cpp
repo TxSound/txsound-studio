@@ -617,6 +617,98 @@ Plan read (const std::vector<ScriptText::Cell>& cells, const std::vector<Format>
     return p;
 }
 
+
+//==============================================================================
+Joined join (std::vector<Source> all)
+{
+    Joined r;
+    static const std::vector<int> usual { 5, 6, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45, 50, 60, 75, 90, 120, 180 };
+
+    // Lo que dice el nombre del archivo: «guion_30s_V2.odt»
+    for (auto& s : all)
+    {
+        const auto name = s.name.replaceCharacter ('\\', '/').fromLastOccurrenceOf ("/", false, false).upToLastOccurrenceOf (".", false, false).replaceCharacters ("_-.", "   ");
+        auto d = durationsIn (name);
+        if (d.empty())
+            for (auto& t : tokens (flat (name)))
+                if (isDigit (t.word[0]) && t.word.length() <= 3 && t.word.getIntValue() >= 10 && std::find (usual.begin(), usual.end(), t.word.getIntValue()) != usual.end()) d.push_back (t.word.getIntValue());
+
+        auto& p = s.plan;
+        if (p.durations.empty() && d.size() == 1)
+        {
+            p.durations = d;
+            p.warnings.removeString (T ("No se ha encontrado ninguna duración."));
+        }
+        if (all.size() > 1 && p.durations.size() == 1) for (auto& l : p.lines) if (l.seconds == 0) l.seconds = p.durations[0];
+        if (const int v = versionIn (name); v > 0 && all.size() > 1 && p.versions == 1) for (auto& l : p.lines) l.version = v;
+    }
+
+    auto scriptLike = [] (const Source& s)
+    {
+        const auto n = simple (s.name.fromLastOccurrenceOf ("/", false, false));
+        int sure = 0;
+        for (auto& l : s.plan.lines) sure += l.sure && l.use != Use::silent ? 1 : 0;
+        const bool named = n.contains ("guion") || n.contains ("script") || n.contains ("texto") || n.contains ("cuna");
+        return (named ? 1000 : 0) + sure * 10 + (s.plan.durations.empty() ? 0 : 20) + s.plan.spokenText().size();
+    };
+    std::stable_sort (all.begin(), all.end(), [&] (auto& a, auto& b) { return scriptLike (a) > scriptLike (b); });
+
+    std::set<juce::String> said;                    // duracion, version y texto
+    std::set<std::pair<int, int>> pieces;
+    std::map<int, int> last;                        // duracion -> la version mas alta
+
+    for (auto& s : all)
+    {
+        auto& p = s.plan;
+        bool sure = false;
+        std::set<std::pair<int, int>> own;
+        for (auto& l : p.lines) if (l.use != Use::silent) { sure = sure || l.sure; own.insert ({ l.seconds, l.version }); }
+        if (p.spokenText().isEmpty()) { r.others.add (s.name); continue; }
+
+        if (r.used.isEmpty())
+        {
+            r.plan = p;
+            r.used.add (s.name);
+        }
+        else
+        {
+            if (! sure && p.durations.empty()) { r.others.add (s.name); continue; }      // un correo o unas notas
+
+            int same = 0, all2 = 0;
+            for (auto& l : p.lines) if (l.use != Use::silent) { ++all2; same += said.count (simple (l.text)) > 0 ? 1 : 0; }
+            const bool newPiece = std::any_of (own.begin(), own.end(), [&] (auto& x) { return pieces.count (x) == 0 && ! (x.second == 0 && pieces.count ({ x.first, 1 }) > 0); });
+            if (same * 10 >= all2 * 8 && ! newPiece) { r.repeated.add (s.name); continue; }
+
+            // Otra version sin numerar de una duracion que ya estaba
+            if (! newPiece && own.size() == 1)
+            {
+                const int d = own.begin()->first, v = juce::jmax (1, last[d]) + 1;
+                if (last[d] == 0) for (auto& l : r.plan.lines) if (l.seconds == d && l.version == 0) l.version = 1;
+                for (auto& l : p.lines) l.version = v;
+            }
+
+            for (int d : p.durations) if (std::find (r.plan.durations.begin(), r.plan.durations.end(), d) == r.plan.durations.end()) r.plan.durations.push_back (d);
+            r.plan.versions = juce::jmax (r.plan.versions, p.versions);
+            r.plan.lines.insert (r.plan.lines.end(), p.lines.begin(), p.lines.end());
+            for (auto& w : p.warnings) r.plan.warnings.addIfNotAlreadyThere (s.name + ": " + w);
+            r.used.add (s.name);
+        }
+
+        pieces.clear();
+        for (auto& l : r.plan.lines)
+        {
+            if (l.use == Use::silent) continue;
+            said.insert (simple (l.text));
+            pieces.insert ({ l.seconds, l.version });
+            last[l.seconds] = juce::jmax (last[l.seconds], l.version);
+        }
+        for (auto& [d, v] : last) r.plan.versions = juce::jlimit (1, 12, juce::jmax (r.plan.versions, v));
+    }
+
+    std::sort (r.plan.durations.rbegin(), r.plan.durations.rend());
+    if (r.used.size() > 1) check (r.plan);
+    return r;
+}
 //==============================================================================
 static const char* idOf (Use u)     { return u == Use::totales ? "totales" : u == Use::narration ? "locucion" : "no"; }
 

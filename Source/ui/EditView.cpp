@@ -1,3 +1,4 @@
+#include "engine/Listen.h"
 #include "engine/Reference.h"
 #include "EditView.h"
 #include "TrackActions.h"
@@ -448,6 +449,8 @@ public:
             format.setText (T ("LLAVE · NO SUENA"), juce::dontSendNotification);
         else if (Routing::isNoOutput (t))
             format.setText (T ("SIN SALIDA · NO SUENA"), juce::dontSendNotification);
+        else if (Listen::is (t))
+            format.setText (T ("SOLO ESCUCHA") + (Listen::isSharedByConnect (t) ? T (" · Y CONNECT") : juce::String()), juce::dontSendNotification);
         else if (Reference::is (t))
             format.setText (T ("REFERENCIA ") + Reference::letter (Reference::slotOf (t)) + T (" · SOLO ESCUCHA"), juce::dontSendNotification);
         else switch (Routing::kind (t))
@@ -3089,7 +3092,7 @@ void EditView::rebuildIfNeeded()
         newTracks = Folders::visibleTracks (*e);
 
         for (auto t : newTracks)
-            sig << t->itemID.toString() << (Folders::isFolder (*t) ? (Folders::isCollapsed (*t) ? "+" : "-") : "") << Folders::depth (*t) << (Reference::is (*t) ? "r" : "")
+            sig << t->itemID.toString() << (Folders::isFolder (*t) ? (Folders::isCollapsed (*t) ? "+" : "-") : "") << Folders::depth (*t) << (Reference::is (*t) ? "r" : Listen::is (*t) ? (Listen::isSharedByConnect (*t) ? "E" : "e") : "")
                 << (Routing::isNoOutput (*t) ? "x" : Routing::isKeyOnly (*t) ? "k" : "") << (TrackHelpers::isStereo (*t) ? "2" : "1") << Automation::lanes (*t).joinIntoString ("|") << ";";
     }
 

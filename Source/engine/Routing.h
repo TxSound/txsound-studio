@@ -41,7 +41,7 @@ te::AudioTrack* addKeyBus (te::Edit&, const juce::String& name = {});
 /** FX o grupo con la salida en "solo llave". */
 bool isKeyOnly (const te::AudioTrack&);
 
-/** Pista de audio o instrumento «Sin salida» (0.63): no suena en ningun sitio, ni en solo, ni por sus envios (salvo a un bus de solo llave).
+/** Pista, grupo o FX «Sin salida» (0.63; grupos y FX, 0.69): no suena en ningun sitio, ni en solo, ni por sus envios (salvo a un bus de solo llave).
     Se sigue procesando: se puede exportar sola y puede hacer de llave. */
 bool isNoOutput (const te::AudioTrack&);
 
@@ -88,7 +88,7 @@ te::AudioTrack* sendDestination (te::AuxSendPlugin&);
 
 struct Output
 {
-    enum class Type { master, group, device, keyOnly, reference, none };     // keyOnly: no suena, solo hace de llave (FX y grupos)
+    enum class Type { master, group, device, keyOnly, reference, none, listen };     // keyOnly: no suena, solo hace de llave (FX y grupos). listen: «Solo escucha» (Listen.h)
     Type type = Type::master;
     juce::String id;        // grupo: itemID; salida: ID del dispositivo
     juce::String label;

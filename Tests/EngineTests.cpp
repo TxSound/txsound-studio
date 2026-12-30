@@ -675,6 +675,8 @@ int pruebasSincronizar (const juce::String&);                                 //
 int pruebasRanuras();                                     // RanurasTests.cpp (0.63)
 int pruebasGuion();                                       // GuionTests.cpp (0.62)
 
+int pruebasTrabajos (const juce::File& voces, const juce::File& salida, int primero, int cuantos);     // TrabajosTests.cpp
+
 int main (int argc, char** argv)
 {
     txs::QuietErrors::apply (true);          // ninguna prueba se queda esperando un clic
@@ -697,6 +699,9 @@ int main (int argc, char** argv)
 
     if (que == "oir" && argc > 2)
         return oirCarpeta (juce::File (juce::String::fromUTF8 (argv[2])));
+
+    if (que == "trabajos" && argc > 3)
+        return pruebasTrabajos (juce::File (juce::String::fromUTF8 (argv[2])), juce::File (juce::String::fromUTF8 (argv[3])), argc > 5 ? juce::String (argv[5]).getIntValue() : 0, argc > 4 ? juce::String (argv[4]).getIntValue() : 36);
 
     const Vigilante vigilante (que.isEmpty() ? 1800 : 300);
 

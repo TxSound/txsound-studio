@@ -1,4 +1,5 @@
 #include "Folders.h"
+#include "Listen.h"
 
 namespace txs::Folders
 {
@@ -227,7 +228,8 @@ bool move (te::AudioTrack& t, te::AudioTrack* after, te::AudioTrack* newParent)
     {
         if (newParent != nullptr)
         {
-            if (! Routing::setOutput (t, { Routing::Output::Type::group, newParent->itemID.toString(), {} }))
+            // Una «Solo escucha» o «Sin salida» sigue siendolo: por estar en una carpeta no puede empezar a sonar en el master
+            if (! Listen::is (t) && ! Routing::isNoOutput (t) && ! Routing::setOutput (t, { Routing::Output::Type::group, newParent->itemID.toString(), {} }))
                 return false;
 
             t.state.setProperty (txParent, newParent->itemID, um (t));

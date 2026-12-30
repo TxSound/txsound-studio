@@ -82,6 +82,7 @@ namespace Cmd
         detectSilence, copyPiece, pastePiece, duplicatePiece,
         muteClips, linkTracks, toggleGroups, toggleComments, soloFollowsClip,       // 0.67
         syncTakes,          // 0.68
+        fetchTotales,       // 0.69
 
         lastCommand = syncTakes                  // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };

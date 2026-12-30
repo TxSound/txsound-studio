@@ -1,6 +1,7 @@
 // «TxStudioUiTests piezas [carpeta]» (0.62): de un zip inventado con su guion a la sesion montada: que se entiende, donde va cada
 // pieza, sus marcadores, los paneles del guion y de los audios, y la cola de exportacion. No necesita la transcripcion.
 #include "Tarjeta.h"
+#include "engine/Listen.h"
 #include "engine/Exporter.h"
 #include "engine/Intake.h"
 #include "engine/Markers.h"
@@ -222,7 +223,7 @@ int pruebasPiezas (const juce::File& capturas)
             ver (studio.getSessionFile().getSiblingFile (u ("Qué es cada audio.txt")).loadFileAsString().contains ("dos"), "audios: y queda escrito");
             foto (*panel, "112-audios.png");
             panel->setRole (0, Identify::Role::reference);
-            ver (b->getTrack()->getName() == "Loc referencia" && ! b->isMuted() && Routing::isNoOutput (*dynamic_cast<te::AudioTrack*> (b->getTrack())), "audios: cambiarlo mueve el clip");
+            ver (b->getTrack()->getName() == "Loc referencia" && ! b->isMuted() && Listen::is (*dynamic_cast<te::AudioTrack*> (b->getTrack())), "audios: cambiarlo mueve el clip");
             e.getUndoManager().undo();
             e.getUndoManager().undo();
             ver (t->getClips().size() == 2, "audios: dos deshacer y todo como estaba", juce::String (t->getClips().size()));

@@ -47,6 +47,15 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - Si no viene ningún AAF, los audios se reparten como antes, por su carpeta y su timecode.
   - Probar con zips de trabajo reales: que cada vídeo quede con su AAF y que el resumen cuadre con lo que traía el zip.
 - **Masterizador 1.2.0** (su repositorio, rama `siempre-midiendo`). Encargo del 29/12, bloque 6. Ya medía siempre que pasaba audio, pero al mover un mando pedía «Medir de nuevo»; ahora empieza sola al soltarlo. La automatización no la reinicia. El sonido no cambia.
+- **0.69.0, zip y guion con material real** (rama `j1-zip-guion`). ENCARGO-5, bloque A. Qué probar: `docs/PRUEBAS-ZIP-Y-PLANTILLAS.md`.
+  - **Guiones** .odt y .rtf (`ScriptText`), y varios documentos en un zip (`ScriptPlan::join`). El que no se puede leer sale lo primero en el resumen. Arreglado de paso: en un .docx, dos palabras en trozos distintos podían salir juntas.
+  - **Reparto por pruebas que suman** (`Identify::decide`): nombre, guion, lo que dice, idioma, sonido, duración, vecinos de su pista y el otro AAF. La voz que dice la Locución es la referencia, en cualquier idioma. La letra de una canción no la saca de Música.
+  - **Parejas L y R** en dos archivos mono (`PairUp`), después de escuchar los clips. Contrapeado: los clips alternos de un tipo van a una pista.
+  - **Solo escucha** (`Listen`): salida que suena en los monitores y no pasa por el master ni se exporta. Entra en la cadena de escucha con un plugin interno por pista y una llave.
+  - **Sitios:** la más larga primero, 5 s entre todas, cada una en un segundo justo del timecode. Una cola de menos de 4 s cabe en el hueco.
+  - **Zip con solo el guion:** piezas, versiones y textos. **Traer Totales de otro trabajo** (`Fetch`).
+  - **Medida:** `TxStudioEngineTests trabajos <voces> <salida> <cuantos> <primero>` inventa trabajos y cuenta aciertos. Con 36: 78,9 % antes, 91,2 % ahora. No va en las baterías: necesita voces sintéticas y la transcripción.
+  - No había muestras reales: no se ha podido medir con material real.
 - **0.68.1** (rama `h1-sincronizar`): la 0.68.0 con los arreglos de la 0.67.2.
 - **0.68.0, sincronizar tomas** (rama `h1-sincronizar`). ENCARGO-3 del 30/12. Qué probar, precisión y casos en que falla: `docs/PRUEBAS-SINCRONIZAR.md`.
   - **Cálculo** (`SyncFinder`, sin interfaz ni sesión, para el alineador de fase): primero la forma de la energía en 7 bandas; después, correlación con el espectro blanqueado en muchos puntos, la recta que mejor los une (desfase y deriva) y el ajuste por debajo de la muestra. Da también polaridad, saltos, otros sitios donde encaja y seguridad.

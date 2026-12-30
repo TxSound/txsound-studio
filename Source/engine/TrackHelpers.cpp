@@ -5,6 +5,7 @@
 #include "Monitor.h"
 #include "Automation.h"
 #include "TrackGain.h"
+#include "Listen.h"
 #include "Reference.h"
 #include "ConnectStation.h"
 
@@ -253,6 +254,7 @@ bool isUserInsert (te::Plugin& p)
         && dynamic_cast<MonitorControlPlugin*> (&p) == nullptr
         && dynamic_cast<ConnectSendPlugin*> (&p) == nullptr
         && dynamic_cast<ReferencePlugin*> (&p) == nullptr
+        && dynamic_cast<ListenPlugin*> (&p) == nullptr
         && dynamic_cast<AutoMutePlugin*> (&p) == nullptr
         && dynamic_cast<TrackGainPlugin*> (&p) == nullptr
         && dynamic_cast<te::AuxSendPlugin*> (&p) == nullptr      // envios: van en su propia seccion

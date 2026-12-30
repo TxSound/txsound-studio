@@ -2,6 +2,7 @@
 #include "FormatCheck.h"
 #include "Notice.h"
 #include "engine/AafSort.h"
+#include "engine/PairUp.h"
 #include "engine/Routing.h"
 #include "engine/TrackHelpers.h"
 #include "engine/VideoFile.h"
@@ -64,7 +65,12 @@ namespace
             if (result.wasOk() && options.profile.isNotEmpty())
             {
                 setStatusMessage (T ("Escuchando los clips para saber qué son…"));
-                kinds = AafSort::listen (prepared, [this] (double p) { setProgress (0.8 + 0.2 * p); return ! threadShouldExit(); });
+                kinds = AafSort::listen (prepared, [this] (double p) { setProgress (0.8 + 0.1 * p); return ! threadShouldExit(); });
+                if (! threadShouldExit())
+                {
+                    setStatusMessage (T ("Buscando parejas L y R…"));
+                    joined = PairUp::join (ctx.studio.getEngine(), *doc, prepared, kinds, [this] (double p) { setProgress (0.9 + 0.1 * p); return ! threadShouldExit(); });
+                }
             }
         }
 
@@ -98,6 +104,11 @@ namespace
                 const auto sorted = AafSort::sort (*e, *doc, prepared, kinds, WorkProfile::load (options.profile, &problem), options.where);
                 Aaf::apply (*e, sorted->document, sorted->prepared, sorted->where);
                 summary = AafSort::describe (*sorted);
+                if (! joined.empty())
+                {
+                    summary << T (" · ") << plural ((int) joined.size(), "pareja L y R unida", "parejas L y R unidas");
+                    prepared.warnings.insert (0, plural ((int) joined.size(), "pareja de clips mono unida en uno estéreo", "parejas de clips mono unidas en uno estéreo") + T (". Si alguna no lo era, sepárala en «Qué es cada audio»."));
+                }
                 text = T ("Reparto automático (perfil ") + sorted->where.profile + "): " + summary + "\n\n" + Aaf::report (sorted->document, &sorted->prepared);
                 if (problem.isNotEmpty()) prepared.warnings.insert (0, problem);
             }
@@ -133,6 +144,7 @@ namespace
         const juce::File session;
         Aaf::Prepared prepared;
         AafSort::Kinds kinds;
+        std::vector<PairUp::Joined> joined;
         juce::Result result { juce::Result::ok() };
     };
 

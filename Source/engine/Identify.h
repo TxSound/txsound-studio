@@ -10,7 +10,8 @@
     Que es cada audio (0.62), cotejando lo que se oye con el guion:
       - voz en el idioma de la sesion: Totales o Locucion, segun a que lineas se parece lo que dice;
       - voz en otro idioma: por su sitio, Totales de la version original (VO) o locucion de referencia;
-      - musica y efectos: como ya estaban.
+      - musica y efectos: por su nombre, por como suenan, por los vecinos de su pista y por el otro AAF (0.69). Son pruebas que
+        suman: ninguna manda sola. La voz que dice las lineas de Locucion en un AAF es la de referencia, en cualquier idioma.
 
     Escuchar es largo y va por detras; decidir es puro y se prueba aparte. Nada se borra ni se queda fuera: lo dudoso se queda
     marcado, y cambiarlo mueve el clip.
@@ -33,6 +34,15 @@ struct Heard
     juce::String language;                  // como los llama whisper: es, en...
     std::vector<ScriptText::Word> words;
     double pitch = 0.0;                     // Hz; 0: no se sabe
+
+    // De donde viene (0.69). Vacio si no es del reparto de un AAF
+    bool fromAaf = false, movedByHand = false;
+    juce::String source, lane;              // su archivo en el AAF y su pista
+    int piece = -1;                         // de que AAF
+    AudioKind kind = AudioKind::unknown;
+    std::optional<Role> learned, byName, byTrack;
+    double fileSeconds = 0.0;               // lo que dura su archivo entero; 0: no se sabe
+    double cleanDb = 0.0;                   // lo fuerte de la voz frente a sus pausas
 };
 
 struct Decision
@@ -45,6 +55,9 @@ struct Decision
     float gainDb = 0.0f;                    // lo que se le suma
 };
 
+/** Lo que dice un nombre, si dice algo. */
+std::optional<Role> roleInName (const juce::String&, const WorkProfile&);
+
 /** language: el de la sesion (vacio: el del guion). */
 std::vector<Decision> decide (const std::vector<Heard>&, const ScriptPlan::Plan&, const juce::String& language = {});
 
@@ -56,6 +69,7 @@ Blend blendOf (const std::vector<float>& mix, const std::vector<float>& inside, 
 /** Mono a 16 kHz, desde ese segundo del archivo. */
 std::vector<float> readMono (const juce::File&, double start, double length);
 double pitchOf (const std::vector<float>&, double sampleRate);
+double cleanlinessOf (const std::vector<float>&, double sampleRate);     // dB entre la voz y sus pausas
 
 //==============================================================================
 /** Lo que se ha decidido de cada clip, tal como queda en la sesion. */
@@ -91,7 +105,7 @@ public:
     std::function<void (juce::Result, std::vector<Entry>)> onFinish;       // hilo de la interfaz
 
 private:
-    struct Item { Heard heard; juce::File file; double offset = 0.0, length = 0.0; float gain = 1.0f; bool named = false; };
+    struct Item { Heard heard; juce::File file; double offset = 0.0, length = 0.0; float gain = 1.0f; bool named = false, transcribe = false; };
 
     void run() override;
     void handleAsyncUpdate() override;

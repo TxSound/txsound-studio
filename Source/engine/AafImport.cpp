@@ -892,7 +892,7 @@ static std::vector<ClipGain::Point> addCurves (const std::vector<ClipGain::Point
     return r;
 }
 
-const juce::Identifier sortedAsId ("txAafName"), sortedToId ("txAafTrack");
+const juce::Identifier sortedAsId ("txAafName"), sortedToId ("txAafTrack"), sortedFromId ("txAafFrom"), madeId ("txAafMade");
 
 void addTrackLevel (Clip& c, const Track& t)
 {
@@ -948,10 +948,11 @@ void apply (te::Edit& e, const Document& d, const Prepared& p, const Placement& 
         if (track == nullptr) continue;
 
         // Una locucion de referencia no debe sonar en la mezcla: su pista nace en «Sin salida». Las que ya estaban, como esten
-        if (! existing && WorkProfile::isGuide (lane.track->sortedTo)) Routing::setOutput (*track, { Routing::Output::Type::none, {}, {} });
+        if (! existing && WorkProfile::isGuide (lane.track->sortedTo)) Routing::setOutput (*track, { Routing::Output::Type::listen, {}, {} });
 
         auto* um = &e.getUndoManager();
         if (lane.track->sortedTo.isNotEmpty()) track->state.setProperty (sortedToId, lane.track->sortedTo, um);
+        if (! existing && lane.track->sortedTo.isNotEmpty()) track->state.setProperty (madeId, true, um);
 
         for (auto& item : lane.items)
         {
@@ -975,6 +976,7 @@ void apply (te::Edit& e, const Document& d, const Prepared& p, const Placement& 
             if (c.sortedAs.isNotEmpty())
             {
                 clip->state.setProperty (sortedAsId, c.sortedAs, um);
+                if (c.sortedFrom.isNotEmpty()) clip->state.setProperty (sortedFromId, c.sortedFrom, um);
                 clip->state.setProperty (sortedToId, lane.track->sortedTo, um);
             }
 

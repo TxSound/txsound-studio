@@ -1,3 +1,4 @@
+#include "Listen.h"
 #include "Reference.h"
 #include "StudioEngine.h"
 #include "SoundCard.h"
@@ -196,6 +197,7 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
     engine->getPluginManager().createBuiltInType<MonitorControlPlugin>();
     engine->getPluginManager().createBuiltInType<ConnectSendPlugin>();
     engine->getPluginManager().createBuiltInType<ReferencePlugin>();
+    engine->getPluginManager().createBuiltInType<ListenPlugin>();
     Monitor::install();
     Monitor::load (*engine);
     engine->getPluginManager().createBuiltInType<ClipGainPlugin>();

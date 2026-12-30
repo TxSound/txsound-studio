@@ -10,6 +10,14 @@
 namespace txs::ScriptText
 {
 using tx::T;
+
+/** Como parseXML, pero sin quitar los textos que son solo un espacio: separan palabras con formato distinto. */
+static std::unique_ptr<juce::XmlElement> parseKeepingSpaces (const juce::String& text)
+{
+    juce::XmlDocument d (text);
+    d.setEmptyTextElementsIgnored (false);
+    return d.getDocumentElement();
+}
 //==============================================================================
 //  PDF: lo justo para sacar el texto. Se recorren los objetos del archivo sin fiarse de su indice, que a menudo esta mal
 //==============================================================================
@@ -937,7 +945,7 @@ static juce::Result readDocx (const juce::File& f, juce::StringArray& lines)
     juce::ZipFile zip (f);
     const int i = zip.getIndexOfFileName ("word/document.xml");
     std::unique_ptr<juce::InputStream> in (i >= 0 ? zip.createStreamForEntry (i) : nullptr);
-    auto xml = in != nullptr ? juce::parseXML (in->readEntireStreamAsString()) : nullptr;
+    auto xml = in != nullptr ? parseKeepingSpaces (in->readEntireStreamAsString()) : nullptr;
     if (xml == nullptr) return juce::Result::fail (T ("No se puede leer ese documento de Word."));
 
     std::function<void (const juce::XmlElement&, juce::String&)> walk = [&] (const juce::XmlElement& x, juce::String& text)
@@ -966,7 +974,7 @@ static juce::Result readDocxCells (const juce::File& f, std::vector<Cell>& cells
     juce::ZipFile zip (f);
     const int i = zip.getIndexOfFileName ("word/document.xml");
     std::unique_ptr<juce::InputStream> in (i >= 0 ? zip.createStreamForEntry (i) : nullptr);
-    auto xml = in != nullptr ? juce::parseXML (in->readEntireStreamAsString()) : nullptr;
+    auto xml = in != nullptr ? parseKeepingSpaces (in->readEntireStreamAsString()) : nullptr;
     if (xml == nullptr) return juce::Result::fail (T ("No se puede leer ese documento de Word."));
     int tables = 0;
 
@@ -1043,6 +1051,291 @@ static juce::Result readDocxCells (const juce::File& f, std::vector<Cell>& cells
     return cells.empty() ? juce::Result::fail (T ("El documento no lleva texto.")) : juce::Result::ok();
 }
 
+//==============================================================================
+//  OpenDocument (.odt): content.xml, con los estilos de styles.xml para saber que va en negrita
+//==============================================================================
+static juce::Result readOdtCells (const juce::File& f, std::vector<Cell>& cells)
+{
+    juce::ZipFile zip (f);
+    auto open = [&zip] (const char* name) -> std::unique_ptr<juce::XmlElement>
+    {
+        const int i = zip.getIndexOfFileName (name);
+        std::unique_ptr<juce::InputStream> in (i >= 0 ? zip.createStreamForEntry (i) : nullptr);
+        return in != nullptr ? parseKeepingSpaces (in->readEntireStreamAsString()) : nullptr;
+    };
+    const auto xml = open ("content.xml");
+    if (xml == nullptr)
+    {
+        const auto manifest = open ("META-INF/manifest.xml");
+        const bool locked = manifest != nullptr && manifest->toString().contains ("encryption-data");
+        return juce::Result::fail (locked ? T ("El documento de LibreOffice lleva contraseña. Quítasela, o copia el texto y pégalo aquí.") : T ("No se puede leer ese documento de LibreOffice."));
+    }
+
+    // Estilos: nombre -> negrita y el estilo del que sale
+    struct Style { juce::String parent; int bold = -1; };
+    std::map<juce::String, Style> styles;
+    std::function<void (const juce::XmlElement&)> collect = [&] (const juce::XmlElement& x)
+    {
+        for (auto* c : x.getChildIterator())
+        {
+            if (c->hasTagName ("style:style"))
+            {
+                Style s;
+                s.parent = c->getStringAttribute ("style:parent-style-name");
+                if (auto* t = c->getChildByName ("style:text-properties"); t != nullptr && t->hasAttribute ("fo:font-weight"))
+                {
+                    const auto w = t->getStringAttribute ("fo:font-weight");
+                    s.bold = w == "bold" || w.getIntValue() >= 600 ? 1 : 0;
+                }
+                styles[c->getStringAttribute ("style:name")] = s;
+            }
+            else if (c->getNumChildElements() > 0 && ! c->hasTagName ("office:body")) collect (*c);
+        }
+    };
+    if (auto s = open ("styles.xml")) collect (*s);
+    collect (*xml);
+
+    auto boldOf = [&styles] (juce::String name, bool otherwise)
+    {
+        for (int i = 0; i < 12 && name.isNotEmpty(); ++i)
+        {
+            const auto s = styles.find (name);
+            if (s == styles.end()) break;
+            if (s->second.bold >= 0) return s->second.bold == 1;
+            name = s->second.parent;
+        }
+        return otherwise;
+    };
+    auto isTitle = [&styles] (juce::String name)
+    {
+        for (int i = 0; i < 12 && name.isNotEmpty(); ++i)
+        {
+            if (name.startsWithIgnoreCase ("Heading") || name.equalsIgnoreCase ("Title") || name.equalsIgnoreCase ("Subtitle") || name.startsWithIgnoreCase ("T_c3_ad")) return true;
+            const auto s = styles.find (name);
+            if (s == styles.end()) break;
+            name = s->second.parent;
+        }
+        return false;
+    };
+
+    struct Place { int table = -1, row = 0, column = 0; };
+    struct Text { juce::String text; int bold = 0, letters = 0; };
+    int tables = 0;
+    std::function<void (const juce::XmlElement&, const Place&, int, int*)> body;
+    std::function<void (const juce::XmlElement&, Text&, bool, const Place&)> inside = [&] (const juce::XmlElement& x, Text& t, bool bold, const Place& at)
+    {
+        for (auto* c : x.getChildIterator())
+        {
+            if (c->isTextElement())
+            {
+                // En OpenDocument los saltos y los espacios repetidos del XML no cuentan
+                juce::String s;
+                for (auto k : c->getText())
+                {
+                    const bool space = k == ' ' || k == '\n' || k == '\r' || k == '\t';
+                    if (! space) s << juce::String::charToString (k);
+                    else if (! (s.isEmpty() ? t.text.endsWithChar (' ') : s.endsWithChar (' '))) s << ' ';
+                }
+                t.text << s;
+                const int n = s.removeCharacters (" ").length();
+                t.letters += n;
+                if (bold) t.bold += n;
+            }
+            else if (c->hasTagName ("text:s"))              t.text << juce::String::repeatedString (" ", juce::jlimit (1, 200, c->getIntAttribute ("text:c", 1)));
+            else if (c->hasTagName ("text:tab"))            t.text << "\t";
+            else if (c->hasTagName ("text:line-break"))     t.text << "\n";
+            else if (c->hasTagName ("text:span"))           inside (*c, t, boldOf (c->getStringAttribute ("text:style-name"), bold), at);
+            else if (c->hasTagName ("draw:text-box"))       body (*c, at, 0, nullptr);
+            else if (c->hasTagName ("office:annotation") || c->hasTagName ("text:note") || c->hasTagName ("text:tracked-changes")) {}      // comentarios y notas al pie: no son guion
+            else inside (*c, t, bold, at);
+        }
+    };
+    auto paragraph = [&] (const juce::XmlElement& c, const Place& at, const juce::String& mark)
+    {
+        const auto style = c.getStringAttribute ("text:style-name");
+        Text t;
+        inside (c, t, boldOf (style, false), at);
+        const bool bold = t.letters > 0 && t.bold == t.letters && juce::StringArray::fromTokens (t.text.trim(), " ", {}).size() <= 10;
+        const bool title = c.hasTagName ("text:h") || isTitle (style);
+        bool first = true;
+        for (auto& l : juce::StringArray::fromLines (t.text))
+            if (l.trim().isNotEmpty()) { cells.push_back ({ (first ? mark : juce::String()) + l.trim(), at.table, at.row, at.column, title || bold }); first = false; }
+    };
+    auto numbered = [&xml] (const juce::String& style)      // una lista con numeros los lleva en el estilo, no en el texto
+    {
+        std::function<int (const juce::XmlElement&)> look = [&] (const juce::XmlElement& x) -> int
+        {
+            for (auto* c : x.getChildIterator())
+            {
+                if (c->hasTagName ("text:list-style") && c->getStringAttribute ("style:name") == style)
+                    return c->getChildByName ("text:list-level-style-number") != nullptr && c->getChildByName ("text:list-level-style-bullet") == nullptr ? 1 : 0;
+                if (const int r = look (*c); r >= 0) return r;
+            }
+            return -1;
+        };
+        return look (*xml) == 1;
+    };
+
+    body = [&] (const juce::XmlElement& x, const Place& at, int level, int* count)
+    {
+        if (level > 60) return;
+        for (auto* c : x.getChildIterator())
+        {
+            if (c->hasTagName ("text:p") || c->hasTagName ("text:h"))
+            {
+                paragraph (*c, at, count != nullptr && *count > 0 ? juce::String (*count) + ". " : juce::String());
+                if (count != nullptr) count = nullptr;
+            }
+            else if (c->hasTagName ("text:list"))
+            {
+                const bool numbers = numbered (c->getStringAttribute ("text:style-name"));
+                int n = 0;
+                for (auto* item : c->getChildIterator())
+                    if (item->hasTagName ("text:list-item") || item->hasTagName ("text:list-header")) { ++n; int own = numbers ? n : 0; body (*item, at, level + 1, &own); }
+            }
+            else if (c->hasTagName ("table:table") && at.table < 0)
+            {
+                const int id = tables++;
+                int row = 0;
+                std::function<void (const juce::XmlElement&)> rows = [&] (const juce::XmlElement& t)
+                {
+                    for (auto* r : t.getChildIterator())
+                    {
+                        if (! r->hasTagName ("table:table-row")) { rows (*r); continue; }       // table-header-rows, table-rows...
+                        int column = 0;
+                        for (auto* k : r->getChildIterator())
+                        {
+                            if (! k->getTagName().endsWith ("table-cell")) continue;
+                            body (*k, { id, row, column }, level + 1, nullptr);
+                            column += juce::jlimit (1, 1000, k->getIntAttribute ("table:number-columns-repeated", 1));      // las tapadas por otra mas ancha tambien cuentan
+                        }
+                        ++row;
+                    }
+                };
+                rows (*c);
+            }
+            else if (! c->hasTagName ("text:tracked-changes") && ! c->hasTagName ("office:annotation") && ! c->hasTagName ("office:forms") && ! c->isTextElement()) body (*c, at, level + 1, count);
+        }
+    };
+
+    if (auto* b = xml->getChildByName ("office:body")) body (*b, {}, 0, nullptr);
+    return cells.empty() ? juce::Result::fail (T ("El documento no lleva texto.")) : juce::Result::ok();
+}
+
+//==============================================================================
+//  RTF: ordenes con barra y grupos entre llaves. Se siguen el texto, la negrita y las tablas; lo demas se salta
+//==============================================================================
+static juce::Result readRtfCells (const char* p, const char* end, std::vector<Cell>& cells)
+{
+    if (end - p < 6 || std::strncmp (p, "{\\rtf", 5) != 0) return juce::Result::fail (T ("No es un documento RTF."));
+    struct State { bool skip = false, bold = false; int unicodeSkip = 1; };
+    std::vector<State> saved;
+    State s;
+    struct Piece { juce::String text; int bold = 0, letters = 0; bool heading = false; };
+    Piece now;
+    int table = -1, tables = 0, row = 0, column = 0, toSkip = 0;
+    bool inTable = false, wasInTable = false, heading = false;
+    juce::juce_wchar high = 0;
+
+    auto put = [&] (juce::juce_wchar c)
+    {
+        if (s.skip || c == 0) return;
+        now.text << juce::String::charToString (c);
+        if (! juce::CharacterFunctions::isWhitespace (c)) { ++now.letters; now.bold += s.bold ? 1 : 0; }
+    };
+    auto flush = [&]
+    {
+        const auto t = now.text.replaceCharacter ((juce::juce_wchar) 0xa0, ' ').trim();
+        const bool title = heading || (now.letters > 0 && now.bold == now.letters && juce::StringArray::fromTokens (t, " ", {}).size() <= 10);
+        if (t.isNotEmpty())
+            for (auto& l : juce::StringArray::fromLines (t))
+                if (l.trim().isNotEmpty()) cells.push_back ({ l.trim(), inTable ? table : -1, inTable ? row : 0, inTable ? column : 0, title });
+        now = {};
+    };
+
+    static const juce::StringArray ignored { "fonttbl", "colortbl", "stylesheet", "info", "pict", "header", "footer", "headerl", "headerr", "headerf", "footerl", "footerr", "footerf", "footnote",
+                                             "listtable", "listoverridetable", "revtbl", "rsidtbl", "generator", "themedata", "colorschememapping", "latentstyles", "datastore", "object", "fldinst",
+                                             "xmlnstbl", "mmathPr", "bkmkstart", "bkmkend", "annotation", "atnid", "atnauthor", "pntext", "deleted" };
+    while (p < end)
+    {
+        const char c = *p++;
+        if (c == '{') { saved.push_back (s); if (saved.size() > 2000) break; continue; }
+        if (c == '}') { if (saved.empty()) break; s = saved.back(); saved.pop_back(); toSkip = 0; continue; }
+        if (c == '\r' || c == '\n') continue;
+        if (c != '\\')
+        {
+            if (toSkip > 0) { --toSkip; continue; }
+            if (inTable && ! wasInTable && ! s.skip) { table = tables++; row = column = 0; wasInTable = true; }
+            if (! inTable && ! s.skip) wasInTable = false;
+            put (pdf::winAnsi ((juce::uint8) c));
+            continue;
+        }
+        if (p >= end) break;
+
+        if (*p == '\'')
+        {
+            if (end - p < 3) break;
+            const int h = pdf::Lexer::hex (p[1]), l = pdf::Lexer::hex (p[2]);
+            p += 3;
+            if (toSkip > 0) { --toSkip; continue; }
+            if (h >= 0 && l >= 0) put (pdf::winAnsi (h * 16 + l));
+            continue;
+        }
+        if (! juce::CharacterFunctions::isLetter (*p))
+        {
+            const char k = *p++;
+            if (k == '*') s.skip = true;                        // un destino que no se conoce
+            else if (k == '~') put (' ');
+            else if (k == '_') put ('-');
+            else if (k == '\\' || k == '{' || k == '}') { if (toSkip > 0) --toSkip; else put ((juce::juce_wchar) k); }
+            else if (k == '\n' || k == '\r') { if (! s.skip) flush(); }
+            continue;
+        }
+
+        std::string word;
+        while (p < end && ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z'))) word += *p++;
+        bool has = false, minus = false;
+        int n = 0;
+        if (p < end && *p == '-') { minus = true; ++p; }
+        while (p < end && *p >= '0' && *p <= '9' && n < 100000000) { n = n * 10 + (*p++ - '0'); has = true; }
+        if (minus) n = -n;
+        if (p < end && *p == ' ') ++p;
+
+        if (word == "bin") { p += juce::jlimit ((std::ptrdiff_t) 0, end - p, (std::ptrdiff_t) n); continue; }
+        if (ignored.contains (juce::String (word))) { s.skip = true; continue; }
+        if (word == "uc") { s.unicodeSkip = n; continue; }
+        if (s.skip) continue;
+
+        if (word == "u")
+        {
+            const auto u = (juce::juce_wchar) (n < 0 ? n + 65536 : n);
+            if (u >= 0xd800 && u < 0xdc00) high = u;
+            else if (u >= 0xdc00 && u < 0xe000) { if (high != 0) put (0x10000 + ((high - 0xd800) << 10) + (u - 0xdc00)); high = 0; }
+            else put (u);
+            toSkip = s.unicodeSkip;
+        }
+        else if (word == "par" || word == "sect" || word == "page") flush();
+        else if (word == "line")        put ('\n');
+        else if (word == "tab")         put ('\t');
+        else if (word == "b")           s.bold = ! has || n != 0;
+        else if (word == "plain")       s.bold = false;
+        else if (word == "outlinelevel") heading = true;
+        else if (word == "pard")        { heading = false; inTable = false; }
+        else if (word == "intbl")       { inTable = true; if (! wasInTable) { table = tables++; row = column = 0; wasInTable = true; } }
+        else if (word == "cell")        { inTable = true; if (! wasInTable) { table = tables++; row = column = 0; wasInTable = true; } flush(); ++column; }
+        else if (word == "row")         { now = {}; ++row; column = 0; }
+        else if (word == "emdash")      put (0x2014);
+        else if (word == "endash")      put (0x2013);
+        else if (word == "lquote")      put (0x2018);
+        else if (word == "rquote")      put (0x2019);
+        else if (word == "ldblquote")   put (0x201c);
+        else if (word == "rdblquote")   put (0x201d);
+        else if (word == "bullet")      put (0x2022);
+    }
+    flush();
+    return cells.empty() ? juce::Result::fail (T ("El documento no lleva texto.")) : juce::Result::ok();
+}
+
 std::vector<Cell> cellsOf (const juce::StringArray& lines)
 {
     std::vector<Cell> r;
@@ -1068,6 +1361,13 @@ juce::Result readCells (const juce::File& f, std::vector<Cell>& cells)
 {
     cells.clear();
     if (f.hasFileExtension ("docx")) return readDocxCells (f, cells);
+    if (f.hasFileExtension ("odt;ott"))  return readOdtCells (f, cells);
+    if (f.hasFileExtension ("rtf"))
+    {
+        juce::MemoryBlock m;
+        if (f.getSize() > 300 * 1024 * 1024 || ! f.loadFileAsData (m)) return juce::Result::fail (T ("No se puede abrir el archivo."));
+        return readRtfCells ((const char*) m.getData(), (const char*) m.getData() + m.getSize(), cells);
+    }
 
     if (f.hasFileExtension ("pdf"))
     {
@@ -1086,7 +1386,15 @@ juce::Result read (const juce::File& f, juce::StringArray& lines)
 {
     lines.clear();
     if (f.hasFileExtension ("docx")) return readDocx (f, lines);
+    if (f.hasFileExtension ("odt;ott;rtf"))
+    {
+        std::vector<Cell> cells;
+        const auto r = readCells (f, cells);
+        for (auto& c : cells) lines.add (c.text);
+        return r;
+    }
     if (f.hasFileExtension ("doc"))  return juce::Result::fail (T ("Es un Word antiguo (.doc). Guárdalo como .docx o PDF, o pega el texto."));
+    if (f.hasFileExtension ("pages")) return juce::Result::fail (T ("Es un documento de Pages. Expórtalo como PDF o Word, o pega el texto."));
 
     juce::MemoryBlock m;
     if (f.getSize() > 300 * 1024 * 1024 || ! f.loadFileAsData (m)) return juce::Result::fail (T ("No se puede abrir el archivo."));

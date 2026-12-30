@@ -1,5 +1,6 @@
 #include "Solo.h"
 #include "Routing.h"
+#include "Listen.h"
 #include "Reference.h"
 #include "Sidechain.h"
 #include "TrackGroups.h"
@@ -12,6 +13,7 @@ static const juce::Identifier txSoloSafe ("txSoloSafe");
 static const juce::Identifier txKeyOnly ("txKeyOnly");      // Routing: bus "solo llave"
 static const juce::Identifier txNoOutput ("txNoOutput");    // Routing: «Sin salida»
 static const juce::Identifier txReference ("txReference");  // Reference: su salida es la escucha
+static const juce::Identifier txListenId ("txListen"), txListenConnectId ("txListenConnect");     // Listen: «Solo escucha»
 
 namespace
 {
@@ -153,6 +155,22 @@ void install()
             return;
         }
 
+        // «Solo escucha»: nunca en el master. En los monitores, como una pista cualquiera: su mute y los solos mandan
+        if (Listen::is (*at))
+        {
+            bool heard = ! at->isMuted (true), needed = false;
+            if (heard && anySolo)
+            {
+                const auto r = compute (t.edit);
+                heard = r.audible.count (&t) > 0;
+                needed = r.silent.count (&t) > 0;
+            }
+            Listen::setHeard (*at, heard);
+            audible = false;
+            silently = heard || needed;
+            return;
+        }
+
         // «Sin salida»: no suena nunca, tampoco en solo, pero se procesa (llaves y exportarla sola)
         if (Routing::isNoOutput (*at))
         {
@@ -279,10 +297,10 @@ static bool matters (const juce::ValueTree& v)
 void Watcher::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& id)
 {
     // Tambien al deshacer: los envios de una «Sin salida» se deciden al montar el grafo, y dependen de si su bus es de solo llave
-    if (v.hasType (te::IDs::TRACK) && (id == txNoOutput || id == txKeyOnly))
+    if (v.hasType (te::IDs::TRACK) && (id == txNoOutput || id == txKeyOnly || id == txListenId))
         edit.restartPlayback();
 
-    if (v.hasType (te::IDs::TRACK) ? id == txNoOutput || id == txSoloSafe || id == txKeyOnly || id == txReference
+    if (v.hasType (te::IDs::TRACK) ? id == txNoOutput || id == txSoloSafe || id == txKeyOnly || id == txReference || id == txListenId || id == txListenConnectId
                                    : id == te::IDs::sidechainSourceID ? true
                                    : v.hasType (te::IDs::PLUGIN) ? matters (v) && (id == te::IDs::busNum || id == te::IDs::volume)
                                                                  : matters (v))
@@ -294,8 +312,8 @@ void Watcher::valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree& c, int) 
 
 void Watcher::handleAsyncUpdate()
 {
-    refresh (edit);     // sin solo es barato, y hace falta al deshacer un "solo llave"
     Reference::refresh (edit);
+    refresh (edit);     // sin solo es barato, y hace falta al deshacer un "solo llave"
 }
 
 } // namespace txs::Solo

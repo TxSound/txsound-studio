@@ -10,6 +10,8 @@
 #include "engine/Templates.h"
 #include "engine/UserTemplates.h"
 #include "engine/Video.h"
+#include "engine/Texts.h"
+#include "engine/ScriptText.h"
 
 namespace txs
 {
@@ -45,7 +47,8 @@ struct Placer : public std::enable_shared_from_this<Placer>
     juce::StringArray entered, doubts, review, notPlaced;      // doubts: lo que puede estar mal puesto; va antes que lo demas
     juce::StringArray silentVideos, otherTc;
     std::optional<ScriptPlan::Plan> plan;   // el guion, ya corregido
-    juce::String scriptFile;
+    juce::String scriptFile;                // los documentos de los que sale, para ensenarlo
+    juce::StringArray scripts, repeated, badScripts;     // sus rutas; los que dicen lo mismo en otro formato; y los que no se pueden leer, con el porque
     int versions = 1;                       // de cada duracion, si no hay guion
 
     static bool saysVideo (const Aaf::Document& d, const juce::String& path)
@@ -71,10 +74,11 @@ struct Placer : public std::enable_shared_from_this<Placer>
             if (! Transcriber::Tools::find (ctx.studio.getEngine()).isValid())
                 review.add (T ("No está instalada la transcripción: los audios se reparten por su nombre y por cómo suenan, sin cotejarlos con el guion."));
         }
-        else if (! contents.audios.isEmpty() || ! aafs.empty())
+        else if (badScripts.isEmpty() && (! contents.audios.isEmpty() || ! aafs.empty()))
             review.add (T ("No hay guion que se entienda: los audios se reparten por su nombre y por cómo suenan."));
 
-        for (auto& f : contents.documents) if (f != scriptFile) notPlaced.add (T ("Documento: ") + root.getChildFile (f).getFullPathName());
+        for (auto& f : repeated) entered.add (T ("Documento ") + f + T (": el mismo guion en otro formato; no se repite."));
+        for (auto& f : contents.documents) if (! scripts.contains (f) && ! repeated.contains (f)) notPlaced.add (T ("Documento: ") + root.getChildFile (f).getFullPathName());
         for (auto& f : contents.others)    notPlaced.add (T ("Otro archivo, que Studio no abre: ") + f);
 
         planPieces();
@@ -89,10 +93,35 @@ private:
 
     //==============================================================================
     // Las piezas: primero la duracion mas larga; de cada una, sitio para todas sus versiones
-    struct Slot { double start = 0.0; int seconds = 0, version = 1; bool taken = false; };
+    struct Slot { double start = 0.0; int seconds = 0, version = 1; bool taken = false; double length = 0.0; };
     std::vector<Slot> slots;
     std::vector<int> slotOf;                // de cada AAF o video suelto, por su orden
-    std::vector<int> missing;               // duraciones del guion sin material
+
+    /** El primer segundo justo del timecode (cuadro 00) a partir de ese instante. */
+    static double wholeSecond (const te::Edit& e, double t)
+    {
+        auto f = SessionTc::frameAt (e, t);
+        if (SessionTc::timelineOf (e, f) < t - 0.001) ++f;
+        const auto& rate = SessionTc::rate (e);
+        for (int i = 0; i < rate.nominal * 2 && ! juce::String (tc::toString (f, rate)).endsWith ("00"); ++i) ++f;
+        return SessionTc::timelineOf (e, f);
+    }
+    static double afterGap (const te::Edit& e, double end)      { return wholeSecond (e, end + gap); }
+
+    /** Lo que ocupa una pieza: su duracion exacta. Una cola que se pasa un poco cabe en el hueco; si es mas larga, se le deja sitio. */
+    static double room (int seconds, double length)             { return seconds > 0 && length <= seconds + gap - 1.0 ? (double) seconds : juce::jmax ((double) seconds, length); }
+
+    /** La sesion empieza en el timecode del material, en un segundo justo. */
+    void setSessionStart (te::Edit& e, const juce::String& startTc, const tc::Rate& rate, const juce::String& whose)
+    {
+        auto f = tc::parse (startTc.toStdString(), rate);
+        if (! f) f = SessionTc::startFrame (e);
+        auto whole = *f;
+        for (int i = 0; i < rate.nominal && whole > 0 && ! juce::String (tc::toString (whole, rate)).endsWith ("00"); ++i) --whole;
+        if (whole != *f)
+            review.add (whose + T (" empieza en ") + tc::toString (*f, rate) + T (", que no es un segundo justo. La sesión empieza en ") + tc::toString (whole, rate) + T (" para que cada pieza empiece en el cuadro 00."));
+        SessionTc::change (e, *tc::findRate (rate.id), whole, false);
+    }
 
     /** De cuantos segundos es: la del guion que dice su nombre o la que mas se acerca; sin guion, una de las habituales. 0: no se sabe. */
     int nominal (const juce::String& path, double length) const
@@ -145,28 +174,43 @@ private:
         slotOf.assign (juce::jmax (aafs.size(), videos.size()), -1);
         std::vector<size_t> order;
         double t = 0.0;
-        auto next = [&] (double from) { return Video::toFrame (*e, std::ceil ((from + gap) * 1000.0 - 0.5) / 1000.0); };
+
+        // Las duraciones del guion de las que no ha venido nada tienen su sitio, en su orden
+        constexpr auto nothing = std::numeric_limits<size_t>::max();
+        if (plan)
+            for (int d : plan->durations)
+                if (std::none_of (things.begin(), things.end(), [d] (auto& x) { return x.seconds == d; }))
+                    things.insert (std::find_if (things.begin(), things.end(), [&] (auto& x) { return rank (x) < d; }), { nothing, d, 0, (double) d });
+
+        // El timecode de la sesion, el del primero que trae material
+        for (auto& x : things)
+        {
+            if (x.index == nothing) continue;
+            if (! aafs.empty()) setSessionStart (*e, aafs[x.index].doc->startTc, aafs[x.index].doc->rate, "AAF " + aafs[x.index].path);
+            else if (const auto& info = videos[x.index].prepared.info; ordered() && info.startTc.isNotEmpty()) setSessionStart (*e, info.startTc, SessionTc::rate (*e), T ("El vídeo ") + videos[x.index].path);
+            break;
+        }
 
         for (size_t i = 0; i < things.size();)
         {
             size_t end = i + 1;
             while (end < things.size() && things[i].seconds > 0 && things[end].seconds == things[i].seconds) ++end;
             double length = things[i].seconds;
-            for (size_t k = i; k < end; ++k) length = juce::jmax (length, things[k].length);
+            for (size_t k = i; k < end; ++k) length = juce::jmax (length, room (things[i].seconds, things[k].length));
             const int n = things[i].seconds > 0 ? juce::jmax (versions, (int) (end - i)) : 1;
             const size_t first = slots.size();
 
             for (int v = 0; v < n; ++v)
             {
-                slots.push_back ({ t, things[i].seconds, v + 1, false });
-                t = next (t + length);
+                slots.push_back ({ t, things[i].seconds, v + 1, false, length });
+                t = afterGap (*e, t + length);
             }
 
             // Cada uno en su version, si la dice su nombre; los demas, por orden
             for (int round = 0; round < 2; ++round)
                 for (size_t k = i; k < end; ++k)
                 {
-                    if (slotOf[things[k].index] >= 0) continue;
+                    if (things[k].index == nothing || slotOf[things[k].index] >= 0) continue;
                     if (round == 0 && (things[k].version < 1 || things[k].version > n || slots[first + (size_t) things[k].version - 1].taken)) continue;
                     size_t s = round == 0 ? first + (size_t) things[k].version - 1 : first;
                     while (slots[s].taken) ++s;
@@ -176,16 +220,7 @@ private:
             i = end;
         }
 
-        // Duraciones del guion de las que no ha venido nada: su sitio, detras
-        if (plan)
-            for (int d : plan->durations)
-                if (std::none_of (slots.begin(), slots.end(), [d] (auto& s) { return s.seconds == d; }))
-                {
-                    missing.push_back (d);
-                    for (int v = 0; v < versions; ++v) { slots.push_back ({ t, d, v + 1, false }); t = next (t + d); }
-                }
-
-        // Los AAF, en el orden en que quedan: el primero pone el timecode de la sesion
+        // Los AAF, en el orden en que quedan
         if (! aafs.empty())
         {
             std::vector<int> index (aafs.size());
@@ -196,8 +231,6 @@ private:
             for (int i : index) { sorted.push_back (std::move (aafs[(size_t) i])); places.push_back (slotOf[(size_t) i]); }
             aafs = std::move (sorted);
             slotOf = places;
-            if (slots[(size_t) slotOf[0]].start > 0.0)      // «V2» sin que haya V1: el primero que hay abre la sesion
-                std::swap (slots[(size_t) slotOf[0]].taken, slots[0].taken), slotOf[0] = 0;
         }
         tail = t;
     }
@@ -207,12 +240,17 @@ private:
     /** Si algo ha ocupado mas de lo previsto, lo que falta por poner se corre. */
     void pushAfter (te::Edit& e, int slot, double end)
     {
-        if (slot + 1 >= (int) slots.size()) { tail = juce::jmax (tail, Video::toFrame (e, end + gap)); return; }
-        const double over = end + gap - slots[(size_t) slot + 1].start;
-        if (over <= 0.05) return;
-        const double shift = Video::toFrame (e, std::ceil (over));
-        for (size_t i = (size_t) slot + 1; i < slots.size(); ++i) slots[i].start += shift;
-        tail += shift;
+        if (slot + 1 >= (int) slots.size()) { tail = juce::jmax (tail, afterGap (e, end)); return; }
+        const auto& own = slots[(size_t) slot];
+        double from = afterGap (e, own.start + room (own.seconds, end - own.start));
+        for (size_t i = (size_t) slot + 1; i < slots.size(); ++i)
+        {
+            if (slots[i].start >= from - 0.001) return;
+            slots[i].start = from;
+            from = afterGap (e, from + slots[i].length);
+        }
+        tail = from;
+
     }
 
     juce::String sourceIn (int slot) const
@@ -233,7 +271,7 @@ private:
             PieceCopy::addPiece (e, s.start, s.seconds, s.version, sourceIn (i));
             if (! s.taken) empty.add (juce::String (s.seconds) + "\" V" + juce::String (s.version));
         }
-        if (! empty.isEmpty())
+        if (! empty.isEmpty() && ! onlyScript())
             review.add (T ("Sitio reservado, aún vacío, para ") + empty.joinIntoString (", ") + T (". Si salen de la primera: Edición > Montar las demás versiones copiando la primera."));
     }
 
@@ -242,11 +280,51 @@ private:
 
     static juce::String stem (const juce::String& path)     { return juce::File::createLegalFileName (path.replaceCharacter ('\\', '/').fromLastOccurrenceOf ("/", false, false)).upToLastOccurrenceOf (".", false, false); }
 
-    /** En un cuadro justo: el video siempre empieza en uno. */
-    void leaveGapAfter (te::Edit& e, double end)            { at = Video::toFrame (e, std::ceil (end + gap)); }
+    void leaveGapAfter (te::Edit& e, double end)            { at = afterGap (e, end); }
+
+    /** Sin AAF: los videos van por piezas si hay guion, versiones o todos duran lo que dura una pieza. */
+    bool ordered() const
+    {
+        if (plan || versions > 1) return true;
+        int n = 0;
+        for (auto& v : videos) if (v.error.isEmpty()) { ++n; if (nominal (v.path, v.prepared.info.seconds()) == 0) return false; }
+        return n > 0;
+    }
+    bool onlyScript() const     { return plan && contents.aafs.isEmpty() && contents.videos.isEmpty() && contents.audios.isEmpty(); }
+
+    /** Los textos del guion, en cada pieza y version, repartidos segun lo que se tarda en leerlos. */
+    int writeTexts (te::Edit& e)
+    {
+        juce::String total, loc;
+        for (auto& k : Texts::kinds (e)) (k.name.startsWithIgnoreCase ("tot") ? total : loc) = k.id;
+        if (total.isEmpty()) total = Texts::kinds (e)[0].id;
+        if (loc.isEmpty())   loc = Texts::kinds (e).getLast().id;
+        int count = 0;
+        for (auto& s : slots)
+        {
+            std::vector<const ScriptPlan::Line*> mine;
+            double need = 0.0;
+            for (auto& l : plan->lines)
+                if (l.use != ScriptPlan::Use::silent && (l.seconds == 0 || l.seconds == s.seconds) && (l.version == 0 || l.version == s.version)) { mine.push_back (&l); need += juce::jmax (0.6, Texts::readingTime (l.text)); }
+            if (mine.empty() || s.seconds <= 0) continue;
+            const double scale = juce::jmin (1.0, s.seconds / need), pause = juce::jmin (0.6, juce::jmax (0.0, s.seconds - need) / (double) mine.size());
+            double when = s.start;
+            for (auto* l : mine)
+            {
+                const double length = juce::jmax (0.6, Texts::readingTime (l->text)) * scale;
+                Texts::add (e, when, length, l->text, l->use == ScriptPlan::Use::totales ? total : loc);
+                when += length + pause;
+                ++count;
+            }
+        }
+        if (count > 0) Texts::showTrack (e, true);
+        return count;
+    }
+
 
     double putVideo (te::Edit& e, Videos& v, double start, const juce::String& newSessionStart = {})
     {
+        v.prepared.sound = v.paired ? VideoImport::Sound::muted : VideoImport::Sound::listen;
         VideoImport::apply (e, v.prepared, start, newSessionStart);
         Video::showTrack (e, true);
         anyVideo = true;
@@ -266,8 +344,6 @@ private:
         AafImportPanel::Options o;
         o.profile = profile;
         o.where.start = at;
-        o.where.sessionAtStart = index == 0;
-        if (index == 0) o.where.startTc = a.doc->startTc;
         o.where.video = a.video < 0;                    // mejor el que viene en la carpeta que la ruta del otro equipo
 
         AafImport::start (ctx, a.doc, o, [self = shared_from_this()] (const AafImport::Outcome& r) { self->aafDone (r); });
@@ -327,6 +403,7 @@ private:
             end = juce::jmax (end, putVideo (*e, v, start));
             placed.push_back (a.video);
             line << T (" · vídeo ") << v.path;
+            if (v.withAudio) review.add (T ("El audio del vídeo ") + v.path + T (" está en su propia pista, en Mute: es el del montaje, que ya viene en el AAF."));
             if (a.doubt.isNotEmpty()) doubts.add (T ("Comprueba que el vídeo ") + v.path + T (" es el del AAF ") + a.path + ": " + a.doubt + ".");
         }
         else if (a.doc->video && a.doc->video->file.existsAsFile())
@@ -418,6 +495,7 @@ private:
                 Markers::add (*e, at, stem (v.path));
                 entered.add (T ("Vídeo ") + v.path + T (", sin AAF · desde ") + tcOf (at));
                 doubts.add (T ("El vídeo ") + v.path + T (" no es de ningún AAF: está detrás de los demás."));
+                if (v.withAudio) review.add (T ("El audio del vídeo ") + v.path + T (" suena en «Solo escucha»: se oye en los monitores y no llega al Master."));
                 leaveGapAfter (*e, putVideo (*e, v, at));
             }
 
@@ -433,7 +511,7 @@ private:
         bool first = true;
 
         // Con varias piezas o versiones, cada video en el sitio de la suya
-        const bool pieces = plan || versions > 1;
+        const bool pieces = ordered();
         std::vector<size_t> order;
         for (size_t i = 0; i < videos.size(); ++i) if (videos[i].error.isEmpty()) order.push_back (i);
         if (pieces) std::stable_sort (order.begin(), order.end(), [this] (size_t a, size_t b) { return slotOf[a] < slotOf[b]; });
@@ -453,7 +531,8 @@ private:
                 if (free) start = *own; else { leaveGapAfter (*e, Video::end (*e)); start = at; }
             }
 
-            const double end = putVideo (*e, v, start, first ? info.startTc : juce::String());
+            const double end = putVideo (*e, v, start, first && ! pieces ? info.startTc : juce::String());
+            if (v.withAudio) review.add (T ("El audio del vídeo ") + v.path + T (" suena en «Solo escucha»: se oye en los monitores y no llega al Master."));
             if (videos.size() > 1) Markers::add (*e, start, stem (v.path));
             entered.add (T ("Vídeo ") + v.path + T (" · desde ") + tcOf (start));
             if (pieces) pushAfter (*e, slotOf[n], end);
@@ -490,7 +569,13 @@ private:
     void finish()
     {
         if (edit() == nullptr) return;
-        if (! aafs.empty() || plan || versions > 1) markPieces (*edit());
+        if (! aafs.empty() || ordered()) markPieces (*edit());
+        if (onlyScript())
+        {
+            const int n = writeTexts (*edit());
+            entered.add (juce::String ((int) slots.size()) + T (slots.size() == 1 ? " pieza, con su marcador, y " : " piezas, con sus marcadores, y ") + juce::String (n) + T (" textos en la pista de textos."));
+            review.add (T ("Solo ha venido el guion. Para usar los Totales de otro trabajo: Edición > Traer Totales de otro trabajo…"));
+        }
         ctx.studio.saveSession();
         if (! otherTc.isEmpty())      review.add (T ("Vídeos con otro timecode que el de su AAF, puestos a su principio: ") + otherTc.joinIntoString (", "));
         if (! silentVideos.isEmpty()) review.add (T ("Vídeos que traen audio propio, que no se ha puesto: ") + silentVideos.joinIntoString (", ") + T (". Para tenerlo, Archivo > Importar vídeo, con «Traer también su audio»."));
@@ -510,6 +595,7 @@ private:
         auto text = [&] (int most)
         {
             juce::String r;
+            if (! badScripts.isEmpty()) r << T ("EL GUION NO SE HA PODIDO LEER") << list (badScripts, most) << "\n" << T ("Los audios se han repartido sin él. Ábrelo en Word o LibreOffice, guárdalo como .docx y cárgalo con Edición > Identificar audios > Guion…") << "\n\n";
             r << T ("HA ENTRADO") << (entered.isEmpty() ? "\n" + T ("Nada.") : list (entered, most));
             r << "\n\n" << T ("REVISA") << (review.isEmpty() ? "\n" + T ("Nada: todo está claro.") : list (review, most));
             if (! notPlaced.isEmpty()) r << "\n\n" << T ("NO VA EN LA LÍNEA DE TIEMPO") << list (notPlaced, most);
@@ -554,17 +640,27 @@ struct Bringer : public juce::ThreadWithProgressWindow
 
         setProgress (-1.0);
 
-        // El guion: el documento del que salen mas lineas habladas; a igualdad, el que lo dice en su nombre
-        int most = 0;
+        // El guion: todos los documentos que lo son. Puede venir uno por duracion o por version, o el mismo en dos formatos
+        std::vector<ScriptPlan::Source> scripts;
         for (auto& path : contents.documents)
         {
             if (threadShouldExit()) return;
             setStatusMessage (T ("Leyendo ") + path + T ("…"));
+            std::vector<ScriptText::Cell> cells;
+            if (const auto r = ScriptText::readCells (root.getChildFile (path), cells); r.failed()) { job->badScripts.add (path + ": " + r.getErrorMessage()); continue; }
             ScriptPlan::Plan p;
-            if (ScriptPlanUi::read (root.getChildFile (path), job->profile, p).failed()) continue;
-            const auto name = path.fromLastOccurrenceOf ("/", false, false).toLowerCase();
-            const int lines = p.spokenText().size() * (name.contains ("guion") || name.contains (juce::String::fromUTF8 ("guión")) || name.contains ("script") || name.contains ("texto") ? 4 : 1);
-            if (lines > most) { most = lines; job->plan = p; job->scriptFile = path; }
+            if (ScriptPlanUi::read (root.getChildFile (path), job->profile, p).wasOk()) scripts.push_back ({ path, p });
+        }
+        if (! scripts.empty())
+        {
+            const auto all = ScriptPlan::join (std::move (scripts));
+            if (! all.plan.isEmpty() && ! all.used.isEmpty())
+            {
+                job->plan = all.plan;
+                job->scripts = all.used;
+                job->repeated = all.repeated;
+                job->scriptFile = all.used.joinIntoString (", ");
+            }
         }
 
         for (auto& path : contents.aafs)
@@ -619,9 +715,9 @@ struct Bringer : public juce::ThreadWithProgressWindow
                 }
             }
 
-        // El audio de un video, solo si no hay otro que sea el suyo
+        // El audio de cada video, a su propia pista: en Mute si es de un AAF y, si no, en «Solo escucha»
         for (auto& x : job->videos)
-            if (! x.paired && x.error.isEmpty() && x.prepared.info.audioChannels > 0 && (! job->aafs.empty() || contents.audios.isEmpty()))
+            if (x.error.isEmpty() && x.prepared.info.audioChannels > 0)
             {
                 setStatusMessage (T ("Sacando el audio de ") + x.path + T ("…"));
                 VideoImport::Prepared p;
@@ -645,7 +741,7 @@ struct Bringer : public juce::ThreadWithProgressWindow
         job->hooks.checkScript (job->scriptFile, job->profile, *job->plan, [job = job] (std::optional<ScriptPlan::Plan> p)
         {
             job->plan = std::move (p);
-            if (! job->plan) job->scriptFile = {};
+            if (! job->plan) { job->scriptFile = {}; job->scripts.clear(); }
             job->start();
         });
     }

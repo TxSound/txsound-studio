@@ -1,3 +1,4 @@
+#include "engine/Listen.h"
 #include "engine/Reference.h"
 #include "ReferenceSelector.h"
 #include "MixerView.h"
@@ -560,6 +561,9 @@ namespace
                          && (i == 0 || options[i - 1].type != Routing::Output::Type::device))
                         addSectionHeading (T ("Salidas de la interfaz"));
 
+                    if (options[i].type == Routing::Output::Type::listen)
+                        addSectionHeading (T ("En los monitores, sin pasar por el master"));
+
                     if (options[i].type == Routing::Output::Type::none)
                         addSectionHeading (T ("No suena"));
 
@@ -573,6 +577,10 @@ namespace
                 }
             }
 
+            if (current.type == Routing::Output::Type::listen)
+                setTooltip (T ("Se oye en los monitores y no pasa por el master ni se exporta. Clic derecho: que la oigan también por Connect."));
+            else setTooltip ({});
+
             for (int i = 0; i < options.size(); ++i)
                 if (options[i].type == current.type && options[i].id == current.id)
                 {
@@ -582,6 +590,18 @@ namespace
 
             // Destino que ya no se ofrece (p. ej. un grupo que formaria bucle): se muestra igualmente
             setText (T ("→ ") + current.label, juce::dontSendNotification);
+        }
+
+        void mouseDown (const juce::MouseEvent& ev) override
+        {
+            if (! ev.mods.isPopupMenu() || ! Listen::is (*track)) return juce::ComboBox::mouseDown (ev);
+            juce::PopupMenu m;
+            m.addItem (T ("Enviar también por Connect"), true, Listen::isSharedByConnect (*track), [t = track]
+            {
+                t->edit.getUndoManager().beginNewTransaction (T ("Solo escucha: por Connect"));
+                Listen::setSharedByConnect (*t, ! Listen::isSharedByConnect (*t));
+            });
+            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this));
         }
 
     private:
@@ -1815,7 +1835,7 @@ void MixerView::rebuildIfNeeded()
 
     if (e != nullptr)
         for (auto t : Folders::visibleTracks (*e, Folders::View::mix))      // las carpetas plegadas ocultan su contenido
-            sig << t->itemID.toString() << (Reference::is (*t) ? "r" : "") << (TrackHelpers::isStereo (*t) ? "2" : "1") << ";";
+            sig << t->itemID.toString() << (Reference::is (*t) ? "r" : Listen::is (*t) ? "e" : "") << (TrackHelpers::isStereo (*t) ? "2" : "1") << ";";
 
     if (sig == signature)
         return;

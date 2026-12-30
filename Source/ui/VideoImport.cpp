@@ -4,6 +4,7 @@
 #include "engine/SessionTimecode.h"
 #include "engine/TrackHelpers.h"
 #include "engine/ClipOps.h"
+#include "engine/Routing.h"
 
 namespace txs
 {
@@ -302,7 +303,7 @@ void VideoImport::apply (te::Edit& e, const Prepared& p, double start, const juc
     }
 
     Video::add (e, p.video, info, start);
-    static const juce::Identifier txVideoAudio ("txVideoAudio");
+    static const juce::Identifier txVideoAudio ("txVideoAudio"), txVideoSound ("txVideoSound");
 
     for (auto& f : p.audio)
     {
@@ -311,15 +312,22 @@ void VideoImport::apply (te::Edit& e, const Prepared& p, double start, const juc
         te::AudioTrack* track = nullptr;
 
         for (auto t : te::getAudioTracks (e))
-            if (track == nullptr && (bool) t->state.getProperty (txVideoAudio, false) && TrackHelpers::isStereo (*t) == stereo
+            if (track == nullptr && (bool) t->state.getProperty (txVideoAudio, false) && (int) t->state.getProperty (txVideoSound, 0) == (int) p.sound && TrackHelpers::isStereo (*t) == stereo
                  && ClipOps::within ({ t }, start, start + af.getLength()).isEmpty())
                 track = t;
 
         if (track == nullptr)
         {
             // La primera se queda con el nombre del archivo; las versiones siguientes van en la misma
-            track = TrackHelpers::addAudioTrack (e, stereo, f.getFileNameWithoutExtension());
-            if (track != nullptr) track->state.setProperty (txVideoAudio, true, &e.getUndoManager());
+            track = TrackHelpers::addAudioTrack (e, stereo, p.sound == Sound::normal ? f.getFileNameWithoutExtension() : T ("Audio del vídeo"));
+            if (track != nullptr)
+            {
+                track->state.setProperty (txVideoAudio, true, &e.getUndoManager());
+                if (p.sound != Sound::normal) track->state.setProperty (txVideoSound, (int) p.sound, &e.getUndoManager());
+                if (p.sound == Sound::muted)  track->setMute (true);
+                if (p.sound == Sound::listen) Routing::setOutput (*track, { Routing::Output::Type::listen, {}, {} });
+            }
+
         }
 
         const double end = start + af.getLength();

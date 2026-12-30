@@ -49,7 +49,9 @@ namespace VideoImport
     void convert (AppContext&, const Video::Clip&, std::function<void()> onDone);
 
     /** Trabajo largo, fuera del hilo de la interfaz: convierte y saca el audio en las carpetas de la sesion. */
-    struct Prepared { juce::File video; juce::Array<juce::File> audio; Video::Info info; };     // info vacia: se mira al ponerlo
+    /** Que se hace con su audio: una pista normal, una en Mute (es el del montaje, que ya viene en el AAF) o una en «Solo escucha» (0.69). */
+    enum class Sound { normal, muted, listen };
+    struct Prepared { juce::File video; juce::Array<juce::File> audio; Video::Info info; Sound sound = Sound::normal; };     // info vacia: se mira al ponerlo
     juce::Result prepare (const juce::File& video, const juce::File& sessionFolder, bool convert, bool audio, Prepared&,
                           const std::function<bool (double, const juce::String&)>& progress, int fpsNum = 0, int fpsDen = 1);
 

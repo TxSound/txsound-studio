@@ -284,7 +284,7 @@ int pruebasMaterial (const juce::File& capturas)
             ver (traer (z1, "Dos AAF"), "nada fuera: dos AAF, dos videos y un audio");
             auto& e = *studio.getEdit();
             const double uno = marcador ("pieza_20"), dos = marcador ("pieza_10");       // desde 0.62, primero la mas larga
-            ver (uno == 0.0 && dos >= 26.0 && dos < 30.0, "nada fuera: un marcador por AAF, separados", juce::String (uno) + " " + juce::String (dos));
+            ver (uno == 0.0 && dos >= 25.0 && dos < 26.1, "nada fuera: un marcador por AAF, separados", juce::String (uno) + " " + juce::String (dos));
            #if TXS_FFMPEG
             ver (video ("pieza 20 ref.mov") == uno && std::abs (video ("pieza 10 ref.mov") - dos) < 0.001, "nada fuera: cada video, con su AAF", juce::String (video ("pieza 10 ref.mov")) + " " + juce::String (video ("pieza 20 ref.mov")));
            #endif

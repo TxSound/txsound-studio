@@ -47,6 +47,7 @@ struct Clip
     float pan = 0.0f;
     bool centred = false;                   // junta los dos lados de un estereo: el panorama de su pista ya no cuenta
     juce::String sortedAs;                  // el nombre con el que se decidio su pista
+    juce::String sortedFrom;                // el AAF, el numero y el nombre de su pista y su archivo, con tabuladores
 };
 
 struct Track
@@ -131,7 +132,7 @@ struct Placement
 void addTrackLevel (Clip&, const Track&);
 
 /** En los clips y las pistas del reparto automatico: con que nombre y a que pista del perfil. */
-extern const juce::Identifier sortedAsId, sortedToId;
+extern const juce::Identifier sortedAsId, sortedToId, sortedFromId, madeId;
 
 /** Lo coloca en la sesion, en un solo paso de deshacer. */
 void apply (te::Edit&, const Document&, const Prepared&, const Placement&);

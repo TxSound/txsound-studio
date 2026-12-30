@@ -1,3 +1,4 @@
+#include "Listen.h"
 #include "Reference.h"
 #include "Exporter.h"
 #include "Markers.h"
@@ -485,7 +486,7 @@ double contentEnd (te::Edit& e, const Job* j = nullptr)
     double end = 0.0;
     for (auto t : te::getAudioTracks (e))
         // Una referencia mas larga no alarga la mezcla, ni una «Sin salida» que no se exporta
-        if (! Reference::is (*t) && ! (j != nullptr && Routing::isNoOutput (*t) && ! j->tracks.contains (t->itemID)))
+        if (! Reference::is (*t) && ! Listen::is (*t) && ! (j != nullptr && Routing::isNoOutput (*t) && ! j->tracks.contains (t->itemID)))
             end = juce::jmax (end, t->getLength().inSeconds());
     return end;
 }
@@ -498,7 +499,7 @@ juce::Array<te::AudioTrack*> tracksOf (te::Edit& e, const Job& j, juce::StringAr
     juce::Array<te::AudioTrack*> r;
 
     for (auto t : te::getAudioTracks (e))       // en el orden de la sesion
-        if (j.tracks.contains (t->itemID) && ! Reference::is (*t))
+        if (j.tracks.contains (t->itemID) && ! Reference::is (*t) && ! Listen::is (*t))
         {
             if (! Routing::isSourceTrack (*t) || ! t->getClips().isEmpty())     r.add (t);
             else if (empty != nullptr)                                          empty->add (t->getName());
@@ -658,7 +659,7 @@ juce::Array<te::AudioTrack*> stems (te::Edit& e)
     juce::Array<te::AudioTrack*> r;
 
     for (auto t : te::getAudioTracks (e))
-        if (const auto o = Routing::currentOutput (*t).type; o != Routing::Output::Type::group && o != Routing::Output::Type::keyOnly && o != Routing::Output::Type::reference && o != Routing::Output::Type::none)
+        if (const auto o = Routing::currentOutput (*t).type; o != Routing::Output::Type::group && o != Routing::Output::Type::keyOnly && o != Routing::Output::Type::reference && o != Routing::Output::Type::none && o != Routing::Output::Type::listen)
             r.add (t);
 
     return r;

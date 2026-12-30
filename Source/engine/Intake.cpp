@@ -30,7 +30,7 @@ void sortInto (Contents& c, const juce::String& path)
     if (x == ".aaf") c.aafs.add (path);
     else if (juce::StringArray ({ ".mov", ".mp4", ".m4v", ".mxf", ".avi", ".mkv", ".mpg", ".mpeg", ".mts", ".wmv", ".webm" }).contains (x)) c.videos.add (path);
     else if (juce::StringArray ({ ".wav", ".wave", ".bwf", ".aif", ".aiff", ".aifc", ".flac", ".ogg", ".mp3" }).contains (x)) c.audios.add (path);
-    else if (juce::StringArray ({ ".pdf", ".doc", ".docx", ".txt", ".rtf" }).contains (x)) c.documents.add (path);
+    else if (juce::StringArray ({ ".pdf", ".doc", ".docx", ".odt", ".rtf", ".txt", ".pages" }).contains (x)) c.documents.add (path);
     else if (! path.endsWithChar ('/') && ! path.endsWithChar ('\\')) c.others.add (path);
 }
 

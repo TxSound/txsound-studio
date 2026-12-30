@@ -171,6 +171,14 @@ Para mover a la vez los dos overheads o toda la batería:
 
 **Mover una sola** sin romper el grupo: hazlo con **Alt** pulsado. **Alt+Mayús+G** desactiva y activa todos los grupos.
 
+### Solo escucha
+
+Para oír algo mientras trabajas sin que se cuele en la entrega: una locución de referencia, por ejemplo. En la **salida** de la pista elige **Solo escucha**.
+
+- Suena en tus altavoces y auriculares, con su volumen, su mute y su solo.
+- No pasa por el Master, ni por sus medidores, ni sale en ninguna exportación.
+- Por Connect no se envía. Si la persona que graba tiene que oírla, haz clic derecho en la salida y marca **Enviar también por Connect**.
+
 ### Un objetivo para cada pista
 
 ![Medidor con objetivo](manual/11-objetivo.png)
@@ -220,7 +228,7 @@ Un AAF es el montaje que sale de Premiere, Media Composer, Resolve o Pro Tools: 
 
 ![Importar AAF](manual/10-aaf.png)
 
-2. **Reparto:** déjalo en automático. Studio pone cada clip en su pista por su nombre y por cómo suena.
+2. **Reparto:** déjalo en automático. Studio pone cada clip en su pista por su nombre y por cómo suena. Si un estéreo viene en dos clips mono, L y R, los une.
 3. Si faltan audios, pulsa **Buscar en una carpeta**.
 4. **Colocar:** elige dónde empieza.
 5. Pulsa **Importar** y revisa las pistas. Lo que esté mal, muévelo: Studio aprende al guardar.
@@ -241,16 +249,28 @@ Para cuando te llega todo junto: AAF, vídeos y audios.
 
 3. **No se queda nada fuera:**
    - Los AAF van uno detrás de otro, cada uno con un marcador con su nombre.
-   - Cada vídeo va con su AAF.
+   - Cada vídeo va con su AAF. Su audio va en una pista aparte, en Mute, porque ya viene en el AAF. Si el vídeo no tiene AAF, su audio suena en **Solo escucha**.
    - Los audios que ningún AAF usa quedan en pistas propias, en **silencio** y en color **naranja**. Escúchalos: a veces son totales doblados.
-4. **Si trae el guion**, sale una tabla con lo que Studio ha entendido: título, duraciones, versiones y qué es cada línea. Corrígela antes de seguir. Elige una o varias líneas y pulsa **T** (Totales), **L** (Locución) o **N** (no hablado). El próximo guion parecido saldrá mejor.
+4. **Si trae el guion** (PDF, Word, LibreOffice, RTF o texto), sale una tabla con lo que Studio ha entendido: título, duraciones, versiones y qué es cada línea. Corrígela antes de seguir. Elige una o varias líneas y pulsa **T** (Totales), **L** (Locución) o **N** (no hablado). El próximo guion parecido saldrá mejor. Si vienen varios documentos, uno por duración o por versión, se juntan. Si uno no se puede leer, el resumen lo dice lo primero.
 
 ![La tabla del guion](manual/16-guion.png)
 
-5. **Cada versión tiene su sitio**, con su marcador, aunque esté vacía. Si no hay guion, dilo en **Versiones**, al crear la sesión.
+5. **Cada versión tiene su sitio**, con su marcador, aunque esté vacía. Primero va la duración más larga, con todas sus versiones. Cada pieza empieza en un segundo justo y hay 5 s entre una y otra. Si no hay guion, dilo en **Versiones**, al crear la sesión.
 6. Lee el **resumen** del final. Dice qué ha entrado, dónde, y qué tienes que comprobar. También queda escrito en la carpeta de la sesión.
 
-**Qué es cada audio.** En **Ventana > Qué es cada audio, según el guion**, Studio escucha las voces en tu equipo y las compara con el guion. Hace falta el complemento de transcripción. Lo dudoso sale en naranja: escúchalo. Si cambias el tipo, el clip cambia de pista.
+**Qué es cada audio.** En **Ventana > Qué es cada audio, según el guion**, Studio escucha las voces en tu equipo y las compara con el guion. Hace falta el complemento de transcripción.
+
+![Qué es cada audio](manual/17-audios.png)
+
+1. Hay una fila por pista. Pulsa la flecha para ver sus clips. Lo dudoso sale arriba, en naranja.
+2. Pulsa el triángulo de la izquierda, o la barra espaciadora, para oír uno.
+3. Si algo está mal, elige una o varias filas y pulsa una tecla: **T** Totales, **V** Totales VO, **L** Locución, **R** referencia, **M** Música o **E** Efectos. Los clips cambian de pista.
+4. **Unir L y R** y **Separar** arreglan un estéreo mal unido o sin unir.
+5. Pulsa **Aceptar**: Studio recuerda tus correcciones para el próximo trabajo.
+
+**La locución de referencia** la reconoce por lo que dice, en cualquier idioma, y la pone en una pista **Solo escucha**. Si está muy bien grabada, te avisa: puede ser la definitiva.
+
+**Si solo viene el guion**, como en muchas cuñas, la sesión sale con una pieza por duración y versión y con sus textos puestos. Con **Edición > Traer Totales de otro trabajo…** marcas los stems de una pieza anterior y Studio busca en ellos las frases que pide el guion.
 
 **Montar las demás versiones.** Termina la primera versión de cada duración y elige **Edición > Montar las demás versiones copiando la primera**. Después cambias solo lo distinto. Donde ya hay algo, no toca nada.
 

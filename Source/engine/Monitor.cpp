@@ -1,7 +1,9 @@
 #include "Monitor.h"
 #include "MeterDetector.h"
 #include "ConnectStation.h"
+#include "Listen.h"
 #include "Reference.h"
+#include "Solo.h"
 #include "ui/Text.h"
 
 using tx::T;
@@ -27,7 +29,7 @@ namespace
     bool isInternal (const juce::ValueTree& v)
     {
         const auto type = v[te::IDs::type].toString();
-        return type == MonitorControlPlugin::xmlTypeName || type == ConnectSendPlugin::xmlTypeName || type == ReferencePlugin::xmlTypeName;
+        return type == MonitorControlPlugin::xmlTypeName || type == ConnectSendPlugin::xmlTypeName || type == ReferencePlugin::xmlTypeName || type == ListenPlugin::xmlTypeName;
     }
 
     float targetGain()
@@ -108,35 +110,23 @@ Monitor::Monitor (te::Edit& e) : edit (e), state (te::IDs::MASTERPLUGINS), plugi
     instances()[&edit] = this;
     Reference::listen (edit, -1);
     Reference::refresh (edit);
+    Solo::refresh (edit);           // que las de «Solo escucha» nazcan con su mute
     edit.restartPlayback();
 }
 
 void Monitor::updateReferences()
 {
-    // Detras de lo que va a Connect y delante de los inserts: A, B y C, las que haya
-    int at = 1;
-
-    for (int i = 0; i < Reference::slots; ++i)
+    // El orden: las de «Solo escucha» que tambien van a Connect, lo que va a Connect, las demas de «Solo escucha» y A, B y C.
+    // Despues, los inserts
+    auto same = [] (const juce::ValueTree& v, const te::AudioTrack& t) { return te::EditItemID::fromProperty (v, te::IDs::sidechainSourceID) == t.itemID; };
+    auto fresh = [this] (const char* type, const te::AudioTrack& t)
     {
-        auto t = Reference::find (edit, i);
-        auto old = state.getChildWithProperty ("txRefSlot", i);
-
-        if (t != nullptr && old.isValid() && te::EditItemID::fromProperty (old, te::IDs::sidechainSourceID) == t->itemID)
-        {
-            ++at;
-            continue;
-        }
-
-        if (old.isValid())  state.removeChild (old, nullptr);
-        if (t == nullptr)   continue;
-
         juce::ValueTree v (te::IDs::PLUGIN), wires (te::IDs::SIDECHAINCONNECTIONS);
-        v.setProperty (te::IDs::type, ReferencePlugin::xmlTypeName, nullptr);
-        v.setProperty ("txRefSlot", i, nullptr);
-        v.setProperty (te::IDs::sidechainSourceID, t->itemID, nullptr);
+        v.setProperty (te::IDs::type, type, nullptr);
+        v.setProperty (te::IDs::sidechainSourceID, t.itemID, nullptr);
         te::EditItemID::readOrCreateNewID (edit, v);
 
-        for (int c = 0; c < 4; ++c)         // 0 y 1: la mezcla; 2 y 3: la referencia
+        for (int c = 0; c < 4; ++c)         // 0 y 1: la mezcla; 2 y 3: la pista
         {
             juce::ValueTree w (te::IDs::SIDECHAINCONNECTION);
             w.setProperty (te::IDs::srcChan, c, nullptr);
@@ -145,7 +135,60 @@ void Monitor::updateReferences()
         }
 
         v.appendChild (wires, nullptr);
-        state.addChild (v, at++, nullptr);
+        return v;
+    };
+
+    juce::Array<te::AudioTrack*> shared, own;
+    for (auto t : te::getAudioTracks (edit))
+        if (Listen::is (*t)) (Listen::isSharedByConnect (*t) ? shared : own).add (t);
+
+    // Lo que sobra, fuera
+    const auto send = state.getChildWithProperty (te::IDs::type, ConnectSendPlugin::xmlTypeName);
+    for (int i = state.getNumChildren(); --i >= 0;)
+    {
+        const auto v = state.getChild (i);
+        const auto type = v[te::IDs::type].toString();
+        bool wanted = true;
+        if (type == ReferencePlugin::xmlTypeName)
+        {
+            auto t = Reference::find (edit, v["txRefSlot"]);
+            wanted = t != nullptr && same (v, *t);
+        }
+        else if (type == ListenPlugin::xmlTypeName)
+        {
+            auto& list = i < state.indexOf (send) ? shared : own;
+            wanted = std::any_of (list.begin(), list.end(), [&] (te::AudioTrack* t) { return same (v, *t); });
+        }
+        if (! wanted) state.removeChild (i, nullptr);
+    }
+
+    // Lo que falta, en su sitio
+    auto placeListeners = [&] (const juce::Array<te::AudioTrack*>& list, int from, int to)
+    {
+        for (auto t : list)
+        {
+            bool there = false;
+            for (int i = from; i < to; ++i) there = there || (state.getChild (i)[te::IDs::type].toString() == ListenPlugin::xmlTypeName && same (state.getChild (i), *t));
+            if (! there) { state.addChild (fresh (ListenPlugin::xmlTypeName, *t), to, nullptr); ++to; }
+        }
+        return to;
+    };
+    int at = placeListeners (shared, 0, state.indexOf (send)) + 1;
+    int end = at;
+    while (state.getChild (end)[te::IDs::type].toString() == ListenPlugin::xmlTypeName) ++end;
+    at = placeListeners (own, at, end);
+
+    for (int i = 0; i < Reference::slots; ++i)
+    {
+        auto t = Reference::find (edit, i);
+        if (t == nullptr) continue;
+        if (! state.getChildWithProperty ("txRefSlot", i).isValid())
+        {
+            auto v = fresh (ReferencePlugin::xmlTypeName, *t);
+            v.setProperty ("txRefSlot", i, nullptr);
+            state.addChild (v, at, nullptr);
+        }
+        ++at;
     }
 }
 

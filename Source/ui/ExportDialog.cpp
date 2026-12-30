@@ -1,3 +1,4 @@
+#include "engine/Listen.h"
 #include "engine/Reference.h"
 #include "ExportDialog.h"
 #include "TemplateUi.h"
@@ -130,7 +131,7 @@ ExportComponent::ExportComponent (AppContext& c, Selection s) : ctx (c), selecti
     list = { { {}, T ("Mezcla (master)"), {}, true } };
     for (auto t : te::getAudioTracks (*e))
     {
-        if (Reference::is (*t)) continue;       // solo son para escuchar
+        if (Reference::is (*t) || Listen::is (*t)) continue;       // solo son para escuchar
         const auto k = Routing::kind (*t);
         const auto out = Routing::currentOutput (*t);
         list.push_back ({ t->itemID, t->getName(), juce::String (k == Routing::Kind::fx ? "Efectos" : k == Routing::Kind::group ? "Grupo"
@@ -153,7 +154,7 @@ ExportComponent::ExportComponent (AppContext& c, Selection s) : ctx (c), selecti
         juce::Array<te::EditItemID> ids;
         if (auto ed = ctx.edit())
             for (auto t : te::getAudioTracks (*ed))
-                if (Routing::isSourceTrack (*t) && ! Reference::is (*t)) ids.add (t->itemID);
+                if (Routing::isSourceTrack (*t) && ! Reference::is (*t) && ! Listen::is (*t)) ids.add (t->itemID);
         channels.setChecked ([ids] (auto& i) { return i.id.isValid() ? ids.contains (i.id) : i.on; });
     };
     HelpCatalog::tag (allStems, "export.stems");
