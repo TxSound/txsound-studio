@@ -172,7 +172,8 @@ int pruebasRanuras()
         um.undo();
         juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
         ver (Routing::currentOutput (*a).type == Routing::Output::Type::master && std::abs (pico() - antes) < 0.001f, "sin salida: se deshace y vuelve a sonar");
-        ver (! Routing::setOutput (*eco, nada), "sin salida: una FX tiene la suya, «Solo llave»");
+        ver (Routing::setOutput (*eco, nada) && Routing::isNoOutput (*eco), "sin salida: tambien una FX (stems que no van al master)");
+        um.undo();
         Reference::set (*b, 0);
         auto* copia = TrackTools::duplicate (*b, true);
         ver (copia != nullptr && ! Reference::is (*copia) && Routing::isNoOutput (*copia), "duplicar: la de una referencia no se cuela en la mezcla");

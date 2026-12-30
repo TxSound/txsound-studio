@@ -782,7 +782,8 @@ IntakePanel::IntakePanel (AppContext& c, const Intake::Contents& x) : ctx (c), c
     for (auto& t : UserTemplates::sessions()) { ids.add (t.id()); templates.addItem (t.label(), ids.size()); }
     if (! ids.isEmpty()) templates.addSeparator();
     for (auto& t : Templates::getAll())       { ids.add (t.id);   templates.addItem (t.name, ids.size()); }
-    const int last = ids.indexOf (props.getValue (templateKey, "spot"));
+    // Solo el guion: casi siempre es una cuna de radio
+    const int last = ids.indexOf (contents.onlyScript() ? juce::String ("cuna") : props.getValue (templateKey, "spot"));
     templates.setSelectedId (juce::jmax (0, last) + 1, juce::dontSendNotification);
     addAndMakeVisible (templates);
 
@@ -820,7 +821,7 @@ IntakePanel::IntakePanel (AppContext& c, const Intake::Contents& x) : ctx (c), c
     {
         const auto o = getOptions();
         auto& p = ctx.studio.getEngine().getPropertyStorage().getPropertiesFile();
-        p.setValue (templateKey, o.templateId);
+        if (! contents.onlyScript()) p.setValue (templateKey, o.templateId);     // la de las cunas no pasa a ser la de siempre
         p.setValue (profileKey, o.profile);
         const auto f = onCreate;
         if (auto* w = findParentComponentOfClass<juce::DialogWindow>()) w->exitModalState (1);

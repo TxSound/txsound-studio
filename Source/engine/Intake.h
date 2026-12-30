@@ -17,6 +17,7 @@ struct Contents
     juce::StringArray others;                               // lo que Studio no abre: se dice, para que nada se pierda sin saberlo
 
     bool empty() const                      { return aafs.isEmpty() && videos.isEmpty() && audios.isEmpty() && documents.isEmpty(); }
+    bool onlyScript() const                 { return ! documents.isEmpty() && aafs.isEmpty() && videos.isEmpty() && audios.isEmpty(); }
     juce::String describe() const;          // «1 AAF, 1 vídeo y 3 audios»
 };
 

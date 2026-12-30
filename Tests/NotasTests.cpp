@@ -7,6 +7,7 @@
 #include "engine/Monitor.h"
 #include "engine/PanLaw.h"
 #include "engine/Reference.h"
+#include "engine/Listen.h"
 #include "engine/Routing.h"
 #include "engine/SessionTimecode.h"
 #include "engine/Markers.h"
@@ -322,7 +323,7 @@ void guia (StudioEngine& studio, const juce::File& dir)
     auto pista = [&] (const char* n) -> te::AudioTrack* { for (auto* t : te::getAudioTracks (e)) if (t->getName() == u (n)) return t; return nullptr; };
     entra (0.0);
     auto *ref = pista ("Loc referencia"), *loc = pista ("Locución");
-    ver (ref != nullptr && loc != nullptr && Routing::isNoOutput (*ref) && ! Routing::isNoOutput (*loc), "guia: al importar, «Loc referencia» nace en Sin salida");
+    ver (ref != nullptr && loc != nullptr && Listen::is (*ref) && ! Listen::is (*loc), "guia: al importar, «Loc referencia» nace en Solo escucha");
     if (ref == nullptr) return;
     ver (nivel (mezcla (e, dir.getChildFile ("m.wav"), 0.0, 3.0), 0.5, 2.5) > 0.2f, "guia: la locucion si suena");
     Routing::setOutput (*ref, {});
