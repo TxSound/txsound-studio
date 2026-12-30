@@ -153,10 +153,11 @@ void contador (StudioEngine& studio, MainComponent& main)
             ida = ida && va;
         }
     // En la ventana: el editor se abre en el formato que se ve y entiende lo mismo
+    esperar (300);          // la barra de transporte sale al avisar de que hay sesion
     std::vector<juce::Label*> letras;
     todos (main, letras);
     juce::Label* visor = nullptr;
-    for (auto* l : letras) if (l->getTooltip() == u ("Clic para escribir a dónde ir")) visor = l;
+    for (auto* l : letras) if (HelpCatalog::isTagged (*l, "transport.counter")) visor = l;
     ver (visor != nullptr, "contador: esta");
     if (visor != nullptr)
     {
