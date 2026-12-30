@@ -338,7 +338,7 @@ private:
     void carryLinked (te::AudioTrack&);
     void addLinkedRange();                      // al tramo elegido, las pistas enlazadas
     juce::Array<te::AudioTrack*> withLinked (juce::Array<te::AudioTrack*>, TrackGroups::Link) const;
-    juce::Array<juce::File> takeIn (const juce::StringArray&);          // copia en la carpeta de la sesion; los que se pueden abrir
+    juce::Array<juce::File> takeIn (const juce::StringArray&, juce::StringArray&);          // copia en la carpeta de la sesion; los que se pueden abrir
     std::unique_ptr<HeaderGrip> headerGrip;
     bool soloFollows = false;
 

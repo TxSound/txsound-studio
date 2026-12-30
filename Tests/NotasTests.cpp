@@ -387,6 +387,8 @@ void nombres (te::Edit& e, const juce::File& dir)
     ver (par ("01_Kick In", "Bombo") > 1 && par ("BD-01", "Kick") > 1 && par ("Snare_top_03", "Caja") > 1 && par ("OH L", "Overheads") > 1
           && par ("vox lead 2", u ("Voz principal").toRawUTF8()) > 1 && par ("Bajo DI", "Bass") > 1 && par ("GTR 1", "Guitarra") > 1, "por el nombre: los que son lo mismo se parecen");
     ver (par ("Kick", "Caja") <= 0 && par ("Audio 1", "Bajo") <= 0 && par ("Snare", "Overhead") <= 0 && par ("03", "Pista 03") <= 0, "por el nombre: los que no, no");
+    ver (par ("Lead", "Lead") > 1 && par ("Loop 2", "Loop") > 1 && par (u ("Acústica").toRawUTF8(), "Acustica") > 1 && par ("Base", "Base") > 1
+          && par ("Lead", "Lead Guitar") <= 0 && par ("Loop 1", "Loop 2") <= 0, "por el nombre: el mismo nombre vale, aunque sea un adjetivo");
     ver (par ("Tom 2", "Tom 2") > par ("Tom 2", "Tom 1"), "por el nombre: el numero desempata");
     ver (read ("OHL").side == 'L' && read ("Room_R").side == 'R' && read ("Vocal").side == 0 && read ("Tom L").words == read ("tom_r").words, "por el nombre: el lado, tambien pegado");
 
