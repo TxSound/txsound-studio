@@ -50,6 +50,25 @@ std::vector<Piece> pieces (te::Edit& e)
     return r;
 }
 
+std::vector<Piece> piecesByName (te::Edit& e)
+{
+    std::vector<Piece> r;
+    std::map<int, int> versions;
+    auto cycles = Markers::getCycles (e);
+    std::stable_sort (cycles.begin(), cycles.end(), [] (auto* a, auto* b) { return Markers::timeOf (*a) < Markers::timeOf (*b); });
+    for (auto* m : cycles)
+    {
+        const auto shown = m->getName().trim();
+        const auto digits = shown.initialSectionContainingOnly ("0123456789");
+        const int s = digits.length() <= 4 ? digits.getIntValue() : 0;
+        auto rest = shown.substring (digits.length());
+        if (s <= 0 || (rest.isNotEmpty() && ! juce::String (" \"'").containsChar (rest[0])) || std::abs (Markers::endOf (*m) - Markers::timeOf (*m) - s) > 0.05) continue;
+        r.push_back ({ m->itemID, Markers::timeOf (*m), Markers::endOf (*m), s, ++versions[s], rest.trimCharactersAtStart (" \"'").trim() });
+    }
+    std::stable_sort (r.begin(), r.end(), [] (auto& a, auto& b) { return a.seconds != b.seconds ? a.seconds > b.seconds : a.start < b.start; });
+    return r;
+}
+
 std::vector<Closing> groups (te::AudioTrack& t, double from, double to)
 {
     std::vector<te::Clip*> clips;

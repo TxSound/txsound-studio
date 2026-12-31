@@ -69,6 +69,9 @@ int pruebasReal (const juce::File& capturas);         // RealTests.cpp (0.71.1)
 int pruebasSalidas();
 int pruebasVersiones (const juce::File& capturas);    // VersionesTests.cpp (0.72)
 int pruebasEntrega (const juce::File& capturas);
+int pruebasRepaso (const juce::File&);
+int pruebaLarga (double, const juce::File&);
+int pruebasPantallas (const juce::File&);
 int medirEntrega (const juce::File& sesion, const juce::File& destino, const juce::File& plantilla);
 int medirQueEs (const juce::File& sesion, const juce::File& guion);
 int medirVersiones (const juce::File& sesion, const juce::File& guion, const juce::File& voz);
@@ -160,7 +163,7 @@ int main (int argc, char** argv)
     ignorarRatonReal();
     if (argc > 1 && procesoDePlugins (juce::String::fromUTF8 (argv[1])))
         return 0;
-    const Vigilante vigilante (300);
+    const Vigilante vigilante (argc > 1 && (juce::String (argv[1]) == "repaso" || juce::String (argv[1]) == "pantallas") ? 900 : 300);
     if (argc > 1 && juce::String (argv[1]) == "vigilante")
         return pruebasVigilante (argc > 2);
     if (argc > 2 && juce::String (argv[1]) == "instrumento")
@@ -213,6 +216,12 @@ int main (int argc, char** argv)
         return pruebasReal (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
     if (argc > 1 && juce::String (argv[1]) == "versiones")
         return pruebasVersiones (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
+    if (argc > 1 && juce::String (argv[1]) == "repaso")
+        return pruebasRepaso (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
+    if (argc > 1 && juce::String (argv[1]) == "pantallas")
+        return pruebasPantallas (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
+    if (argc > 3 && juce::String (argv[1]) == "larga")
+        return pruebaLarga (juce::String (argv[2]).getDoubleValue(), juce::File (juce::String::fromUTF8 (argv[3])));
     if (argc > 1 && juce::String (argv[1]) == "entrega")
         return pruebasEntrega (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
     if (argc > 4 && juce::String (argv[1]) == "medirentrega")

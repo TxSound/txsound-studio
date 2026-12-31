@@ -697,7 +697,9 @@ void MainComponent::importAaf (const juce::File& f)
 void MainComponent::newFromFolder (const juce::File& f)
 {
     IntakeUi::Hooks h;
-    h.createSession = [this] (const IntakePanel::Options& o)
+    // Lo que falte de la plantilla se dice al final, con lo demas: encima de la importacion, son dos avisos a la vez
+    auto missing = std::make_shared<juce::String>();
+    h.createSession = [this, missing] (const IntakePanel::Options& o)
     {
         const tc::Rate* rate = &tc::defaultRate();
         std::int64_t start = 0;
@@ -709,12 +711,13 @@ void MainComponent::newFromFolder (const juce::File& f)
             start = tc::parse (info.startTc.toStdString(), *rate).value_or (0);
         }
 
-        return studio.createSession (o.name, o.templateId, rate->id, start, { o.format, PanLaw::forNewSessions });
+        return studio.createSession (o.name, o.templateId, rate->id, start, { o.format, PanLaw::forNewSessions }, missing.get());
     };
     h.onVideo = [sp = juce::Component::SafePointer<MainComponent> (this)] { if (sp != nullptr) sp->showVideo (true); };
     h.checkScript = [this] (const juce::String& file, const juce::String& profile, ScriptPlan::Plan p, std::function<void (std::optional<ScriptPlan::Plan>)> then) { ScriptPlanUi::show (ctx, file, profile, std::move (p), std::move (then)); };
-    h.onDone = [sp = juce::Component::SafePointer<MainComponent> (this)] (const juce::String& s)
+    h.onDone = [sp = juce::Component::SafePointer<MainComponent> (this), missing] (const juce::String& done)
     {
+        const auto s = missing->isEmpty() ? done : done + "\n\n" + *missing;
         if (sp == nullptr) return;
         sp->commands.invokeDirectly (Cmd::zoomToFit, true);
         juce::AlertWindow::showAsync (juce::MessageBoxOptions::makeOptionsOk (juce::MessageBoxIconType::InfoIcon, T ("Proyecto preparado"), s),

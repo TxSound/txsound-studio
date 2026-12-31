@@ -237,12 +237,18 @@ juce::String fill (const juce::String& pattern, te::Edit& e, const juce::File& s
                   .replace ("{sesion}", session.getFileNameWithoutExtension(), true).replace ("{pieza}", squeeze (length + " " + version), true);
 }
 
+static std::vector<Versions::Piece> piecesOf (te::Edit& e)
+{
+    const auto r = Versions::pieces (e);
+    return r.empty() ? Versions::piecesByName (e) : r;
+}
+
 Plan plan (te::Edit& e, const Template& t, const juce::File& where, bool replace, const juce::File& session)
 {
     Plan p;
     auto fail = [&] (const juce::String& s) { p.error = s; return p; };
-    const auto pieces = Versions::pieces (e);
-    if (pieces.empty()) return fail (T ("No hay piezas: hacen falta marcadores de ciclo con su duración, como los que se crean al importar o con el guion."));
+    const auto pieces = piecesOf (e);
+    if (pieces.empty()) return fail (T ("No hay piezas. Pon un marcador de ciclo sobre cada una, con su duración exacta, y que su nombre empiece por ella: «30 Estreno». Con el guion o con un AAF se crean solos."));
     if (t.mixFormats.empty()) return fail (T ("La plantilla no dice en qué formato van las mezclas."));
 
     const auto promo = tidyName (squeeze (fill ("{fecha} {promo}", e, session)));
@@ -352,6 +358,12 @@ Plan plan (te::Edit& e, const Template& t, const juce::File& where, bool replace
         }
     }
 
+    // Windows no admite rutas de mas de 259 signos, y el que escribe pone unos cuantos mas en el temporal
+    int most = 0;
+    for (auto& r : p.rows) most = juce::jmax (most, r.file.getFullPathName().length());
+    if (most > 245)
+        return fail (T ("Las rutas de los archivos son demasiado largas para Windows (") + juce::String (most) + T (" signos, y caben 245). Elige una carpeta con una ruta más corta, por ejemplo una en la raíz del disco, o acorta el nombre de la promo."));
+
     // --- De toda la sesion
     if (missingVersion > 1) p.warnings.add (juce::String (missingVersion) + T (" piezas no tienen nombre de versión: pónselo en su marcador."));
     if (e.areAnyTracksSolo()) p.warnings.add (T ("Hay pistas en Solo: solo saldría lo que está en Solo. Quítalo antes de entregar."));
@@ -370,7 +382,8 @@ Plan plan (te::Edit& e, const Template& t, const juce::File& where, bool replace
         if (k->isMuted (true) && ! Routing::isNoOutput (*k))
             for (auto& x : pieces) if (sounds (*k, x.start, x.end)) { quiet.add (T ("«") + k->getName() + T ("»")); break; }
     if (! quiet.isEmpty()) p.warnings.add (T ("En Mute, no suenan en ninguna mezcla: ") + quiet.joinIntoString (", ") + ".");
-    if (versions != nullptr && Routing::currentOutput (*versions).type != Routing::Output::Type::none && ! versions->isMuted (true))
+    if (versions != nullptr && Routing::currentOutput (*versions).type != Routing::Output::Type::none && ! versions->isMuted (true)
+         && std::any_of (pieces.begin(), pieces.end(), [&] (auto& x) { return sounds (*versions, x.start, x.end); }))
         p.warnings.add (T ("«") + versions->getName() + T ("» no entrará en las mezclas ni en los stems, aunque ahora suene."));
     if (replace && p.folder.isDirectory() && p.folder.getNumberOfChildFiles (juce::File::findFilesAndDirectories) > 0)
         p.warnings.add (T ("Ya hay una entrega en esa carpeta: se sustituyen los archivos que se llamen igual."));
@@ -442,7 +455,7 @@ Result run (te::Edit& e, const Template& t, const Plan& p, const juce::File& ses
             j.level = Exporter::Level::none;
             j.leaveOut.clear();
             j.what = Exporter::What::range;
-            const auto pieces = Versions::pieces (e);
+            const auto pieces = piecesOf (e);
             const auto own = std::find_if (pieces.begin(), pieces.end(), [&] (auto& y) { return y.marker == x.marker; });
             if (own == pieces.end()) continue;
             j.start = own->start;
@@ -462,6 +475,17 @@ Result run (te::Edit& e, const Template& t, const Plan& p, const juce::File& ses
         }
 
     r.warnings.removeDuplicates (false);
+
+    // Todo lo prometido, en el disco: si falta algo, no se da por buena ni se hace el zip
+    juce::StringArray missing;
+    for (auto& x : p.rows)
+        if (std::none_of (r.files.begin(), r.files.end(), [&] (auto& f) { return f.file == x.file; }) || ! x.file.existsAsFile()) missing.add (x.file.getRelativePathFrom (p.folder));
+    if (! missing.isEmpty())
+    {
+        r.error = T ("La sesión ha cambiado mientras se entregaba, o una pista ya no suena en su pieza. No han salido: ") + missing.joinIntoString (", ") + T (". Míralo y vuelve a entregar.");
+        return r;
+    }
+
     if (const auto name = tidyName (squeeze (fill (t.zipName, e, session))); name.isNotEmpty() && ! r.files.empty())
     {
         juce::Array<juce::File> files;

@@ -1,4 +1,5 @@
 #include "TalkbackPanel.h"
+#include "UiScale.h"
 #include "WindowPlace.h"
 #include "Dialogs.h"
 
@@ -131,7 +132,7 @@ void TalkbackPanel::show (AppContext& ctx, const juce::String& why)
 
     juce::DialogWindow::LaunchOptions o;
     o.dialogTitle = "Talkback";
-    o.content.setOwned (panel);
+    o.content.setOwned (UiScale::fitted (std::unique_ptr<juce::Component> (panel), UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow())).release());
     o.dialogBackgroundColour = juce::Colour (0xff1a1d21);
     o.escapeKeyTriggersCloseButton = true;
     o.useNativeTitleBar = true;

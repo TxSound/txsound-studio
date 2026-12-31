@@ -1,4 +1,5 @@
 #include "IntakePanel.h"
+#include "UiScale.h"
 #include "engine/SessionName.h"
 #include "WindowPlace.h"
 #include "Notice.h"
@@ -843,7 +844,8 @@ IntakePanel::IntakePanel (AppContext& c, const Intake::Contents& x) : ctx (c), c
         auto& p = ctx.studio.getEngine().getPropertyStorage().getPropertiesFile();
         if (! contents.onlyScript()) p.setValue (templateKey, o.templateId);     // la de las cunas no pasa a ser la de siempre
         p.setValue (profileKey, o.profile);
-        const auto f = onCreate;
+        if (onCreate) if (const auto r = onCreate (o); r.failed()) return tell (r.getErrorMessage());
+        const auto f = onCreated;
         if (auto* w = findParentComponentOfClass<juce::DialogWindow>()) w->exitModalState (1);
         if (f) f (o);
     };
@@ -902,15 +904,11 @@ void IntakeUi::show (AppContext& ctx, const juce::File& f, Hooks h)
     if (auto r = Intake::look (f, c); r.failed()) return tell (r.getErrorMessage());
 
     auto* panel = new IntakePanel (ctx, c);
-    panel->onCreate = [&ctx, c, h] (IntakePanel::Options o)
-    {
-        const auto r = h.createSession (o);
-        if (r.failed()) return tell (r.getErrorMessage());
-        bring (ctx, c, o.profile, h, o.versions);
-    };
+    panel->onCreate = [h] (IntakePanel::Options o) { return h.createSession (o); };
+    panel->onCreated = [&ctx, c, h] (IntakePanel::Options o) { bring (ctx, c, o.profile, h, o.versions); };
 
     juce::DialogWindow::LaunchOptions o;
-    o.content.setOwned (panel);
+    o.content.setOwned (UiScale::fitted (std::unique_ptr<juce::Component> (panel), UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow())).release());
     o.dialogTitle = T ("Proyecto desde carpeta o zip");
     o.dialogBackgroundColour = juce::Colour (0xff1c2026);
     o.escapeKeyTriggersCloseButton = true;

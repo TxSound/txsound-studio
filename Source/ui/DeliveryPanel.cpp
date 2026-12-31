@@ -1,6 +1,8 @@
 #include "DeliveryPanel.h"
 #include "TemplateUi.h"
+#include "UiScale.h"
 #include "engine/Guide.h"
+#include "engine/Identify.h"
 #include "engine/Listen.h"
 #include "engine/Reference.h"
 #include "engine/Routing.h"
@@ -15,6 +17,7 @@ static const juce::Identifier folderId ("txDeliveryFolder");
 
 DeliveryPanel::DeliveryPanel (AppContext& c) : ctx (c)
 {
+    ++open;
     for (auto [l, text] : { std::pair (&templateLabel, "Plantilla"), { &promoLabel, "Nombre de la promo" }, { &folderLabel, "Carpeta" }, { &listLabel, "Lo que va a salir" },
                             { &namesLabel, "Nombre de entrega" }, { &linkLabel, "Enlace" } })
     {
@@ -58,10 +61,10 @@ DeliveryPanel::DeliveryPanel (AppContext& c) : ctx (c)
     for (auto* x : std::initializer_list<juce::Component*> { &link, &write }) HelpCatalog::tag (*x, "delivery.mail");
 
     fillTemplates (ctx.studio.getEngine().getPropertyStorage().getPropertiesFile().getValue (templateKey));
-    setSize (1000, 700);
+    setSize (1000, juce::jlimit (500, 700, UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow()).getHeight() - 60));      // en una pantalla baja, la lista mas corta y «Entregar» a la vista
 }
 
-DeliveryPanel::~DeliveryPanel()         { list.setModel (nullptr); }
+DeliveryPanel::~DeliveryPanel()         { --open; list.setModel (nullptr); }
 
 void DeliveryPanel::fillTemplates (const juce::String& label)
 {
@@ -149,7 +152,8 @@ void DeliveryPanel::refresh()
     summary.setText (plan.error.isNotEmpty() ? T ("No se puede entregar") : juce::String (n) + T (n == 1 ? " archivo" : " archivos") + (current.zipName.isNotEmpty() ? T (" y un zip") : juce::String())
                         + (notes == 0 ? T (". Todo en orden.") : ". " + juce::String (notes) + T (notes == 1 ? " aviso" : " avisos") + T (", en naranja.")), juce::dontSendNotification);
     summary.setColour (juce::Label::textColourId, plan.error.isNotEmpty() ? txui::hot : notes > 0 ? txui::warm : txui::ok);
-    if (! busy) report.setText (plan.error.isNotEmpty() ? plan.error : plan.warnings.joinIntoString ("\n"), false);
+    const auto listening = Identify::isPending() ? T ("Studio todavía no ha repartido los audios que está escuchando en «Qué es cada audio». Si no los has revisado tú, cierra esta ventana y espera a que acabe.\n") : juce::String();
+    if (! busy) report.setText (plan.error.isNotEmpty() ? plan.error : listening + plan.warnings.joinIntoString ("\n"), false);
     go.setEnabled (plan.error.isEmpty() && n > 0);
 }
 

@@ -1,4 +1,5 @@
 #include "PluginManagerPanel.h"
+#include "UiScale.h"
 #include "WindowPlace.h"
 #include "Notice.h"
 #include "engine/PluginTypes.h"
@@ -199,7 +200,7 @@ void PluginManagerPanel::chooseFolders()
     };
 
     juce::DialogWindow::LaunchOptions o;
-    o.content.setOwned (new Content (engine));
+    o.content.setOwned (UiScale::fitted (std::unique_ptr<juce::Component> (new Content (engine)), UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow())).release());
     o.dialogTitle = T ("Carpetas donde buscar plugins VST3");
     o.dialogBackgroundColour = juce::Colour (0xff1c2026);
     o.useNativeTitleBar = true;

@@ -46,6 +46,7 @@ private:
     void selectedRowsChanged (int) override;
     juce::String getTooltipForRow (int) override;
     void timerCallback() override;
+    void showWhenFree();
     void openScript();
     void mountVersions();
     void rebuild();
@@ -61,6 +62,7 @@ private:
     const juce::File session;
     Identify::Listener listener;
     std::vector<Identify::Entry> entries;
+    std::optional<std::vector<Identify::Entry>> waiting;        // ya escuchado, y a la espera de que se cierre la entrega o acabe de exportar
     std::set<int> touched;                                      // los que ha cambiado el usuario
     std::vector<Row> rows;
     std::set<juce::uint64> opened;

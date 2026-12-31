@@ -1,4 +1,5 @@
 #include "FetchPanel.h"
+#include "UiScale.h"
 #include "WindowPlace.h"
 #include "Notice.h"
 #include "ScriptPlanPanel.h"
@@ -113,7 +114,7 @@ void FetchUi::choose (AppContext& ctx)
         const auto files = Fetch::audiosIn (folder);
         if (files.isEmpty()) return txs::notice (juce::MessageBoxIconType::InfoIcon, title, T ("En esa carpeta no hay audios."));
         juce::DialogWindow::LaunchOptions o;
-        o.content.setOwned (new FetchPanel (ctx, folder, files, lines));
+        o.content.setOwned (UiScale::fitted (std::unique_ptr<juce::Component> (new FetchPanel (ctx, folder, files, lines)), UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow())).release());
         o.dialogTitle = title;
         o.dialogBackgroundColour = juce::Colour (0xff1c2026);
         o.escapeKeyTriggersCloseButton = true;

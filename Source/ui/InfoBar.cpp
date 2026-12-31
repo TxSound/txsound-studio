@@ -176,6 +176,7 @@ void InfoBar::updateLevel (const juce::Array<te::AudioClipBase*>& clips, double 
     }
 
     level.setText (text, juce::dontSendNotification);
+    level.setTooltip (text);         // con la ventana estrecha no cabe entero
 }
 
 void InfoBar::typed (bool isStart)

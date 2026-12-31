@@ -20,6 +20,7 @@ public:
     juce::String getReport() const                              { return report.getText(); }
     void setFolder (const juce::File&);
     void deliver();
+    static bool isOpen()                                        { return open > 0; }
     juce::URL mail() const;                                     // lo que abriria «Preparar el correo»
 
     void resized() override;
@@ -51,6 +52,7 @@ private:
     juce::File sessionFile() const                              { return ctx.studio.getSessionFile(); }
 
     AppContext& ctx;
+    static inline int open = 0;
     std::vector<Delivery::Template> all;
     Delivery::Template current;
     Delivery::Plan plan;

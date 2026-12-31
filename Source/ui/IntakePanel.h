@@ -17,7 +17,8 @@ public:
 
     void resized() override;
     Options getOptions() const;
-    std::function<void (Options)> onCreate;
+    std::function<juce::Result (Options)> onCreate;      // si falla, la ventana sigue abierta para corregirlo
+    std::function<void (Options)> onCreated;
 
 private:
     AppContext& ctx;

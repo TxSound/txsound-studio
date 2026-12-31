@@ -1,4 +1,5 @@
 #include "MusicPanel.h"
+#include "UiScale.h"
 #include "WindowPlace.h"
 #include "Notice.h"
 
@@ -418,7 +419,7 @@ bool MusicPanel::keyPressed (const juce::KeyPress& k)
 void MusicPanel::show (AppContext& ctx, te::AudioClipBase* c, const juce::File& f)
 {
     juce::DialogWindow::LaunchOptions o;
-    o.content.setOwned (new MusicPanel (ctx, c, f));
+    o.content.setOwned (UiScale::fitted (std::unique_ptr<juce::Component> (new MusicPanel (ctx, c, f)), UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow())).release());
     o.dialogTitle = T ("Ajustar música a una duración");
     o.dialogBackgroundColour = juce::Colour (0xff1c2026);
     o.escapeKeyTriggersCloseButton = true;

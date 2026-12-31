@@ -1,4 +1,5 @@
 #include "OutputCheckPanel.h"
+#include "UiScale.h"
 #include "WindowPlace.h"
 #include "engine/TrackHelpers.h"
 
@@ -85,7 +86,7 @@ void OutputCheckPanel::timerCallback()
 void OutputCheckPanel::show (AppContext& c, juce::Component* near)
 {
     juce::DialogWindow::LaunchOptions o;
-    o.content.setOwned (new OutputCheckPanel (c));
+    o.content.setOwned (UiScale::fitted (std::unique_ptr<juce::Component> (new OutputCheckPanel (c)), UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow())).release());
     o.dialogTitle = T ("Comprobar salidas");
     o.dialogBackgroundColour = juce::Colour (0xff1c2026);
     o.componentToCentreAround = near;

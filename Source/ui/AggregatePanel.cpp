@@ -1,4 +1,5 @@
 #include "AggregatePanel.h"
+#include "UiScale.h"
 #include "WindowPlace.h"
 #include "engine/TrackHelpers.h"
 
@@ -20,7 +21,7 @@ namespace
     void launch (AppContext& ctx, juce::Component* content, const juce::String& title, juce::Component* owner)
     {
         juce::DialogWindow::LaunchOptions o;
-        o.content.setOwned (content);
+        o.content.setOwned (UiScale::fitted (std::unique_ptr<juce::Component> (content), UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow())).release());
         o.dialogTitle = title;
         o.dialogBackgroundColour = juce::Colour (0xff1c2026);
         o.componentToCentreAround = owner;

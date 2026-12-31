@@ -93,6 +93,7 @@ juce::Result look (const juce::File& f, Contents& c)
     c = {};
     c.source = f;
     c.name = f.isDirectory() ? f.getFileName() : f.getFileNameWithoutExtension();
+    if (c.name.length() > 60) c.name = c.name.substring (0, 61).upToLastOccurrenceOf (" ", false, false).substring (0, 60).trimCharactersAtEnd (" -_.,");      // el de la sesion: que quepa en la ruta
 
     if (f.isDirectory())
     {

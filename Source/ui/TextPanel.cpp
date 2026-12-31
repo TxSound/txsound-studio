@@ -1,4 +1,5 @@
 #include "TextPanel.h"
+#include "UiScale.h"
 #include "WindowPlace.h"
 #include "Notice.h"
 #include "engine/SessionTimecode.h"
@@ -255,7 +256,7 @@ void openBox (AppContext& ctx, juce::Component* content, const juce::String& tit
 {
     juce::DialogWindow::LaunchOptions o;
     content->setLookAndFeel (&ctx.lnf);
-    o.content.setOwned (content);
+    o.content.setOwned (UiScale::fitted (std::unique_ptr<juce::Component> (content), UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow())).release());
     o.dialogTitle = title;
     o.dialogBackgroundColour = juce::Colour (0xff1c2026);
     o.useNativeTitleBar = true;

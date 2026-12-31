@@ -1,5 +1,6 @@
 #include "FloatingWindow.h"
 #include "PluginWindow.h"
+#include "UiScale.h"
 
 namespace txs
 {
@@ -68,10 +69,18 @@ void FloatingWindow::restoreState (juce::DocumentWindow& w, juce::PropertiesFile
                 visible = true;
 
         if (visible)
+        {
+            // En una pantalla mas pequena que la de antes, o con mas escala, entera dentro
+            if (const auto screen = UiScale::screenFor (&w); ! w.isFullScreen() && (w.getWidth() > screen.getWidth() || w.getHeight() > screen.getHeight() - 32))
+                w.setBounds (w.getBounds().withSize (juce::jmin (w.getWidth(), screen.getWidth() - 16), juce::jmin (w.getHeight(), screen.getHeight() - 40)).constrainedWithin (screen.withTrimmedTop (32).reduced (4)));
             return;
+        }
     }
 
-    w.centreWithSize (defaultSize.getWidth(), defaultSize.getHeight());
+    const auto screen = UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow());
+    const int width = juce::jmin (defaultSize.getWidth(), screen.getWidth() - 16), height = juce::jmin (defaultSize.getHeight(), screen.getHeight() - 40);
+    w.centreWithSize (width, height);
+    w.setBounds (w.getBounds().constrainedWithin (screen.withTrimmedTop (32).reduced (4)));
 }
 
 } // namespace txs

@@ -315,7 +315,7 @@ void StudioEngine::setSessionsFolder (const juce::File& f)
 }
 
 juce::Result StudioEngine::createSession (const juce::String& rawName, const juce::String& templateId,
-                                         const juce::String& rateId, std::int64_t startFrame, const Sound& sound)
+                                         const juce::String& rateId, std::int64_t startFrame, const Sound& sound, juce::String* warning)
 {
     auto name = juce::File::createLegalFileName (rawName.trim());
 
@@ -333,6 +333,10 @@ juce::Result StudioEngine::createSession (const juce::String& rawName, const juc
     if (templateId.startsWith ("perfil:") && (! own || ! Autosave::isReadable (own->file)))
         return juce::Result::fail (T ("Esa plantilla ya no está, o su archivo está dañado."));
 
+    // El nombre va dos veces (carpeta y archivo), y dentro aun van las copias y los audios, con los suyos
+    if (folder.getFullPathName().length() + name.length() > 190)
+        return juce::Result::fail (T ("El nombre es demasiado largo para Windows en esa carpeta: acórtalo unos ") + juce::String ((folder.getFullPathName().length() + name.length() - 190 + 1) / 2 + 1) + T (" signos."));
+
     if (! folder.createDirectory() || ! folder.getChildFile ("Audio").createDirectory())
         return juce::Result::fail (T ("No se ha podido crear la carpeta de la sesión."));
 
@@ -345,7 +349,8 @@ juce::Result StudioEngine::createSession (const juce::String& rawName, const juc
     if (newEdit == nullptr)
         return juce::Result::fail (T ("No se ha podido crear la sesión."));
 
-    const auto warning = own ? juce::String() : Templates::apply (*newEdit, templateId);
+    const auto said = own ? juce::String() : Templates::apply (*newEdit, templateId);
+    if (warning != nullptr) *warning = said;
     const auto* rate = tc::findRate (rateId.toStdString());
     SessionTc::setup (*newEdit, rate != nullptr ? *rate : tc::defaultRate(), startFrame);
     if (sound.firstBar > 0) { SessionTc::setDisplay (*newEdit, SessionTc::Display::bars); SessionTc::setFirstBar (*newEdit, sound.firstBar); }
@@ -356,8 +361,8 @@ juce::Result StudioEngine::createSession (const juce::String& rawName, const juc
     saveSession();
     addToRecent (file);
 
-    if (warning.isNotEmpty())
-        engine->getUIBehaviour().showInfoMessage (warning);
+    if (said.isNotEmpty() && warning == nullptr)
+        engine->getUIBehaviour().showInfoMessage (said);
 
     return juce::Result::ok();
 }
@@ -553,6 +558,7 @@ void StudioEngine::closeSession (bool save)
     offline.reset();
     monitor.reset();
     old.reset();
+    engine->getAudioFileManager().releaseAllFiles();        // si no, la carpeta de una sesion ya cerrada no se podia mover ni borrar hasta salir de Studio
 }
 
 juce::Result StudioEngine::canSaveAs (const juce::String& rawName, const juce::File& folder) const

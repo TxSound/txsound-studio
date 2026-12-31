@@ -21,6 +21,7 @@ public:
 
     void resized() override;
     void paint (juce::Graphics&) override;
+    static int rowsFor (int width)      { return width < 1000 ? 2 : 1; }      // muy estrecha, en dos filas: en una no se leian los botones
 
     /** Al cambiar la linea de ganancia. */
     std::function<void()> onGainChange, onRectify;
@@ -37,7 +38,7 @@ private:
     juce::ComboBox gridUnit, nudgeUnit, recordMode, preRoll, postRoll, gainLevel;
     juce::Label nudgeLabel, recordLabel;
     juce::TextButton preRollButton { "Pre-roll" }, postRollButton { "Post-roll" };
-    std::vector<int> separators;
+    std::vector<juce::Rectangle<int>> separators;
 };
 
 } // namespace txs

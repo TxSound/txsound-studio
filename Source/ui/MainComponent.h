@@ -95,7 +95,9 @@ private:
     void showVideo (bool);          // se recuerda si estaba abierta
     void importVideo (const juce::File& = {}, std::optional<double> dropped = {});
     void importAaf (const juce::File& = {});
+public:
     void newFromFolder (const juce::File& = {});    // carpeta o zip; sin nada, se elige
+private:
     void updateVideo();             // la ventana, segun la sesion abierta
     void addVideoItems (juce::PopupMenu&);
     const Connect::Api* videoTarget() const;    // a donde va la imagen ahora; nulo: a ningun sitio

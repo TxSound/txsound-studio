@@ -43,6 +43,7 @@ struct Heard
     std::optional<Role> learned, byName, byTrack;
     double fileSeconds = 0.0;               // lo que dura su archivo entero; 0: no se sabe
     double cleanDb = 0.0;                   // lo fuerte de la voz frente a sus pausas
+    te::EditItemID track;                   // la pista en la que estaba al empezar a escuchar
     double roughness = -1.0;                // lo ruidoso y entrecortado: entre dos que suenan a musica a la vez, el que mas tiene son los efectos (0.72). -1: no se sabe
 };
 
@@ -74,10 +75,17 @@ double cleanlinessOf (const std::vector<float>&, double sampleRate);     // dB e
 
 //==============================================================================
 /** Lo que se ha decidido de cada clip, tal como queda en la sesion. */
-struct Entry { te::EditItemID clip; Heard heard; Decision decision; };
+struct Entry { te::EditItemID clip; Heard heard; Decision decision; bool keep = false; };       // keep: se ha tocado mientras escuchaba y se queda donde esta
 
 Role roleOfTrack (const juce::String& track, const WorkProfile&);
 juce::String trackFor (Role, const WorkProfile&);
+
+/** Lo que se ha movido, o se ha copiado a otra version, mientras escuchaba: se queda como esta (marca «keep»). Cuantos son. */
+int keepTouched (te::Edit&, std::vector<Entry>&, const WorkProfile&);
+
+/** Si alguna sesion se esta escuchando ahora, o ha acabado y le falta repartir. */
+bool isPending();
+void setPending (const void* who, bool);
 
 /** Lleva los clips a sus pistas. El paso de deshacer lo abre quien llama. Lo que falle se queda donde estaba y se dice. */
 juce::StringArray apply (te::Edit&, std::vector<Entry>&, const WorkProfile&);

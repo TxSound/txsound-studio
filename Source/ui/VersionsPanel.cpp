@@ -1,4 +1,5 @@
 #include "VersionsPanel.h"
+#include "UiScale.h"
 #include "Notice.h"
 #include "ScriptPlanPanel.h"
 #include "engine/Versions.h"
@@ -78,7 +79,7 @@ void VersionsUi::mount (AppContext& ctx)
     if (! panel->start()) return txs::notice (juce::MessageBoxIconType::InfoIcon, mountTitle(), PieceCopy::mountWithReport (*e, {}));
 
     juce::DialogWindow::LaunchOptions o;
-    o.content.setOwned (panel.release());
+    o.content.setOwned (UiScale::fitted (std::unique_ptr<juce::Component> (panel.release()), UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow())).release());
     o.dialogTitle = mountTitle();
     o.dialogBackgroundColour = juce::Colour (0xff1c2026);
     o.escapeKeyTriggersCloseButton = true;

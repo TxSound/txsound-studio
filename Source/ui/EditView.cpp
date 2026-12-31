@@ -2925,7 +2925,7 @@ void EditView::resized()
 {
     auto r = getLocalBounds();
     info.setBounds (r.removeFromTop (infoHeight));
-    toolbar.setBounds (r.removeFromTop (toolbarHeight));
+    toolbar.setBounds (r.removeFromTop (toolbarHeight * EditToolbar::rowsFor (r.getWidth())));
     auto bottom = r.removeFromBottom (scrollSize);
     bottom.removeFromLeft (headerWidth);
     hScroll.setBounds (bottom.withTrimmedRight (scrollSize));

@@ -104,13 +104,15 @@ void EditToolbar::paint (juce::Graphics& g)
     g.setColour (txui::border);
     g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
 
-    for (auto x : separators)
-        g.drawVerticalLine (x, 5.0f, (float) getHeight() - 5.0f);
+    for (auto& s : separators)
+        g.drawVerticalLine (s.getX(), (float) s.getY(), (float) s.getBottom());
 }
 
 void EditToolbar::resized()
 {
-    auto r = getLocalBounds().reduced (6, 3);
+    const bool two = rowsFor (getWidth()) > 1;
+    auto all = getLocalBounds();
+    auto r = (two ? all.removeFromTop (all.getHeight() / 2) : all).reduced (6, 3);
     separators.clear();
     float squeeze = 1.0f;       // si aun asi no cabe, todo un poco mas estrecho
     auto put = [&r, &squeeze] (juce::Component& c, int w) { c.setBounds (r.removeFromLeft (juce::roundToInt ((float) w * squeeze)).reduced (1, 0)); };
@@ -118,15 +120,15 @@ void EditToolbar::resized()
     {
         const int half = juce::roundToInt (7.0f * squeeze);
         r.removeFromLeft (half);
-        separators.push_back (r.getX());
+        separators.push_back (r.withWidth (1).reduced (0, 2));
         r.removeFromLeft (half);
     };
 
     // Con la interfaz ampliada en una pantalla pequena no cabe todo: sobran los rotulos, no los botones
     const bool roomy = getWidth() >= 1390, tight = getWidth() < 1270;
-    const int less = getWidth() < 1160 ? 14 : 0;
+    const int less = ! two && getWidth() < 1160 ? 14 : 0;
     const int wanted = 66 + 96 + 96 + 96 + 116 + 62 + 66 + 84 + 124 + 92 + 84 + 88 + 5 * 14 - 4 * less + (roomy ? 118 : 0) + (tight ? 0 : 144);
-    squeeze = juce::jmin (1.0f, (float) r.getWidth() / (float) wanted);
+    squeeze = juce::jmin (1.0f, (float) r.getWidth() / (float) (two ? 632 : wanted));
     for (juce::Component* c : { (juce::Component*) &nudgeLabel, (juce::Component*) &recordLabel })
         c->setVisible (roomy);
     for (juce::Component* c : { (juce::Component*) &preRoll, (juce::Component*) &postRoll })
@@ -145,6 +147,11 @@ void EditToolbar::resized()
     if (! tight) put (preRoll, 72);
     put (postRollButton, 66);
     if (! tight) put (postRoll, 72);
+    if (two)
+    {
+        r = all.reduced (6, 3);
+        squeeze = juce::jmin (1.0f, (float) r.getWidth() / 516.0f);
+    }
     put (recover, 84);
     gap();
     put (gainLine, 124 - less);

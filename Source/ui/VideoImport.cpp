@@ -1,4 +1,5 @@
 #include "VideoImport.h"
+#include "UiScale.h"
 #include "WindowPlace.h"
 #include "Notice.h"
 #include "engine/VideoFile.h"
@@ -360,7 +361,7 @@ void VideoImport::show (AppContext& ctx, const juce::File& f, std::function<void
     };
 
     juce::DialogWindow::LaunchOptions o;
-    o.content.setOwned (panel);
+    o.content.setOwned (UiScale::fitted (std::unique_ptr<juce::Component> (panel), UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow())).release());
     o.dialogTitle = T ("Importar vídeo");
     o.dialogBackgroundColour = juce::Colour (0xff1c2026);
     o.escapeKeyTriggersCloseButton = true;

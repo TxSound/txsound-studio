@@ -1,4 +1,6 @@
 #include "IdentifyPanel.h"
+#include "DeliveryPanel.h"
+#include "engine/Exporter.h"
 #include "Notice.h"
 #include "ScriptPlanPanel.h"
 #include "VersionsPanel.h"
@@ -42,7 +44,7 @@ IdentifyPanel::IdentifyPanel (AppContext& c, const juce::String& p) : ctx (c), p
         go.setButtonText (T ("Identificar audios"));
         if (ctx.edit() == nullptr || ctx.studio.getSessionFile() != session) return;
         if (r.failed()) status.setText (r.getErrorMessage(), juce::dontSendNotification);
-        else show (std::move (all));
+        else { waiting = std::move (all); showWhenFree(); }
     };
 
     for (juce::Component* k : { (juce::Component*) &list, (juce::Component*) &status, (juce::Component*) &go, (juce::Component*) &script, (juce::Component*) &mount, (juce::Component*) &join, (juce::Component*) &split, (juce::Component*) &ok }) addAndMakeVisible (k);
@@ -59,7 +61,21 @@ IdentifyPanel::IdentifyPanel (AppContext& c, const juce::String& p) : ctx (c), p
     startTimerHz (5);
 }
 
-IdentifyPanel::~IdentifyPanel()     { listener.onFinish = nullptr; preview.stop(); }
+IdentifyPanel::~IdentifyPanel()     { listener.onFinish = nullptr; preview.stop(); Identify::setPending (this, false); }
+
+// Con la entrega abierta, o exportando, no se mueve nada: lo que se entrega es lo que se ve
+void IdentifyPanel::showWhenFree()
+{
+    if (! waiting) return;
+    if (! ready()) { waiting.reset(); return Identify::setPending (this, false); }
+    if (Exporter::isRunning() || DeliveryPanel::isOpen())
+    {
+        Identify::setPending (this, true);
+        return status.setText (T ("Ya está escuchado. Los audios se repartirán al cerrar la entrega."), juce::dontSendNotification);
+    }
+    Identify::setPending (this, false);
+    show (*std::exchange (waiting, std::nullopt));
+}
 
 bool IdentifyPanel::ready() const   { return ctx.edit() != nullptr && ctx.studio.getSessionFile() == session; }
 bool IdentifyPanel::isDoubt (const Identify::Entry& x) const    { return x.decision.trust == Trust::low && (x.heard.voice || x.heard.fromAaf); }
@@ -79,6 +95,8 @@ void IdentifyPanel::start()
 
 void IdentifyPanel::timerCallback()
 {
+    if (waiting) showWhenFree();
+
     if (listener.isRunning())
         status.setText (listener.getStage() + "  " + juce::String (juce::roundToInt (listener.getProgress() * 100.0)) + T (" %\nPuedes seguir trabajando."), juce::dontSendNotification);
 
@@ -95,7 +113,9 @@ void IdentifyPanel::show (std::vector<Identify::Entry> all)
     preview.stop();
     playing = -1;
     e->getUndoManager().beginNewTransaction (T ("Identificar audios"));
-    const auto problems = Identify::apply (*e, entries, WorkProfile::load (profile));
+    const auto known = WorkProfile::load (profile);
+    const int kept = Identify::keepTouched (*e, entries, known);
+    const auto problems = Identify::apply (*e, entries, known);
 
     // Primero lo dudoso
     std::stable_sort (entries.begin(), entries.end(), [this] (auto& a, auto& b)
@@ -111,6 +131,7 @@ void IdentifyPanel::show (std::vector<Identify::Entry> all)
             if (auto* c = te::findClipForID (*e, x.clip); c != nullptr && c->getTrack() != nullptr) opened.insert (c->getTrack()->itemID.getRawID());
     rebuild();
     sayCount();
+    if (kept > 0) status.setText (status.getText() + "\n" + juce::String (kept) + T (kept == 1 ? " clip se ha movido o copiado mientras escuchaba: se queda donde está. Míralo tú." : " clips se han movido o copiado mientras escuchaba: se quedan donde están. Míralos tú."), juce::dontSendNotification);
     if (! problems.isEmpty()) status.setText (status.getText() + T ("\nNo se han podido mover: ") + problems.joinIntoString (", "), juce::dontSendNotification);
 }
 

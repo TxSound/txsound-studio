@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 31 dic 2026 · Versión en curso: **0.73.0** (rama `k3-entrega`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 1 ene 2027 · Versión en curso: **0.73.1** (rama `l1-repaso`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -47,6 +47,16 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - Si no viene ningún AAF, los audios se reparten como antes, por su carpeta y su timecode.
   - Probar con zips de trabajo reales: que cada vídeo quede con su AAF y que el resumen cuadre con lo que traía el zip.
 - **Masterizador 1.2.0** (su repositorio, rama `siempre-midiendo`). Encargo del 29/12, bloque 6. Ya medía siempre que pasaba audio, pero al mover un mando pedía «Medir de nuevo»; ahora empieza sola al soltarlo. La automatización no la reinicia. El sonido no cambia.
+- **0.73.1, repaso de la entrega** (rama `l1-repaso`). ENCARGO-7, bloque B. Sin funciones nuevas. Pruebas: baterías `repaso` (20 trabajos inventados, del zip a la entrega, con ratón y teclado) y `pantallas` (todas las ventanas al 100, 125 y 150 % y en una pantalla pequeña), y `larga <minutos> <informe>`, que no va en la tanda normal.
+  - **«Qué es cada audio» movía clips con la entrega abierta o exportando.** La locución podía salir en silencio y Studio decía que todo iba bien. Ahora espera a que se cierre la entrega, y lo movido o copiado a otra versión mientras escuchaba se queda donde está. La entrega comprueba además que han salido todos los archivos previstos; si falta uno, lo dice y no hace el zip.
+  - **Stems a otra frecuencia que la mezcla:** no llevaban su ganancia. Corregido.
+  - **La copia automática** podía guardar en Mute las pistas que la exportación calla mientras dura. Ya no copia en ese momento.
+  - **Repartir locución:** cada trozo lleva su línea de ganancia, suena aunque el original estuviera en Mute y entra en una pista mono aunque sea estéreo.
+  - **Pista de versiones:** «Música versión 2» o «TOT versión original» se tomaban por ella y no salían en la entrega.
+  - **Pinchazo prestado a la grabación:** si Studio se cerraba de golpe grabando, la zona del usuario se perdía. Se recupera al abrir.
+  - **Nombres y rutas demasiado largos para Windows:** se dice antes de crear o de entregar, y la ventana sigue abierta para corregirlo.
+  - **Marcadores de ciclo puestos a mano:** si su nombre empieza por su duración («30 Estreno») y la miden, sirven para la entrega.
+  - **Pantallas pequeñas:** las ventanas caben siempre, «Entregar» queda a la vista y la barra de Edición pasa a dos filas cuando no se lee.
 - **0.73.0, entrega completa** (rama `k3-entrega`). ENCARGO-6, bloques C y D. Pruebas: batería `entrega`.
   - **Archivo > Entrega completa…** (`Delivery`, `DeliveryPanel`): por duración, mezclas de todas las versiones y stems y pistas de la primera; zip comprobado al cerrarlo y borrador de correo. Plantillas en `Entregas\*.json` del perfil; de fábrica, «Entrega completa» y «Cuña de radio». Studio no envía ni sube nada.
   - Nombres con {fecha}, {promo}, {duracion} y {version}, también en Exportar. La promo se guarda aparte del nombre de la sesión. Tabla con el nombre de entrega de cada pista y stem; «-» no la entrega.

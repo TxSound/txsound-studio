@@ -20,6 +20,9 @@ struct Piece { te::EditItemID marker; double start = 0.0, end = 0.0; int seconds
 /** Las piezas con su marcador: de mayor a menor duracion y, en cada una, por su version. */
 std::vector<Piece> pieces (te::Edit&);
 
+/** Los marcadores de ciclo puestos a mano que empiezan por su duracion («30 Estreno», «30") y la miden: sirven como piezas para entregar. */
+std::vector<Piece> piecesByName (te::Edit&);
+
 /** Un cierre: uno o varios clips pegados. */
 struct Closing { std::vector<te::EditItemID> clips; double start = 0.0, end = 0.0; };
 

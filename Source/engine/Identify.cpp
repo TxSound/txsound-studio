@@ -696,11 +696,42 @@ static juce::Result put (te::Edit& e, Entry& x, const WorkProfile& p)
     return juce::Result::ok();
 }
 
+static std::set<const void*>& pending()     { static std::set<const void*> s; return s; }       // solo desde el hilo principal
+bool isPending()                            { return ! pending().empty(); }
+void setPending (const void* who, bool on)  { if (on) pending().insert (who); else pending().erase (who); }
+
+int keepTouched (te::Edit& e, std::vector<Entry>& all, const WorkProfile& p)
+{
+    std::set<juce::uint64> known;
+    for (auto& x : all) known.insert (x.clip.getRawID());
+    // Clips que no estaban al empezar: si llevan el mismo audio, son copias (las demas versiones ya montadas)
+    std::set<juce::String> copied;
+    for (auto* t : te::getAudioTracks (e))
+        for (auto* c : t->getClips())
+            if (dynamic_cast<te::AudioClipBase*> (c) != nullptr && known.count (c->itemID.getRawID()) == 0) copied.insert (ClipFormat::ownFile (*c).getFullPathName().toLowerCase());
+
+    int n = 0;
+    for (auto& x : all)
+    {
+        auto* c = te::findClipForID (e, x.clip);
+        if (c == nullptr || c->getTrack() == nullptr || ! x.heard.track.isValid()) continue;
+        const bool moved = c->getTrack()->itemID != x.heard.track || std::abs (c->getPosition().getStart().inSeconds() - x.heard.start) > 0.0005;
+        const bool copy = copied.count (ClipFormat::ownFile (*c).getFullPathName().toLowerCase()) > 0;
+        if (! moved && ! copy) continue;
+        const auto here = roleOfTrack (c->getTrack()->getName(), p);
+        if (here == x.decision.role) continue;              // ya esta donde tocaba
+        x.keep = true;
+        x.decision = { here, Trust::medium, moved ? T ("Lo has movido mientras se escuchaba: se queda donde está.") : T ("Ya estaba copiado en otra versión al acabar de escuchar: se queda donde está, igual que su copia."), c->isMuted(), -1, 0.0f };
+        ++n;
+    }
+    return n;
+}
+
 juce::StringArray apply (te::Edit& e, std::vector<Entry>& all, const WorkProfile& p)
 {
     juce::StringArray problems;
     for (auto& x : all)
-        if (x.heard.voice || (x.heard.fromAaf && x.decision.role != x.heard.before))       // la musica y los efectos que ha puesto el usuario se quedan como estan
+        if (! x.keep && (x.heard.voice || (x.heard.fromAaf && x.decision.role != x.heard.before)))      // la musica y los efectos que ha puesto el usuario se quedan como estan
             if (const auto r = put (e, x, p); r.failed()) problems.add (x.heard.name + ": " + r.getErrorMessage());
 
     // Las pistas que creo el reparto y se han quedado vacias
@@ -739,6 +770,7 @@ Listener::Listener() : Thread ("Identificar audios") {}
 Listener::~Listener()
 {
     onFinish = nullptr;
+    setPending (this, false);
     cancel();
     stopThread (15000);
     cancelPendingUpdate();
@@ -778,6 +810,7 @@ juce::Result Listener::start (te::Edit& e, const Transcriber::Tools& t, const Sc
                 const auto pos = a->getPosition();
                 const double speed = a->getSpeedRatio();
                 i.heard.clip = c->itemID;
+                i.heard.track = track->itemID;
                 i.heard.name = c->getName();
                 i.heard.file = i.file.getFullPathName();
                 i.heard.start = pos.getStart().inSeconds();
@@ -811,6 +844,7 @@ juce::Result Listener::start (te::Edit& e, const Transcriber::Tools& t, const Sc
     if (items.empty())      return juce::Result::fail (T ("No hay audio en la sesión."));
     cancelled = false;
     running = true;
+    setPending (this, true);
     step = Step::kinds;
     progress = 0.0;
     startThread (juce::Thread::Priority::low);
@@ -924,6 +958,7 @@ void Listener::transcribed (juce::Result r, std::vector<Transcriber::Done> done)
 void Listener::finish (juce::Result r)
 {
     running = false;
+    setPending (this, false);
     std::vector<Entry> all;
     if (r.wasOk()) for (size_t i = 0; i < items.size(); ++i) all.push_back ({ items[i].heard.clip, items[i].heard, decisions[i] });
     if (onFinish) onFinish (r, std::move (all));

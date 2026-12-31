@@ -1,4 +1,5 @@
 #include "ScriptPlanPanel.h"
+#include "UiScale.h"
 #include "WindowPlace.h"
 #include "engine/Texts.h"
 #include "engine/WorkProfile.h"
@@ -288,7 +289,7 @@ void ScriptPlanUi::show (AppContext& ctx, const juce::String& source, const juce
         then (std::move (r));
     };
     juce::DialogWindow::LaunchOptions o;
-    o.content.setOwned (panel);
+    o.content.setOwned (UiScale::fitted (std::unique_ptr<juce::Component> (panel), UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow())).release());
     o.dialogTitle = T ("Guion");
     o.dialogBackgroundColour = juce::Colour (0xff1c2026);
     o.escapeKeyTriggersCloseButton = true;
