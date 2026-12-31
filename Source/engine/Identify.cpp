@@ -172,11 +172,52 @@ std::vector<Decision> decide (const std::vector<Heard>& all, const ScriptPlan::P
         else if (h.voice && other) { q.add (orig, 1.0); q.add (ref, 1.0); }
     }
 
+    // Dos sonidos de punta a punta de la pieza, a la vez, y los dos parecen musica: es la mezcla de efectos y la musica (0.72)
+    {
+        std::map<int, std::pair<double, double>> span;
+        for (auto& h : all)
+            if (h.fromAaf) { auto i = span.emplace (h.piece, std::make_pair (h.start, h.end)).first; i->second.first = juce::jmin (i->second.first, h.start); i->second.second = juce::jmax (i->second.second, h.end); }
+        for (auto& [piece, at] : span)
+        {
+            // La musica puede haber llegado suelta, o ya unida en estereo: vale para comparar, pero solo se decide lo del montaje
+            std::vector<size_t> whole;
+            double calm = 1.0e9;
+            const double length = at.second - at.first;
+            for (size_t i = 0; i < count; ++i)
+                if (const auto& h = all[i]; h.kind == AudioKind::music && h.roughness >= 0.0 && h.end - h.start > 9.0
+                     && juce::jmin (h.end, at.second) - juce::jmax (h.start, at.first) > 0.8 * length && (! h.fromAaf || h.piece == piece))
+                {
+                    whole.push_back (i);
+                    calm = juce::jmin (calm, h.roughness);
+                }
+            for (auto i : whole)
+                if (const auto& h = all[i]; h.fromAaf && ! h.movedByHand && ! h.learned && ! h.byName && h.roughness > calm + 0.8)
+                {
+                    own[i].add (fx, 4.0, T ("Suena de principio a fin a la vez que la música, y es más ruidoso y entrecortado: es la mezcla de efectos."));
+                    own[i].add (mus, -1.0);
+                }
+        }
+    }
+
     // --- 2. En otro idioma: por su sitio
     auto shared = [&all] (size_t a, size_t b)
     {
         const double o = juce::jmin (all[a].end, all[b].end) - juce::jmax (all[a].start, all[b].start);
         return juce::jmax (0.0, o) / juce::jmax (0.05, juce::jmin (all[a].end - all[a].start, all[b].end - all[b].start));
+    };
+    // Un clip largo pisa a todos: lo que cuenta es cuando habla (0.72). Que parte de sus palabras cae dentro de esos clips
+    auto speaksIn = [&all] (size_t i, const std::vector<size_t>& others)
+    {
+        double said = 0.0, in = 0.0;
+        for (auto& w : all[i].words)
+        {
+            const double a = all[i].start + w.start, z = juce::jmin (all[i].start + w.end, a + 0.5);        // la ultima palabra antes de una pausa dura hasta la siguiente
+            said += juce::jmax (0.0, z - a);
+            double most = 0.0;
+            for (auto k : others) most = juce::jmax (most, juce::jmin (z, all[k].end) - juce::jmax (a, all[k].start));
+            in += juce::jmax (0.0, most);
+        }
+        return said > 0.0 ? in / said : 0.0;
     };
     std::vector<size_t> open;
     std::vector<int> partners (count, -1);
@@ -197,6 +238,19 @@ std::vector<Decision> decide (const std::vector<Heard>& all, const ScriptPlan::P
         }
 
         const auto said = T ("Voz en otro idioma (") + all[i].language + ")";
+
+        // Mas larga que el Total con el que va: si habla en los huecos, no es su version original
+        if (overT >= 0.5 && partner >= 0 && all[i].end - all[i].start > 1.6 * (all[(size_t) partner].end - all[(size_t) partner].start) && all[i].words.size() >= 3)
+        {
+            std::vector<size_t> totals;
+            for (size_t k = 0; k < count; ++k) if (k != i && ! s[k].foreign && s[k].line >= 0 && s[k].t > s[k].n) totals.push_back (k);
+            if (const double with = speaksIn (i, totals); with < 0.4)
+            {
+                firm[i] = with < 0.2;
+                own[i].add (ref, 7.0, said + T (", y habla en los huecos de los Totales."));
+                continue;
+            }
+        }
         if (overT >= 0.5 && overT > overN + 0.2)
         {
             partners[i] = partner;
@@ -282,11 +336,18 @@ std::vector<Decision> decide (const std::vector<Heard>& all, const ScriptPlan::P
 
     // --- 3. Lo que ayudan los demas: los vecinos de su pista, su mismo archivo y lo que pasa en el otro AAF
     std::map<juce::String, std::vector<size_t>> lanes, files, names;
+
+    // El programa de montaje puede llamar igual a todo: si dos archivos distintos con ese nombre suenan a la vez, el nombre no dice nada
+    std::set<juce::String> vague;
+    for (size_t i = 0; i < count; ++i)
+        for (size_t k = i + 1; k < count; ++k)
+            if (all[i].source.isNotEmpty() && all[i].source == all[k].source && all[i].piece == all[k].piece && all[i].file != all[k].file && all[i].lane != all[k].lane
+                 && shared (i, k) > 0.2) vague.insert (all[i].source);
     std::vector<juce::String> plainWords (count);
     for (size_t i = 0; i < count; ++i)
     {
         if (all[i].lane.isNotEmpty()) lanes[all[i].lane].push_back (i);
-        if (all[i].file.isNotEmpty()) files[juce::File::createLegalFileName (all[i].source.isNotEmpty() ? all[i].source : all[i].file).toLowerCase()].push_back (i);
+        if (all[i].file.isNotEmpty()) files[juce::File::createLegalFileName (all[i].source.isNotEmpty() && vague.count (all[i].source) == 0 ? all[i].source : all[i].file).toLowerCase()].push_back (i);
         for (auto& w : all[i].words) plainWords[i] << ScriptText::simple (w.text);
         if (plainWords[i].length() > 12) names[plainWords[i]].push_back (i);
     }
@@ -767,7 +828,9 @@ void Listener::run()
             auto& x = items[i];
             if (std::unique_ptr<juce::AudioFormatReader> r { fm.createReaderFor (x.file) }; r != nullptr && x.length > 0.25)
             {
-                const auto kind = kindOf (listenTo (*r, x.offset, x.length, [this] { return threadShouldExit(); }));
+                const auto sounds = listenTo (*r, x.offset, x.length, [this] { return threadShouldExit(); });
+                const auto kind = kindOf (sounds);
+                x.heard.roughness = 20.0 * sounds.flat + 5.0 * sounds.pauses + juce::jmin (30.0f, sounds.glide) / 30.0;
                 // Lo que ya estaba con las voces se escucha siempre; lo demas, solo si suena a voz
                 x.heard.kind = kind;
                 x.heard.fileSeconds = (double) r->lengthInSamples / r->sampleRate;

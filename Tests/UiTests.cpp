@@ -67,6 +67,9 @@ int pruebasTextos (const juce::File& capturas);        // TextosTests.cpp (pista
 int pruebasEscucha (const juce::File& carpeta);
 int pruebasReal (const juce::File& capturas);         // RealTests.cpp (0.71.1)
 int pruebasSalidas();
+int pruebasVersiones (const juce::File& capturas);    // VersionesTests.cpp (0.72)
+int medirQueEs (const juce::File& sesion, const juce::File& guion);
+int medirVersiones (const juce::File& sesion, const juce::File& guion, const juce::File& voz);
 int pruebasZip (const juce::File& capturas);          // ZipTests.cpp (0.69)
 int pruebasPiezas (const juce::File& capturas);       // PiezasTests.cpp (zip con guion, 0.62)
 int pruebasTeclas();                                  // TeclasTests.cpp (barra espaciadora, formato al importar, tarjeta)
@@ -206,6 +209,12 @@ int main (int argc, char** argv)
         return pruebasEscucha (juce::File (juce::String::fromUTF8 (argv[2])));
     if (argc > 1 && juce::String (argv[1]) == "real")
         return pruebasReal (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
+    if (argc > 1 && juce::String (argv[1]) == "versiones")
+        return pruebasVersiones (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
+    if (argc > 3 && juce::String (argv[1]) == "medirquees")
+        return medirQueEs (juce::File (juce::String::fromUTF8 (argv[2])), juce::File (juce::String::fromUTF8 (argv[3])));
+    if (argc > 3 && juce::String (argv[1]) == "medirversiones")
+        return medirVersiones (juce::File (juce::String::fromUTF8 (argv[2])), juce::File (juce::String::fromUTF8 (argv[3])), argc > 4 ? juce::File (juce::String::fromUTF8 (argv[4])) : juce::File());
     if (argc > 1 && juce::String (argv[1]) == "salidas")
         return pruebasSalidas();
     if (argc > 1 && juce::String (argv[1]) == "zip")

@@ -1,7 +1,7 @@
 #include "IdentifyPanel.h"
 #include "Notice.h"
 #include "ScriptPlanPanel.h"
-#include "engine/PieceCopy.h"
+#include "VersionsPanel.h"
 #include "engine/PairUp.h"
 #include "engine/ClipFormat.h"
 #include "engine/SessionTimecode.h"
@@ -429,6 +429,7 @@ void IdentifyPanel::openScript()
         {
             if (sp == nullptr || ! r || sp->ctx.edit() == nullptr || sp->ctx.studio.getSessionFile() != sp->session) return;
             ScriptPlanUi::store (*sp->ctx.edit(), *r);
+            PieceCopy::nameVersions (*sp->ctx.edit(), r->names);
             sp->status.setText (T ("Guion listo. Pulsa «Identificar audios»."), juce::dontSendNotification);
         });
     });
@@ -436,7 +437,7 @@ void IdentifyPanel::openScript()
 
 void IdentifyPanel::mountVersions()
 {
-    if (auto* e = ctx.edit()) txs::notice (juce::MessageBoxIconType::InfoIcon, T ("Montar las demás versiones"), PieceCopy::mountWithReport (*e));
+    VersionsUi::mount (ctx);
 }
 
 void IdentifyPanel::resized()

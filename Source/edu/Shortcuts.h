@@ -84,8 +84,9 @@ namespace Cmd
         syncTakes,          // 0.68
         fetchTotales,       // 0.69
         fitMusic,           // 0.71
+        splitVoice,         // 0.72
 
-        lastCommand = fitMusic                   // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        lastCommand = splitVoice                   // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

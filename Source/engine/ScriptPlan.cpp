@@ -1,4 +1,6 @@
 #include "ScriptPlan.h"
+#include "VersionName.h"
+#include "Versions.h"
 #include "ui/Text.h"
 #include <algorithm>
 #include <set>
@@ -245,6 +247,24 @@ juce::StringArray Plan::textOf (Use u) const
 {
     juce::StringArray r;
     for (auto& l : lines) if (l.use == u) r.add (l.text);
+    return r;
+}
+
+juce::String Plan::phraseOf (int version) const
+{
+    // Una sola version: la frase que la nombra es una de las de siempre, casi seguro la ultima
+    const bool only = versions <= 1;
+    std::map<int, juce::StringArray, std::greater<int>> found;
+    for (auto& l : lines)
+        if (l.use == Use::narration && (l.version == version || (only && l.version <= 1))) found[l.seconds == 0 ? 100000 : l.seconds].add (l.text);
+    if (found.empty()) return {};
+    return only ? found.begin()->second[found.begin()->second.size() - 1] : found.begin()->second.joinIntoString (" ");
+}
+
+juce::StringArray Plan::phrases() const
+{
+    juce::StringArray r;
+    for (int v = 1; v <= versions; ++v) r.add (phraseOf (v));
     return r;
 }
 
@@ -641,6 +661,41 @@ Plan read (const std::vector<ScriptText::Cell>& cells, const std::vector<Format>
         l.text = text.replaceCharacter ('\t', ' ').trimCharactersAtStart (juce::String::fromUTF8 ("•*·\t ")).trim();
         if (simple (l.text).isEmpty()) continue;
         p.lines.push_back (std::move (l));
+    }
+
+    // Varias frases seguidas que dicen lo mismo con otra fecha son las versiones, aunque el guion no lo diga (0.72)
+    {
+        const auto rules = VersionName::factory();
+        for (size_t k = 0; k < p.lines.size();)
+        {
+            juce::StringArray names, base;
+            size_t end = k;
+            for (; end < p.lines.size() && names.size() < 12; ++end)
+            {
+                const auto& l = p.lines[end];
+                const auto name = l.use == Use::narration && l.version == 0 && l.seconds == p.lines[k].seconds ? VersionName::of (l.text, rules) : juce::String();
+                if (name.isEmpty() || names.contains (name)) break;
+                const auto words = Versions::wordsOf (l.text);
+                if (names.isEmpty()) base = words;
+                else
+                {
+                    int same = 0;
+                    for (auto& w : words) same += base.contains (w) ? 1 : 0;
+                    if (same * 10 < juce::jmin (words.size(), base.size()) * 4) break;
+                }
+                names.add (name);
+            }
+            if (names.size() < 2) { ++k; continue; }
+            for (size_t j = k; j < end; ++j)
+            {
+                p.lines[j].version = (int) (j - k) + 1;
+                p.lines[j].key = T ("la misma frase con otra fecha");
+                p.lines[j].sure = true;
+                listed.push_back (j);
+            }
+            top = juce::jmax (top, names.size());
+            k = end;
+        }
     }
 
     // Una sola lista de versiones vale para todas las duraciones, este donde este

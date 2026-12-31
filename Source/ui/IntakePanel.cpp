@@ -261,6 +261,13 @@ private:
         return {};
     }
 
+    juce::String nameOf (int version) const
+    {
+        if (! plan) return {};
+        const auto i = plan->names.find (version);
+        return i != plan->names.end() ? i->second : juce::String();
+    }
+
     /** Un marcador de ciclo por pieza y version, con su duracion exacta. */
     void markPieces (te::Edit& e)
     {
@@ -269,8 +276,8 @@ private:
         {
             const auto& s = slots[(size_t) i];
             if (s.seconds <= 0) continue;
-            PieceCopy::addPiece (e, s.start, s.seconds, s.version, sourceIn (i));
-            if (! s.taken) empty.add (juce::String (s.seconds) + "\" V" + juce::String (s.version));
+            PieceCopy::addPiece (e, s.start, s.seconds, s.version, sourceIn (i), nameOf (s.version));
+            if (! s.taken) empty.add (PieceCopy::nameOf (s.seconds, s.version, nameOf (s.version)));
         }
         if (! empty.isEmpty() && ! onlyScript())
             review.add (T ("Sitio reservado, aún vacío, para ") + empty.joinIntoString (", ") + T (". Si salen de la primera: Edición > Montar las demás versiones copiando la primera."));
@@ -663,6 +670,8 @@ struct Bringer : public juce::ThreadWithProgressWindow
             if (! all.plan.isEmpty() && ! all.used.isEmpty())
             {
                 job->plan = all.plan;
+                job->plan->names.clear();
+                ScriptPlanUi::nameVersions (*job->plan, job->profile);
                 job->scripts = all.used;
                 job->repeated = all.repeated;
                 job->scriptFile = all.used.joinIntoString (", ");

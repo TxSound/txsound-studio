@@ -299,7 +299,11 @@ Para cuando te llega todo junto: AAF, vídeos y audios.
 
 **Si solo viene el guion**, como en muchas cuñas, la sesión sale con una pieza por duración y versión y con sus textos puestos. Con **Edición > Traer Totales de otro trabajo…** marcas los stems de una pieza anterior y Studio busca en ellos las frases que pide el guion.
 
-**Montar las demás versiones.** Termina la primera versión de cada duración y elige **Edición > Montar las demás versiones copiando la primera**. Después cambias solo lo distinto. Donde ya hay algo, no toca nada.
+**Nombre de cada versión.** Sale de su frase del guion: «estreno el próximo sábado a las 24:00» es EST PX SAB 0000. Lo ves en una tabla antes de crear los marcadores; corrige ahí lo que quieras y Studio lo recuerda. El marcador queda como «30 EST PX SAB 0000». Las reglas (qué palabra se abrevia y cómo) están en `versiones.json`, en la carpeta de tu perfil.
+
+**Repartir una locución grabada en un solo archivo.** Botón derecho en el clip > **Repartir locución grabada…** Studio la escucha en tu equipo, la compara con el guion y propone un sitio para cada frase: las de la pieza, sobre la locución de referencia; los cierres, en la pista de versiones («Loc versiones»). En naranja, lo que conviene mirar. Nada cambia hasta **Colocar**, y se deshace de una vez.
+
+**Montar las demás versiones.** Termina la primera versión de cada duración y elige **Edición > Montar las demás versiones copiando la primera**. Después cambias solo lo distinto. Donde ya hay algo, no toca nada. Si hay pista de versiones con los demás cierres, cada copia lleva el suyo, desde donde empezaba el de la primera. Los de la pieza más larga valen para las demás. Si un cierre no cabe, no se corta: te lo dice.
 
 ## 8. Connect
 

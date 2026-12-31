@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 31 dic 2026 · Versión en curso: **0.71.1** (rama `k1-prueba-real`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 31 dic 2026 · Versión en curso: **0.72.0** (rama `k2-versiones`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -47,6 +47,12 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - Si no viene ningún AAF, los audios se reparten como antes, por su carpeta y su timecode.
   - Probar con zips de trabajo reales: que cada vídeo quede con su AAF y que el resumen cuadre con lo que traía el zip.
 - **Masterizador 1.2.0** (su repositorio, rama `siempre-midiendo`). Encargo del 29/12, bloque 6. Ya medía siempre que pasaba audio, pero al mover un mando pedía «Medir de nuevo»; ahora empieza sola al soltarlo. La automatización no la reinicia. El sonido no cambia.
+- **0.72.0, versiones con su nombre y montaje** (rama `k2-versiones`). ENCARGO-6, bloque B. Pruebas: baterías `versiones`, `piezas`, `zip` y `guion`.
+  - Nombre de cada versión sacado de su frase, con reglas en `versiones.json` del perfil; se corrige en una tabla y se aprende. El marcador lleva duración y versión; la promo se guarda aparte.
+  - «Montar las demás versiones» cambia en cada copia el cierre por el suyo, emparejando con el guion o, sin transcripción, por el orden. No corta el que no cabe: lo dice.
+  - «Repartir locución grabada…»: el corte lo decide el guion y lo afina el silencio más cercano, porque entre dos cierres puede no haber casi pausa.
+  - Qué es cada audio: en el trabajo real, de 18 a 22 clips bien de 22; en los 36 inventados, igual que antes (1307 de 1433).
+  - Medido en el trabajo real: 6 nombres de 6 en cada duración; 10 versiones montadas con su cierre; 170 de 175 clips en el mismo sitio (los otros cinco son cierres que se movieron a mano, hasta 0,53 s); la locución de un solo archivo, con los 5 cierres en orden y las frases a menos de 0,2 s en la pieza larga y de 0,5 s en la corta.
 - **0.71.1, lo que falló en un trabajo real** (rama `k1-prueba-real`). ENCARGO-6, bloque A. Pruebas: baterías `real` y `salidas`.
   - **La llave sonaba en la mezcla.** Meter en una carpeta (o mover, sacar, duplicar y deshacer) ya no cambia «Solo llave», «Sin salida», «Solo escucha» ni la referencia. Al abrir una sesión en la que una llave suena, Studio lo dice y ofrece arreglarlo; nunca lo cambia solo.
   - **Salidas cambiadas al deshacer:** Tracktion guarda el destino de una pista por su número, que cambia al reordenar. Ahora guarda además cuál es (`txDest`). Las sesiones de antes se leen igual.

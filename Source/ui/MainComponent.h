@@ -11,6 +11,7 @@
 #include "Dialogs.h"
 #include "FloatingWindow.h"
 #include "IdentifyPanel.h"
+#include "VersionsPanel.h"
 #include "FetchPanel.h"
 #include "PlayKey.h"
 #include "PluginBrowser.h"

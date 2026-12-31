@@ -43,6 +43,7 @@ struct Heard
     std::optional<Role> learned, byName, byTrack;
     double fileSeconds = 0.0;               // lo que dura su archivo entero; 0: no se sabe
     double cleanDb = 0.0;                   // lo fuerte de la voz frente a sus pausas
+    double roughness = -1.0;                // lo ruidoso y entrecortado: entre dos que suenan a musica a la vez, el que mas tiene son los efectos (0.72). -1: no se sabe
 };
 
 struct Decision

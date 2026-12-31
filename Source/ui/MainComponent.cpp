@@ -1139,7 +1139,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd,
                   Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows, Cmd::guide, Cmd::channelEditor,
                   Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::newFromFolder, Cmd::saveTemplate, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect, Cmd::offlineProcess, Cmd::pluginBrowser, Cmd::mediaBrowser, Cmd::textTrack, Cmd::textWindow, Cmd::addReferenceTrack,
-                  Cmd::togglePreRoll, Cmd::togglePostRoll, Cmd::identifyAudio, Cmd::mountVersions, Cmd::fetchTotales, Cmd::fitMusic,
+                  Cmd::togglePreRoll, Cmd::togglePostRoll, Cmd::identifyAudio, Cmd::mountVersions, Cmd::fetchTotales, Cmd::fitMusic, Cmd::splitVoice,
                   Cmd::duplicateTrack, Cmd::duplicateTrackEmpty, Cmd::convertTrack,
                   Cmd::detectSilence, Cmd::copyPiece, Cmd::pastePiece, Cmd::duplicatePiece,
                   Cmd::muteClips, Cmd::linkTracks, Cmd::toggleGroups, Cmd::toggleComments, Cmd::soloFollowsClip, Cmd::syncTakes });
@@ -1338,6 +1338,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::mountVersions:    set (T ("Montar las demás versiones copiando la primera"), "Edición"); break;
         case Cmd::fetchTotales:     set (T ("Traer Totales de otro trabajo…"), "Edición"); break;
         case Cmd::fitMusic:         set (T ("Ajustar música a una duración…"), "Edición"); break;
+        case Cmd::splitVoice:       set (T ("Repartir locución grabada…"), "Edición"); break;
         case Cmd::togglePreRoll:    set (T ("Pre-roll: oír antes de grabar o del tramo elegido"), "Transporte");
             if (auto e = studio.getEdit()) info.setTicked (Recorder::isPreRollOn (*e));
             break;
@@ -1455,7 +1456,7 @@ bool MainComponent::perform (const InvocationInfo& info)
 
         case Cmd::identifyAudio:    showIdentify (identifyWindow == nullptr); break;
         case Cmd::fetchTotales:     FetchUi::choose (ctx); break;
-        case Cmd::mountVersions:    txs::notice (juce::MessageBoxIconType::InfoIcon, T ("Montar las demás versiones"), PieceCopy::mountWithReport (*e)); break;
+        case Cmd::mountVersions:    VersionsUi::mount (ctx); break;
         case Cmd::togglePreRoll:    Recorder::setPreRollOn (*e, ! Recorder::isPreRollOn (*e)); break;
         case Cmd::togglePostRoll:   Recorder::setPostRollOn (*e, ! Recorder::isPostRollOn (*e)); break;
 
@@ -1532,6 +1533,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::detectSilence:        editView.detectSilence(); break;
         case Cmd::syncTakes:            editView.syncTakes(); break;
         case Cmd::fitMusic:             editView.fitMusic(); break;
+        case Cmd::splitVoice:           editView.splitVoice(); break;
         case Cmd::copyPiece:            editView.copyPiece(); break;
         case Cmd::pastePiece:           editView.pastePiece(); break;
         case Cmd::duplicatePiece:       editView.duplicatePiece(); break;
@@ -1656,7 +1658,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             add (Cmd::copy); add (Cmd::cut); add (Cmd::paste); add (Cmd::duplicate); add (Cmd::duplicateTimes); add (Cmd::deleteSelection);
             m.addSeparator();
-            add (Cmd::copyPiece); add (Cmd::pastePiece); add (Cmd::duplicatePiece); add (Cmd::mountVersions); add (Cmd::fetchTotales);
+            add (Cmd::copyPiece); add (Cmd::pastePiece); add (Cmd::duplicatePiece); add (Cmd::splitVoice); add (Cmd::mountVersions); add (Cmd::fetchTotales);
             m.addSeparator();
             add (Cmd::spotClip); add (Cmd::clipToCursor); add (Cmd::clipEndToCursor); add (Cmd::clipToStart); add (Cmd::clipToEnd);
             m.addSeparator();

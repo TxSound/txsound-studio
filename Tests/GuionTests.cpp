@@ -140,6 +140,14 @@ int pruebasGuion()
         ver (q.lines.size() >= 1 && q.lines[0].text == u ("La isla vuelve a abrir sus puertas.") && ! dice (q).contains ("T0.0 DIV"), "guion: sin signo detras, solo es etiqueta si esta claro", dice (q));
     }
 
+    {
+        const auto p = deTexto (u ("La casa del faro\n30\"\nTOTAL: Yo lo vi.\nNADIE SE FUE\nLOC: La isla no perdona.\nLa casa del faro, estreno el sábado 9 de enero a las 24:00\nLa casa del faro, estreno este sábado a las 24:00\nLa casa del faro, los sábados a las 24:00\n15\"\nTOTAL: Yo lo vi.\n"));
+        igual (cabeza (p), "La casa del faro / 30 15 / 3", "guion: la misma frase con otra fecha son versiones");
+        ver (dice (p).contains (u ("L0.1 La casa del faro, estreno el sábado 9")) && dice (p).contains (u ("L0.3 La casa del faro, los sábados")) && dice (p).contains ("L30.0 La isla no perdona."), "guion: y valen para todas las duraciones", dice (p));
+        const auto q = deTexto (u ("Fiesta\n20\"\nLOC: El viernes a las 22:00 empieza todo.\nLOC: Y no acaba hasta el domingo.\n"));
+        igual (cabeza (q), "Fiesta / 20 / 1", "guion: dos fechas en frases distintas no son versiones");
+    }
+
     // --- Tabla de texto, y la de Word
     {
         const auto p = deTexto (u ("El tren\nTIPO | 30\" | 15\"\nLOC | Sale el último tren. | El último tren.\nTOTAL | No llegamos. | No llegamos.\nROTULO | Jueves | Jueves\n"));
@@ -253,6 +261,30 @@ int pruebasGuion()
         ver (t[0].trust == Trust::low && ! t[0].mute && t[0].role == Role::narration, "audios: voz que no esta en el guion, donde estaba y marcada", t[0].why);
         auto mudo = oido ("", "es", 0, 1, Role::effects);
         ver (Identify::decide ({ mudo }, plan)[0].role == Role::effects, "audios: lo que no se entiende no se mueve");
+
+        // De punta a punta, en otro idioma: si habla en los huecos de los Totales es la referencia; si habla con ellos, la version original (0.72)
+        auto larga = [&] (std::initializer_list<std::pair<double, const char*>> frases)
+        {
+            auto h = oido ("", "en", 0, 30);
+            h.words.clear();
+            h.fromAaf = true;
+            for (auto& [en, texto] : frases) { double at = en; for (auto& w : juce::StringArray::fromTokens (texto, " ", {})) { h.words.push_back ({ w, at, at + 0.4 }); at += 0.4; } }
+            return h;
+        };
+        auto total = [&] (const char* texto, double a, double b) { auto h = oido (texto, "es", a, b, Role::totales); h.fromAaf = true; return h; };
+        const auto t1 = total ("Nadie sale de aquí con vida", 0, 4), t2 = total ("Apaga la luz y no hagas ruido", 10, 13);
+        const auto hueco = Identify::decide ({ t1, t2, larga ({ { 5.0, "a story to remember" }, { 15.0, "turn off the light" }, { 22.0, "the lighthouse coming soon" } }) }, plan);
+        ver (hueco[2].role == Role::reference, "audios: una voz larga que habla en los huecos es la referencia", hueco[2].why);
+        const auto encima = Identify::decide ({ t1, t2, larga ({ { 0.2, "nobody gets out of here alive" }, { 10.1, "turn off the light and be quiet" } }) }, plan);
+        ver (encima[2].role == Role::original, "audios: y si habla a la vez que ellos, la version original", encima[2].why);
+
+        // Dos sonidos de punta a punta que parecen musica: el ruidoso son los efectos, si va con uno tranquilo
+        auto fondo = [&] (const char* archivo, double ruido, bool aaf) { Identify::Heard h; h.name = "tema"; h.source = "tema.mov"; h.file = archivo; h.lane = archivo; h.start = 0; h.end = 30; h.fileSeconds = 30; h.kind = AudioKind::music; h.roughness = ruido; h.fromAaf = aaf; h.before = Role::music; return h; };
+        const auto dos = Identify::decide ({ t1, fondo ("a", 2.3, true), fondo ("b", 0.8, true) }, plan), suelta = Identify::decide ({ t1, fondo ("a", 2.3, true), fondo ("b", 0.8, false) }, plan),
+                   sola = Identify::decide ({ t1, fondo ("a", 2.3, true) }, plan), iguales = Identify::decide ({ t1, fondo ("a", 1.0, true), fondo ("b", 0.8, true) }, plan);
+        ver (dos[1].role == Role::effects && dos[2].role == Role::music, "audios: la mezcla de efectos, distinta de la musica aunque se llamen igual", dos[1].why);
+        ver (suelta[1].role == Role::effects, "audios: tambien si la musica llego suelta", suelta[1].why);
+        ver (sola[1].role == Role::music && iguales[1].role == Role::music && iguales[2].role == Role::music, "audios: una sola, o dos parecidas, siguen siendo musica");
     }
 
     // --- La VO, dentro del doblaje o no

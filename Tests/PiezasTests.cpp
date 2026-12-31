@@ -107,11 +107,11 @@ int pruebasPiezas (const juce::File& capturas)
             k.getChildFile ("notas.txt").replaceWithText ("Entregar el lunes.");
             ver (traer (k, "Dos duraciones"), "piezas: entra el zip con su guion");
             auto& e = *studio.getEdit();
-            igual (ciclos(), "30\" V1 0.00-30.00, 30\" V2 35.00-65.00, 15\" V1 70.00-85.00, 15\" V2 90.00-105.00", "piezas: primero la larga, sitio para cada version y 5 s entre ellas");
+            igual (ciclos(), "30 DOM 0.00-30.00, 30 MAN 35.00-65.00, 15 DOM 70.00-85.00, 15 MAN 90.00-105.00", "piezas: primero la larga, sitio para cada version y 5 s entre ellas");
            #if TXS_FFMPEG
             ver (videoEn ("larga_30.mov") == 0.0 && std::abs (videoEn ("a_corta_15.mov") - 70.0) < 0.001, "piezas: cada video en su sitio", juce::String (videoEn ("larga_30.mov")) + " " + juce::String (videoEn ("a_corta_15.mov")));
            #endif
-            ver (resumen.contains ("guion.txt: 30\", 15\"") && resumen.contains ("notas.txt") && resumen.contains (u ("30\" V2, 15\" V2")), "piezas: el resumen dice que ha entendido y que sitios estan vacios");
+            ver (resumen.contains ("guion.txt: 30\", 15\"") && resumen.contains ("notas.txt") && resumen.contains (u ("30 MAN, 15 MAN")), "piezas: el resumen dice que ha entendido y que sitios estan vacios");
             const auto p = ScriptPlanUi::stored (e);
             ver (p && p->title == "La casa del faro" && p->versions == 2 && p->lines.size() == 5 && Texts::script (e).size() == 5, "piezas: el guion queda en la sesion");
 
@@ -155,7 +155,7 @@ int pruebasPiezas (const juce::File& capturas)
             auto k = dir.getChildFile ("Sin guion");
             videoDe (k.getChildFile ("uno_15.mov"), 15.0);
             traer (k, "Sin guion", 3);
-            igual (ciclos(), "15\" V1 0.00-15.00, 15\" V2 20.00-35.00, 15\" V3 40.00-55.00", "piezas: sin guion, las versiones que se han dicho");
+            igual (ciclos(), "15 0.00-15.00, 15 V2 20.00-35.00, 15 V3 40.00-55.00", "piezas: sin guion, las versiones que se han dicho");
             ver (ScriptPlanUi::stored (*studio.getEdit()) == std::nullopt, "piezas: y sin guion en la sesion");
         }
 
@@ -186,6 +186,8 @@ int pruebasPiezas (const juce::File& capturas)
                 ScriptPlanPanel panel (ctx, f.getFileName(), leido);
                 panel.setLookAndFeel (&main.getLookAndFeel());
                 panel.onClose = [&] (std::optional<ScriptPlan::Plan> p) { sale = std::move (p); ++veces; };
+                ver (panel.getShown().size() == 3, "panel: de entrada, solo las dudosas", juce::String (panel.getShown().size()));
+                panel.showAll (true);
                 panel.list.selectRangeOfRows (0, 2);
                 panel.keyPressed (juce::KeyPress ('t'));
                 panel.setVersion (1);

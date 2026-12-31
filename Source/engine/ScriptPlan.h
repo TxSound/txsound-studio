@@ -34,10 +34,13 @@ struct Plan
     std::vector<Line> lines;
     juce::StringArray warnings;
     juce::String format;                    // el formato guardado que se ha usado; vacio si ninguno
+    std::map<int, juce::String> names;      // el nombre corto de cada version (0.72): «EST SAB 9 ENE 0000»
 
     bool isEmpty() const                    { return lines.empty(); }
     juce::StringArray textOf (Use) const;
     juce::StringArray spokenText() const;   // Totales y Locucion, en su orden
+    juce::String phraseOf (int version) const;      // la locucion que solo es de esa version; de la duracion mas larga que la tenga
+    juce::StringArray phrases() const;              // la de todas, desde la primera
 };
 
 //==============================================================================

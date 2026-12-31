@@ -161,7 +161,7 @@ int pruebasZip (const juce::File& capturas)
             ver (traer (k, "Solo guion"), "solo guion: entra");
             auto& e = *studio.getEdit();
             const auto c = Markers::getCycles (e);
-            ver (c.size() >= 2 && c[0]->getName().startsWith ("30\"") && std::abs (Markers::endOf (*c[0]) - Markers::timeOf (*c[0]) - 30.0) < 0.001, "solo guion: una pieza por duracion, la larga primero", ciclos());
+            ver (c.size() >= 2 && c[0]->getName().startsWith ("30") && std::abs (Markers::endOf (*c[0]) - Markers::timeOf (*c[0]) - 30.0) < 0.001, "solo guion: una pieza por duracion, la larga primero", ciclos());
             ver (Texts::items (e).size() >= 4, "solo guion: sus textos, en la pista de textos", juce::String (Texts::items (e).size()));
             ver (resumen.startsWith (u ("EL GUION NO SE HA PODIDO LEER")) && resumen.contains ("guion viejo.odt"), "solo guion: el ilegible se dice lo primero");
 
@@ -194,7 +194,7 @@ int pruebasZip (const juce::File& capturas)
                 justo = justo && SessionTc::format (e, Markers::timeOf (*c[i])).endsWith ("00") && std::abs (Markers::endOf (*c[i]) - Markers::timeOf (*c[i]) - c[i]->getName().getIntValue()) < 0.001;
                 if (i > 0) { const double g = Markers::timeOf (*c[i]) - Markers::endOf (*c[i - 1]); hueco = hueco && g >= 4.999 && g < 6.1; }
             }
-            ver (justo && hueco && c[0]->getName().startsWith ("30\""), "piezas: en su cuadro 00, con su duracion exacta y 5 s entre todas", ciclos());
+            ver (justo && hueco && c[0]->getName().startsWith ("30"), "piezas: en su cuadro 00, con su duracion exacta y 5 s entre todas", ciclos());
         }
        #endif
 
