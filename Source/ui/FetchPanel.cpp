@@ -1,4 +1,5 @@
 #include "FetchPanel.h"
+#include "WindowPlace.h"
 #include "Notice.h"
 #include "ScriptPlanPanel.h"
 #include "engine/Identify.h"
@@ -118,7 +119,7 @@ void FetchUi::choose (AppContext& ctx)
         o.escapeKeyTriggersCloseButton = true;
         o.useNativeTitleBar = true;
         o.resizable = true;
-        if (auto* w = o.launchAsync()) w->setLookAndFeel (&ctx.lnf);
+        if (auto* w = o.launchAsync()) { w->setLookAndFeel (&ctx.lnf); WindowPlace::keep (*w, "FetchPanel"); }
     });
 }
 } // namespace txs

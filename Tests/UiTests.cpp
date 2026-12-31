@@ -65,6 +65,8 @@ int pruebasSincroniza (const juce::File&);             // SincronizaTests.cpp (0
 int pruebasGrande (const juce::File&);                 // GrandeTests.cpp (60 pistas y 500 clips: tiempos)
 int pruebasTextos (const juce::File& capturas);        // TextosTests.cpp (pista de textos, guion y transcripcion)
 int pruebasEscucha (const juce::File& carpeta);
+int pruebasReal (const juce::File& capturas);         // RealTests.cpp (0.71.1)
+int pruebasSalidas();
 int pruebasZip (const juce::File& capturas);          // ZipTests.cpp (0.69)
 int pruebasPiezas (const juce::File& capturas);       // PiezasTests.cpp (zip con guion, 0.62)
 int pruebasTeclas();                                  // TeclasTests.cpp (barra espaciadora, formato al importar, tarjeta)
@@ -202,6 +204,10 @@ int main (int argc, char** argv)
 
     if (argc > 2 && juce::String (argv[1]) == "escucha")
         return pruebasEscucha (juce::File (juce::String::fromUTF8 (argv[2])));
+    if (argc > 1 && juce::String (argv[1]) == "real")
+        return pruebasReal (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
+    if (argc > 1 && juce::String (argv[1]) == "salidas")
+        return pruebasSalidas();
     if (argc > 1 && juce::String (argv[1]) == "zip")
         return pruebasZip (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
 

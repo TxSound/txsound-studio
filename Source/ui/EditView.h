@@ -12,6 +12,7 @@
 #include "MarkerHeader.h"
 #include "engine/MediaIndex.h"
 #include "engine/TrackGroups.h"
+#include "engine/Recorder.h"
 
 namespace txs
 {
@@ -208,6 +209,11 @@ public:
     void setTimeSelection (double start, double end);
     void clearTimeSelection()                   { range = {}; rangeTracks.clear(); rangeVideo = false; }
 
+    /** Lo elegido, para el pre-roll y el post-roll (0.71.1): un marcador de ciclo pulsado, el tramo o los clips. */
+    std::optional<Recorder::Span> chosenSpan();
+    void pickCycle (te::MarkerClip*);
+    bool isCyclePicked (const te::MarkerClip& m) const      { return pickedCycle == m.itemID; }
+
     /** Limites del tramo; si no hay, los de los clips seleccionados; si tampoco, el cursor. */
     Bounds selectionBounds() const;
     juce::Array<te::AudioClipBase*> clipsInSelection() const;
@@ -296,6 +302,13 @@ private:
     void updateAutoLanes();
     int takesHeight (int row) const             { return juce::isPositiveAndBelow (row, rowTakes.size()) ? rowTakes[row] * takeHeight : 0; }
     void updateScrollBars();
+    /** Que hay elegido ahora y donde estaba el cursor al elegirlo. */
+    void watchChoice();
+    te::EditItemID pickedCycle;
+    juce::String choiceNow;
+    double pickedAt = 0.0;
+
+public:
     void showNotice (const juce::String&);
     void moveBlockTo (te::Edit&, const ClipOps::Clips&, double time);       // con los clips de video elegidos; time: el inicio del conjunto
     void zoomTo (double pxPerSecond, double anchorTime, float x);     // anchorTime queda en x

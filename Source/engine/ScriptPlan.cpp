@@ -70,7 +70,7 @@ const std::vector<Label>& labels()
         { "locucion", Use::narration }, { "locuciones", Use::narration }, { "locutor", Use::narration }, { "locutora", Use::narration }, { "loc", Use::narration }, { "locu", Use::narration },
         { "off", Use::narration }, { "voz off", Use::narration }, { "vo", Use::narration }, { "voiceover", Use::narration }, { "narrador", Use::narration }, { "narradora", Use::narration },
         { "narracion", Use::narration }, { "narrator", Use::narration }, { "voz", Use::narration }, { "copy locucion", Use::narration },
-        { "gfx", Use::silent }, { "grafica", Use::silent }, { "graficas", Use::silent }, { "grafismo", Use::silent }, { "grafismos", Use::silent }, { "graphics", Use::silent }, { "rotulo", Use::silent }, { "rotulos", Use::silent },
+        { "gfx", Use::silent }, { "graf", Use::silent }, { "grafica", Use::silent }, { "graficas", Use::silent }, { "grafismo", Use::silent }, { "grafismos", Use::silent }, { "graphics", Use::silent }, { "rotulo", Use::silent }, { "rotulos", Use::silent },
         { "rotulacion", Use::silent }, { "super", Use::silent }, { "supers", Use::silent }, { "sobreimpresion", Use::silent }, { "cartela", Use::silent }, { "cartelas", Use::silent }, { "cartel", Use::silent },
         { "nota", Use::silent }, { "notas", Use::silent }, { "note", Use::silent }, { "notes", Use::silent }, { "observaciones", Use::silent }, { "comentarios", Use::silent }, { "indicaciones", Use::silent },
         { "video", Use::silent }, { "imagen", Use::silent }, { "imagenes", Use::silent }, { "plano", Use::silent }, { "visual", Use::silent }, { "accion", Use::silent }, { "escena", Use::silent },
@@ -91,7 +91,7 @@ bool isInfo (const juce::String& f)
 struct Found { const Label* label = nullptr; juce::String word; int end = 0; bool separated = false; };
 
 /** La etiqueta con la que empieza: «LOC: ...», «(TOTAL 2) ...», «Voz en off – ...». end: donde empieza el texto. */
-Found labelAt (const juce::String& s)
+Found oneLabelAt (const juce::String& s)
 {
     const auto f = flat (s);
     const auto t = tokens (f);
@@ -156,6 +156,32 @@ Found labelAt (const juce::String& s)
     }
 
     return best;
+}
+
+/** Igual, y las dobles: en «LOC/GRAF: ...» lo mismo se dice y se rotula, asi que manda lo que se dice. */
+Found labelAt (const juce::String& s)
+{
+    const int cut = s.indexOfAnyOf ("/+&");
+    if (cut > 0 && cut <= 24)
+        if (const auto a = oneLabelAt (s.substring (0, cut)); a.label != nullptr && a.end >= s.substring (0, cut).trimEnd().length())
+            if (auto b = oneLabelAt (s.substring (cut + 1)); b.label != nullptr && b.separated)
+            {
+                b.end += cut + 1;
+                b.word = a.word + "/" + b.word;
+                if (a.label->use != Use::silent && b.label->use != Use::totales) b.label = a.label;
+                return b;
+            }
+    return oneLabelAt (s);
+}
+
+/** «30» solo en su linea: la duracion de lo que sigue. Un numero de pagina o de plano no suele ser una de estas. */
+int loneDuration (const juce::String& s)
+{
+    static const std::vector<int> usual { 10, 15, 20, 25, 30, 35, 40, 45, 60, 90, 120 };
+    const auto t = s.trim().trimCharactersAtEnd (":.").trimEnd();
+    if (t.isEmpty() || ! t.containsOnly ("0123456789") || t.length() > 3) return 0;
+    const int n = t.getIntValue();
+    return std::find (usual.begin(), usual.end(), n) != usual.end() ? n : 0;
 }
 
 /** Un encabezado de columna: «LOCUCIÓN», «Audio / Locución», «VÍDEO». */
@@ -335,7 +361,9 @@ Plan read (const std::vector<ScriptText::Cell>& cells, const std::vector<Format>
     int said = 0, seconds = 0, version = 0, top = 0;
     const Label* section = nullptr;             // etiqueta sola en su linea: vale para lo que sigue
     juce::String sectionKey;
-    bool closings = false;                      // dentro de «Cierres:», una lista numerada
+    bool closings = false;                      // dentro de «Cierres:», una lista
+    int nextClosing = 0;                        // sin numerar, cada linea es una version; 0: van numeradas
+    std::vector<size_t> listed;                 // las lineas de esas listas
     int uppers = 0, texts = 0;
     for (auto& c : cells) if (wordCount (c.text) > 3) { ++texts; uppers += shouted (c.text) ? 1 : 0; }
     const bool allUpper = uppers * 2 > texts;   // hay guiones enteros en mayusculas
@@ -419,6 +447,16 @@ Plan read (const std::vector<ScriptText::Cell>& cells, const std::vector<Format>
             }
         }
 
+        if (const int alone = inTable ? 0 : loneDuration (text); alone > 0)
+        {
+            durations.insert (alone);
+            seconds = alone;
+            version = 0;
+            section = nullptr;
+            closings = false;
+            continue;
+        }
+
         // --- La ficha y los encabezados
         const auto f = flat (text);
         const auto d = durationsIn (text);
@@ -452,6 +490,18 @@ Plan read (const std::vector<ScriptText::Cell>& cells, const std::vector<Format>
             section = nullptr;
             for (int x : d) durations.insert (x);
             if (d.size() == 1) seconds = d[0];
+
+            int plain = 0, numbered = 0;
+            for (size_t k = i + 1; k < cells.size() && cells[k].table < 0; ++k)
+            {
+                const auto x = cells[k].text.trim();
+                int a = 0, b = 0;
+                if (x.isEmpty()) continue;
+                if (loneDuration (x) > 0 || (wordCount (x) <= 4 && ! durationsIn (x).empty())) break;
+                if (startsNumbered (x, a, b) || versionIn (x) > 0) ++numbered;
+                else if (wordCount (x) >= 3 && (labelAt (x).label == nullptr || labelAt (x).label->use != Use::silent)) ++plain;
+            }
+            nextClosing = numbered == 0 && plain >= 2 && plain <= 12 ? 1 : 0;
             continue;
         }
 
@@ -518,6 +568,12 @@ Plan read (const std::vector<ScriptText::Cell>& cells, const std::vector<Format>
             text = text.substring (end);
             label = labelAt (text);
         }
+        else if (closings && nextClosing > 0 && wordCount (text) >= 3 && (label.label == nullptr || label.label->use != Use::silent))
+        {
+            l.version = nextClosing++;
+            top = juce::jmax (top, l.version);
+        }
+        if (closings) listed.push_back (p.lines.size());
 
         const Column* column = nullptr;
         if (inTable)
@@ -585,6 +641,16 @@ Plan read (const std::vector<ScriptText::Cell>& cells, const std::vector<Format>
         l.text = text.replaceCharacter ('\t', ' ').trimCharactersAtStart (juce::String::fromUTF8 ("•*·\t ")).trim();
         if (simple (l.text).isEmpty()) continue;
         p.lines.push_back (std::move (l));
+    }
+
+    // Una sola lista de versiones vale para todas las duraciones, este donde este
+    {
+        std::set<int> withList, own;
+        std::set<size_t> inList (listed.begin(), listed.end());
+        for (size_t k = 0; k < p.lines.size(); ++k)
+            if (p.lines[k].version > 0) (inList.count (k) > 0 ? withList : own).insert (p.lines[k].seconds);
+        if (durations.size() > 1 && withList.size() == 1 && own.empty())
+            for (size_t k : inList) if (k < p.lines.size() && p.lines[k].version > 0) p.lines[k].seconds = 0;
     }
 
     // Un formato ya corregido

@@ -1,4 +1,5 @@
 #include "VideoImport.h"
+#include "WindowPlace.h"
 #include "Notice.h"
 #include "engine/VideoFile.h"
 #include "engine/SessionTimecode.h"
@@ -365,7 +366,7 @@ void VideoImport::show (AppContext& ctx, const juce::File& f, std::function<void
     o.escapeKeyTriggersCloseButton = true;
     o.useNativeTitleBar = true;
     o.resizable = false;
-    if (auto* w = o.launchAsync()) w->setLookAndFeel (&ctx.lnf);
+    if (auto* w = o.launchAsync()) { w->setLookAndFeel (&ctx.lnf); WindowPlace::keep (*w, "VideoImport"); }
 }
 
 void VideoImport::choose (AppContext& ctx, std::function<void()> done)

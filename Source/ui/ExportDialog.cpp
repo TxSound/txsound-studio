@@ -21,6 +21,8 @@ CheckList::CheckList()
     addAndMakeVisible (list);
 }
 
+void CheckList::enablementChanged()     { list.repaint(); }
+
 void CheckList::setItems (std::vector<Item> i)
 {
     items = std::move (i);
@@ -46,9 +48,12 @@ void CheckList::paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool
 {
     if (! juce::isPositiveAndBelow (row, (int) items.size())) return;
 
+    // Cada fila borra lo suyo entero: sin eso, al cambiar o al desplazar quedaba debajo el texto de antes
+    g.fillAll (juce::Colour (0xff15181c));
     const auto& i = items[(size_t) row];
+    const float strength = isEnabled() ? 1.0f : 0.45f;
     auto box = juce::Rectangle<float> (8.0f, (float) h * 0.5f - 7.0f, 14.0f, 14.0f);
-    g.setColour (i.on ? txui::accent : txui::dim);
+    g.setColour ((i.on ? txui::accent : txui::dim).withMultipliedAlpha (strength));
     g.drawRoundedRectangle (box, 3.0f, 1.2f);
 
     if (i.on)
@@ -56,9 +61,9 @@ void CheckList::paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool
 
     auto r = juce::Rectangle<int> (30, 0, w - 36, h);
     g.setFont (juce::FontOptions (12.0f));
-    g.setColour (txui::dim);
+    g.setColour (txui::dim.withMultipliedAlpha (strength));
     g.drawText (i.detail, r.removeFromRight (juce::jmin (190, r.getWidth() / 2)), juce::Justification::centredRight, true);
-    g.setColour (isEnabled() ? txui::text : txui::dim);
+    g.setColour (txui::text.withMultipliedAlpha (strength));
     g.setFont (juce::FontOptions (14.0f));
     g.drawText (i.name, r, juce::Justification::centredLeft, true);
 }
@@ -362,7 +367,6 @@ void ExportComponent::update()
 
     const auto j = job();
     cycles.setEnabled (what.getSelectedId() == byCycles);
-    cycles.setAlpha (cycles.isEnabled() ? 1.0f : 0.45f);
     folder.setText (destination.getFullPathName(), juce::dontSendNotification);
     level.setEnabled (j.mix);
     tp.setEnabled (j.mix && j.level != Exporter::Level::none);

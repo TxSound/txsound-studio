@@ -126,6 +126,8 @@ private:
 
     bool mixerShown = false;
     bool mixerDetached = false;
+    void offerKeyFix();
+    te::Edit* keyChecked = nullptr;
     std::unique_ptr<PlayKey> playKey;
     std::unique_ptr<IdentifyPanel> identifyPanel;
     std::unique_ptr<FloatingWindow> identifyWindow;

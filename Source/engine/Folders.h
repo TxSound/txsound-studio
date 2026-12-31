@@ -17,6 +17,10 @@ bool isFolder (const te::AudioTrack&);
 bool makeFolder (te::AudioTrack& group);
 
 te::AudioTrack* parentOf (const te::AudioTrack&);
+
+/** Al abrir (0.71.1): una sesion creada con una plantilla propia en una version anterior trae las pistas fuera de su carpeta, aunque
+    salgan por ella. Las devuelve a su sitio; no cambia ninguna salida. */
+int repair (te::Edit&);
 int depth (const te::AudioTrack&);
 bool isInside (const te::AudioTrack&, const te::AudioTrack& folder);
 juce::Array<te::AudioTrack*> contents (te::AudioTrack& folder);        // a cualquier nivel, en orden

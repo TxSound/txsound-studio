@@ -1,4 +1,5 @@
 #include "Monitor.h"
+#include "OutputCheck.h"
 #include "MeterDetector.h"
 #include "ConnectStation.h"
 #include "Listen.h"
@@ -43,6 +44,7 @@ namespace
 
 void Monitor::install()
 {
+    OutputCheck::install();
     te::txsMonitorPlugins = [] (te::Edit& e) -> te::PluginList*
     {
         auto m = of (e);

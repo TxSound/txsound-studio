@@ -48,9 +48,11 @@ La primera vez:
 **Pre-roll y post-roll.** Están en la barra de edición, cada uno con su duración.
 
 - **Pre-roll:** oyes un poco antes de empezar a grabar, o antes del tramo elegido. Se graba desde el cursor.
+- **Qué toman como referencia:** lo que tengas elegido (un tramo, un clip o un marcador de ciclo). Si has movido el cursor después, manda el cursor. Con el ciclo puesto, la zona.
+- **Si no pueden actuar**, sale un aviso con el motivo: por ejemplo, que no hay nada antes del principio de la sesión.
 - **Post-roll:** al acabar el pinchazo o el tramo, sigue sonando un poco y se para solo.
 
-**La barra espaciadora** reproduce y para también con la ventana de un plugin delante. Si estás escribiendo un nombre, escribe un espacio.
+**La barra espaciadora** reproduce y para desde cualquier ventana de Studio, también la de un plugin. Si estás escribiendo un nombre, escribe un espacio.
 
 **Otras formas de grabar**
 
@@ -364,6 +366,8 @@ Studio solo sube o baja el volumen: **no limita**. Si no llega a la sonoridad si
 | Al abrir, la tarjeta cambia de frecuencia | Es lo normal: va a la de la sesión. Si no puede, lo dice |
 | Me oigo con retraso | Baja el búfer a 64 o 128 en Ajustes > Audio. O apaga el altavoz de la pista y escúchate por la tarjeta |
 | Se oyen cortes al mezclar | Sube el búfer a 512 o 1024 |
+| Se oye algo raro por una salida | Ajustes > Audio > **Comprobar salidas…**, con la sesión sonando. Dice si sale de Studio o viene de después |
+| La voz suena el doble de fuerte | Que la **Llave** esté en **Solo llave**. Al abrir la sesión, Studio lo avisa y ofrece cambiarlo |
 | La música no baja con la voz | Que TxSound Ducker esté instalado y puesto en la pista Música, con la «Llave» elegida |
 | Falta audio en un AAF | «Buscar en una carpeta» al importar. Si no aparece, pide que lo exporten con el audio dentro |
 | Se cerró sin guardar | Vuelve a abrir la sesión: ofrece recuperar los cambios. Si no, Archivo > Copias automáticas |

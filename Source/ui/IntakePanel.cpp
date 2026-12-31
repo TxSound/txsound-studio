@@ -1,4 +1,5 @@
 #include "IntakePanel.h"
+#include "WindowPlace.h"
 #include "Notice.h"
 #include "AafImportPanel.h"
 #include "VideoImport.h"
@@ -48,7 +49,7 @@ struct Placer : public std::enable_shared_from_this<Placer>
     juce::StringArray silentVideos, otherTc;
     std::optional<ScriptPlan::Plan> plan;   // el guion, ya corregido
     juce::String scriptFile;                // los documentos de los que sale, para ensenarlo
-    juce::StringArray scripts, repeated, badScripts;     // sus rutas; los que dicen lo mismo en otro formato; y los que no se pueden leer, con el porque
+    juce::StringArray scripts, repeated, badScripts, notUnpacked;     // sus rutas; los que dicen lo mismo en otro formato; y los que no se pueden leer, con el porque
     int versions = 1;                       // de cada duracion, si no hay guion
 
     static bool saysVideo (const Aaf::Document& d, const juce::String& path)
@@ -595,6 +596,7 @@ private:
         auto text = [&] (int most)
         {
             juce::String r;
+            if (! notUnpacked.isEmpty()) r << T ("NO HA SALIDO DEL ZIP") << list (notUnpacked, most) << "\n" << T ("Lo demás ha entrado. Pide que te lo manden otra vez, o sácalo tú del zip e impórtalo aparte.") << "\n\n";
             if (! badScripts.isEmpty()) r << T ("EL GUION NO SE HA PODIDO LEER") << list (badScripts, most) << "\n" << T ("Los audios se han repartido sin él. Ábrelo en Word o LibreOffice, guárdalo como .docx y cárgalo con Edición > Identificar audios > Guion…") << "\n\n";
             r << T ("HA ENTRADO") << (entered.isEmpty() ? "\n" + T ("Nada.") : list (entered, most));
             r << "\n\n" << T ("REVISA") << (review.isEmpty() ? "\n" + T ("Nada: todo está claro.") : list (review, most));
@@ -630,8 +632,12 @@ struct Bringer : public juce::ThreadWithProgressWindow
         if (contents.zip)
         {
             root = job->session.getParentDirectory().getNonexistentChildFile ("Material", {}, false);
-            result = Intake::unpack (contents, root, [this] (double p) { setProgress (p * 0.9); return ! threadShouldExit(); });
+            result = Intake::unpack (contents, root, [this] (double p) { setProgress (p * 0.9); return ! threadShouldExit(); }, &job->notUnpacked);
             if (result.failed()) return;
+
+            // Lo que no ha salido ya se dice en el resumen: que no vuelva a fallar mas adelante
+            for (auto* l : { &contents.aafs, &contents.videos, &contents.audios, &contents.documents })
+                for (int i = l->size(); --i >= 0;) if (! root.getChildFile ((*l)[i]).existsAsFile()) l->remove (i);
 
             juce::Array<juce::File> files;
             for (auto& p : contents.audios) if (files.size() < 200) files.add (root.getChildFile (p));
@@ -895,7 +901,7 @@ void IntakeUi::show (AppContext& ctx, const juce::File& f, Hooks h)
     o.escapeKeyTriggersCloseButton = true;
     o.useNativeTitleBar = true;
     o.resizable = false;
-    if (auto* w = o.launchAsync()) w->setLookAndFeel (&ctx.lnf);
+    if (auto* w = o.launchAsync()) { w->setLookAndFeel (&ctx.lnf); WindowPlace::keep (*w, "IntakePanel"); }
 }
 
 void IntakeUi::choose (AppContext& ctx, juce::Component& nextTo, Hooks h)

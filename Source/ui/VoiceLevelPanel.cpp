@@ -1,4 +1,5 @@
 #include "VoiceLevelPanel.h"
+#include "WindowPlace.h"
 #include "engine/Normalize.h"
 #include "engine/UserPresets.h"
 #include "UiScale.h"
@@ -23,7 +24,6 @@ namespace
         {
             setLookAndFeel (&l);
             setUsingNativeTitleBar (true);
-            setAlwaysOnTop (true);
         }
 
         ~Window() override                          { setLookAndFeel (nullptr); }
@@ -51,6 +51,7 @@ void VoiceLevelPanel::show (AppContext& c, const juce::Array<te::AudioClipBase*>
     w->setContentOwned (UiScale::fitted (std::unique_ptr<juce::Component> (p), UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow())).release(), true);
     w->centreWithSize (w->getWidth(), w->getHeight());
     w->setVisible (true);
+    WindowPlace::keep (*w, "VoiceLevelPanel");
 }
 
 VoiceLevelPanel::VoiceLevelPanel (AppContext& c, const juce::Array<te::AudioClipBase*>& clips, double from, double to, std::function<void()> f)

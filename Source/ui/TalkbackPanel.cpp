@@ -1,4 +1,5 @@
 #include "TalkbackPanel.h"
+#include "WindowPlace.h"
 #include "Dialogs.h"
 
 namespace txs
@@ -136,6 +137,7 @@ void TalkbackPanel::show (AppContext& ctx, const juce::String& why)
     o.useNativeTitleBar = true;
     o.resizable = false;
     window = o.launchAsync();
+    if (window != nullptr) WindowPlace::keep (*window, "Talkback");
 }
 
 TalkbackPanel::TalkbackPanel (AppContext& c) : ctx (c)

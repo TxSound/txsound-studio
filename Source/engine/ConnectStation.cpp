@@ -1,4 +1,5 @@
 #include "ConnectStation.h"
+#include "OutputCheck.h"
 #include "InputMonitor.h"
 #include "Monitor.h"
 #include "Routing.h"
@@ -637,6 +638,8 @@ void ConnectStation::audioDeviceIOCallbackWithContext (const float* const*, int,
                 play (i == 0 ? direction : direction2, returns[i].buffer.getReadPointer (0), start, num);
         }
     }
+
+    OutputCheck::heard (OutputCheck::connect, out, numOut, n);
 }
 
 void ConnectStation::sendProgramme (const juce::AudioBuffer<float>& b, int start, int num, double seconds, bool playing)

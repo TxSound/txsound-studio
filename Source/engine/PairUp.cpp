@@ -256,7 +256,7 @@ static te::AudioTrack* placeFor (te::Edit& e, te::AudioTrack& like, bool stereo,
         if (free) return t;
     }
     auto* t = TrackHelpers::addAudioTrack (e, stereo, base + " " + juce::String (last + 1), like.getColour());
-    if (t != nullptr) Routing::setOutput (*t, Routing::currentOutput (like));
+    if (t != nullptr) Routing::copyOutput (*t, like);
     return t;
 }
 

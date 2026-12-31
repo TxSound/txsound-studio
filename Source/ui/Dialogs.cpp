@@ -1,4 +1,5 @@
 #include "Dialogs.h"
+#include "WindowPlace.h"
 #include "FormatCheck.h"
 #include "Notice.h"
 #include "OfflinePanel.h"
@@ -6,6 +7,7 @@
 #include "engine/PreRecord.h"
 #include "engine/VideoFile.h"
 #include "AggregatePanel.h"
+#include "OutputCheckPanel.h"
 #include "engine/NewTracks.h"
 #include "BinaryData.h"
 #include "PluginManagerPanel.h"
@@ -640,14 +642,24 @@ namespace
             : selector (c.studio.getEngine().getDeviceManager().deviceManager, 0, 64, 0, 64, false, false, true, false),
               inputs (c)
         {
-            addAndMakeVisible (selector);
-            addAndMakeVisible (inputs);
-            addAndMakeVisible (bufferTip);
+            // Todo va en una hoja que se desplaza: la lista de JUCE crece con las salidas de la tarjeta y se ponia encima de lo de abajo
+            addAndMakeVisible (view);
+            view.setViewedComponent (&sheet, false);
+            view.setScrollBarsShown (true, false);
+            sheet.addAndMakeVisible (selector);
+            sheet.addAndMakeVisible (inputs);
+            sheet.addAndMakeVisible (bufferTip);
+            sheet.onChild = [this] { layOut(); };
             aggregate.setButtonText (T ("Tarjetas agregadas…"));
             aggregate.setTooltip (T ("Usar varias tarjetas a la vez como si fueran una."));
             aggregate.onClick = [this, &c] { AggregatePanel::show (c, this); };
-            addAndMakeVisible (aggregate);
+            sheet.addAndMakeVisible (aggregate);
             HelpCatalog::tag (aggregate, "settings.aggregate");
+            outputs.setButtonText (T ("Comprobar salidas…"));
+            outputs.setTooltip (T ("Mide lo que sale por cada salida de la tarjeta y lo compara con la mezcla."));
+            outputs.onClick = [this, &c] { OutputCheckPanel::show (c, this); };
+            sheet.addAndMakeVisible (outputs);
+            HelpCatalog::tag (outputs, "settings.outputCheck");
             HelpCatalog::tag (selector, "settings.buffer");
             retroLabel.setText (T ("Grabación retrospectiva: guardar los últimos"), juce::dontSendNotification);
             for (int m = 1; m <= Recorder::maxRetrospectiveMinutes; ++m) retro.addItem (juce::String (m) + (m == 1 ? " minuto" : " minutos"), m);
@@ -661,7 +673,7 @@ namespace
             beforeInfo.setColour (juce::Label::textColourId, txui::dim);
             beforeInfo.setFont (juce::FontOptions (12.0f));
             HelpCatalog::tag (before, "settings.before");
-            for (juce::Component* k : { (juce::Component*) &beforeLabel, (juce::Component*) &before, (juce::Component*) &beforeInfo }) addAndMakeVisible (k);
+            for (juce::Component* k : { (juce::Component*) &beforeLabel, (juce::Component*) &before, (juce::Component*) &beforeInfo }) sheet.addAndMakeVisible (k);
             formatLabel.setText (T ("Al importar audio con otro formato:"), juce::dontSendNotification);
             format.addItem (T ("Preguntar"), 1);
             format.addItem (T ("Convertir siempre una copia"), 2);
@@ -669,11 +681,11 @@ namespace
             format.setSelectedId ((int) FormatCheck::policy (c.studio.getEngine()) + 1, juce::dontSendNotification);
             format.onChange = [this, &c] { FormatCheck::setPolicy (c.studio.getEngine(), (FormatCheck::Policy) (format.getSelectedId() - 1)); };
             HelpCatalog::tag (format, "settings.importFormat");
-            for (juce::Component* k : { (juce::Component*) &formatLabel, (juce::Component*) &format }) addAndMakeVisible (k);
+            for (juce::Component* k : { (juce::Component*) &formatLabel, (juce::Component*) &format }) sheet.addAndMakeVisible (k);
             retroInfo.setColour (juce::Label::textColourId, txui::dim);
             retroInfo.setFont (juce::FontOptions (12.0f));
             HelpCatalog::tag (retro, "edit.recover");
-            for (juce::Component* k : { (juce::Component*) &retroLabel, (juce::Component*) &retro, (juce::Component*) &retroInfo }) addAndMakeVisible (k);
+            for (juce::Component* k : { (juce::Component*) &retroLabel, (juce::Component*) &retro, (juce::Component*) &retroInfo }) sheet.addAndMakeVisible (k);
             showMemory (c);
             bufferTip.setText (T ("Grabando: búfer bajo (64-128 muestras). Mezclando con muchos plugins: búfer alto (512-1024)."),
                                juce::dontSendNotification);
@@ -683,28 +695,42 @@ namespace
 
         void resized() override
         {
-            auto r = getLocalBounds().reduced (10);
-            inputs.setBounds (r.removeFromBottom (140));
-            auto row = r.removeFromBottom (26);
-            aggregate.setBounds (row.removeFromRight (170));
-            bufferTip.setBounds (row);
-            r.removeFromBottom (4);
-            row = r.removeFromBottom (26);
-            retroLabel.setBounds (row.removeFromLeft (290));
-            retro.setBounds (row.removeFromLeft (110));
-            row.removeFromLeft (10);
-            retroInfo.setBounds (row);
-            r.removeFromBottom (4);
-            row = r.removeFromBottom (26);
-            beforeLabel.setBounds (row.removeFromLeft (290));
-            before.setBounds (row.removeFromLeft (110));
-            row.removeFromLeft (10);
-            beforeInfo.setBounds (row);
-            r.removeFromBottom (4);
-            row = r.removeFromBottom (26);
-            formatLabel.setBounds (row.removeFromLeft (290));
-            format.setBounds (row.removeFromLeft (230));
-            selector.setBounds (r);
+            view.setBounds (getLocalBounds());
+            layOut();
+        }
+
+        /** De arriba abajo, cada cosa detras de la anterior: nada puede quedar encima de nada. */
+        void layOut()
+        {
+            if (placing || view.getWidth() <= 0) return;
+            const juce::ScopedValueSetter<bool> once (placing, true);
+            const int w = juce::jmax (420, view.getWidth() - view.getScrollBarThickness()) - 20;
+            const bool wide = w >= 620;
+            int y = 10;
+            selector.setBounds (10, y, w, juce::jmax (120, selector.getHeight()));      // al tomar el ancho, JUCE se pone su alto
+            selector.resized();
+            y += selector.getHeight() + 10;
+
+            auto line = [&] (juce::Component& l, juce::Component* c, int cw, juce::Component* info)
+            {
+                l.setBounds (10, y, c != nullptr ? 290 : w, 26);
+                if (c != nullptr) c->setBounds (300, y, juce::jmin (cw, w - 290), 26);
+                if (info != nullptr && ! wide) y += 26;
+                if (info != nullptr) info->setBounds (wide ? 310 + cw : 10, y, wide ? w - 300 - cw : w, 26);
+                y += 30;
+            };
+            line (formatLabel, &format, 230, nullptr);
+            line (beforeLabel, &before, 110, &beforeInfo);
+            line (retroLabel, &retro, 110, &retroInfo);
+            bufferTip.setBounds (10, y, w, 36);
+            bufferTip.setMinimumHorizontalScale (1.0f);
+            y += 38;
+            aggregate.setBounds (10, y, 170, 26);
+            outputs.setBounds (188, y, 170, 26);
+            y += 34;
+            inputs.setBounds (10, y, w, 140);
+            y += 150;
+            sheet.setSize (w + 20, y);
         }
 
         void showMemory (AppContext& c)
@@ -713,11 +739,20 @@ namespace
                                 + T (" MB de memoria con tus entradas activas"), juce::dontSendNotification);
         }
 
+        struct Sheet : juce::Component
+        {
+            void childBoundsChanged (juce::Component*) override     { if (onChild) onChild(); }
+            std::function<void()> onChild;
+        };
+
+        juce::Viewport view;
+        Sheet sheet;
+        bool placing = false;
         juce::AudioDeviceSelectorComponent selector;
         InputLayoutPanel inputs;
         juce::Label bufferTip, retroLabel, retroInfo, beforeLabel, beforeInfo, formatLabel;
         juce::ComboBox retro, before, format;
-        juce::TextButton aggregate;
+        juce::TextButton aggregate, outputs;
     };
 
     /** Asistente de calibracion de la escala de fader (Mackie): el fader 1 de la controladora arriba del todo y
@@ -1180,9 +1215,9 @@ namespace
             setContentOwned (UiScale::fitted (std::unique_ptr<juce::Component> (content), UiScale::screenFor (nullptr)).release(), true);
             setResizable (true, false);
             setLookAndFeel (&lnf);
-            setAlwaysOnTop (true);
             centreWithSize (getWidth(), getHeight());
             setVisible (true);
+            WindowPlace::keep (*this, title);
         }
         ~ToolWindow() override { setLookAndFeel (nullptr); }
         void closeButtonPressed() override { setVisible (false); }
@@ -1314,7 +1349,10 @@ namespace
         o.resizable = true;
 
         if (auto w = o.launchAsync())
+        {
             w->setLookAndFeel (&lnf);
+            WindowPlace::keep (*w, title);
+        }
     }
 }
 

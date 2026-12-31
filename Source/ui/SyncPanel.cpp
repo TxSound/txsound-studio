@@ -1,4 +1,5 @@
 #include "SyncPanel.h"
+#include "WindowPlace.h"
 #include "Notice.h"
 #include "UiScale.h"
 
@@ -18,7 +19,6 @@ namespace
         {
             setLookAndFeel (&l);
             setUsingNativeTitleBar (true);
-            setAlwaysOnTop (true);
         }
         ~Window() override                  { setLookAndFeel (nullptr); }
         void closeButtonPressed() override  { if (auto* p = SyncPanel::active()) p->close(); }
@@ -50,6 +50,7 @@ void SyncPanel::show (AppContext& c, const juce::Array<te::AudioClipBase*>& clip
     w->setContentOwned (UiScale::fitted (std::unique_ptr<juce::Component> (new SyncPanel (c, clips)), UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow())).release(), true);
     w->centreWithSize (w->getWidth(), w->getHeight());
     w->setVisible (true);
+    WindowPlace::keep (*w, "SyncPanel");
 }
 
 SyncPanel::SyncPanel (AppContext& c, const juce::Array<te::AudioClipBase*>& clips) : ctx (c), edit (c.edit()), preview (c.studio.getEngine())

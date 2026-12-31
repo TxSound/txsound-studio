@@ -15,6 +15,7 @@
 #include "UserTemplates.h"
 #include "TrackHelpers.h"
 #include "Routing.h"
+#include "Folders.h"
 #include "SessionTimecode.h"
 #include "Controllers.h"
 #include "ClipGain.h"
@@ -205,6 +206,7 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
     engine->getPluginManager().createBuiltInType<TrackGainPlugin>();
     Basics::install (engine->getPluginManager());
     Solo::install();
+    Routing::installIdRemapping();
     PanLaw::install();
     InputMonitor::install();
     selectionManager = std::make_unique<te::SelectionManager> (*engine);
@@ -401,6 +403,7 @@ void StudioEngine::attachEdit (std::unique_ptr<te::Edit> newEdit)
     nameRecordings();
 
     ClipGain::makeUnique (*edit);
+    Folders::repair (*edit);
     offline = std::make_unique<OfflineChain::Service> (*edit);
     Video::upgrade (*edit, [] (const juce::File& f) -> std::optional<Video::Info>
     {

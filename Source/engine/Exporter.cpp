@@ -380,6 +380,86 @@ juce::String convert (const juce::File& source, const Format& f, const juce::Str
     return error;
 }
 
+//==============================================================================
+/** ¿Suman los stems la mezcla? (0.71.1) Salvo ganancia, que el master puede llevar la suya. Se mide con lo que se acaba de renderizar. */
+struct SumCheck
+{
+    struct Part { juce::File file; juce::String name; bool asked = false; };
+    juce::File mix;
+    std::vector<Part> parts;                // los stems pedidos y, sin pedir, todo lo demas que llega al master
+    bool masterPlugins = false;
+
+    static constexpr double tolerance = 1.0e-6;     // -60 dB: por debajo, no se oye
+
+    /** Vacio: suman, o no hay nada que comprobar. */
+    juce::String run (const End& until, const std::function<bool()>& stop) const
+    {
+        juce::WavAudioFormat wav;
+        auto open = [&] (const juce::File& f) { return openUntil (std::unique_ptr<juce::AudioFormatReader> (wav.createReaderFor (f.createInputStream().release(), true)), until); };
+        const auto whole = open (mix);
+        std::vector<std::unique_ptr<juce::AudioFormatReader>> readers;
+        for (auto& p : parts) if (readers.push_back (open (p.file)); readers.back() == nullptr) return {};
+        if (whole == nullptr) return {};
+
+        constexpr int n = 16384;
+        juce::AudioBuffer<float> m (2, n), x (2, n), asked (2, n), all (2, n);
+        double mm[2] {}, aa[2] {}, am[2] {}, bb[2] {}, bm[2] {};
+        std::vector<double> heard (parts.size(), 0.0);
+
+        for (juce::int64 pos = 0; pos < whole->lengthInSamples; pos += n)
+        {
+            if (stop()) return {};
+            const int count = (int) juce::jmin ((juce::int64) n, whole->lengthInSamples - pos);
+            asked.clear();
+            all.clear();
+            whole->read (&m, 0, count, pos, true, true);
+            for (size_t i = 0; i < parts.size(); ++i)
+            {
+                x.clear();
+                readers[i]->read (&x, 0, count, pos, true, true);
+                heard[i] = juce::jmax (heard[i], (double) x.getMagnitude (0, count));
+                for (int c = 0; c < 2; ++c)
+                {
+                    all.addFrom (c, 0, x, c, 0, count);
+                    if (parts[i].asked) asked.addFrom (c, 0, x, c, 0, count);
+                }
+            }
+            for (int c = 0; c < 2; ++c)
+            {
+                const auto *pm = m.getReadPointer (c), *pa = asked.getReadPointer (c), *pb = all.getReadPointer (c);
+                for (int i = 0; i < count; ++i)
+                {
+                    const double vm = pm[i], va = pa[i], vb = pb[i];
+                    mm[c] += vm * vm; aa[c] += va * va; am[c] += va * vm; bb[c] += vb * vb; bm[c] += vb * vm;
+                }
+            }
+        }
+
+        const double total = mm[0] + mm[1];
+        if (total <= 1.0e-9) return {};
+        auto left = [&] (const double* xx, const double* xm)
+        {
+            double r = 0.0;
+            for (int c = 0; c < 2; ++c) r += mm[c] - (xx[c] > 0.0 ? xm[c] * xm[c] / xx[c] : 0.0);
+            return juce::jmax (0.0, r) / total;
+        };
+        const double off = left (aa, am);
+        if (off < tolerance) return {};
+
+        juce::StringArray missing;
+        for (size_t i = 0; i < parts.size(); ++i) if (! parts[i].asked && heard[i] > 1.0e-5) missing.add (T ("«") + parts[i].name + T ("»"));
+
+        juce::String s = T ("Los stems no suman la mezcla (diferencia de ") + juce::String (juce::Decibels::gainToDecibels (std::sqrt (off)), 1).replaceCharacter ('.', ',') + T (" dB). ");
+        if (! missing.isEmpty())
+            s << T (missing.size() == 1 ? "Suena en la mezcla y no está entre los stems: " : "Suenan en la mezcla y no están entre los stems: ") << missing.joinIntoString (", ", 0, 6)
+              << (missing.size() > 6 ? T (" y ") + juce::String (missing.size() - 6) + T (" más") : juce::String()) << ".";
+        if (missing.isEmpty() || left (bb, bm) >= tolerance)
+            s << (missing.isEmpty() ? "" : " ") << (masterPlugins ? T ("Los plugins del Master (o de la carpeta Stems) cambian el sonido de la suma.")
+                                                                  : T ("Mira si el Master o la carpeta Stems llevan automatización o plugins."));
+        return s;
+    }
+};
+
 /** Medir y convertir los archivos de una pieza, con barra de progreso y sin bloquear la ventana. */
 struct FinishJob : te::ThreadPoolJobWithProgress
 {
@@ -392,6 +472,13 @@ struct FinishJob : te::ThreadPoolJobWithProgress
 
     JobStatus runJob() override
     {
+        if (sum)
+        {
+            const auto said = sum->run (end, [this] { return shouldExit(); });
+            if (said.isNotEmpty()) warnings.add (said);
+            sum.reset();
+        }
+
         // Un archivo por vuelta: entre uno y otro la ventana puede cancelar
         if (next < items.size() && error.isEmpty())
         {
@@ -459,6 +546,8 @@ struct FinishJob : te::ThreadPoolJobWithProgress
     const Job& job;
     End end;
     std::vector<Item> items;
+    std::unique_ptr<SumCheck> sum;
+    juce::StringArray warnings;
     juce::StringPairArray meta;
     size_t next = 0;
     std::atomic<float> progress { 0.0f };
@@ -775,6 +864,30 @@ static double tailRoom (te::Edit& e, const Job& j, const Piece& piece)
     return most < 0.01 ? 0.0 : most;
 }
 
+/** Lo que entra en el master: lo que sale a el (o a otro par, que en un render tambien se suma). Un grupo que lleva dentro alguna de las
+    pedidas (la carpeta Stems) se abre: cuenta lo que le entra. */
+static juce::Array<te::AudioTrack*> intoMaster (te::Edit& e, const juce::Array<te::AudioTrack*>& asked)
+{
+    auto holds = [&] (te::AudioTrack& t)
+    {
+        if (asked.contains (&t)) return false;
+        for (auto* a : asked)
+            for (auto* x = a->getOutput().getDestinationTrack(); x != nullptr; x = x->getOutput().getDestinationTrack())
+                if (x == &t) return true;
+        return false;
+    };
+    juce::Array<te::AudioTrack*> r;
+    std::function<void (te::AudioTrack&)> add = [&] (te::AudioTrack& t)
+    {
+        if (! holds (t)) { r.addIfNotAlreadyThere (&t); return; }
+        for (auto* x : te::getAudioTracks (e))
+            if (const auto o = Routing::currentOutput (*x); o.type == Routing::Output::Type::group && o.id == t.itemID.toString()) add (*x);
+    };
+    for (auto* t : te::getAudioTracks (e))
+        if (const auto o = Routing::currentOutput (*t).type; o == Routing::Output::Type::master || o == Routing::Output::Type::device) add (*t);
+    return r;
+}
+
 Result run (te::Edit& edit, const Job& asked)
 {
     Job job (asked);
@@ -811,6 +924,17 @@ Result run (te::Edit& edit, const Job& asked)
 
     Names names (edit, job);
 
+    // Con la mezcla y dos buses o mas de los que llegan al master, son stems: se comprueba que suman lo mismo
+    juce::Array<te::AudioTrack*> feeding, unasked;
+    if (job.mix)
+    {
+        const auto into = intoMaster (edit, tracks);
+        int buses = 0;
+        for (auto* t : into) if (tracks.contains (t)) { feeding.add (t); buses += Routing::isGroup (*t) ? 1 : 0; }
+        if (buses < 2) feeding.clear();
+        else for (auto* t : into) if (! tracks.contains (t) && unasked.size() < 32) unasked.add (t);
+    }
+
     for (size_t n = 0; n < list.size() && result.error.isEmpty() && ! result.cancelled; ++n)
     {
         auto& piece = list[n];
@@ -834,7 +958,10 @@ Result run (te::Edit& edit, const Job& asked)
 
         std::map<te::EditItemID, Tap> taps;
 
-        for (auto t : tracks)
+        auto tapped = tracks;
+        for (auto* t : unasked) tapped.addIfNotAlreadyThere (t);
+
+        for (auto t : tapped)
             if (! taps[t->itemID].open (temp.getChildFile ("pista" + t->itemID.toString() + ".wav"), job.format.rate,
                                         te::toSamples (p.time.getStart(), job.format.rate), te::toSamples (p.time.getLength(), job.format.rate)))
                 result.error = T ("No se puede escribir en la carpeta de destino: ") + job.folder.getFullPathName();
@@ -880,6 +1007,17 @@ Result run (te::Edit& edit, const Job& asked)
             if (cut) result.warnings.add (T ("La cola de «") + what + T ("» no ha llegado al silencio en ") + juce::String (room, 1).replaceCharacter ('.', ',') + T (" s: acaba con un fundido corto."));
         }
 
+        if (! feeding.isEmpty())
+        {
+            finish.sum = std::make_unique<SumCheck>();
+            finish.sum->mix = rendered;
+            for (auto* p2 : edit.getMasterPluginList().getPlugins())
+                finish.sum->masterPlugins = finish.sum->masterPlugins || (p2->isEnabled() && dynamic_cast<te::VolumeAndPanPlugin*> (p2) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (p2) == nullptr && dynamic_cast<MeterTapPlugin*> (p2) == nullptr);
+            for (auto* list2 : { &feeding, &unasked })
+                for (auto* t : *list2)
+                    if (auto& tap = taps[t->itemID]; tap.inGraph) finish.sum->parts.push_back ({ tap.file, t->getName(), list2 == &feeding });
+        }
+
         if (job.mix)
         {
             FinishJob::Item i;
@@ -912,6 +1050,8 @@ Result run (te::Edit& edit, const Job& asked)
 
         if (result.error.isEmpty() && ! finish.items.empty())
             edit.engine.getUIBehaviour().runTaskWithProgressBar (finish);
+
+        for (auto& w : finish.warnings) result.warnings.addIfNotAlreadyThere (list.size() > 1 ? what + ": " + w : w);
 
         if (finish.error == "cancelado" || (! finish.finished && ! finish.items.empty()))
             result.cancelled = result.error.isEmpty();

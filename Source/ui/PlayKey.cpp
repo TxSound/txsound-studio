@@ -34,8 +34,8 @@ bool PlayKey::isBusy()
 #if JUCE_WINDOWS
 struct PlayKey::Hook
 {
-    std::function<bool()> wanted;
-    std::function<void()> toggle;
+    std::function<int (const juce::KeyPress&)> wanted;
+    std::function<void (int)> run;
     HHOOK handle = nullptr;
     HWND typingIn = nullptr;            // ventana de un plugin en la que se acaba de escribir algo
     DWORD typedAt = 0;
@@ -102,12 +102,26 @@ struct PlayKey::Hook
         }
     }
 
-    bool takes (const MSG& m) const
+    /** La barra, las de funcion y las del teclado numerico. */
+    static juce::KeyPress keyOf (const MSG& m)
     {
-        if (m.message != WM_KEYDOWN || m.wParam != VK_SPACE || GetKeyState (VK_CONTROL) < 0 || GetKeyState (VK_SHIFT) < 0 || GetKeyState (VK_MENU) < 0)
-            return false;
+        const int w = (int) m.wParam;
+        const int code = w == VK_SPACE ? juce::KeyPress::spaceKey
+                       : w >= VK_F1 && w <= VK_F12 ? juce::KeyPress::F1Key + (w - VK_F1)
+                       : w >= VK_NUMPAD0 && w <= VK_NUMPAD9 ? juce::KeyPress::numberPad0 + (w - VK_NUMPAD0)
+                       : w == VK_MULTIPLY ? juce::KeyPress::numberPadMultiply : 0;
+        int mods = 0;
+        if (GetKeyState (VK_CONTROL) < 0) mods |= juce::ModifierKeys::ctrlModifier;
+        if (GetKeyState (VK_SHIFT) < 0)   mods |= juce::ModifierKeys::shiftModifier;
+        if (GetKeyState (VK_MENU) < 0)    mods |= juce::ModifierKeys::altModifier;
+        return code != 0 ? juce::KeyPress (code, juce::ModifierKeys (mods), 0) : juce::KeyPress();
+    }
 
-        return (isOurs (m.hwnd) ? ! PlayKey::isBusy() : ! pluginWants (m)) && wanted();
+    int takes (const MSG& m) const
+    {
+        if (m.message != WM_KEYDOWN) return 0;
+        const auto key = keyOf (m);
+        return key.isValid() && (isOurs (m.hwnd) ? ! PlayKey::isBusy() : ! pluginWants (m)) ? wanted (key) : 0;
     }
 
     static LRESULT CALLBACK proc (int code, WPARAM removed, LPARAM l)
@@ -116,10 +130,10 @@ struct PlayKey::Hook
         {
             auto& m = *reinterpret_cast<MSG*> (l);
 
-            if (current->takes (m))
+            if (const int order = current->takes (m); order != 0)
             {
                 if ((m.lParam & (1 << 30)) == 0)                // la repeticion, al dejarla pulsada, no cuenta
-                    juce::MessageManager::callAsync ([w = std::weak_ptr<bool> (current->alive)] { if (! w.expired() && current != nullptr) current->toggle(); });
+                    juce::MessageManager::callAsync ([order, w = std::weak_ptr<bool> (current->alive)] { if (! w.expired() && current != nullptr) current->run (order); });
 
                 m.message = WM_NULL;
                 m.wParam = 0;
@@ -135,10 +149,10 @@ struct PlayKey::Hook
     }
 };
 
-PlayKey::PlayKey (std::function<bool()> wanted, std::function<void()> toggle) : hook (std::make_unique<Hook>())
+PlayKey::PlayKey (std::function<int (const juce::KeyPress&)> wanted, std::function<void (int)> run) : hook (std::make_unique<Hook>())
 {
     hook->wanted = std::move (wanted);
-    hook->toggle = std::move (toggle);
+    hook->run = std::move (run);
     Hook::current = hook.get();
     hook->handle = SetWindowsHookExW (WH_GETMESSAGE, Hook::proc, nullptr, GetCurrentThreadId());
 }
@@ -153,7 +167,7 @@ PlayKey::~PlayKey()
 }
 #else
 struct PlayKey::Hook {};
-PlayKey::PlayKey (std::function<bool()>, std::function<void()>) {}
+PlayKey::PlayKey (std::function<int (const juce::KeyPress&)>, std::function<void (int)>) {}
 PlayKey::~PlayKey() {}
 #endif
 

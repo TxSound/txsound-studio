@@ -1,4 +1,5 @@
 #include "OfflinePanel.h"
+#include "WindowPlace.h"
 #include "Notice.h"
 #include "ClipRepairPanel.h"
 #include "PluginHosting.h"
@@ -24,7 +25,6 @@ struct Window : juce::DialogWindow
     {
         setLookAndFeel (&l);
         setUsingNativeTitleBar (true);
-        setAlwaysOnTop (true);
     }
 
     ~Window() override                      { setLookAndFeel (nullptr); }
@@ -433,6 +433,7 @@ void OfflinePanel::show (AppContext& c, const juce::Array<te::AudioClipBase*>& c
     w->setContentOwned (UiScale::fitted (std::unique_ptr<juce::Component> (p), UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow())).release(), true);
     w->centreWithSize (w->getWidth(), w->getHeight());
     w->setVisible (true);
+    WindowPlace::keep (*w, "OfflinePanel");
     p->setClips (clips);
 }
 

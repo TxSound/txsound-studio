@@ -24,6 +24,7 @@ public:
 
     /** La ventana principal de Studio: las de los plugins dependen de ella y no se quedan nunca detras (en Windows). */
     static void setMainWindow (juce::Component*);
+    static juce::Component* getMainWindow();
     static int numOpen();
     static void closeAll();
 

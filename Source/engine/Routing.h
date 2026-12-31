@@ -45,6 +45,19 @@ bool isKeyOnly (const te::AudioTrack&);
     Se sigue procesando: se puede exportar sola y puede hacer de llave. */
 bool isNoOutput (const te::AudioTrack&);
 
+/** «Solo llave», «Sin salida», «Solo escucha» o Referencia: lo ha elegido el usuario (o la plantilla) y meter, sacar, mover, copiar o
+    borrar carpetas no lo cambia nunca (0.71.1). */
+bool hasOwnOutput (const te::AudioTrack&);
+
+/** La salida de otra pista, para una nueva como ella. Una referencia no se repite: la copia sale «Sin salida». */
+void copyOutput (te::AudioTrack& to, te::AudioTrack& like);
+
+/** Buses de llave que ademas suenan en la mezcla (0.71.1): reciben por envio lo que ya suena por su sitio, y lo suman otra vez. */
+juce::Array<te::AudioTrack*> keysHeard (te::Edit&);
+
+/** Traduce tambien las referencias a pistas que son de Studio cuando Tracktion renumera una sesion (una plantilla propia, 0.71.1). */
+void installIdRemapping();
+
 /** Para EngineBehaviour::shouldProcessAuxSendWhenTrackIsMuted. */
 bool sendsWhileSilent (te::AuxSendPlugin&);
 

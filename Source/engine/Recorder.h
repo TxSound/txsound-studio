@@ -1,6 +1,8 @@
 #pragma once
 
 #include <tracktion_engine/tracktion_engine.h>
+#include <functional>
+#include <optional>
 
 namespace te = tracktion;
 
@@ -44,6 +46,19 @@ public:
     /** Reproducir con un tramo elegido: con pre-roll o post-roll, suena desde antes del tramo hasta despues, se para solo
         y el cursor vuelve al principio del tramo. false si no toca (ninguno puesto, en ciclo, o el cursor lejos del tramo). */
     bool playRange (double start, double end);
+
+    /** Reproducir y parar (0.71.1), venga de donde venga: tecla, boton o controladora. Con pre-roll o post-roll puestos, como en Pro Tools:
+        con algo elegido (un tramo, clips o un marcador de ciclo) suena desde antes hasta despues; sin nada, desde antes del cursor; en
+        ciclo, entra en la zona desde antes. Al parar, el cursor vuelve al principio de lo elegido o a donde estaba. */
+    void togglePlay();
+    static bool togglePlayFor (te::Edit*);
+
+    /** Lo que hay elegido. moved: el cursor se ha llevado a otro sitio despues de elegirlo, y manda el cursor. record: se puede grabar encima. */
+    struct Span { double start = 0.0, end = 0.0; bool moved = false, record = false; };
+    std::function<std::optional<Span>()> selected;
+
+    /** Una linea para el usuario: por que el pre-roll o el post-roll puestos no han podido actuar. */
+    std::function<void (const juce::String&)> tell;
 
     /** Activa o quita el pinchazo in/out (quita el ciclo). Mensaje si no hay zona marcada; vacio si va bien. */
     static juce::String setPunch (te::Edit&, bool);
@@ -98,6 +113,9 @@ private:
     void timerCallback() override;
     void stackTakes (te::WaveAudioClip&);
     void stopLater (double at, double backTo);
+    std::optional<Span> choice() const;
+    void say (const juce::String& s) const          { if (tell && s.isNotEmpty()) tell (s); }
+    void restoreZone();
     bool checkStop();
     static void beforeRecorded (te::Edit&, const juce::File&, const juce::AudioBuffer<float>&, int overlap, double sampleRate);
 
@@ -108,7 +126,14 @@ private:
     std::optional<double> stopAt;   // post-roll: donde se para sola la reproduccion
     double backTo = 0.0, lastSeen = 0.0;
     juce::uint32 lastTime = 0;
+    std::optional<double> back;     // reproduciendo con pre-roll: a donde vuelve el cursor al parar
+    juce::uint32 startedAt = 0;
+    double startedFrom = 0.0;
+    std::optional<double> leftAt;   // donde se paro la ultima vez: si el cursor sigue ahi, nadie lo ha movido
+    struct Zone { double start = 0.0, end = 0.0; };
+    std::optional<Zone> zone;       // grabando justo en lo elegido: la zona que habia antes en la regla
     double entry = 0.0;             // donde se ha empezado a grabar, contando las vueltas del ciclo
+    JUCE_DECLARE_WEAK_REFERENCEABLE (Recorder)
 };
 
 } // namespace txs

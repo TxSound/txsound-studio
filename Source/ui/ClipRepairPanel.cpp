@@ -1,4 +1,5 @@
 #include "ClipRepairPanel.h"
+#include "WindowPlace.h"
 #include "Notice.h"
 #include "UiScale.h"
 #include "engine/UserPresets.h"
@@ -29,7 +30,6 @@ namespace
         {
             setLookAndFeel (&l);
             setUsingNativeTitleBar (true);
-            setAlwaysOnTop (true);
         }
 
         ~Window() override                          { setLookAndFeel (nullptr); }
@@ -227,6 +227,7 @@ void ClipRepairPanel::show (AppContext& c, ClipRepair::Kind kind, const juce::Ar
     w->setContentOwned (UiScale::fitted (std::unique_ptr<juce::Component> (p), UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow())).release(), true);
     w->centreWithSize (w->getWidth(), w->getHeight());
     w->setVisible (true);
+    WindowPlace::keep (*w, "ClipRepairPanel");
 }
 
 ClipRepairPanel::ClipRepairPanel (AppContext& c, ClipRepair::Kind kind, const juce::Array<te::AudioClipBase*>& clips, double from, double to, std::function<void()> f)

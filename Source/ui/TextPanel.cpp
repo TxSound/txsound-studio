@@ -1,4 +1,5 @@
 #include "TextPanel.h"
+#include "WindowPlace.h"
 #include "Notice.h"
 #include "engine/SessionTimecode.h"
 #include "engine/TrackHelpers.h"
@@ -259,7 +260,7 @@ void openBox (AppContext& ctx, juce::Component* content, const juce::String& tit
     o.dialogBackgroundColour = juce::Colour (0xff1c2026);
     o.useNativeTitleBar = true;
     o.resizable = resizable;
-    o.launchAsync();
+    if (auto* w = o.launchAsync()) WindowPlace::keep (*w, "Text" + title);
 }
 } // namespace
 

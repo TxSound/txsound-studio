@@ -25,7 +25,9 @@ struct Contents
 juce::Result look (const juce::File&, Contents&);
 
 /** Un zip, a esa carpeta (nueva). Al cancelar o fallar no deja nada. Cualquier hilo. */
-juce::Result unpack (const Contents&, const juce::File& to, const std::function<bool (double)>& progress);
+/** Un archivo que no sale no para a los demas (0.71.1): va a failed, con el motivo. Solo falla del todo si no sale ninguno o se cancela. */
+juce::Result unpack (const Contents&, const juce::File& to, const std::function<bool (double)>& progress, juce::StringArray* failed = nullptr);
+
 
 /** Audios sueltos como si vinieran en un AAF: cada uno en una pista con el nombre de su carpeta. El que lleva TC (BWF) y cae en la
     sesion va a su sitio; el que no, al principio. Devuelve los que no se pueden leer. */

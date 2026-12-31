@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 30 dic 2026 · Versión en curso: **0.71.0** (rama `j3-musica-a-medida`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 31 dic 2026 · Versión en curso: **0.71.1** (rama `k1-prueba-real`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -47,6 +47,16 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - Si no viene ningún AAF, los audios se reparten como antes, por su carpeta y su timecode.
   - Probar con zips de trabajo reales: que cada vídeo quede con su AAF y que el resumen cuadre con lo que traía el zip.
 - **Masterizador 1.2.0** (su repositorio, rama `siempre-midiendo`). Encargo del 29/12, bloque 6. Ya medía siempre que pasaba audio, pero al mover un mando pedía «Medir de nuevo»; ahora empieza sola al soltarlo. La automatización no la reinicia. El sonido no cambia.
+- **0.71.1, lo que falló en un trabajo real** (rama `k1-prueba-real`). ENCARGO-6, bloque A. Pruebas: baterías `real` y `salidas`.
+  - **La llave sonaba en la mezcla.** Meter en una carpeta (o mover, sacar, duplicar y deshacer) ya no cambia «Solo llave», «Sin salida», «Solo escucha» ni la referencia. Al abrir una sesión en la que una llave suena, Studio lo dice y ofrece arreglarlo; nunca lo cambia solo.
+  - **Salidas cambiadas al deshacer:** Tracktion guarda el destino de una pista por su número, que cambia al reordenar. Ahora guarda además cuál es (`txDest`). Las sesiones de antes se leen igual.
+  - **Exportar:** si los stems pedidos no suman la mezcla, el informe lo dice y nombra la pista que sobra o falta.
+  - **Plantillas propias:** la carpeta Stems nace con lo suyo dentro y la llave sigue en «Solo llave» y puesta en el Ducker.
+  - **Zips** (`ZipIn`): nombres con tildes y eñes de Windows, Mac y 7-Zip. Un archivo que falla no para a los demás, y sale el primero en el resumen.
+  - **Pre-roll y post-roll:** valen con un tramo, un clip, un marcador de ciclo o solo el cursor, al reproducir y al grabar, desde cualquier ventana. Si no pueden actuar, dicen por qué.
+  - **Ventanas:** ninguna se queda delante de los demás programas, y recuerdan sitio y tamaño. En Ajustes > Audio nada se pisa. En Exportar, la lista atenuada ya no deja texto fantasma.
+  - **Ruido raro por 1-2 con la escucha en 9-10:** no se ha podido reproducir (tarjeta simulada de 12 salidas, más de 60 cambios seguidos por pasada, comparado a la muestra). Se añade **Ajustes > Audio > Comprobar salidas…** (`OutputCheck`), que mide lo que sale por cada una, lo compara con la mezcla y guarda un registro.
+  - **Guion:** «30» y «15» solos son duraciones; «LOC/GRAF:» es locución; las versiones salen de la lista que sigue a «VERSIONES» y valen para todas las duraciones.
 - **0.71.0, música a medida** (rama `j3-musica-a-medida`). ENCARGO-5, bloque D. Qué probar y cifras: `docs/PRUEBAS-ZIP-Y-PLANTILLAS.md`.
   - **Análisis y propuestas** (`MusicFit`): tempo, pulsos, compás de 3 o de 4, armonía, timbre y nivel. Une solo de compás a compás, con uno a tres cortes, y conserva el principio y el final. Si no cabe ninguna unión de compases enteros, une a mitad de compás y lo marca como dudoso.
   - **Estiramiento** propio de hasta un 2 %, que solo repite o salta trozos cortos: el tono no cambia y las uniones caen a la muestra.

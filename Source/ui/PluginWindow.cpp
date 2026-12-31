@@ -129,6 +129,8 @@ int PluginWindow::numOpen()                             { return windows().size(
 
 static juce::Component::SafePointer<juce::Component>& mainWindow()   { static juce::Component::SafePointer<juce::Component> w; return w; }
 
+juce::Component* PluginWindow::getMainWindow()     { return mainWindow(); }
+
 void PluginWindow::setMainWindow (juce::Component* w)
 {
     mainWindow() = w;

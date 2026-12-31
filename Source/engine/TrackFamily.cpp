@@ -80,7 +80,7 @@ void settle (te::AudioTrack& fresh, const juce::String& destination)
     auto* parent = Folders::parentOf (like);
     if (parent != nullptr) Folders::move (fresh, &like, parent);
     else Folders::move (fresh, &like, nullptr);
-    Routing::setOutput (fresh, Routing::currentOutput (like));
+    Routing::copyOutput (fresh, like);
     fresh.setColour (like.getColour());
 
     for (auto* s : Routing::getSends (like))

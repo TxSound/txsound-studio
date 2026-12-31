@@ -6,6 +6,7 @@
 #include "TrackHelpers.h"
 #include "Talkback.h"
 #include "ui/Text.h"
+#include <tracktion_graph/tracktion_graph.h>
 
 using tx::T;
 
@@ -116,6 +117,110 @@ static double now (te::TransportControl& tr)
     return tr.getPosition().inSeconds();
 }
 
+std::optional<Recorder::Span> Recorder::choice() const
+{
+    auto s = selected ? selected() : std::nullopt;
+    if (! s || s->end <= s->start) return {};
+    const double at = edit.getTransport().getPosition().inSeconds();
+    if ((leftAt && std::abs (*leftAt - at) < 0.002) || std::abs (s->start - at) < 0.002) s->moved = false;
+    return s;
+}
+
+void Recorder::togglePlay()
+{
+    auto& tr = edit.getTransport();
+
+    if (tr.isPlaying())
+    {
+        const auto to = std::exchange (back, {});
+        const double at = now (tr), ran = (juce::Time::getMillisecondCounter() - startedAt) * 0.001;
+        const bool looping = tr.looping, recording = tr.isRecording();
+        stopAt.reset();
+        tr.stop (false, false);
+
+        // Si mientras sonaba se ha llevado el cursor a otro sitio, se queda ahi
+        if (to && ! recording && (looping || std::abs (at - startedFrom - ran) < 0.5))
+            tr.setPosition (te::TimePosition::fromSeconds (*to));
+
+        leftAt = tr.getPosition().inSeconds();
+        return;
+    }
+
+    const double pre = isPreRollOn (edit) ? preRoll (edit) : 0.0, post = isPostRollOn (edit) ? postRoll (edit) : 0.0;
+    const double cursor = tr.getPosition().inSeconds();
+    back.reset();
+
+    if (pre + post <= 0.0) return tr.play (false);
+
+    auto play = [&] (double from)
+    {
+        tr.setPosition (te::TimePosition::fromSeconds (from));
+        tr.play (false);
+        startedAt = juce::Time::getMillisecondCounter();
+        startedFrom = from;
+    };
+
+    if (tr.looping && zoneLength (edit) > 0.05)
+    {
+        const double in = tr.getLoopRange().getStart().inSeconds(), from = juce::jmax (0.0, in - pre);
+        tr.setPosition (te::TimePosition::fromSeconds (in));
+        tr.play (false);
+
+        if (auto* pc = tr.getCurrentPlaybackContext(); pc != nullptr && tr.isPlaying() && from < in)
+            if (auto* head = pc->getNodePlayHead())
+            {
+                head->setRollInToLoop (te::toSamples (te::TimePosition::fromSeconds (from), pc->getSampleRate()));
+                pc->postPosition (te::TimePosition::fromSeconds (from));
+            }
+
+        back = in;
+        startedAt = juce::Time::getMillisecondCounter();
+        startedFrom = from;
+        if (pre <= 0.0) say (T ("En ciclo no hay post-roll: la zona se repite hasta que pares."));
+        else if (from >= in) say (T ("La zona empieza al principio de la sesión: no hay nada antes para el pre-roll."));
+        return;
+    }
+
+    const auto s = choice();
+
+    if (s && ! s->moved)
+    {
+        play (juce::jmax (0.0, s->start - pre));
+        if (tr.isPlaying()) stopLater (s->end + post, s->start);
+        back = s->start;
+        if (pre > 0.0 && s->start < 0.001) say (T ("Lo elegido empieza al principio de la sesión: no hay nada antes para el pre-roll."));
+        return;
+    }
+
+    if (pre <= 0.0)
+    {
+        tr.play (false);
+        return say (T ("El post-roll necesita saber dónde acabar: elige un clip, un tramo o un marcador de ciclo."));
+    }
+
+    play (juce::jmax (0.0, cursor - pre));
+    back = cursor;
+    if (cursor < 0.001) say (T ("El cursor está al principio de la sesión: no hay nada antes para el pre-roll."));
+    else if (s) say (T ("Pre-roll desde el cursor. Para oír lo elegido, vuelve a elegirlo o lleva el cursor a su principio."));
+}
+
+bool Recorder::togglePlayFor (te::Edit* e)
+{
+    for (auto* r : active())
+        if (&r->edit == e) { r->togglePlay(); return true; }
+
+    return false;
+}
+
+void Recorder::restoreZone()
+{
+    if (const auto z = std::exchange (zone, {}))
+    {
+        edit.recordingPunchInOut = false;
+        edit.getTransport().setLoopRange ({ te::TimePosition::fromSeconds (z->start), te::TimePosition::fromSeconds (z->end) });
+    }
+}
+
 juce::String Recorder::press()
 {
     auto& tr = edit.getTransport();
@@ -131,6 +236,24 @@ juce::String Recorder::press()
 
     if (tr.looping && zoneLength (edit) < minLoop)
         return T ("Para grabar en ciclo, la zona debe durar al menos 2 segundos.");
+
+    // Con pre-roll o post-roll y algo elegido, como en Pro Tools: se graba justo ahi, con la zona de la regla prestada mientras dura
+    restoreZone();
+    back.reset();
+    if (! tr.isPlaying() && ! tr.looping && ! isPunchOn (edit) && (isPreRollOn (edit) || isPostRollOn (edit)))
+    {
+        const auto s = choice();
+        if (s && ! s->moved && s->record && s->end - s->start >= minPunch)
+        {
+            const auto was = tr.getLoopRange();
+            zone = Zone { was.getStart().inSeconds(), was.getEnd().inSeconds() };
+            tr.setLoopRange ({ te::TimePosition::fromSeconds (s->start), te::TimePosition::fromSeconds (s->end) });
+            edit.recordingPunchInOut = true;
+            tr.setPosition (te::TimePosition::fromSeconds (s->start));
+        }
+        else if (! isPreRollOn (edit))
+            say (T ("El post-roll necesita saber dónde acabar: elige un tramo de la pista armada, o usa el pinchazo in/out."));
+    }
 
     if (isPunchOn (edit))
     {
@@ -156,6 +279,7 @@ juce::String Recorder::press()
     const bool wasPlaying = tr.isPlaying();
     tr.record (false);
 
+    if (! tr.isRecording()) restoreZone();
     if (! tr.isRecording())
         return T ("No se ha podido empezar a grabar. Comprueba en Ajustes > Audio que la entrada de la pista está activa.");
 
@@ -169,6 +293,7 @@ juce::String Recorder::press()
     {
         if (wasPlaying) tr.stopRecording (true);
         else            tr.stop (true, false);
+        restoreZone();
 
         return T ("No se está grabando: no se ha podido crear el archivo de audio. Comprueba que hay sitio en el disco y que se puede escribir en la carpeta Audio de la sesión.");
     }
@@ -239,6 +364,8 @@ bool Recorder::checkStop()
     stopTimer();
     tr.stop (false, false);
     tr.setPosition (te::TimePosition::fromSeconds (backTo));
+    back.reset();
+    leftAt = backTo;
     return false;
 }
 
@@ -455,7 +582,11 @@ void Recorder::recordingStopped (te::SyncPoint, bool)
     if (! stopAt)
         stopTimer();
 
-    // Al parar, Tracktion avisa dos veces
+    // Al parar, Tracktion avisa dos veces. La zona prestada se devuelve con los clips ya creados, y antes de guardar
+    if (recorded) restoreZone();
+    else if (zone)
+        juce::MessageManager::callAsync ([this, w = juce::WeakReference<Recorder> (this)] { if (w != nullptr && ! edit.getTransport().isRecording()) restoreZone(); });
+
     if (std::exchange (recorded, false) && onRecorded)
         onRecorded();
 }

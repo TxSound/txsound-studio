@@ -1,5 +1,5 @@
 #include "Folders.h"
-#include "Listen.h"
+#include <map>
 
 namespace txs::Folders
 {
@@ -33,6 +33,37 @@ te::AudioTrack* parentOf (const te::AudioTrack& t)
 
     auto p = dynamic_cast<te::AudioTrack*> (te::findTrackForID (t.edit, id));
     return p != nullptr && p != &t && isFolder (*p) ? p : nullptr;
+}
+
+int repair (te::Edit& e)
+{
+    // La carpeta que buscaban, por su numero antiguo: la dicen las que salen por ella
+    std::map<juce::String, te::AudioTrack*> wanted;
+    juce::Array<te::AudioTrack*> lost;
+
+    for (auto* t : te::getAudioTracks (e))
+        if (t->state.hasProperty (txParent) && parentOf (*t) == nullptr)
+        {
+            lost.add (t);
+            if (auto* to = dynamic_cast<te::AudioTrack*> (t->getOutput().getDestinationTrack()); to != nullptr && to != t && isFolder (*to))
+                wanted[t->state[txParent].toString()] = to;
+        }
+
+    int n = 0;
+    for (auto* t : lost)
+        if (const auto i = wanted.find (t->state[txParent].toString()); i != wanted.end() && ! isInside (*i->second, *t) && i->second != t)
+        {
+            t->state.setProperty (txParent, i->second->itemID, nullptr);
+            ++n;
+        }
+
+    // Y seguidas, detras de su carpeta
+    for (auto& [old, folder] : wanted)
+        for (auto* t : contents (*folder))
+            if (lost.contains (t)) moveInto (*t, folder);
+
+    if (n > 0) e.getUndoManager().clearUndoHistory();
+    return n;
 }
 
 int depth (const te::AudioTrack& t)
@@ -228,8 +259,8 @@ bool move (te::AudioTrack& t, te::AudioTrack* after, te::AudioTrack* newParent)
     {
         if (newParent != nullptr)
         {
-            // Una «Solo escucha» o «Sin salida» sigue siendolo: por estar en una carpeta no puede empezar a sonar en el master
-            if (! Listen::is (t) && ! Routing::isNoOutput (t) && ! Routing::setOutput (t, { Routing::Output::Type::group, newParent->itemID.toString(), {} }))
+            // «Solo llave», «Sin salida», «Solo escucha» y las referencias siguen siendolo: por estar en una carpeta no pueden empezar a sonar en el master
+            if (! Routing::hasOwnOutput (t) && ! Routing::setOutput (t, { Routing::Output::Type::group, newParent->itemID.toString(), {} }))
                 return false;
 
             t.state.setProperty (txParent, newParent->itemID, um (t));

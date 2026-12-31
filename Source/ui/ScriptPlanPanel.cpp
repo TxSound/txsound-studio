@@ -1,4 +1,5 @@
 #include "ScriptPlanPanel.h"
+#include "WindowPlace.h"
 #include "engine/Texts.h"
 #include "engine/WorkProfile.h"
 
@@ -207,7 +208,7 @@ void ScriptPlanUi::show (AppContext& ctx, const juce::String& source, const juce
     o.escapeKeyTriggersCloseButton = true;
     o.useNativeTitleBar = true;
     o.resizable = true;
-    if (auto* w = o.launchAsync()) w->setLookAndFeel (&ctx.lnf);
+    if (auto* w = o.launchAsync()) { w->setLookAndFeel (&ctx.lnf); WindowPlace::keep (*w, "ScriptPlanPanel"); }
 }
 
 static const juce::Identifier planId ("TXSCRIPTPLAN"), lineId ("LINE");

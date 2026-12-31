@@ -420,6 +420,70 @@ juce::Array<Output> outputsFor (te::AudioTrack& t)
     return r;
 }
 
+bool hasOwnOutput (const te::AudioTrack& t)     { return isKeyOnly (t) || isNoOutput (t) || Listen::is (t) || Reference::is (t); }
+
+void copyOutput (te::AudioTrack& to, te::AudioTrack& like)
+{
+    auto out = currentOutput (like);
+    if (out.type == Output::Type::reference || (out.type == Output::Type::keyOnly && isSourceTrack (to))) out = { Output::Type::none, {}, {} };
+    setOutput (to, out);
+}
+
+/** Lo que sale de la pista llega al master o a una salida, por su salida (no por envios). */
+static bool isHeard (te::AudioTrack& t)
+{
+    auto* x = &t;
+    for (int d = 0; x != nullptr && d < 32; ++d)
+    {
+        if (hasOwnOutput (*x)) return false;
+        auto* next = x->getOutput().getDestinationTrack();
+        if (next == nullptr) return true;
+        x = dynamic_cast<te::AudioTrack*> (next);
+    }
+    return false;
+}
+
+juce::Array<te::AudioTrack*> keysHeard (te::Edit& e)
+{
+    juce::Array<te::AudioTrack*> r;
+    const auto all = te::getAudioTracks (e);
+
+    for (auto* key : all)
+    {
+        if (! isFx (*key) || ! isHeard (*key) || Sidechain::listeners (*key).isEmpty()) continue;
+
+        // Con un efecto dentro puede ser una reverb que ademas hace de llave, salvo que su nombre diga lo que es
+        const auto name = key->getName().toLowerCase();
+        const bool named = name.contains ("llave") || name.startsWith ("key") || name.contains ("sidechain");
+        if (! named && ! TrackHelpers::getInserts (key->pluginList).isEmpty()) continue;
+
+        for (auto* from : all)
+        {
+            if (from == key || ! isHeard (*from)) continue;
+            bool sends = false;
+            for (auto* s : getSends (*from)) sends = sends || (s->isEnabled() && sendDestination (*s) == key);
+            if (sends) { r.add (key); break; }
+        }
+    }
+
+    return r;
+}
+
+void installIdRemapping()
+{
+    static const juce::StringArray ours { "txParent", "txMe", "txCompare", "sidechainSourceID", "txDest" };
+    te::EditItemID::applyNewIDsToExternalXML = [] (juce::XmlElement& x, const juce::String& name, const std::map<juce::String, te::EditItemID>& ids)
+    {
+        if (ours.contains (name))
+            if (auto i = ids.find (x.getStringAttribute (name)); i != ids.end()) x.setAttribute (name, i->second.toString());
+    };
+    te::EditItemID::applyNewIDsToExternalValueTree = [] (juce::ValueTree& v, const juce::Identifier& name, const std::map<juce::String, te::EditItemID>& ids, juce::UndoManager* um)
+    {
+        if (ours.contains (name.toString()))
+            if (auto i = ids.find (v[name].toString()); i != ids.end()) v.setProperty (name, i->second.toVar(), um);
+    };
+}
+
 static bool setOutputTo (te::AudioTrack&, const Output&);
 
 static void setNoOutput (te::AudioTrack& t, bool on)

@@ -397,6 +397,10 @@ void StudioMackie::acceptMidiMessageInt (int devIdx, const juce::MidiMessage& m)
     if (size >= 3 && d[0] == 0x90 && d[1] == 0x5f && d[2] != 0 && Recorder::pressFor (getEdit()))
         return;
 
+    // Reproducir (nota 5E): con el pre-roll y el post-roll, como la barra espaciadora
+    if (size >= 3 && d[0] == 0x90 && d[1] == 0x5e && d[2] != 0 && Recorder::togglePlayFor (getEdit()))
+        return;
+
     te::MackieMCU::acceptMidiMessageInt (devIdx, m);
 
     // La superficie (o su extensor) se presenta: se le envia todo el estado

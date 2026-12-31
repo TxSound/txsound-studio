@@ -154,7 +154,7 @@ public:
         g.setColour (colour.withAlpha (dragging ? 0.6f : 0.32f));
         g.fillRoundedRectangle (r, 3.0f);
         g.setColour (colour.withAlpha (0.85f));
-        g.drawRoundedRectangle (r, 3.0f, 1.0f);
+        g.drawRoundedRectangle (r, 3.0f, owner.isCyclePicked (m) ? 2.5f : 1.0f);
 
         // El nombre se queda a la vista aunque el inicio este fuera
         auto text = r.withLeft (juce::jmax (0.0f, x1)).reduced (5.0f, 0.0f);
@@ -262,6 +262,7 @@ public:
                 endOrig = Markers::endOf (*mk);
                 e->getUndoManager().beginNewTransaction (T ("Mover marcador de ciclo"));
                 e->getTransport().setPosition (te::TimePosition::fromSeconds (dragPart == Part::end ? endOrig : markerOrig));
+                owner.pickCycle (dragPart == Part::body ? mk : nullptr);
                 return;
             }
 
@@ -275,6 +276,8 @@ public:
 
             gesture = Gesture::newCycle;
         }
+
+        if (! m.mods.isPopupMenu()) owner.pickCycle (nullptr);
 
         if (m.y < markerH)
         {
@@ -2096,6 +2099,7 @@ public:
         if (e == nullptr)
             return;
 
+        if (! m.mods.isPopupMenu()) owner.pickCycle (nullptr);
         mode = Mode::none;
         dragClip = nullptr;
         midiClip = nullptr;
@@ -3275,6 +3279,7 @@ void EditView::scrollBarMoved (juce::ScrollBar* bar, double start)
 void EditView::timerCallback()
 {
     rebuildIfNeeded();
+    watchChoice();
 
     // Desplazamiento automatico durante la reproduccion
     if (auto e = ctx.edit())
@@ -3777,6 +3782,57 @@ juce::Array<Video::Clip> EditView::videosAtCursor() const
             r.add (c);
 
     return r;
+}
+
+void EditView::pickCycle (te::MarkerClip* m)
+{
+    pickedCycle = m != nullptr ? m->itemID : te::EditItemID();
+    ruler->repaint();
+    watchChoice();
+}
+
+void EditView::watchChoice()
+{
+    auto* e = ctx.edit();
+    if (e == nullptr) return;
+    juce::String s;
+    if (pickedCycle.isValid()) s << "c" << pickedCycle.toString();
+    else if (hasTimeSelection()) s << "t" << range.start << " " << range.end;
+    else for (auto* c : ClipOps::movable (ctx.selection())) s << " " << c->itemID.toString();
+    if (s == choiceNow) return;
+    choiceNow = s;
+    pickedAt = e->getTransport().getPosition().inSeconds();
+}
+
+std::optional<Recorder::Span> EditView::chosenSpan()
+{
+    watchChoice();
+    auto* e = ctx.edit();
+    if (e == nullptr) return {};
+    Recorder::Span s;
+    s.moved = std::abs (e->getTransport().getPosition().inSeconds() - pickedAt) > 0.002;
+
+    if (pickedCycle.isValid())
+        for (auto* m : Markers::getCycles (*e))
+            if (m->itemID == pickedCycle)
+            {
+                s.start = Markers::timeOf (*m);
+                s.end = Markers::endOf (*m);
+                s.record = true;
+                return s;
+            }
+
+    if (! hasTimeSelection() && ClipOps::movable (ctx.selection()).isEmpty()) return {};
+    const auto b = selectionBounds();
+    s.start = b.start;
+    s.end = b.end;
+
+    // Grabar encima, solo si lo elegido esta en una pista armada
+    if (hasTimeSelection()) { for (auto* t : tracksInRange()) s.record = s.record || TrackHelpers::isArmed (*t); }
+    else for (auto* c : ClipOps::movable (ctx.selection()))
+        if (auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack())) s.record = s.record || TrackHelpers::isArmed (*t);
+
+    return s;
 }
 
 EditView::Bounds EditView::selectionBounds() const

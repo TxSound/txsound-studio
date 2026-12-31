@@ -1,4 +1,5 @@
 #include "MusicPanel.h"
+#include "WindowPlace.h"
 #include "Notice.h"
 
 namespace txs
@@ -423,7 +424,7 @@ void MusicPanel::show (AppContext& ctx, te::AudioClipBase* c, const juce::File& 
     o.escapeKeyTriggersCloseButton = true;
     o.useNativeTitleBar = true;
     o.resizable = true;
-    if (auto* w = o.launchAsync()) w->setLookAndFeel (&ctx.lnf);
+    if (auto* w = o.launchAsync()) { w->setLookAndFeel (&ctx.lnf); WindowPlace::keep (*w, "MusicPanel"); }
 }
 
 void MusicPanel::choose (AppContext& ctx, te::AudioClipBase* c)

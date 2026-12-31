@@ -1,4 +1,5 @@
 #include "PluginManagerPanel.h"
+#include "WindowPlace.h"
 #include "Notice.h"
 #include "engine/PluginTypes.h"
 
@@ -203,7 +204,7 @@ void PluginManagerPanel::chooseFolders()
     o.dialogBackgroundColour = juce::Colour (0xff1c2026);
     o.useNativeTitleBar = true;
     o.resizable = false;
-    if (auto* w = o.launchAsync()) w->setLookAndFeel (&ctx.lnf);
+    if (auto* w = o.launchAsync()) { w->setLookAndFeel (&ctx.lnf); WindowPlace::keep (*w, "PluginManagerPanel"); }
 }
 
 //==============================================================================

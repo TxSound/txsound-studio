@@ -1,4 +1,5 @@
 #include "TrackMatchPanel.h"
+#include "WindowPlace.h"
 #include "TrackColours.h"
 #include "UiScale.h"
 #include "engine/Reference.h"
@@ -17,7 +18,7 @@ void TrackMatchPanel::show (AppContext& c, std::vector<TrackMatch::Row> r, doubl
                                          UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow())).release());
     o.useNativeTitleBar = true;
     o.resizable = false;
-    o.launchAsync();
+    if (auto* w = o.launchAsync()) WindowPlace::keep (*w, "TrackMatch");
 }
 
 TrackMatchPanel::TrackMatchPanel (AppContext& c, std::vector<TrackMatch::Row> r, double time, Done d) : ctx (c), rows (std::move (r)), done (std::move (d))

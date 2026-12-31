@@ -1,6 +1,7 @@
 #include "Intake.h"
 #include "SessionTimecode.h"
 #include "VideoFile.h"
+#include "ZipIn.h"
 #include "ui/Text.h"
 
 using tx::T;
@@ -105,9 +106,9 @@ juce::Result look (const juce::File& f, Contents& c)
     else if (f.hasFileExtension ("zip") && f.existsAsFile())
     {
         c.zip = true;
-        juce::ZipFile z (f);
-        if (z.getNumEntries() == 0) return juce::Result::fail (T ("No se puede abrir ") + f.getFileName() + T (": está vacío o dañado."));
-        for (int i = 0; i < z.getNumEntries(); ++i) sortInto (c, z.getEntry (i)->filename);
+        const auto items = ZipIn::read (f);
+        if (items.empty()) return juce::Result::fail (T ("No se puede abrir ") + f.getFileName() + T (": está vacío o dañado."));
+        for (auto& i : items) if (! i.folder) sortInto (c, i.path);
     }
     else
         return juce::Result::fail (T ("Elige una carpeta o un zip."));
@@ -120,7 +121,7 @@ juce::Result look (const juce::File& f, Contents& c)
     return juce::Result::ok();
 }
 
-juce::Result unpack (const Contents& c, const juce::File& to, const std::function<bool (double)>& progress)
+juce::Result unpack (const Contents& c, const juce::File& to, const std::function<bool (double)>& progress, juce::StringArray* failed)
 {
     const bool isNew = ! to.exists();
     auto fail = [&] (const juce::String& why)
@@ -129,9 +130,11 @@ juce::Result unpack (const Contents& c, const juce::File& to, const std::functio
         return juce::Result::fail (why);
     };
 
-    juce::ZipFile z (c.source);
+    const auto items = ZipIn::read (c.source);
+    int out = 0, wanted = 0;
+    juce::String why;
     juce::int64 total = 0, done = 0;
-    for (int i = 0; i < z.getNumEntries(); ++i) total += z.getEntry (i)->uncompressedSize;
+    for (auto& i : items) if (! i.folder && ! isJunk (i.path)) total += i.size;
 
     if (auto r = to.createDirectory(); r.failed())
         return r;
@@ -139,21 +142,22 @@ juce::Result unpack (const Contents& c, const juce::File& to, const std::functio
     if (const auto space = to.getBytesFreeOnVolume(); space > 0 && space < total + 200 * 1024 * 1024)
         return fail (T ("No hay sitio en el disco para sacar ") + c.source.getFileName() + ".");
 
-    for (int i = 0; i < z.getNumEntries(); ++i)
+    for (auto& i : items)
     {
-        if (! progress ((double) done / (double) juce::jmax ((juce::int64) 1, total)))
-            return fail (T ("Cancelado."));
+        if (i.folder || i.path.isEmpty() || isJunk (i.path)) continue;
+        bool go = true;
+        ++wanted;
+        const auto r = ZipIn::extract (c.source, i, to.getChildFile (i.path), [&] (juce::int64 n) { return go = progress ((double) (done + n) / (double) juce::jmax ((juce::int64) 1, total)); });
+        if (! go) return fail (T ("Cancelado."));
+        done += i.size;
+        if (r.wasOk()) { ++out; continue; }
 
-        const auto* entry = z.getEntry (i);
-        if (isJunk (entry->filename)) continue;
-
-        // uncompressEntry no deja salir de la carpeta
-        if (const auto r = z.uncompressEntry (i, to, false); r.failed())
-            return fail (T ("No se ha podido sacar ") + entry->filename + T (" del zip. Puede estar dañado o tener contraseña."));
-
-        done += entry->uncompressedSize;
+        // Uno que no sale no para a los demas: se dice cual y por que
+        why = i.path + ": " + r.getErrorMessage() + ".";
+        if (failed != nullptr) failed->add (why);
     }
 
+    if (wanted > 0 && out == 0) return fail (T ("No se ha podido sacar nada del zip. ") + why);
     return juce::Result::ok();
 }
 

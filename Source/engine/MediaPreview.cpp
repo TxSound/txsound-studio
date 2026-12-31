@@ -1,4 +1,5 @@
 #include "MediaPreview.h"
+#include "OutputCheck.h"
 #include "Monitor.h"
 
 namespace txs
@@ -126,6 +127,7 @@ void MediaPreview::audioDeviceIOCallbackWithContext (const float* const*, int, f
         if (out[c] != nullptr) juce::FloatVectorOperations::clear (out[c], n);
 
     render (out, numOut, n);
+    OutputCheck::heard (OutputCheck::preview, out, numOut, n);
 }
 
 void MediaPreview::render (float* const* out, int numOut, int n)

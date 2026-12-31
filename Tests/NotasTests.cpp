@@ -27,6 +27,13 @@
 #include "ui/TrackMatchPanel.h"
 #include "ui/MainComponent.h"
 
+#if JUCE_WINDOWS
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #include <windows.h>
+#endif
+
 using namespace txs;
 
 namespace
@@ -735,7 +742,7 @@ int pruebasNotas (const juce::File& capturas)
         studio.setSessionsFolder (dir);
         juce::ApplicationCommandManager commands;
         MainComponent main (studio, commands);
-        main.setBounds (-6000, 6000, 1400, 860);
+        main.setBounds (-9000 - 1500 * (int) (GetCurrentProcessId() / 4 % 12), 11000, 1400, 860);     // cada copia en su sitio: si otra la tapa, el raton no llega
         medidores (studio, main, commands, dir);
         contador (studio, main);
         referencias (studio, main, dir);

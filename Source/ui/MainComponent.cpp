@@ -1,4 +1,5 @@
 #include "engine/Reference.h"
+#include "WindowPlace.h"
 #include "MainComponent.h"
 #include "Notice.h"
 #include "FormatCheck.h"
@@ -97,11 +98,13 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
     addKeyListener (commands.getKeyMappings());
     setWantsKeyboardFocus (true);
 
-    playKey = std::make_unique<PlayKey> ([this]
+    WindowPlace::install (&studio.getEngine().getPropertyStorage().getPropertiesFile());
+    playKey = std::make_unique<PlayKey> ([this] (const juce::KeyPress& k)
     {
-        return studio.getEdit() != nullptr && commands.getKeyMappings()->findCommandForKeyPress (juce::KeyPress (juce::KeyPress::spaceKey)) == Cmd::playStop;
+        const int order = studio.getEdit() != nullptr ? (int) commands.getKeyMappings()->findCommandForKeyPress (k) : 0;
+        return order == Cmd::playStop || order == Cmd::record ? order : 0;
     },
-    [this] { commands.invokeDirectly (Cmd::playStop, true); });
+    [this] (int order) { commands.invokeDirectly (order, true); });
 
     studio.addChangeListener (this);
     editView.onVideoDropped = [this] (const juce::File& f, std::optional<double> t) { importVideo (f, t); };
@@ -139,6 +142,7 @@ MainComponent::~MainComponent()
 {
     stopTimer();
     playKey.reset();
+    WindowPlace::install (nullptr);
     ConnectPanel::closeWindows();
 
     if (auto c = ConnectStation::current())
@@ -381,6 +385,18 @@ void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
         return resized();
     }
 
+    // Una vez por sesion abierta, con la ventana ya pintada
+    if (auto* e = studio.getEdit(); e != keyChecked)
+    {
+        keyChecked = e;
+        if (auto* r = studio.getRecorder())         // tambien para las controladoras
+        {
+            r->selected = [this] { return editView.chosenSpan(); };
+            r->tell = [this] (const juce::String& s) { editView.showNotice (s); };
+        }
+        if (e != nullptr) juce::Timer::callAfterDelay (300, [sp = juce::Component::SafePointer<MainComponent> (this)] { if (sp != nullptr) sp->offerKeyFix(); });
+    }
+
     editView.editChanged();
     mixerView.editChanged();
     showChannel (nullptr);
@@ -397,6 +413,33 @@ void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
                                        && te::getAudioTracks (*e).getFirst()->getClips().isEmpty())
             editView.importFiles (juce::StringArray::fromTokens (testFiles, ";", {}), te::getAudioTracks (*e).getFirst(), 1.0, EditView::Import::dropped);
    #endif
+}
+
+void MainComponent::offerKeyFix()
+{
+    auto* e = studio.getEdit();
+    if (e == nullptr) return;
+    const auto keys = Routing::keysHeard (*e);
+    if (keys.isEmpty()) return;
+    juce::StringArray names;
+    juce::Array<te::EditItemID> ids;
+    for (auto* k : keys) { names.add (T ("«") + k->getName() + T ("»")); ids.add (k->itemID); }
+
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::WarningIcon).withTitle (T ("La llave suena en la mezcla"))
+        .withMessage (names.joinIntoString (", ") + (names.size() == 1 ? T (" hace de llave de un plugin y, además, suena en la mezcla. ") : T (" hacen de llave de un plugin y, además, suenan en la mezcla. "))
+                      + T ("Lo que recibe se oye dos veces: por su pista y por la llave.\n\n"
+                           "Si la pones en «Solo llave», el plugin sigue funcionando igual, pero esas voces bajarán (unos 6 dB si el envío está a 0) y tendrás que repasar la mezcla. "
+                           "Se puede deshacer."))
+        .withButton (T ("Poner en «Solo llave»")).withButton (T ("Dejarlo como está")),
+        [sp = juce::Component::SafePointer<MainComponent> (this), e, ids] (int button)
+    {
+        if (sp == nullptr || button != 1 || sp->studio.getEdit() != e) return;
+        e->getUndoManager().beginNewTransaction (T ("Poner en «Solo llave»"));
+        for (auto id : ids)
+            if (auto* t = te::findAudioTrackForID (*e, id)) Routing::setOutput (*t, { Routing::Output::Type::keyOnly, {}, {} });
+        sp->mixerView.editChanged();
+        sp->editView.showNotice (T ("Hecho. Repasa el nivel de las voces: habrán bajado."));
+    });
 }
 
 void MainComponent::updateLayout()
@@ -1393,11 +1436,9 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::redo:             tc.stop (false, false); e->getUndoManager().redo(); break;
 
         case Cmd::playStop:
-            if (tc.isPlaying())
-                tc.stop (false, false);
-            else if (auto r = studio.getRecorder(); r == nullptr || ! editView.hasTimeSelection()
-                                                     || ! r->playRange (editView.selectionBounds().start, editView.selectionBounds().end))
-                tc.play (false);
+            if (auto* r = studio.getRecorder()) r->togglePlay();
+            else if (tc.isPlaying()) tc.stop (false, false);
+            else                     tc.play (false);
             break;
 
         case Cmd::record:

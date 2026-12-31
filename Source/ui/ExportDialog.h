@@ -19,6 +19,7 @@ public:
     std::function<void()> onChange;
 
     void resized() override                                 { list.setBounds (getLocalBounds()); }
+    void enablementChanged() override;      // atenuada se pinta mas floja, nunca transparente: la lista es opaca y se veia lo de debajo
 
 private:
     int getNumRows() override                               { return (int) items.size(); }

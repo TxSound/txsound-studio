@@ -756,6 +756,84 @@ class WaveInputDeviceInstance  : public InputDeviceInstance\n")
     file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
 endfunction()
 
+# La salida de una pista (0.71.1). Tracktion la guarda por el numero de la pista de destino ("track 7"), y ese numero cambia al mover pistas:
+# al deshacer se leia con el orden de ese momento y la pista acababa saliendo por otra. Ahora se guarda ademas cual es (txDest), que manda
+# mientras el numero sea el que se escribio con ella (txDestName): asi una sesion guardada con una version anterior se lee como siempre.
+function(txs_parche_tracktion_destino TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_destino_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    set(f "${TE_DIR}/model/tracks/tracktion_TrackOutput.cpp")
+    _txs_cambiar("${f}" "TrackOutput::TrackOutput (Track& t)\n"
+"// TxSound: la pista de destino, ademas de su numero
+static const juce::Identifier txsDest (\"txDest\"), txsDestName (\"txDestName\");
+
+static void txsRememberDest (juce::ValueTree state, const juce::String& name, EditItemID id, juce::UndoManager* um)
+{
+    auto d = state.getChildWithName (IDs::DEVICE);
+    d.setProperty (txsDestName, name, um);
+    d.setProperty (txsDest, id.toVar(), um);
+}
+
+static AudioTrack* txsRememberedDest (Edit& edit, const juce::ValueTree& state, const juce::String& name)
+{
+    auto d = state.getChildWithName (IDs::DEVICE);
+    return d.hasProperty (txsDest) && d[txsDestName].toString() == name ? findAudioTrackForID (edit, EditItemID::fromVar (d[txsDest])) : nullptr;
+}
+
+TrackOutput::TrackOutput (Track& t)\n")
+    _txs_cambiar("${f}" "        for (auto at : getAudioTracks (owner.edit))
+        {
+            if (at->getAudioTrackNumber() == trackNum)
+            {
+                if (! at->getOutput().feedsInto (&owner))  // check for recursion
+                    destTrackID = at->itemID;
+"
+"        auto remembered = txsRememberedDest (owner.edit, state, outputDevice.get());
+
+        for (auto at : getAudioTracks (owner.edit))
+        {
+            if (remembered != nullptr ? at == remembered : at->getAudioTrackNumber() == trackNum)
+            {
+                if (! at->getOutput().feedsInto (&owner))  // check for recursion
+                {
+                    destTrackID = at->itemID;
+
+                    if (remembered == nullptr && owner.edit.isLoading())
+                        txsRememberDest (state, outputDevice.get(), at->itemID, nullptr);
+                }
+")
+    _txs_cambiar("${f}" "void TrackOutput::setOutputToTrack (AudioTrack* track)\n{\n"
+"void TrackOutput::setOutputToTrack (AudioTrack* track)
+{
+    if (track != nullptr)
+        txsRememberDest (state, \"track \" + juce::String (track->getAudioTrackNumber()), track->itemID, &owner.edit.getUndoManager());
+
+")
+    _txs_cambiar("${f}" "    if (v.hasType (IDs::DEVICE) && ident == IDs::name)" "    if (v.hasType (IDs::DEVICE) && (ident == IDs::name || ident == txsDest || ident == txsDestName))")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
+# La mezcla, limpia (0.71.1): un medidor justo detras del master y antes de repartirlo entre su par y la escucha. masterLevels
+# mide la suma de todas las salidas, y con eso no se puede saber si por el par del master sale algo de mas.
+function(txs_parche_tracktion_mezcla_limpia TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_mezcla_limpia_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    _txs_cambiar("${TE_DIR}/plugins/tracktion_PluginList.h" "/** TxSound: salida propia de la escucha"
+                 "/** TxSound: medidor de la mezcla limpia, al reproducir (nullptr: ninguno). */\nclass LevelMeasurer;\ninline LevelMeasurer* txsMasterClean = nullptr;\n\n/** TxSound: salida propia de la escucha")
+    set(a "        // TxSound: el master, limpio por su par; la escucha, por el suyo\n")
+    set(b "        if (txsMasterClean != nullptr && node != nullptr && ! params.forRendering\n")
+    string(APPEND b "             && edit.engine.getDeviceManager().getDefaultWaveOutDeviceID() == device->getDeviceID())\n")
+    string(APPEND b "            node = makeNode<LevelMeasuringNode> (std::move (node), *txsMasterClean);\n\n")
+    _txs_cambiar("${TE_DIR}/playback/graph/tracktion_EditNodeBuilder.cpp" "${a}" "${b}${a}")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
 function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     set(te "${TRACKTION_MODULES_DIR}/tracktion_engine")
     txs_parche_tracktion_escucha("${te}")
@@ -783,6 +861,8 @@ function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     txs_parche_tracktion_cruces("${te}")
     txs_parche_tracktion_bloque("${te}")
     txs_parche_tracktion_cabecera("${te}")
+    txs_parche_tracktion_destino("${te}")
+    txs_parche_tracktion_mezcla_limpia("${te}")
     set(marca "${te}/txs_parche_studio_1.txt")
     if(EXISTS "${marca}")
         return()

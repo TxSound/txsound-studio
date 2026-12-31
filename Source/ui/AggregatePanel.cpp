@@ -1,4 +1,5 @@
 #include "AggregatePanel.h"
+#include "WindowPlace.h"
 #include "engine/TrackHelpers.h"
 
 namespace txs
@@ -28,7 +29,10 @@ namespace
         o.resizable = false;
 
         if (auto* w = o.launchAsync())
+        {
             w->setLookAndFeel (&ctx.lnf);
+            WindowPlace::keep (*w, "Aggregate" + title);
+        }
     }
 
     void closeWindow (juce::Component& c)

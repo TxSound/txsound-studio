@@ -1,4 +1,5 @@
 #include "SilencePanel.h"
+#include "WindowPlace.h"
 #include "UiScale.h"
 #include "engine/ClipGain.h"
 
@@ -14,7 +15,6 @@ namespace
         {
             setLookAndFeel (&l);
             setUsingNativeTitleBar (true);
-            setAlwaysOnTop (true);
         }
         ~Window() override                  { setLookAndFeel (nullptr); }
         void closeButtonPressed() override  { if (auto* p = SilencePanel::active()) p->finish (false); }
@@ -33,6 +33,7 @@ void SilencePanel::show (AppContext& c, const juce::Array<te::AudioClipBase*>& c
     w->setContentOwned (UiScale::fitted (std::unique_ptr<juce::Component> (p), UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow())).release(), true);
     w->centreWithSize (w->getWidth(), w->getHeight());
     w->setVisible (true);
+    WindowPlace::keep (*w, "SilencePanel");
 }
 
 SilencePanel::SilencePanel (AppContext& c, const juce::Array<te::AudioClipBase*>& clips, double from, double to, std::function<void()> f)
