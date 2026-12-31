@@ -24,6 +24,7 @@ private:
     const Intake::Contents contents;
     juce::Label title, found, nameLabel, templateLabel, sortLabel, versionsLabel, note;
     juce::TextEditor name;
+    juce::ToggleButton dateFirst { T ("Con fecha") };
     juce::ComboBox templates, sorting, versions, rate;
     juce::Label rateLabel;
     int bits = 24;

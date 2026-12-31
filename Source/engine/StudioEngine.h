@@ -58,7 +58,7 @@ public:
     void setSessionsFolder (const juce::File&);
 
     /** Audio de una sesion nueva (0.65). */
-    struct Sound { SessionFormat::Format format; te::PanLaw pan = te::PanLawLinear; };
+    struct Sound { SessionFormat::Format format; te::PanLaw pan = te::PanLawLinear; int firstBar = 0; };     // firstBar: contador en compases y numero del primero; 0, en timecode
 
     /** Crea una sesion nueva a partir de una plantilla (ver Templates.h). */
     /** rateId: tc::Rate::id (fps); startFrame: TC de inicio en cuadros (0 = 00:00:00:00). */

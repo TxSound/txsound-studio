@@ -111,6 +111,13 @@ std::optional<double> parseMinSec (const juce::String& text, juce::String& error
     return std::nullopt;
 }
 
+static const juce::Identifier firstBarId ("txFirstBar");
+int firstBar (const te::Edit& e)            { return juce::jlimit (1, 9999, (int) e.state.getProperty (firstBarId, 1)); }
+void setFirstBar (te::Edit& e, int bar)
+{
+    if (bar <= 1) e.state.removeProperty (firstBarId, nullptr); else e.state.setProperty (firstBarId, juce::jmin (bar, 9999), nullptr);
+}
+
 std::optional<double> parseBars (const te::Edit& e, const juce::String& text, juce::String& error)
 {
     juce::StringArray parts;
@@ -123,9 +130,9 @@ std::optional<double> parseBars (const te::Edit& e, const juce::String& text, ju
     {
         const int bar = parts[0].getIntValue(), beat = parts.size() > 1 ? parts[1].getIntValue() : 1, ticks = parts[2].getIntValue();
 
-        if (bar >= 1 && beat >= 1 && ticks < 960)
+        if (bar >= firstBar (e) && beat >= 1 && ticks < 960)
         {
-            const auto start = e.tempoSequence.toTime (te::tempo::BarsAndBeats { bar - 1, {} });
+            const auto start = e.tempoSequence.toTime (te::tempo::BarsAndBeats { bar - firstBar (e), {} });
             const int beats = e.tempoSequence.getTimeSigAt (start).numerator;
 
             if (beat > beats)
@@ -134,11 +141,12 @@ std::optional<double> parseBars (const te::Edit& e, const juce::String& text, ju
                 return std::nullopt;
             }
 
-            if (const double t = e.tempoSequence.toTime (te::tempo::BarsAndBeats { bar - 1, te::BeatDuration::fromBeats (beat - 1 + ticks / 960.0) }).inSeconds(); t < 24.0 * 3600.0)
+            if (const double t = e.tempoSequence.toTime (te::tempo::BarsAndBeats { bar - firstBar (e), te::BeatDuration::fromBeats (beat - 1 + ticks / 960.0) }).inSeconds(); t < 24.0 * 3600.0)
                 return juce::jmax (0.0, t);
         }
     }
 
+    if (ok && parts[0].getIntValue() < firstBar (e)) { error = T ("La sesión empieza en el compás ") + juce::String (firstBar (e)) + "."; return std::nullopt; }
     error = T ("«") + text.trim() + T ("» no es un compás válido. Escribe el compás (17), el compás y el tiempo (17.3) o también la fracción, de 0 a 959 (17.3.480).");
     return std::nullopt;
 }
@@ -156,7 +164,7 @@ juce::String formatAs (const te::Edit& e, double t, Display d)
     // Primero se redondea a la fraccion: 3 | 4 | 959,9 es el 1 del compas siguiente
     const auto beat = te::BeatPosition::fromBeats (std::round (e.tempoSequence.toBeats (te::TimePosition::fromSeconds (t)).inBeats() * 960.0) / 960.0);
     const auto bb = e.tempoSequence.toBarsAndBeats (e.tempoSequence.toTime (beat) + te::TimeDuration::fromSeconds (1.0e-7));
-    return juce::String::formatted ("%d | %d | %03d", bb.bars + 1, bb.getWholeBeats() + 1, juce::jlimit (0, 959, juce::roundToInt (bb.getFractionalBeats().inBeats() * 960.0)));
+    return juce::String::formatted ("%d | %d | %03d", bb.bars + firstBar (e), bb.getWholeBeats() + 1, juce::jlimit (0, 959, juce::roundToInt (bb.getFractionalBeats().inBeats() * 960.0)));
 }
 
 std::optional<double> parseAs (const te::Edit& e, const juce::String& text, juce::String& error, Display d)

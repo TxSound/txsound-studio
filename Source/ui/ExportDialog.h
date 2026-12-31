@@ -48,6 +48,8 @@ public:
 
     Exporter::Job job() const;                  // lo que hay ahora en la ventana
     void addToQueue();
+    void clean();                               // la ventana como nueva: ni cola, ni piezas, ni pistas, ni tramo (0.73). No borra archivos
+    juce::String getWarnings() const            { return warn.getText(); }
 
 private:
     int getNumRows() override                   { return (int) queue.size(); }
@@ -80,7 +82,7 @@ private:
     std::map<juce::String, juce::String> status;
     std::unique_ptr<juce::FileChooser> chooser;
 
-    juce::Label whatLabel, channelLabel, folderLabel, folder, patternLabel, formatLabel, rateLabel, levelLabel, presetLabel, targetLabel, tpLabel, queueLabel, names;
+    juce::Label whatLabel, channelLabel, folderLabel, folder, patternLabel, formatLabel, rateLabel, levelLabel, presetLabel, targetLabel, tpLabel, queueLabel, names, warn;
     juce::ComboBox what, format, rate, level, preset;
     CheckList cycles, channels;
     juce::TextEditor pattern, target, tp, report;
@@ -88,7 +90,7 @@ private:
     juce::ComboBox tailMost;
     juce::TextButton mixOnly { "Solo mezcla" }, allStems { "Stems" }, allTracks { "Pistas" }, chooseButton { T ("Cambiar…") }, tokens { T ("Insertar…") },
                      addButton { T ("Añadir a la cola") }, removeButton { "Quitar de la cola" }, clearDoneButton { "Quitar lo exportado" }, clearButton { "Vaciar cola" }, exportButton { "Exportar ahora" },
-                     queueButton { "Exportar la cola" }, templatesButton { T ("Plantillas…") }, revealButton { T ("Mostrar en carpeta") };
+                     queueButton { "Exportar la cola" }, templatesButton { T ("Plantillas…") }, cleanButton { "Limpiar" }, revealButton { T ("Mostrar en carpeta") };
     juce::ListBox queueList;
 };
 } // namespace txs

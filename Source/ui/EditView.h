@@ -257,6 +257,8 @@ public:
     void setAllTrackHeights (int);
     /** Aumento vertical de la onda en todos los clips. Solo se ve: el nivel no cambia. Se guarda con la sesion. */
     static constexpr float waveZooms[] { 0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f, 12.0f, 16.0f, 24.0f, 32.0f };
+    static bool isWaveRectified (const te::Edit&);          // las dos mitades hacia arriba, como en Pro Tools (0.73)
+    void toggleWaveRectified();
     static float waveZoom (const te::Edit&);
     static void setWaveZoom (te::Edit&, float);
     static juce::String waveZoomText (float);

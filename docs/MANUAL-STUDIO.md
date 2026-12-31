@@ -12,7 +12,7 @@ Las teclas son las de fábrica (perfil de Pro Tools). Se cambian en **Archivo > 
 
 1. Escribe un **nombre** para la sesión.
 2. Elige una **plantilla**. Para un anuncio, «Spot o promo de TV» o «Cuña de radio». Debajo dice qué pistas trae y a qué sonoridad exporta.
-3. Elige los **fps** (25 en España) y el **TC de inicio**.
+3. Elige los **fps** (25 en España) y el **inicio**, en timecode o en compases. Con **Fecha delante**, el nombre empieza por el día de hoy (260105).
 4. Mira el **sonido**: 48 kHz y 24 bits valen para casi todo. La **ley de panorama** déjala como está.
 5. Pulsa **Crear sesión**.
 
@@ -355,9 +355,35 @@ Sirve para grabar a una locución que está en otro sitio, con una o dos persona
 
 8. Lee el informe: duración, LUFS y pico real. Pulsa **Mostrar en carpeta** y **escucha el archivo entero** antes de enviarlo.
 
+**Antes de exportar.** Debajo de la lista de archivos, en naranja, lo que conviene mirar: una pieza que no dura lo suyo o sin locución, una pista en Solo o en Mute, o stems que no van a sumar la mezcla. Solo avisa.
+
+**Limpiar.** Deja la ventana como nueva: ni cola, ni piezas, ni pistas, ni tramo. No borra archivos.
+
 **La lista de trabajos (cola).** Guarda varios trabajos y los exporta seguidos. **Quitar lo exportado** deja solo lo pendiente. **Vaciar cola** los quita todos; los archivos ya hechos se quedan.
 
 Studio solo sube o baja el volumen: **no limita**. Si no llega a la sonoridad sin pasar del techo, lo dice. Entonces baja los picos en la mezcla, con un compresor o un limitador.
+
+### Entrega completa
+
+Para una promo con varias duraciones y versiones. Cada pieza tiene que estar en su marcador de ciclo.
+
+1. **Archivo > Entrega completa…** y elige la plantilla. «Entrega completa» es para TV. «Cuña de radio» saca las mezclas en WAV y en MP3, con el pico a −1 dBTP y sin mirar los LUFS.
+2. Revisa el **nombre de la promo**. Es el que llevan los archivos; no hace falta que sea el de la sesión.
+3. Revisa la lista. Sale una carpeta por duración:
+
+| Carpeta | Qué lleva |
+|---|---|
+| MIXES | La mezcla de todas las versiones |
+| STEMS | Los stems de la primera versión. Sumados, son su mezcla |
+| TRACKS | Las pistas de la primera versión, con su nivel, y la pista de versiones |
+
+4. A la derecha, el **nombre de entrega** de cada pista y cada stem. Con un guion solo (-), no se entrega.
+5. Mira lo naranja y pulsa **Entregar**. Al acabar hay un zip, ya comprobado.
+6. Súbelo tú donde siempre, pega el **enlace** y pulsa **Preparar el correo**. Se abre tu programa de correo con el texto escrito. Studio no envía ni sube nada.
+
+**Guardar como…** deja en tu perfil las carpetas, los nombres, los formatos y el nivel. La locución de referencia, las llaves y las pistas vacías no salen nunca. La **pista de versiones** sale solo en la duración más larga; puedes quitarlo en la ventana.
+
+**Escribir los nombres.** {fecha}, {promo}, {duracion}, {version} y {canal} también valen en Exportar, con **Insertar…**
 
 ## 10. Si algo no va
 

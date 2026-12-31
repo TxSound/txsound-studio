@@ -35,6 +35,7 @@ public:
     bool isProposing() const                                    { return proposing; }
     StudioEngine::Sound getSound() const;
 
+    juce::String getSessionName() const;                        // con la fecha delante, si se ha pedido
     void chooseTemplate (const juce::String& templateId);       // desde el Asistente guiado
 
 private:
@@ -59,6 +60,8 @@ private:
     juce::Label panHelp;                                        // que hace la ley elegida
     juce::Label soundLabel, bitsLabel, panLabel;
     juce::TextButton materialButton { T ("Según el material…") };
+    juce::ComboBox startUnit;                                   // el inicio, en timecode o en compases (0.73)
+    juce::ToggleButton dateFirst { T ("Fecha delante") };
     juce::TextEditor startEditor;
     juce::TextEditor nameEditor;
     juce::ComboBox templateBox;
@@ -85,6 +88,7 @@ namespace Dialogs
 
     /** Exportar. Si hay algo seleccionado se puede elegir; con isRange (un tramo marcado) se propone. */
     void showExport (AppContext&, double selectionStart, double selectionEnd, bool isRange);
+    void showDelivery (AppContext&);                            // 0.73
     void showExportCycle (AppContext&, te::MarkerClip&);
     void showAbout (AppContext&);
     void showShortcuts (AppContext&, const juce::String& profileId);

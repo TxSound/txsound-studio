@@ -23,7 +23,7 @@ public:
     void paint (juce::Graphics&) override;
 
     /** Al cambiar la linea de ganancia. */
-    std::function<void()> onGainChange;
+    std::function<void()> onGainChange, onRectify;
 
     void refresh()      { timerCallback(); }
 

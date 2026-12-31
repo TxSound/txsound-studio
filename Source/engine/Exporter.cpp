@@ -6,6 +6,9 @@
 #include "Mp3.h"
 #include "Routing.h"
 #include "Stems.h"
+#include "SessionName.h"
+#include "Versions.h"
+#include "Identify.h"
 #include "SessionTimecode.h"
 #include "dsp/Loudness.h"
 #include "ui/Text.h"
@@ -339,7 +342,7 @@ juce::String convert (const juce::File& source, const Format& f, const juce::Str
                 buffer.applyGain (0, 0, n, 0.5f);
             }
 
-            buffer.applyGain (0, n, gain);
+            for (int c = 0; c < chans; ++c) buffer.applyGain (c, 0, n, gain * r.balance[c]);
 
             for (int c = 0; c < chans; ++c)
                 peak = juce::jmax (peak, buffer.getMagnitude (c, 0, n));
@@ -387,12 +390,13 @@ struct SumCheck
     struct Part { juce::File file; juce::String name; bool asked = false; };
     juce::File mix;
     std::vector<Part> parts;                // los stems pedidos y, sin pedir, todo lo demas que llega al master
-    bool masterPlugins = false;
+    bool masterPlugins = false, quiet = false;      // quiet: solo interesa la ganancia
+    double master[2] { 1.0, 1.0 };                  // la ganancia lineal del master, medida
 
     static constexpr double tolerance = 1.0e-6;     // -60 dB: por debajo, no se oye
 
     /** Vacio: suman, o no hay nada que comprobar. */
-    juce::String run (const End& until, const std::function<bool()>& stop) const
+    juce::String run (const End& until, const std::function<bool()>& stop)
     {
         juce::WavAudioFormat wav;
         auto open = [&] (const juce::File& f) { return openUntil (std::unique_ptr<juce::AudioFormatReader> (wav.createReaderFor (f.createInputStream().release(), true)), until); };
@@ -437,6 +441,8 @@ struct SumCheck
 
         const double total = mm[0] + mm[1];
         if (total <= 1.0e-9) return {};
+        for (int c = 0; c < 2; ++c) if (bb[c] > 0.0) master[c] = juce::jmax (0.0, bm[c] / bb[c]);
+        if (quiet) return {};
         auto left = [&] (const double* xx, const double* xm)
         {
             double r = 0.0;
@@ -463,7 +469,7 @@ struct SumCheck
 /** Medir y convertir los archivos de una pieza, con barra de progreso y sin bloquear la ventana. */
 struct FinishJob : te::ThreadPoolJobWithProgress
 {
-    struct Item { juce::File source; FileResult result; bool isMix = false, done = false; };
+    struct Item { juce::File source; FileResult result; Format format; bool isMix = false, withMix = false, done = false; };
 
     FinishJob (const juce::String& name, const Job& j) : ThreadPoolJobWithProgress (name), job (j) {}
     ~FinishJob() override                               { prepareForJobDeletion(); }
@@ -476,6 +482,7 @@ struct FinishJob : te::ThreadPoolJobWithProgress
         {
             const auto said = sum->run (end, [this] { return shouldExit(); });
             if (said.isNotEmpty()) warnings.add (said);
+            for (int c = 0; c < 2; ++c) master[c] = (float) sum->master[c];
             sum.reset();
         }
 
@@ -493,7 +500,7 @@ struct FinishJob : te::ThreadPoolJobWithProgress
 
                 if (job.level != Level::none)
                 {
-                    measureFile (i.source, lufs, peak, unused, job.format.mono, end);
+                    measureFile (i.source, lufs, peak, unused, i.format.mono, end);
 
                     if (job.level == Level::peak)
                     {
@@ -515,7 +522,12 @@ struct FinishJob : te::ThreadPoolJobWithProgress
                 }
             }
 
-            error = convert (i.source, job.format, meta, r, [&] (double p)
+            // Los stems, como la mezcla de su version: lo que se le ha dado para el nivel y lo que baja o sube el master
+            if (i.isMix) mixGain = r.gainDb;
+            else if (i.withMix) { r.gainDb = mixGain; for (int c = 0; c < 2; ++c) r.balance[c] = master[c]; }
+
+            if (r.file.getParentDirectory().createDirectory().failed()) error = T ("No se puede escribir en ") + r.file.getParentDirectory().getFullPathName();
+            else error = convert (i.source, i.format, i.format.type == Type::wav ? meta : juce::StringPairArray(), r, [&] (double p)
             {
                 progress = base + step * (float) p * 0.9f;
                 return ! shouldExit();
@@ -529,8 +541,8 @@ struct FinishJob : te::ThreadPoolJobWithProgress
                 Exporter::measureFile (r.file, r.lufs, r.truePeak, length);
                 r.measured = length > 0.0;
 
-                i.source.deleteFile();
                 ++next;
+                if (next >= items.size() || items[next].source != i.source) i.source.deleteFile();     // uno puede salir en varios formatos
             }
         }
 
@@ -550,6 +562,7 @@ struct FinishJob : te::ThreadPoolJobWithProgress
     juce::StringArray warnings;
     juce::StringPairArray meta;
     size_t next = 0;
+    float mixGain = 0.0f, master[2] { 1.0f, 1.0f };
     std::atomic<float> progress { 0.0f };
     juce::String error;
     bool finished = false;
@@ -660,11 +673,20 @@ juce::Array<te::AudioTrack*> tracksOf (te::Edit& e, const Job& j, juce::StringAr
 /** Reparte nombres sin repetir ninguno (tampoco los de este mismo trabajo). */
 struct Names
 {
-    explicit Names (te::Edit& e, const Job& j) : job (j), session (sessionName (e)) {}
+    explicit Names (te::Edit& e, const Job& j) : job (j), session (sessionName (e))
+    {
+        const auto f = e.editFileRetriever();
+        date = SessionName::date (f);
+        promo = SessionName::promo (e, f);
+        for (auto& p : Versions::pieces (e)) versions[p.marker.getRawID()] = { juce::String (p.seconds), p.name };
+    }
 
     juce::File next (const Piece& p, const juce::String& channel)
     {
-        const auto base = fileName (job.pattern, session, p.name, channel, ++number);
+        const auto v = versions.find (p.marker.getRawID());
+        const bool known = p.marker.isValid() && v != versions.end();
+        // Un marcador que no es de una pieza: su nombre entero es la version
+        const auto base = fileName (job.pattern, Words { session, p.name, channel, date, promo, known ? v->second.first : juce::String(), known ? v->second.second : p.name, ++number });
         const auto ext = extension (job.format);
 
         for (int i = 1;; ++i)
@@ -680,7 +702,8 @@ struct Names
     }
 
     const Job& job;
-    juce::String session;
+    juce::String session, date, promo;
+    std::map<juce::uint64, std::pair<juce::String, juce::String>> versions;
     std::set<juce::String> used;
     int number = 0;
 };
@@ -756,14 +779,20 @@ std::vector<Piece> pieces (te::Edit& e, const Job& j)
     {
         for (auto m : Markers::getCycles (e))
             if (j.cycles.contains (m->itemID))
-                r.push_back ({ m->getName(), Markers::timeOf (*m), Markers::endOf (*m) });
+                r.push_back ({ m->getName(), Markers::timeOf (*m), Markers::endOf (*m), m->itemID });
     }
 
     return r;
 }
 
-juce::String fileName (const juce::String& pattern, const juce::String& session, const juce::String& piece,
-                       const juce::String& channel, int number)
+double renderRate (const Format& f)     { return rateFor (f); }
+
+juce::String fileName (const juce::String& pattern, const juce::String& session, const juce::String& piece, const juce::String& channel, int number)
+{
+    return fileName (pattern, Words { session, piece, channel, {}, {}, {}, {}, number });
+}
+
+juce::String fileName (const juce::String& pattern, const Words& w)
 {
     // Trozos separados por « - »: el que se queda vacio desaparece con su guion
     juce::StringArray parts, kept;
@@ -772,8 +801,11 @@ juce::String fileName (const juce::String& pattern, const juce::String& session,
     for (auto p : parts)
     {
         const bool hadToken = p.containsChar ('{');
-        p = p.replace ("{sesion}", session, true).replace ("{pieza}", piece, true).replace ("{canal}", channel, true)
-             .replace ("{n}", juce::String (number).paddedLeft ('0', 2), true).trim();
+        const bool some = p.containsIgnoreCase ("{version}") || p.containsIgnoreCase ("{duracion}") || p.containsIgnoreCase ("{canal}");
+        p = p.replace ("{sesion}", w.session, true).replace ("{pieza}", w.piece, true).replace ("{canal}", w.channel, true)
+             .replace ("{fecha}", w.date, true).replace ("{promo}", w.promo, true).replace ("{duracion}", w.length, true).replace ("{version}", w.version, true)
+             .replace ("{n}", juce::String (w.number).paddedLeft ('0', 2), true).trim();
+        while (some && p.contains ("  ")) p = p.replace ("  ", " ");
 
         if (p.isNotEmpty() || ! hadToken)
             kept.add (p);
@@ -782,7 +814,7 @@ juce::String fileName (const juce::String& pattern, const juce::String& session,
     kept.removeEmptyStrings();
     auto s = juce::File::createLegalFileName (kept.joinIntoString (" - ").replaceCharacters ("/\\:", "---")).trim();
     s = s.trimCharactersAtEnd (". ").substring (0, 150);
-    return s.isNotEmpty() ? s : juce::File::createLegalFileName (session + " " + juce::String (number).paddedLeft ('0', 2)).trim();
+    return s.isNotEmpty() ? s : juce::File::createLegalFileName (w.session + " " + juce::String (w.number).paddedLeft ('0', 2)).trim();
 }
 
 juce::StringArray preview (te::Edit& e, const Job& j)
@@ -818,6 +850,59 @@ juce::Array<te::AudioTrack*> stems (te::Edit& e)
 }
 
 //==============================================================================
+static juce::Array<te::AudioTrack*> intoMaster (te::Edit&, const juce::Array<te::AudioTrack*>& asked);
+
+juce::StringArray check (te::Edit& e, const Job& j)
+{
+    juce::StringArray r;
+    const auto list = pieces (e, j);
+    const auto known = Versions::pieces (e);
+    const auto profile = WorkProfile::load (WorkProfile::general());
+    auto name = [] (te::AudioTrack& t) { return T ("«") + t.getName() + T ("»"); };
+    auto sounds = [] (te::AudioTrack& t, const Piece& p)
+    {
+        for (auto* c : t.getClips()) if (! c->isMuted() && c->getPosition().getStart().inSeconds() < p.end - 0.001 && c->getPosition().getEnd().inSeconds() > p.start + 0.001) return true;
+        return false;
+    };
+    juce::Array<te::AudioTrack*> sources;
+    for (auto* t : te::getAudioTracks (e)) if (Routing::isSourceTrack (*t) && ! Reference::is (*t) && ! Listen::is (*t)) sources.add (t);
+
+    if (e.areAnyTracksSolo()) r.add (T ("Hay pistas en Solo: solo saldrá lo que está en Solo."));
+    juce::StringArray muted;
+    for (auto* t : sources)
+        if (t->isMuted (true) && ! Routing::isNoOutput (*t) && ! Versions::isTrackName (t->getName()) && std::any_of (list.begin(), list.end(), [&] (auto& p) { return sounds (*t, p); })) muted.add (name (*t));
+    if (! muted.isEmpty()) r.add (T ("En Mute: ") + muted.joinIntoString (", ") + ".");
+
+    if (j.mix && ! known.empty())
+    {
+        juce::Array<te::AudioTrack*> voices;
+        for (auto* t : sources) if (! WorkProfile::isGuide (t->getName()) && ! Versions::isTrackName (t->getName()) && Identify::roleOfTrack (t->getName(), profile) == Identify::Role::narration) voices.add (t);
+        juce::StringArray silent, wrong;
+        for (auto& p : list)
+        {
+            const auto k = std::find_if (known.begin(), known.end(), [&] (auto& x) { return x.marker == p.marker && p.marker.isValid(); });
+            if (k == known.end()) continue;
+            if (std::abs (p.end - p.start - k->seconds) > 0.0005) wrong.add (T ("«") + p.name + T ("» dura ") + juce::String (p.end - p.start, 3).replaceCharacter ('.', ',') + " s");
+            if (! voices.isEmpty() && std::none_of (voices.begin(), voices.end(), [&] (auto* t) { return ! t->isMuted (true) && sounds (*t, p); })) silent.add (T ("«") + p.name + T ("»"));
+        }
+        if (! wrong.isEmpty()) r.add (T ("No duran lo suyo: ") + wrong.joinIntoString (", ") + ".");
+        if (! silent.isEmpty()) r.add (T ("Sin locución: ") + silent.joinIntoString (", ") + ".");
+    }
+
+    // Con dos buses o mas de los que llegan al master, se espera que sumen la mezcla
+    if (j.mix)
+    {
+        const auto asked = tracksOf (e, j);
+        int buses = 0;
+        juce::StringArray missing;
+        for (auto* t : intoMaster (e, asked))
+            if (asked.contains (t)) buses += Routing::isGroup (*t) ? 1 : 0;
+            else if (! Routing::isSourceTrack (*t) || std::any_of (list.begin(), list.end(), [&] (auto& p) { return sounds (*t, p); })) missing.add (name (*t));
+        if (buses >= 2 && ! missing.isEmpty()) r.add (T ("Los stems no sumarán la mezcla: falta ") + missing.joinIntoString (", ") + ".");
+    }
+    return r;
+}
+
 juce::StringArray notes (const Job& j, const FileResult& f)
 {
     juce::StringArray r;
@@ -922,6 +1007,17 @@ Result run (te::Edit& edit, const Job& asked)
         return result;
     }
 
+    // Lo que no suena en este trabajo se calla mientras dura. (Quitarlo de tracksToDo no basta: Tracktion las incluye todas.) Sin deshacer
+    struct Hush
+    {
+        explicit Hush (te::Edit& e, const juce::Array<te::EditItemID>& ids)
+        {
+            for (auto id : ids) if (auto* t = te::findTrackForID (e, id); t != nullptr && ! t->isMuted (false)) { t->state.setProperty (te::IDs::mute, true, nullptr); quiet.add (t); }
+        }
+        ~Hush()     { for (auto& t : quiet) t->state.setProperty (te::IDs::mute, false, nullptr); }
+        juce::Array<te::Track::Ptr> quiet;
+    } hush (edit, job.leaveOut);
+
     Names names (edit, job);
 
     // Con la mezcla y dos buses o mas de los que llegan al master, son stems: se comprueba que suman lo mismo
@@ -931,8 +1027,8 @@ Result run (te::Edit& edit, const Job& asked)
         const auto into = intoMaster (edit, tracks);
         int buses = 0;
         for (auto* t : into) if (tracks.contains (t)) { feeding.add (t); buses += Routing::isGroup (*t) ? 1 : 0; }
-        if (buses < 2) feeding.clear();
-        else for (auto* t : into) if (! tracks.contains (t) && unasked.size() < 32) unasked.add (t);
+        if (buses < (job.place != nullptr ? 1 : 2)) feeding.clear();
+        else for (auto* t : into) if (! tracks.contains (t) && ! job.leaveOut.contains (t->itemID) && unasked.size() < 32) unasked.add (t);
     }
 
     for (size_t n = 0; n < list.size() && result.error.isEmpty() && ! result.cancelled; ++n)
@@ -950,6 +1046,7 @@ Result run (te::Edit& edit, const Job& asked)
         const double room = tailRoom (edit, job, piece);
         p.time = { te::TimePosition::fromSeconds (piece.start), te::TimePosition::fromSeconds (piece.end + room) };
         p.tracksToDo = te::toBitSet (te::getAllTracks (edit));
+        for (auto id : job.onlyClips) if (auto* c = te::findClipForID (edit, id)) p.allowedClips.add (c);
         p.usePlugins = true;
         p.useMasterPlugins = job.mix;
         p.canRenderInMono = false;
@@ -1007,10 +1104,13 @@ Result run (te::Edit& edit, const Job& asked)
             if (cut) result.warnings.add (T ("La cola de «") + what + T ("» no ha llegado al silencio en ") + juce::String (room, 1).replaceCharacter ('.', ',') + T (" s: acaba con un fundido corto."));
         }
 
+        // Con stems que llevan la ganancia de la mezcla, tambien hay que saber cuanto cambia el master
+        const bool follow = job.place != nullptr && std::any_of (tracks.begin(), tracks.end(), [&] (auto* t) { const auto l = job.place (t); return std::any_of (l.begin(), l.end(), [] (auto& o) { return o.withMix; }); });
         if (! feeding.isEmpty())
         {
             finish.sum = std::make_unique<SumCheck>();
             finish.sum->mix = rendered;
+            finish.sum->quiet = job.place != nullptr && ! follow;
             for (auto* p2 : edit.getMasterPluginList().getPlugins())
                 finish.sum->masterPlugins = finish.sum->masterPlugins || (p2->isEnabled() && dynamic_cast<te::VolumeAndPanPlugin*> (p2) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (p2) == nullptr && dynamic_cast<MeterTapPlugin*> (p2) == nullptr);
             for (auto* list2 : { &feeding, &unasked })
@@ -1018,14 +1118,25 @@ Result run (te::Edit& edit, const Job& asked)
                     if (auto& tap = taps[t->itemID]; tap.inGraph) finish.sum->parts.push_back ({ tap.file, t->getName(), list2 == &feeding });
         }
 
-        if (job.mix)
+        // La mezcla, lo primero: su ganancia es la de los stems
+        auto put = [&] (te::AudioTrack* t, const juce::File& source, const juce::String& channel)
         {
             FinishJob::Item i;
-            i.source = rendered;
-            i.isMix = true;
-            i.result.file = names.next (piece, mixChannel (job));
-            finish.items.push_back (i);
-        }
+            i.source = source;
+            i.isMix = t == nullptr;
+            i.result.channel = t != nullptr ? t->getName() : juce::String();
+            i.format = job.format;
+            if (job.place == nullptr) { i.result.file = names.next (piece, channel); finish.items.push_back (i); return; }
+            for (auto& o : job.place (t))
+            {
+                i.result.file = o.file;
+                i.format = o.format;
+                i.format.rate = job.format.rate;
+                i.withMix = o.withMix;
+                finish.items.push_back (i);
+            }
+        };
+        if (job.mix) put (nullptr, rendered, mixChannel (job));
 
         for (auto t : tracks)
         {
@@ -1037,14 +1148,9 @@ Result run (te::Edit& edit, const Job& asked)
                 continue;
             }
 
-            FinishJob::Item i;
-            i.source = tap.file;
-            i.result.channel = t->getName();
-            i.result.file = names.next (piece, t->getName());
-            finish.items.push_back (i);
+            put (t, tap.file, t->getName());
         }
 
-        if (job.format.type == Type::wav)
             finish.meta = juce::WavAudioFormat::createBWAVMetadata (what, "TxSound Studio", {}, juce::Time::getCurrentTime(),
                                                                    (juce::int64) std::llround ((SessionTc::startSeconds (edit) + piece.start) * job.format.rate), {});
 

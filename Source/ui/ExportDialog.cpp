@@ -180,7 +180,8 @@ ExportComponent::ExportComponent (AppContext& c, Selection s) : ctx (c), selecti
     {
         juce::PopupMenu m;
         for (auto [text, token] : { std::pair ("Nombre de la sesión", "{sesion}"), { "Nombre de la pieza (el marcador de ciclo)", "{pieza}" },
-                                    { "Mezcla o nombre de la pista", "{canal}" }, { "Número de orden", "{n}" } })
+                                    { "Mezcla o nombre de la pista", "{canal}" }, { "Fecha de la sesión (AAMMDD)", "{fecha}" }, { "Nombre de la promo", "{promo}" },
+                                    { "Duración de la pieza", "{duracion}" }, { "Nombre de la versión", "{version}" }, { "Número de orden", "{n}" } })
             m.addItem (T (text) + "   " + token, [this, t = juce::String (token)] { pattern.insertTextAtCaret (t); });
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (tokens));
     };
@@ -233,6 +234,13 @@ ExportComponent::ExportComponent (AppContext& c, Selection s) : ctx (c), selecti
     queueButton.onClick = [this] { exportQueue(); };
     clearDoneButton.onClick = [this] { clearQueue (true); };
     clearButton.onClick = [this] { clearQueue (false); };
+    cleanButton.onClick = [this] { clean(); };
+    HelpCatalog::tag (cleanButton, "export.clean");
+    HelpCatalog::tag (warn, "export.check");
+    warn.setColour (juce::Label::textColourId, txui::warm);
+    warn.setFont (juce::FontOptions (12.5f));
+    warn.setMinimumHorizontalScale (0.8f);
+    warn.setJustificationType (juce::Justification::topLeft);
     revealButton.onClick = [this] { if (reveal != juce::File()) reveal.revealToUser(); };
     revealButton.setEnabled (false);
 
@@ -242,7 +250,7 @@ ExportComponent::ExportComponent (AppContext& c, Selection s) : ctx (c), selecti
 
     for (auto* comp : std::initializer_list<juce::Component*> { &mixOnly, &allStems, &allTracks, &folder, &chooseButton, &pattern, &tokens, &format, &rate,
                                                                 &mono, &replace, &level, &preset, &target, &tp, &queueList, &addButton, &removeButton, &clearDoneButton, &clearButton,
-                                                                &exportButton, &queueButton, &revealButton, &templatesButton, &report, &names })
+                                                                &exportButton, &queueButton, &revealButton, &templatesButton, &cleanButton, &report, &names, &warn })
         addAndMakeVisible (comp);
 
     names.setColour (juce::Label::textColourId, txui::dim);
@@ -392,6 +400,9 @@ void ExportComponent::update()
 
     names.setText (s, juce::dontSendNotification);
     names.setTooltip (files.joinIntoString ("\n", 0, 40));
+    const auto look = files.isEmpty() ? juce::StringArray() : Exporter::check (*e, j);
+    warn.setText (look.joinIntoString ("\n"), juce::dontSendNotification);
+    warn.setTooltip (look.joinIntoString ("\n"));
     exportButton.setEnabled (! files.isEmpty());
     addButton.setEnabled (! files.isEmpty());
 }
@@ -457,6 +468,18 @@ void ExportComponent::clearQueue (bool onlyDone)
     if (e == nullptr) return;
     for (auto& j : queue) if (! onlyDone || isDone (j)) { Exporter::removeFromQueue (*e, j.id); status.erase (j.id); }
     refreshQueue();
+}
+
+void ExportComponent::clean()
+{
+    clearQueue (false);
+    status.clear();
+    report.clear();
+    selection = {};
+    what.setItemEnabled (byRange, false);
+    show ({});
+    cycles.setChecked ([] (auto&) { return false; });
+    update();
 }
 
 void ExportComponent::addToQueue()
@@ -676,6 +699,7 @@ void ExportComponent::resized()
     {
         auto head = r.removeFromBottom (26);
         templatesButton.setBounds (head.removeFromRight (130).withTrimmedBottom (3));
+        cleanButton.setBounds (head.removeFromRight (90).withTrimmedBottom (3).withTrimmedRight (6));
         clearButton.setBounds (head.removeFromRight (116).withTrimmedBottom (3).withTrimmedRight (6));
         clearDoneButton.setBounds (head.removeFromRight (156).withTrimmedBottom (3).withTrimmedRight (6));
         queueLabel.setBounds (head);
@@ -718,6 +742,7 @@ void ExportComponent::resized()
     l = row(); presetLabel.setBounds (l.removeFromLeft (labelW)); preset.setBounds (l);
     l = row(); targetLabel.setBounds (l.removeFromLeft (labelW)); target.setBounds (l.removeFromLeft (70));
     l.removeFromLeft (20); tpLabel.setBounds (l.removeFromLeft (100)); tp.setBounds (l.removeFromLeft (70));
+    warn.setBounds (r.removeFromBottom (juce::jmin (64, r.getHeight() / 2)));
     names.setBounds (r);
 }
 } // namespace txs

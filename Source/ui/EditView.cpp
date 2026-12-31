@@ -1588,6 +1588,17 @@ public:
             juce::Graphics::ScopedSaveState save (g);
             g.reduceClipRegion (lane);
 
+            // Rectificada: las dos mitades hacia arriba, desde el borde de abajo. Cada una se dibuja con el doble de alto y el centro ahi
+            if (EditView::isWaveRectified (*owner.ctx.edit()))
+            {
+                const auto tall = lane.withHeight (lane.getHeight() * 2);
+                thumb.drawChannel (g, tall, time, c, zoom);
+                g.addTransform (juce::AffineTransform::verticalFlip ((float) (tall.getY() + tall.getBottom())));
+                g.reduceClipRegion (tall.withTrimmedTop (lane.getHeight()));
+                thumb.drawChannel (g, tall, time, c, zoom);
+                continue;
+            }
+
             if (flipped)
                 g.addTransform (juce::AffineTransform::verticalFlip ((float) (lane.getY() + lane.getBottom())));
 
@@ -2849,6 +2860,7 @@ EditView::EditView (AppContext& c) : ctx (c)
     addChildComponent (*texts);
     addAndMakeVisible (info);
     addAndMakeVisible (toolbar);
+    toolbar.onRectify = [this] { toggleWaveRectified(); };
     toolbar.onGainChange = [this]
     {
         ctx.studio.getEngine().getPropertyStorage().getPropertiesFile().setValue ("txGainSyllables", gainTool.syllables);
@@ -3028,6 +3040,18 @@ void EditView::setWaveZoom (te::Edit& e, float z)
 {
     if (z == 1.0f)  e.state.removeProperty (txWaveZoom, nullptr);
     else            e.state.setProperty (txWaveZoom, z, nullptr);
+}
+
+static const juce::Identifier txWaveRectified ("txWaveRectified");
+bool EditView::isWaveRectified (const te::Edit& e)     { return e.state[txWaveRectified]; }
+
+void EditView::toggleWaveRectified()
+{
+    auto* e = ctx.edit();
+    if (e == nullptr) return;
+    if (isWaveRectified (*e)) e->state.removeProperty (txWaveRectified, nullptr); else e->state.setProperty (txWaveRectified, true, nullptr);
+    toolbar.refresh();
+    lanes->repaint();
 }
 
 void EditView::stepWaveZoom (int step)
@@ -4952,7 +4976,7 @@ std::vector<EditView::GridLine> EditView::gridLines (te::Edit& e, double tStart,
                 const double t = ts.toTime (te::tempo::BarsAndBeats { bar }).inSeconds();
                 if (t > tEnd) break;
                 const bool major = bar % step == 0;
-                lines.push_back ({ t, major, major ? juce::String (bar + 1) : juce::String() });
+                lines.push_back ({ t, major, major ? juce::String (bar + SessionTc::firstBar (e)) : juce::String() });
             }
             break;
         }

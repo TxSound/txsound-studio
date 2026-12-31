@@ -58,6 +58,10 @@ juce::Result change (te::Edit&, const tc::Rate&, std::int64_t newStartFrame, boo
 Display display (const te::Edit&);
 void setDisplay (te::Edit&, Display);
 
+/** El numero del primer compas (0.73): lo normal es 1. Solo cambia como se cuentan, en la regla, el contador y lo que se escribe. */
+int firstBar (const te::Edit&);
+void setFirstBar (te::Edit&, int);
+
 /** TC de origen de un WAV/BWF (bext TimeReference), en segundos desde medianoche. */
 std::optional<double> fileOriginSeconds (const juce::File&);
 } // namespace txs::SessionTc

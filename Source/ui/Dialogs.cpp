@@ -15,6 +15,8 @@
 #include "engine/UserTemplates.h"
 #include "engine/TrackHelpers.h"
 #include "ExportDialog.h"
+#include "DeliveryPanel.h"
+#include "engine/SessionName.h"
 #include "MarkerWindow.h"
 #include "UiScale.h"
 #include "MeterStyle.h"
@@ -60,6 +62,10 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
     nameEditor.setText (T ("Sesión ") + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M"));
     nameEditor.setFont (juce::FontOptions (15.0f));
     addAndMakeVisible (nameEditor);
+    dateFirst.setToggleState (ctx.studio.getEngine().getPropertyStorage().getPropertiesFile().getBoolValue (SessionName::dateFirstKey), juce::dontSendNotification);
+    dateFirst.onClick = [this] { ctx.studio.getEngine().getPropertyStorage().getPropertiesFile().setValue (SessionName::dateFirstKey, dateFirst.getToggleState()); };
+    HelpCatalog::tag (dateFirst, "start.date");
+    addAndMakeVisible (dateFirst);
 
     locationPath.setText (StudioEngine::getSessionsFolder().getFullPathName(), juce::dontSendNotification);
     locationPath.setColour (juce::Label::textColourId, txui::text);
@@ -91,7 +97,7 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
 
     // Timecode de la sesion: fps e inicio (se pueden cambiar despues en Archivo > Timecode de la sesion)
     rateLabel.setText (T ("Frecuencia (fps)"), juce::dontSendNotification);
-    startLabel.setText (T ("Inicio (TC)"), juce::dontSendNotification);
+    startLabel.setText (T ("Inicio"), juce::dontSendNotification);
     for (auto* l : { &rateLabel, &startLabel })
     {
         l->setColour (juce::Label::textColourId, txui::dim);
@@ -164,6 +170,12 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
     startEditor.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 15.0f, juce::Font::plain));
     startEditor.setJustification (juce::Justification::centred);
     addAndMakeVisible (startEditor);
+    startUnit.addItem ("Timecode", 1);
+    startUnit.addItem (T ("Compases"), 2);
+    startUnit.setSelectedId (1, juce::dontSendNotification);
+    startUnit.onChange = [this] { startEditor.setText (startUnit.getSelectedId() == 2 ? "1" : "00:00:00:00", false); };
+    HelpCatalog::tag (startUnit, "session.start");
+    addAndMakeVisible (startUnit);
     HelpCatalog::tag (startEditor, "session.start");
 
     templateInfo.setJustificationType (juce::Justification::topLeft);
@@ -180,7 +192,7 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
         const auto& rate = juce::isPositiveAndBelow (ridx, (int) tc::rates().size()) ? tc::rates()[(size_t) ridx] : tc::defaultRate();
 
         if (onCreate && juce::isPositiveAndBelow (idx, templateIds.size()))
-            onCreate (nameEditor.getText(), templateIds[idx], rate.id, startEditor.getText(), getSound());
+            onCreate (getSessionName(), templateIds[idx], rate.id, startUnit.getSelectedId() == 2 ? juce::String ("00:00:00:00") : startEditor.getText(), getSound());
     };
     addAndMakeVisible (createButton);
 
@@ -217,7 +229,12 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
 StudioEngine::Sound StartScreen::getSound() const
 {
     const auto i = (size_t) juce::jlimit (0, (int) PanLaw::choices().size() - 1, panLaw.getSelectedId() - 1);
-    return { { (double) soundRate.getSelectedId(), soundBits.getSelectedId() }, PanLaw::choices()[i].law };
+    return { { (double) soundRate.getSelectedId(), soundBits.getSelectedId() }, PanLaw::choices()[i].law, startUnit.getSelectedId() == 2 ? juce::jlimit (1, 9999, startEditor.getText().getIntValue()) : 0 };
+}
+
+juce::String StartScreen::getSessionName() const
+{
+    return dateFirst.getToggleState() ? SessionName::withDate (nameEditor.getText(), juce::Time::getCurrentTime()) : nameEditor.getText();
 }
 
 void StartScreen::readMaterial()
@@ -362,7 +379,7 @@ void StartScreen::updateTemplateInfo()
 
         for (size_t i = 0; i < tc::rates().size(); ++i)
             if (info.rateId == tc::rates()[i].id) rateBox.setSelectedId ((int) i + 1, juce::dontSendNotification);
-        if (info.startTc.isNotEmpty()) startEditor.setText (info.startTc, false);
+        if (info.startTc.isNotEmpty()) { startUnit.setSelectedId (1, juce::dontSendNotification); startEditor.setText (info.startTc, false); }
         return;
     }
 
@@ -479,13 +496,14 @@ void StartScreen::resized()
         if (compact)
         {
             const int w = (labels.getWidth() - 12) / 2;
-            nameLabel.setBounds (labels.removeFromLeft (w));
+            { auto n = labels.removeFromLeft (w); dateFirst.setBounds (n.removeFromRight (juce::jmin (180, n.getWidth() * 70 / 100))); nameLabel.setBounds (n); }
             nameEditor.setBounds (fields.removeFromLeft (w));
             labels.removeFromLeft (12);
             fields.removeFromLeft (12);
         }
         else
         {
+            dateFirst.setBounds (labels.removeFromRight (190));
             nameLabel.setBounds (labels);
             nameEditor.setBounds (fields);
             l.removeFromTop (gap);
@@ -505,7 +523,8 @@ void StartScreen::resized()
         labels.removeFromLeft (12);
         fields.removeFromLeft (12);
         startLabel.setBounds (labels);
-        startEditor.setBounds (fields);
+        startUnit.setBounds (fields.removeFromLeft (fields.getWidth() * 45 / 100));
+        startEditor.setBounds (fields.withTrimmedLeft (6));
     }
     l.removeFromTop (gap);
     {
@@ -1431,6 +1450,13 @@ namespace Dialogs
 
         ctx.edit()->getTransport().stop (false, false);
         whenProcessed (ctx, [&ctx, start, end, isRange] { if (ctx.edit() != nullptr) launch (new ExportComponent (ctx, { start, end, isRange, {} }), "Exportar", ctx.lnf); });
+    }
+
+    void showDelivery (AppContext& ctx)
+    {
+        if (ctx.edit() == nullptr) return;
+        ctx.edit()->getTransport().stop (false, false);
+        whenProcessed (ctx, [&ctx] { if (ctx.edit() != nullptr) launch (new DeliveryPanel (ctx), "Entrega completa", ctx.lnf); });
     }
 
     void showExportCycle (AppContext& ctx, te::MarkerClip& m)

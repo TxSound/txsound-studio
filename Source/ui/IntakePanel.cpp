@@ -1,4 +1,5 @@
 #include "IntakePanel.h"
+#include "engine/SessionName.h"
 #include "WindowPlace.h"
 #include "Notice.h"
 #include "AafImportPanel.h"
@@ -793,6 +794,10 @@ IntakePanel::IntakePanel (AppContext& c, const Intake::Contents& x) : ctx (c), c
     name.setText (contents.name, false);
     name.setSelectAllWhenFocused (true);
     addAndMakeVisible (name);
+    dateFirst.setToggleState (props.getBoolValue (SessionName::dateFirstKey), juce::dontSendNotification);
+    dateFirst.onClick = [this] { ctx.studio.getEngine().getPropertyStorage().getPropertiesFile().setValue (SessionName::dateFirstKey, dateFirst.getToggleState()); };
+    HelpCatalog::tag (dateFirst, "start.date");
+    addAndMakeVisible (dateFirst);
 
     for (auto& t : UserTemplates::sessions()) { ids.add (t.id()); templates.addItem (t.label(), ids.size()); }
     if (! ids.isEmpty()) templates.addSeparator();
@@ -855,7 +860,7 @@ IntakePanel::IntakePanel (AppContext& c, const Intake::Contents& x) : ctx (c), c
 
 IntakePanel::Options IntakePanel::getOptions() const
 {
-    return { name.getText().trim(), ids[templates.getSelectedId() - 1], WorkProfile::names()[sorting.getSelectedId() - 1], versions.getSelectedId(), { (double) rate.getSelectedId(), bits } };
+    return { dateFirst.getToggleState() ? SessionName::withDate (name.getText().trim(), juce::Time::getCurrentTime()) : name.getText().trim(), ids[templates.getSelectedId() - 1], WorkProfile::names()[sorting.getSelectedId() - 1], versions.getSelectedId(), { (double) rate.getSelectedId(), bits } };
 }
 
 void IntakePanel::resized()
@@ -869,6 +874,7 @@ void IntakePanel::resized()
     {
         auto row = r.removeFromTop (30);
         l->setBounds (row.removeFromLeft (92).withTrimmedTop (5));
+        if (c == &name) dateFirst.setBounds (row.removeFromRight (108).withTrimmedLeft (8));
         c->setBounds (row);
         r.removeFromTop (8);
     }

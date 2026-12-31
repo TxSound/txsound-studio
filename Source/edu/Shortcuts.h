@@ -85,8 +85,9 @@ namespace Cmd
         fetchTotales,       // 0.69
         fitMusic,           // 0.71
         splitVoice,         // 0.72
+        deliverAll, waveRectified,      // 0.73
 
-        lastCommand = splitVoice                   // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        lastCommand = waveRectified                   // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

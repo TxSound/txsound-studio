@@ -38,8 +38,14 @@ enum class Level
 };
 
 juce::String extension (const Format&);
+double renderRate (const Format&);          // el MP3 no pasa de 48 kHz
 
 enum class What { session, range, cycles };
+
+struct Piece;
+
+/** Un archivo que sale de una pista o de la mezcla. withMix: con la ganancia que se le da a la mezcla, para que los stems la sumen. */
+struct Out { juce::File file; Format format; bool withMix = false; };
 
 struct Job
 {
@@ -66,16 +72,27 @@ struct Job
     // Solo la mezcla. Las pistas salen con su nivel, para que sumen lo mismo que en la sesion
     Level level = Level::none;
     float lufs = -16.0f, truePeak = -1.0f;
+
+    // Para la entrega completa (0.73). No se guardan con la cola
+    std::function<std::vector<Out> (te::AudioTrack*)> place;        // que archivos salen de cada pista (nullptr: la mezcla). Todos a format.rate
+    juce::Array<te::EditItemID> leaveOut;                           // pistas que no suenan en este trabajo
+    juce::Array<te::EditItemID> onlyClips;                          // solo esos clips
 };
 
-struct Piece { juce::String name; double start = 0.0, end = 0.0; };
+struct Piece { juce::String name; double start = 0.0, end = 0.0; te::EditItemID marker; };
 
 /** Las piezas de un trabajo, tal como esta ahora la sesion (los marcadores borrados no salen). */
 std::vector<Piece> pieces (te::Edit&, const Job&);
 
-/** Nombre de archivo sin extension. Fichas: {sesion}, {pieza}, {canal} y {n}. Los huecos vacios no dejan guiones. */
+/** Nombre de archivo sin extension. Fichas: {sesion}, {pieza}, {canal} y {n}; desde la 0.73, {fecha}, {promo}, {duracion} y {version}.
+    Los huecos vacios no dejan guiones ni dos espacios. */
+struct Words { juce::String session, piece, channel, date, promo, length, version; int number = 1; };
+juce::String fileName (const juce::String& pattern, const Words&);
 juce::String fileName (const juce::String& pattern, const juce::String& session, const juce::String& piece,
                        const juce::String& channel, int number);
+
+/** Lo que conviene mirar antes de exportar: piezas que no duran lo suyo o sin locucion, pistas en Solo o en Mute, stems que no van a sumar. */
+juce::StringArray check (te::Edit&, const Job&);
 
 /** Los archivos que saldrian, en orden (para verlos antes de exportar). */
 juce::StringArray preview (te::Edit&, const Job&);
@@ -88,6 +105,7 @@ struct FileResult
     juce::File file;
     juce::String channel;                   // vacio: la mezcla
     float lufs = -100.0f, truePeak = -100.0f, gainDb = 0.0f;       // medidos en el archivo ya escrito (MP3: ya descodificado)
+    float balance[2] { 1.0f, 1.0f };        // la ganancia del master, si es de los que la llevan
     float missingDb = 0.0f;                 // lo que falta para la sonoridad pedida, si lo impide el techo
     double seconds = 0.0;
     double tail = 0.0;                      // lo que se ha alargado

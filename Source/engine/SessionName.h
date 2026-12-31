@@ -15,6 +15,7 @@ juce::String promoIn (const juce::String& sessionName);
 /** La fecha de delante, si la hay: AAMMDD. */
 juce::String dateIn (const juce::String& sessionName);
 juce::String dateOf (juce::Time);                                   // AAMMDD
+inline const char* const dateFirstKey = "txNameDateFirst";         // ajuste: la fecha delante en las sesiones nuevas
 juce::String withDate (const juce::String& name, juce::Time);       // si ya lleva una, se queda como esta
 
 /** La guardada; si no hay, la que se saca del nombre de la sesion. */

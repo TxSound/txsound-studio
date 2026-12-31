@@ -1139,7 +1139,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd,
                   Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows, Cmd::guide, Cmd::channelEditor,
                   Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::newFromFolder, Cmd::saveTemplate, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect, Cmd::offlineProcess, Cmd::pluginBrowser, Cmd::mediaBrowser, Cmd::textTrack, Cmd::textWindow, Cmd::addReferenceTrack,
-                  Cmd::togglePreRoll, Cmd::togglePostRoll, Cmd::identifyAudio, Cmd::mountVersions, Cmd::fetchTotales, Cmd::fitMusic, Cmd::splitVoice,
+                  Cmd::togglePreRoll, Cmd::togglePostRoll, Cmd::identifyAudio, Cmd::mountVersions, Cmd::fetchTotales, Cmd::fitMusic, Cmd::splitVoice, Cmd::deliverAll, Cmd::waveRectified,
                   Cmd::duplicateTrack, Cmd::duplicateTrackEmpty, Cmd::convertTrack,
                   Cmd::detectSilence, Cmd::copyPiece, Cmd::pastePiece, Cmd::duplicatePiece,
                   Cmd::muteClips, Cmd::linkTracks, Cmd::toggleGroups, Cmd::toggleComments, Cmd::soloFollowsClip, Cmd::syncTakes });
@@ -1338,6 +1338,8 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::mountVersions:    set (T ("Montar las demás versiones copiando la primera"), "Edición"); break;
         case Cmd::fetchTotales:     set (T ("Traer Totales de otro trabajo…"), "Edición"); break;
         case Cmd::fitMusic:         set (T ("Ajustar música a una duración…"), "Edición"); break;
+        case Cmd::deliverAll:       set (T ("Entrega completa…"), "Archivo"); break;
+        case Cmd::waveRectified:    set (T ("Onda rectificada (solo la vista)"), "Ventana"); if (auto* ed2 = studio.getEdit()) info.setTicked (EditView::isWaveRectified (*ed2)); break;
         case Cmd::splitVoice:       set (T ("Repartir locución grabada…"), "Edición"); break;
         case Cmd::togglePreRoll:    set (T ("Pre-roll: oír antes de grabar o del tramo elegido"), "Transporte");
             if (auto e = studio.getEdit()) info.setTicked (Recorder::isPreRollOn (*e));
@@ -1533,6 +1535,8 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::detectSilence:        editView.detectSilence(); break;
         case Cmd::syncTakes:            editView.syncTakes(); break;
         case Cmd::fitMusic:             editView.fitMusic(); break;
+        case Cmd::deliverAll:           Dialogs::showDelivery (ctx); break;
+        case Cmd::waveRectified:        editView.toggleWaveRectified(); break;
         case Cmd::splitVoice:           editView.splitVoice(); break;
         case Cmd::copyPiece:            editView.copyPiece(); break;
         case Cmd::pastePiece:           editView.pastePiece(); break;
@@ -1647,7 +1651,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (Cmd::newSession); add (Cmd::newFromFolder); add (Cmd::openSession); add (Cmd::saveSession); add (Cmd::saveSessionAs); add (Cmd::saveTemplate); add (Cmd::closeSession);
             m.addSubMenu (T ("Copias automáticas"), copiesMenu());
             m.addSeparator();
-            add (Cmd::importAudio); add (Cmd::importToNewTracks); add (Cmd::importVideo); add (Cmd::importAaf); add (Cmd::exportMix);
+            add (Cmd::importAudio); add (Cmd::importToNewTracks); add (Cmd::importVideo); add (Cmd::importAaf); add (Cmd::exportMix); add (Cmd::deliverAll);
             m.addSeparator();
             add (Cmd::sessionTimecode);
             m.addSeparator();
@@ -1754,7 +1758,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             add (Cmd::zoomIn); add (Cmd::zoomOut); add (Cmd::zoomToFit);
             add (Cmd::tracksTaller); add (Cmd::tracksShorter);
-            add (Cmd::waveTaller); add (Cmd::waveShorter); add (Cmd::waveReset);
+            add (Cmd::waveTaller); add (Cmd::waveShorter); add (Cmd::waveReset); add (Cmd::waveRectified);
             m.addSeparator();
             add (Cmd::displayTimecode); add (Cmd::displayBars); add (Cmd::displayMinSec);
             m.addSeparator();

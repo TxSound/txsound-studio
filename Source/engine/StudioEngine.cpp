@@ -348,6 +348,7 @@ juce::Result StudioEngine::createSession (const juce::String& rawName, const juc
     const auto warning = own ? juce::String() : Templates::apply (*newEdit, templateId);
     const auto* rate = tc::findRate (rateId.toStdString());
     SessionTc::setup (*newEdit, rate != nullptr ? *rate : tc::defaultRate(), startFrame);
+    if (sound.firstBar > 0) { SessionTc::setDisplay (*newEdit, SessionTc::Display::bars); SessionTc::setFirstBar (*newEdit, sound.firstBar); }
     SessionFormat::set (*newEdit, sound.format);
     PanLaw::set (*newEdit, sound.pan);
     newEdit->getUndoManager().clearUndoHistory();

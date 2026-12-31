@@ -49,7 +49,7 @@ namespace Fmt
     {
         auto bb = edit.tempoSequence.toBarsAndBeats (t);
         const int ticks = juce::roundToInt (bb.getFractionalBeats().inBeats() * 960.0) % 960;
-        return juce::String::formatted ("%d | %d | %03d", bb.bars + 1, bb.getWholeBeats() + 1, ticks);
+        return juce::String::formatted ("%d | %d | %03d", bb.bars + SessionTc::firstBar (edit), bb.getWholeBeats() + 1, ticks);
     }
 }
 

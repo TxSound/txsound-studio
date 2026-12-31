@@ -173,6 +173,8 @@ void EditToolbar::showWaveMenu()
             refresh();
         });
 
+    menu.addSeparator();
+    menu.addItem (T ("Onda rectificada"), true, EditView::isWaveRectified (*e), [this] { if (onRectify) onRectify(); });
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&wave));
 }
 
