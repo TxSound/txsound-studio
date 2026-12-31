@@ -116,6 +116,9 @@ private:
     std::optional<Span> choice() const;
     void say (const juce::String& s) const          { if (tell && s.isNotEmpty()) tell (s); }
     void restoreZone();
+public:
+    static void recoverZone (te::Edit&);       // la zona prestada, si Studio se cerro de golpe grabando
+private:
     bool checkStop();
     static void beforeRecorded (te::Edit&, const juce::File&, const juce::AudioBuffer<float>&, int overlap, double sampleRate);
 

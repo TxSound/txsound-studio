@@ -1,5 +1,7 @@
 #include "VoiceSplit.h"
 #include "Clipboard.h"
+#include "ClipFormat.h"
+#include "ClipGain.h"
 #include "ui/Text.h"
 #include <map>
 #include <set>
@@ -313,8 +315,6 @@ Applied apply (te::Edit& e, te::AudioClipBase& original, const std::vector<Part>
 {
     Applied done;
     const Clipboard::Keeper keep;
-    const auto pos = original.getPosition();
-    const double from = pos.getStart().inSeconds(), offset = pos.getOffset().inSeconds();
 
     for (auto& r : rows)
     {
@@ -329,14 +329,18 @@ Applied apply (te::Edit& e, te::AudioClipBase& original, const std::vector<Part>
             state.setProperty (te::IDs::start, r.at + p.start - first, nullptr);
             state.setProperty (te::IDs::length, p.end - p.start, nullptr);
             state.setProperty (te::IDs::offset, p.start, nullptr);
+            state.setProperty (te::IDs::mute, false, nullptr);              // el original puede estar callado de un reparto anterior
             state.removeProperty (te::IDs::fadeIn, nullptr);
             state.removeProperty (te::IDs::fadeOut, nullptr);
-            if (auto* c = te::insertClipWithState (track, state)) { c->setName (r.line.isNotEmpty() ? r.line.substring (0, 60) : original.getName()); ++done.placed; }
+            if (auto* c = te::insertClipWithState (track, state); c != nullptr && ClipFormat::fitTo (*c, track).wasOk()) { c->setName (r.line.isNotEmpty() ? r.line.substring (0, 60) : original.getName()); ++done.placed; }
             else done.problems.add (r.line);
         }
     }
-    juce::ignoreUnused (from, offset);
-    if (done.placed > 0) original.setMuted (true);
+    if (done.placed > 0)
+    {
+        original.setMuted (true);
+        ClipGain::makeUnique (e);           // cada trozo, con su linea de ganancia: si no, tocar una tocaria todas
+    }
     return done;
 }
 } // namespace txs::VoiceSplit

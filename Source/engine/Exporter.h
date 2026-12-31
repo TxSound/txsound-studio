@@ -132,6 +132,10 @@ using Listener = std::function<void (const float* left, const float* right, int 
 enum class Heard { all, cancelled, failed };
 Heard listen (te::Edit&, const juce::String& title, double rate, const std::map<te::EditItemID, Listener>& tracks, const Listener& master);
 
+/** Mientras se exporta hay pistas calladas a proposito: no es momento de guardar una copia de la sesion. */
+bool isRunning();
+struct Busy { Busy(); ~Busy(); };
+
 /** Exporta un trabajo. Si se cancela o falla a medias, no queda ningun archivo incompleto. */
 Result run (te::Edit&, const Job&);
 

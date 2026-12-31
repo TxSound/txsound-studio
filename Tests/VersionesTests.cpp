@@ -3,6 +3,7 @@
 // «TxStudioUiTests medirversiones <sesion> <guion> [voz]»: lo mismo contra un trabajo ya hecho, sobre una copia. Solo da cifras.
 #include "Tarjeta.h"
 #include "engine/Identify.h"
+#include "engine/ClipGain.h"
 #include "engine/AafImport.h"
 #include "engine/Markers.h"
 #include "engine/PieceCopy.h"
@@ -245,6 +246,9 @@ int pruebasVersiones (const juce::File& capturas)
                 for (int i = 0; i < w.size(); ++i) palabras.push_back ({ w[i], d.a + (d.z - d.a) * i / w.size(), d.a + (d.z - d.a) * (i + 1) / w.size() });
             }
             const std::vector<VoiceSplit::Place> sitios { { 30, 0.0, 30.0, { { 3.0, 5.2 }, { 11.0, 13.0 }, { 25.0, 28.6 } } }, { 15, 140.0, 155.0, {} } };
+            ClipGain::setRange (*entero, 0.5, 1.0, -6.0f);
+            entero->setMuted (true);                    // callado de un reparto anterior
+            e.getUndoManager().clearUndoHistory();
             VoiceSplitPanel panel (ctx, *entero, plan, sitios);
             panel.setLookAndFeel (&main.getLookAndFeel());
             panel.propose (suena, palabras);
@@ -256,10 +260,17 @@ int pruebasVersiones (const juce::File& capturas)
             if (cierres != nullptr) igual (clipsDe (*cierres, 0, 140), "0.00@17.90 2.75@21.90 5.43@24.07", "repartir: los cierres, en su pista y en orden");
             igual (clipsDe (*loc, 140, 155), "150.75@11.90 152.65@13.80", "repartir: la de 15, sin referencia, acaba con la pieza");
             ver (r.problems.isEmpty() && entero->isMuted(), "repartir: el original, en Mute");
+            {
+                std::set<juce::String> lineas;
+                int mudos = 0;
+                for (auto* c : loc->getClips()) { mudos += c->isMuted() ? 1 : 0; if (auto* p = ClipGain::find (*c)) lineas.insert (p->itemID.toString()); }
+                ver (mudos == 0, "repartir: suenan aunque el original estuviera en Mute");
+                ver ((int) lineas.size() == loc->getClips().size(), "repartir: cada trozo con su propia linea de ganancia", juce::String ((int) lineas.size()) + " de " + juce::String (loc->getClips().size()));
+            }
             const auto& filas = panel.getRows();
             ver (std::count_if (filas.begin(), filas.end(), [] (auto& f) { return f.to == VoiceSplit::To::nowhere; }) == 2, "repartir: la otra toma y lo que no es del guion no se usan");
             e.getUndoManager().undo();
-            ver (loc->getClips().isEmpty() && Versions::track (e) == nullptr && ! entero->isMuted(), "repartir: un solo deshacer");
+            ver (loc->getClips().isEmpty() && Versions::track (e) == nullptr, "repartir: un solo deshacer");
             panel.setLookAndFeel (nullptr);
         }
         studio.closeSession();

@@ -418,7 +418,8 @@ void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
 void MainComponent::offerKeyFix()
 {
     auto* e = studio.getEdit();
-    if (e == nullptr) return;
+    static const juce::Identifier leaveId ("txKeyLeftAsIs");
+    if (e == nullptr || (bool) e->state[leaveId]) return;           // ya se dijo que no en esta sesion
     const auto keys = Routing::keysHeard (*e);
     if (keys.isEmpty()) return;
     juce::StringArray names;
@@ -433,7 +434,8 @@ void MainComponent::offerKeyFix()
         .withButton (T ("Poner en «Solo llave»")).withButton (T ("Dejarlo como está")),
         [sp = juce::Component::SafePointer<MainComponent> (this), e, ids] (int button)
     {
-        if (sp == nullptr || button != 1 || sp->studio.getEdit() != e) return;
+        if (sp == nullptr || sp->studio.getEdit() != e) return;
+        if (button != 1) { e->state.setProperty (leaveId, true, nullptr); e->markAsChanged(); return; }
         e->getUndoManager().beginNewTransaction (T ("Poner en «Solo llave»"));
         for (auto id : ids)
             if (auto* t = te::findAudioTrackForID (*e, id)) Routing::setOutput (*t, { Routing::Output::Type::keyOnly, {}, {} });

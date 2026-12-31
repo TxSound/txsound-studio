@@ -14,9 +14,15 @@ static constexpr double joined = 0.02;          // clips pegados: el mismo cierr
 
 bool isTrackName (const juce::String& name)
 {
+    // «Musica version 2» o «TOT version original» no son la pista de los cierres: dejarian de sonar en la entrega
+    static const juce::StringArray other { "mus", "musica", "musicas", "music", "fx", "sfx", "efecto", "efectos", "tot", "total", "totales", "original", "originales", "vo", "ambiente", "ambientes", "stem", "stems" };
+    bool named = false;
     for (auto& w : WorkProfile::wordsOf (name))
-        if (w == "version" || w == "versiones" || w == "cierre" || w == "cierres" || w == "versions") return true;
-    return false;
+    {
+        if (other.contains (w)) return false;
+        named = named || w == "version" || w == "versiones" || w == "cierre" || w == "cierres" || w == "versions";
+    }
+    return named;
 }
 
 te::AudioTrack* track (te::Edit& e)

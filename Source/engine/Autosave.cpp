@@ -1,4 +1,5 @@
 #include "Autosave.h"
+#include "Exporter.h"
 #include "ui/Text.h"
 
 using tx::T;
@@ -74,7 +75,7 @@ bool Autosave::copyNow()
 {
     const auto change = edit.getTimeOfLastChange();
 
-    if (edit.isRendering() || ! edit.hasChangedSinceSaved() || (change == lastChangeCopied && ! pluginsPending))
+    if (edit.isRendering() || Exporter::isRunning() || ! edit.hasChangedSinceSaved() || (change == lastChangeCopied && ! pluginsPending))
         return false;
 
     const auto session = edit.editFileRetriever();

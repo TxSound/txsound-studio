@@ -405,6 +405,7 @@ void StudioEngine::attachEdit (std::unique_ptr<te::Edit> newEdit)
 
     ClipGain::makeUnique (*edit);
     Folders::repair (*edit);
+    Recorder::recoverZone (*edit);
     offline = std::make_unique<OfflineChain::Service> (*edit);
     Video::upgrade (*edit, [] (const juce::File& f) -> std::optional<Video::Info>
     {

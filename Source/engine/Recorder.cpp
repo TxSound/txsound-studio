@@ -212,10 +212,22 @@ bool Recorder::togglePlayFor (te::Edit* e)
     return false;
 }
 
+static const juce::Identifier lentId ("txZoneLent");
+
+void Recorder::recoverZone (te::Edit& e)
+{
+    if (! e.state.hasProperty (lentId)) return;
+    const auto z = juce::StringArray::fromTokens (e.state[lentId].toString(), " ", {});
+    e.state.removeProperty (lentId, nullptr);
+    e.recordingPunchInOut = false;
+    if (z.size() == 2) e.getTransport().setLoopRange ({ te::TimePosition::fromSeconds (z[0].getDoubleValue()), te::TimePosition::fromSeconds (z[1].getDoubleValue()) });
+}
+
 void Recorder::restoreZone()
 {
     if (const auto z = std::exchange (zone, {}))
     {
+        edit.state.removeProperty (lentId, nullptr);
         edit.recordingPunchInOut = false;
         edit.getTransport().setLoopRange ({ te::TimePosition::fromSeconds (z->start), te::TimePosition::fromSeconds (z->end) });
     }
@@ -247,6 +259,7 @@ juce::String Recorder::press()
         {
             const auto was = tr.getLoopRange();
             zone = Zone { was.getStart().inSeconds(), was.getEnd().inSeconds() };
+            edit.state.setProperty (lentId, juce::String (zone->start, 6) + " " + juce::String (zone->end, 6), nullptr);      // por si se cierra de golpe grabando
             tr.setLoopRange ({ te::TimePosition::fromSeconds (s->start), te::TimePosition::fromSeconds (s->end) });
             edit.recordingPunchInOut = true;
             tr.setPosition (te::TimePosition::fromSeconds (s->start));

@@ -526,6 +526,14 @@ struct FinishJob : te::ThreadPoolJobWithProgress
             if (i.isMix) mixGain = r.gainDb;
             else if (i.withMix) { r.gainDb = mixGain; for (int c = 0; c < 2; ++c) r.balance[c] = master[c]; }
 
+            // La mezcla no sale con este formato, pero sus stems llevan su nivel: solo se mide
+            if (r.file == juce::File())
+            {
+                ++next;
+                if (next >= items.size() || items[next].source != i.source) i.source.deleteFile();
+                return next < items.size() ? jobNeedsRunningAgain : (finished = true, jobHasFinished);
+            }
+
             if (r.file.getParentDirectory().createDirectory().failed()) error = T ("No se puede escribir en ") + r.file.getParentDirectory().getFullPathName();
             else error = convert (i.source, i.format, i.format.type == Type::wav ? meta : juce::StringPairArray(), r, [&] (double p)
             {
@@ -973,8 +981,14 @@ static juce::Array<te::AudioTrack*> intoMaster (te::Edit& e, const juce::Array<t
     return r;
 }
 
+static int running = 0;
+bool isRunning()                    { return running > 0; }
+Busy::Busy()                        { ++running; }
+Busy::~Busy()                       { --running; }
+
 Result run (te::Edit& edit, const Job& asked)
 {
+    const Busy busy;
     Job job (asked);
     job.format.rate = rateFor (job.format);
     Result result;
@@ -1127,7 +1141,9 @@ Result run (te::Edit& edit, const Job& asked)
             i.result.channel = t != nullptr ? t->getName() : juce::String();
             i.format = job.format;
             if (job.place == nullptr) { i.result.file = names.next (piece, channel); finish.items.push_back (i); return; }
-            for (auto& o : job.place (t))
+            const auto outs = job.place (t);
+            if (t == nullptr && outs.empty() && follow && job.level != Level::none) { finish.items.push_back (i); return; }
+            for (auto& o : outs)
             {
                 i.result.file = o.file;
                 i.format = o.format;

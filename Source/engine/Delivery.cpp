@@ -380,6 +380,7 @@ Plan plan (te::Edit& e, const Template& t, const juce::File& where, bool replace
 //==============================================================================
 Result run (te::Edit& e, const Template& t, const Plan& p, const juce::File& session)
 {
+    const Exporter::Busy busy;
     Result r;
     r.folder = p.folder;
     if (p.error.isNotEmpty()) { r.error = p.error; return r; }
@@ -419,6 +420,7 @@ Result run (te::Edit& e, const Template& t, const Plan& p, const juce::File& ses
             j.what = Exporter::What::cycles;
             j.cycles = { first.marker };
             j.format.rate = rate;
+            j.format.mono = std::any_of (own.begin(), own.end(), [] (auto& x) { return x.kind == Kind::mix; }) && std::all_of (own.begin(), own.end(), [] (auto& x) { return x.kind != Kind::mix || x.format.mono; });
             for (auto& x : own) if (x.track.isValid() && Exporter::renderRate (x.format) == rate) j.tracks.addIfNotAlreadyThere (x.track);
             j.place = [&own, rate] (te::AudioTrack* k)
             {

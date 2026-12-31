@@ -275,6 +275,44 @@ int pruebasEntrega (const juce::File& capturas)
             ver (s.ok && antes.getNumSamples() == ahora.getNumSamples() && peor < 1.0e-5f, "versiones: no entran en la mezcla aunque suenen", juce::String (peor, 7));
         }
 
+        // --- Repaso (0.73.1): los stems a otra frecuencia que la mezcla llevan el mismo nivel que ella
+        {
+            auto otra = t;
+            otra.mixFormats = { t.mixFormats[0] };
+            otra.mixFormats[0].rate = 44100.0;
+            const auto q = Delivery::plan (e, otra, dir.getChildFile ("Otra frecuencia"), false, archivo);
+            const auto s = Delivery::run (e, otra, q, archivo);
+            const auto primero = std::find_if (r.files.begin(), r.files.end(), [] (auto& f) { return f.file.getParentDirectory().getFileName() == "STEMS"; })->file;
+            const auto antes = leer (primero), ahora = leer (q.rows[1].file);
+            const float a = antes.getRMSLevel (0, 0, antes.getNumSamples()), b = ahora.getRMSLevel (0, 0, ahora.getNumSamples());
+            ver (s.ok && s.files.size() == q.rows.size() && a > 0.001f && std::abs (juce::Decibels::gainToDecibels (b / a)) < 0.1f, "stems a otra frecuencia que la mezcla: con su mismo nivel", juce::String (juce::Decibels::gainToDecibels (b / a), 2) + " dB");
+        }
+        // --- Mientras se exporta, con pistas calladas a proposito, no se guarda ninguna copia de la sesion
+        {
+            Exporter::Job j;
+            j.folder = dir.getChildFile ("Copia");
+            j.what = Exporter::What::range;
+            j.start = 0.0;
+            j.end = 1.0;
+            j.leaveOut = { mus->itemID };
+            Autosave guardian (e);
+            bool callada = false, copia = true;
+            j.place = [&] (te::AudioTrack*) { callada = mus->isMuted (false); e.markAsChanged(); copia = guardian.copyNow(); return std::vector<Exporter::Out>(); };
+            Exporter::run (e, j);
+            ver (callada && ! copia && ! mus->isMuted (false) && ! Exporter::isRunning(), "exportar: no se guarda copia con las pistas calladas, y al acabar vuelven");
+        }
+        // --- Una musica con «version» en el nombre es musica: tiene que salir
+        ver (! Versions::isTrackName (u ("Música versión 2")) && ! Versions::isTrackName ("TOT VERSION ORIGINAL") && ! Versions::isTrackName ("FX version corta") && Versions::isTrackName ("Loc versiones") && Versions::isTrackName ("Versiones"), "versiones: «Musica version 2» no es la pista de los cierres");
+        // --- Studio se cierra de golpe grabando con la zona prestada: al abrir, vuelve la de antes
+        {
+            e.state.setProperty ("txZoneLent", "1.500000 4.250000", nullptr);
+            e.recordingPunchInOut = true;
+            e.getTransport().setLoopRange ({ en (7.0), en (8.0) });
+            Recorder::recoverZone (e);
+            const auto z = e.getTransport().getLoopRange();
+            ver (! e.recordingPunchInOut && std::abs (z.getStart().inSeconds() - 1.5) < 1.0e-6 && std::abs (z.getEnd().inSeconds() - 4.25) < 1.0e-6 && ! e.state.hasProperty ("txZoneLent"), "zona prestada: se recupera al abrir");
+        }
+
         // --- La cuna: WAV y MP3 de todas, al techo
         {
             auto c = Delivery::templates()[1];
