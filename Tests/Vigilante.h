@@ -67,7 +67,7 @@ private:
         auto* aviso = dynamic_cast<juce::AlertWindow*> (c);
 
         if (aviso == nullptr)       { visto = nullptr; return; }
-        if (aviso != visto)         { visto = aviso; desde = juce::Time::getMillisecondCounter(); return; }
+        if (visto.getComponent() != aviso)         { if (juce::SystemStats::getEnvironmentVariable ("TXS_AVISOS", {}).isNotEmpty() && antes == aviso) std::printf ("      otro aviso en la misma direccion, a los %d ms\n", (int) (juce::Time::getMillisecondCounter() - desde)); antes = visto = aviso; desde = juce::Time::getMillisecondCounter(); return; }
         if (juce::Time::getMillisecondCounter() - desde < (juce::uint32) gracia.load()) return;
 
         apuntar (aviso->getName() + textoDe (*aviso));
@@ -136,7 +136,8 @@ private:
         }
     }
 
-    juce::Component* visto = nullptr;       // solo para comparar
+    juce::Component::SafePointer<juce::AlertWindow> visto;
+    void* antes = nullptr;       // solo para comparar
     juce::uint32 desde = 0;
     std::atomic<bool> salir { false };
     std::thread hilo;
