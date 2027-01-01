@@ -1456,7 +1456,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::deliverAll:       set (T ("Entrega completa…"), "Archivo"); break;
         case Cmd::trackUp:          set (T ("Pista de arriba"), "Pista"); break;
         case Cmd::trackDown:        set (T ("Pista de abajo"), "Pista"); break;
-        case Cmd::selectAll:        set (T ("Seleccionar todo"), T ("Edición")); break;
+        case Cmd::selectAll:        set (T ("Seleccionar todo"), "Edición"); break;
         case Cmd::waveRectified:    set (T ("Onda rectificada (solo la vista)"), "Ventana"); if (auto* ed2 = studio.getEdit()) info.setTicked (EditView::isWaveRectified (*ed2)); break;
         case Cmd::splitVoice:       set (T ("Repartir locución grabada…"), "Edición"); break;
         case Cmd::togglePreRoll:    set (T ("Pre-roll: oír antes de grabar o del tramo elegido"), "Transporte");

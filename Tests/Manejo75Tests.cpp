@@ -255,7 +255,7 @@ void teclas()
     txs::danger ("Borrar", "Algo", "Borrar", nullptr, [&] { ++borrado; });
     esperar (50);
     auto* w = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
-    ver (w != nullptr && w->keyPressed (intro) && (esperar (150), borrado == 0) && ! pregunta(), "Intro: en lo que borra, cancela");
+    ver (w != nullptr && static_cast<juce::Component&> (*w).keyPressed (intro) && (esperar (150), borrado == 0) && ! pregunta(), "Intro: en lo que borra, cancela");
     txs::danger ("Borrar", "Algo", "Borrar", nullptr, [&] { ++borrado; });
     esperar (50);
     ver (pulsa ("Borrar") && borrado == 1, "  y pulsando, borra");
@@ -265,14 +265,10 @@ void teclas()
     juce::AlertWindow::showAsync (juce::MessageBoxOptions().withTitle ("Tres").withMessage ("x").withButton ("Uno").withButton ("Dos").withButton ("Tres"), [&] (int r) { tres = r; });
     esperar (50);
     w = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
-    ver (w != nullptr && w->keyPressed (intro) && (esperar (150), tres == 1), "Intro: en una pregunta de tres botones, el primero", juce::String (tres));
-
-void escucha()
-====
+    ver (w != nullptr && static_cast<juce::Component&> (*w).keyPressed (intro) && (esperar (150), tres == 1), "Intro: en una pregunta de tres botones, el primero", juce::String (tres));
 }
 
 //==============================================================================
-void escucha()====
 void escucha()
 {
     Sala s ("TxSound Studio Pruebas Manejo Escucha");
@@ -291,7 +287,7 @@ void escucha()
     TrackHelpers::insertPluginAt (master, p, 0, true);
     dynamic_cast<te::VolumeAndPanPlugin*> (p.get())->setVolumeDb (-12.0f);
     esperar (100);
-    const auto normal = nivel (mezcla (e, s.dir.getChildFile ("con.wav"), 0.0, 2.0), 0.5, 1.5);
+    const auto normal = nivel (mezcla (e, s.dir.getChildFile ("normal.wav"), 0.0, 2.0), 0.5, 1.5);
     ListenOnly::set (*p, true);
     const auto solo = nivel (mezcla (e, s.dir.getChildFile ("solo.wav"), 0.0, 2.0), 0.5, 1.5);
     ver (sin > 0.1f && std::abs (normal / sin - 0.2512f) < 0.01f && std::abs (solo / sin - 1.0f) < 0.0001f, "solo escucha: normal, entra en la mezcla; marcado, no", juce::String (sin, 4) + " " + juce::String (normal, 4) + " " + juce::String (solo, 4));
@@ -316,6 +312,7 @@ void escucha()
     ver (mira (Show::narration, 1.5).contains ("Habla") && ! mira (Show::narration, 1.5).contains ("Suena"), "textos: solo la locucion");
     ver (! mira (Show::totales, 1.5).contains ("Habla") && mira (Show::totales, 1.5).contains ("Suena") && mira (Show::totales, 4.0).isEmpty() && mira (Show::narration, 4.0).isNotEmpty(), "textos: solo los Totales, tambien en el aviso de entrada");
     auto& props = s.studio->getEngine().getPropertyStorage().getPropertiesFile();
+    st.show = Show::totales;
     st.save (props);
     ver (Texts::Style::load (props).show == Show::totales, "textos: se recuerda");
 }

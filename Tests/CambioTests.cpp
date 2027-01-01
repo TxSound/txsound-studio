@@ -88,7 +88,7 @@ int pruebasCambio()
 
             int salidas = 0;
             // Desde la 0.75 pregunta si hay cambios: Guardar, No guardar o Cancelar (Manejo75Tests)
-            auto guardar = []
+            auto guardar = [&]
             {
                 if (auto* w = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent()))
                     for (auto* k : w->getChildren()) if (auto* b = dynamic_cast<juce::TextButton*> (k); b != nullptr && b->getButtonText() == "Guardar") { b->triggerClick(); esperar (150); return true; }

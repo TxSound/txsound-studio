@@ -1,4 +1,5 @@
 #include "VoiceLevelPanel.h"
+#include "Notice.h"
 #include "MainKey.h"
 #include "WindowPlace.h"
 #include "engine/Normalize.h"

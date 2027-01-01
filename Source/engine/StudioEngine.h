@@ -123,6 +123,7 @@ private:
     AggregateDeviceType* aggregateType = nullptr;              // es del gestor de tarjetas del motor
     std::unique_ptr<te::SelectionManager> selectionManager;
     std::unique_ptr<te::Edit> edit;
+    juce::String freshContent;                              // como estaba una sesion al crearla, hasta que se guarda
     std::unique_ptr<SessionTc::AbsoluteClips> absoluteClips;   // despues de edit: se destruye antes
     std::unique_ptr<Solo::Watcher> soloWatcher;
     std::unique_ptr<MidiIn::Watcher> midiIn;

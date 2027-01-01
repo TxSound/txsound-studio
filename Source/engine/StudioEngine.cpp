@@ -324,6 +324,8 @@ void StudioEngine::setSessionsFolder (const juce::File& f)
     engine->getPropertyStorage().getPropertiesFile().setValue (sessionsRootKey, f.getFullPathName());
 }
 
+static juce::String contentOf (te::Edit&);
+
 juce::Result StudioEngine::createSession (const juce::String& rawName, const juce::String& templateId,
                                          const juce::String& rateId, std::int64_t startFrame, const Sound& sound, juce::String* warning)
 {
@@ -369,6 +371,7 @@ juce::Result StudioEngine::createSession (const juce::String& rawName, const juc
     newEdit->getUndoManager().clearUndoHistory();
     attachEdit (std::move (newEdit));
     saveSession();
+    if (! edit->hasChangedSinceSaved()) freshContent = contentOf (*edit);
     addToRecent (file);
 
     if (said.isNotEmpty() && warning == nullptr)
@@ -409,6 +412,7 @@ void StudioEngine::nameRecordings()
 void StudioEngine::attachEdit (std::unique_ptr<te::Edit> newEdit)
 {
     edit = std::move (newEdit);
+    freshContent.clear();
     edit->playInStopEnabled = true;
     absoluteClips = std::make_unique<SessionTc::AbsoluteClips> (*edit);   // audio anclado al TC, no a compases
 
@@ -480,6 +484,7 @@ void StudioEngine::saveSession()
         if (auto p = WorkProfile::load (name); AafSort::learnFrom (*edit, p) > 0)
             p.saveLearned();
 
+    freshContent.clear();
     te::EditFileOperations (*edit).save (true, true, false);
 
     // No por lo que devuelve save(): tambien es true si ha fallado y se ha elegido seguir
@@ -522,11 +527,38 @@ StudioEngine::Kept StudioEngine::saveBeforeQuit()
     return { false, autosave->isSafe() ? Autosave::folderFor (getSessionFile()) : autosave->rescue (rescueFolders()) };
 }
 
+/** Lo que hay en una sesion, sin lo que el motor apunta solo al abrirla: el cursor, la hora y las entradas que nadie usa. */
+static juce::String contentOf (te::Edit& e)
+{
+    auto s = e.state.createCopy();
+    s.removeChild (s.getChildWithName (te::IDs::TRANSPORT), nullptr);
+    s.removeProperty (te::IDs::lastSignificantChange, nullptr);
+    if (auto in = s.getChildWithName (te::IDs::INPUTDEVICES); in.isValid())
+    {
+        for (int i = in.getNumChildren(); --i >= 0;)
+            if (in.getChild (i).getNumChildren() == 0 && in.getChild (i).getNumProperties() <= 2) in.removeChild (i, nullptr);      // solo el identificador y el nombre
+        if (in.getNumChildren() == 0) s.removeChild (in, nullptr);
+    }
+    // El motor tambien cambia de sitio sus pistas internas (tempo, tonalidades): las de audio y las carpetas, en su orden; lo demas, por su nombre
+    juce::StringArray rest;
+    juce::String tracks;
+    for (auto c : s) if (c.hasType (te::IDs::TRACK) || c.hasType (te::IDs::FOLDERTRACK)) tracks << c.toXmlString(); else rest.add (c.toXmlString());
+    rest.sort (false);
+    s.removeAllChildren (nullptr);
+    return s.toXmlString() + tracks + rest.joinIntoString ("\n");
+}
+
 bool StudioEngine::hasUnsaved() const
 {
     if (edit == nullptr) return false;
     edit->getUndoManager().dispatchPendingMessages();       // el ultimo cambio se apunta un momento despues
-    return edit->getTransport().isRecording() || edit->hasChangedSinceSaved();
+    if (edit->getTransport().isRecording()) return true;
+    if (! edit->hasChangedSinceSaved()) return false;
+
+    // Una sesion recien creada se marca como cambiada ella sola: sin nada distinto, no se pregunta. Con plugins de fuera no se sabe: se pregunta
+    if (freshContent.isEmpty()) return true;
+    for (auto* p : te::getAllPlugins (*edit, true)) if (dynamic_cast<te::ExternalPlugin*> (p) != nullptr) return true;
+    return contentOf (*edit) != freshContent;
 }
 
 void StudioEngine::closeSession()
