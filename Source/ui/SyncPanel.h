@@ -90,7 +90,7 @@ private:
     std::shared_ptr<Job> job;
     MediaPreview preview;
     juce::File heard;
-    SessionGuard guard { [this] { close(); } };
+    SessionGuard guard { [this] { close(); edit = nullptr; } };      // la ventana se borra un momento despues
     bool closed = false;
 
     juce::Label title, whereLabel, pointLabel, detail, status;

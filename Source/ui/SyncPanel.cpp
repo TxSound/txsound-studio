@@ -304,7 +304,7 @@ void SyncPanel::listen (bool s)
 
 void SyncPanel::apply()
 {
-    if (job != nullptr || ctx.edit() != edit) return;
+    if (job != nullptr || edit == nullptr || ctx.edit() != edit) return;
     preview.stop();
     struct Fix { int row; juce::File file; double ppm; bool folded; ClipFormat::Mono mono; };
     std::vector<Fix> list;
@@ -501,6 +501,7 @@ void SyncPanel::paintCell (juce::Graphics& g, int row, int column, int w, int h,
         return;
     }
 
+    if (edit == nullptr) return;
     juce::String s;
     auto colour = found || isMaster || column == name ? txui::text : txui::dim;
     const double rate = SessionFormat::of (*edit).rate;

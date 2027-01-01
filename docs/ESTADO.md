@@ -51,6 +51,7 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - **Exportar se quedaba esperando para siempre si a un clip le faltaba su archivo o no se podía leer**, y también si el archivo había faltado y ya había vuelto. Ahora dice qué clip es; si está en Mute, exporta; si ha vuelto, sale igual que antes. Parche `txsHopeless` en Tracktion. Lo encontró la prueba larga. Batería `archivos`.
   - **Cancelar una exportación o una escucha** podía dejar un archivo a medias que se tomaba por bueno.
   - **Una sesión con un nombre muy largo se creaba y luego no se podía guardar**: el temporal repetía el nombre y la ruta pasaba del límite de Windows. Ahora el temporal es corto (parche `temporal`). También lo encontró la prueba larga.
+  - **«Sincronizar tomas» abierta al cerrar o cambiar de sesión** podía cerrar Studio de golpe. Lo encontró el detector de memoria de Visual Studio (`/fsanitize=address`), pasado por todas las baterías de interfaz.
   - **«Qué es cada audio» movía clips con la entrega abierta o exportando.** La locución podía salir en silencio y Studio decía que todo iba bien. Ahora espera a que se cierre la entrega, y lo movido o copiado a otra versión mientras escuchaba se queda donde está. La entrega comprueba además que han salido todos los archivos previstos; si falta uno, lo dice y no hace el zip.
   - **Stems a otra frecuencia que la mezcla:** no llevaban su ganancia. Corregido.
   - **La copia automática** podía guardar en Mute las pistas que la exportación calla mientras dura. Ya no copia en ese momento.
