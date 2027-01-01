@@ -43,7 +43,7 @@ struct Span { double start = 0.0, end = 0.0; };
 /** Tramos en silencio (por debajo de -60 dBFS) de al menos «least» segundos, con sonido antes y despues. level: pico cada 10 ms. */
 std::vector<Span> gaps (const std::vector<float>& level, double least);
 
-/** Donde la musica tapa la voz: medio segundo o mas en que, en la banda de las palabras, queda a menos de 6 dB de ella. Energias cada 50 ms. */
+/** Donde la musica tapa la voz: medio segundo o mas en que, en la banda de las palabras, suena tanto como ella o mas. Energias cada 50 ms. */
 std::vector<Span> masked (const std::vector<float>& voice, const std::vector<float>& music);
 
 /** Tramos seguidos de muestras clavadas en el tope: cuantos y donde esta el primero (segundos del archivo, -1: ninguno). */
