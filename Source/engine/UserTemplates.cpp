@@ -171,9 +171,48 @@ juce::Result saveExport (te::Edit& e, const std::vector<Exporter::Job>& jobs, co
     return f.replaceWithText (juce::JSON::toString (juce::var (o))) ? juce::Result::ok() : juce::Result::fail (T ("No se puede escribir ") + f.getFullPathName());
 }
 
+namespace
+{
+struct General { const char* name; void (*fill) (Exporter::Job&); };
+
+const std::vector<General>& general()
+{
+    using namespace Exporter;
+    static const std::vector<General> all {
+        { "Emisión TV: WAV 24 bits, -23 LUFS",              [] (Job& j) { j.level = Level::loudness; j.lufs = -23.0f; } },
+        { "Cuña de radio: WAV 24 bits, -18 LUFS",           [] (Job& j) { j.level = Level::loudness; j.lufs = -18.0f; } },
+        { "Podcast: MP3 192 kbps, -16 LUFS",                [] (Job& j) { j.format.type = Type::mp3; j.format.kbps = 192; j.level = Level::loudness; j.lufs = -16.0f; } },
+        { "Música para plataformas: WAV 24 bits, -14 LUFS", [] (Job& j) { j.level = Level::loudness; j.lufs = -14.0f; j.tail = true; } },
+        { "Mezcla para masterizar: WAV 32 bits, sin tocar el nivel", [] (Job& j) { j.format.bits = 32; j.tail = true; } },
+        { "Para escuchar: MP3 320 kbps",                    [] (Job& j) { j.format.type = Type::mp3; j.level = Level::peak; } } };
+    return all;
+}
+} // namespace
+
+std::vector<Entry> generalExports()
+{
+    std::vector<Entry> r;
+    for (auto& g : general()) r.push_back ({ T (g.name), {}, {} });
+    return r;
+}
+
 std::vector<Exporter::Job> loadExport (te::Edit& e, const Entry& entry, juce::StringArray& missing)
 {
     std::vector<Exporter::Job> r;
+
+    if (entry.isGeneral())
+    {
+        for (auto& g : general())
+            if (T (g.name) == entry.name)
+            {
+                Exporter::Job j;
+                j.folder = sessionFolder (e).getChildFile (exportsFolder);
+                g.fill (j);
+                r.push_back (j);
+            }
+        return r;
+    }
+
     const auto v = juce::JSON::parse (entry.file);
 
     if (auto* list = v["trabajos"].getArray())

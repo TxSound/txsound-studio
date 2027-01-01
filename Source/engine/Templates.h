@@ -71,6 +71,9 @@ namespace txs::Templates
         poner (el Ducker no esta instalado o Studio aun no ha buscado los plugins); vacio si todo ha ido bien. */
     juce::String apply (te::Edit&, const juce::String& templateId);
 
+    /** Con cual se creo la sesion. Vacio en las de antes de la 0.73. */
+    juce::String idOf (const te::Edit&);
+
     /** Pistas y enrutamiento de la plantilla, en texto, para la pantalla de inicio. */
     juce::String describe (const Template&);
 

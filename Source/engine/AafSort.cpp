@@ -1,6 +1,9 @@
 #include "AafSort.h"
+#include "Reference.h"
 #include "Routing.h"
+#include "Templates.h"
 #include "TrackFamily.h"
+#include "TrackMatch.h"
 #include "SessionTimecode.h"
 #include "TrackHelpers.h"
 #include "ui/Text.h"
@@ -90,6 +93,58 @@ Kinds listen (const Aaf::Prepared& p, const std::function<bool (double)>& progre
     return kinds;
 }
 
+bool isPromo (te::Edit& e)
+{
+    const auto id = Templates::idOf (e);
+    if (id.isEmpty() || id == "spot" || id == "cuna") return true;
+
+    auto has = [&e] (const char* name)
+    {
+        for (auto* t : te::getAudioTracks (e)) if (TrackFamily::isOne (*t, T (name))) return true;
+        return false;
+    };
+    return has ("Totales") && has ("Locución") && has ("Efectos") && has ("Música");
+}
+
+/** La pista de la plantilla para un clip, cuando no es de promo: la que se llama como el, la de su familia, o una nueva con su nombre.
+    proposed: lo que dice el perfil de trabajo. Nunca devuelve una pista de promo que la plantilla no tenga. */
+static juce::String placeInTemplate (te::Edit& e, const juce::String& clip, const juce::String& source, bool loose, bool stereo, const juce::String& proposed)
+{
+    for (auto& name : { clip, source })
+    {
+        const auto wanted = TrackMatch::read (name);
+        te::AudioTrack* best = nullptr;
+        float top = 1.9f;
+
+        for (auto* t : te::getAudioTracks (e))
+        {
+            if (! Routing::isSourceTrack (*t) || TrackHelpers::isInstrumentTrack (*t) || Reference::is (*t)) continue;
+            const auto there = TrackMatch::read (t->getName());
+            if (there.side != 0 && (stereo || wanted.side == 0)) continue;      // a la pista de un solo lado, solo lo que dice que es de ese lado
+            if (const float s = TrackMatch::score (wanted, there); s > top) { top = s; best = t; }
+        }
+
+        if (best == nullptr) continue;
+        // «Voz 2» a Voz 2; «Voz», a la primera de las voces que tenga sitio
+        const auto there = TrackMatch::read (best->getName());
+        const bool says = ! there.numbers.isEmpty() && wanted.numbers.contains (there.numbers.getLast());
+        return says || TrackFamily::of (e, best->getName()).size() < 2 ? best->getName() : TrackFamily::base (best->getName());
+    }
+
+    if (proposed.isNotEmpty())
+    {
+        juce::StringArray tries { proposed };
+        const auto k = TrackFamily::key (proposed);
+        if (k == "totales") tries.add ("Otros");
+        if (k == "efectos") tries.addArray ({ "Ambientes", "Otros" });
+        if (WorkProfile::isGuide (proposed)) tries.add ("Referencia");
+        for (auto& x : tries) if (! TrackFamily::of (e, x).isEmpty()) return x;
+    }
+
+    // Suelto: el nombre de su carpeta, si dice lo que es («Música», «Batería»); si no, el suyo
+    return source.trim().isEmpty() || (loose && TrackMatch::read (source).instruments.isEmpty()) ? clip : source;
+}
+
 std::unique_ptr<Result> sort (te::Edit& e, const Aaf::Document& d, const Aaf::Prepared& p, const Kinds& kinds, const WorkProfile& profile, const Aaf::Placement& where)
 {
     struct Piece { Aaf::Clip clip; Aaf::Prepared::Item item; const Aaf::Track* from = nullptr; bool stereo = false; juce::String to; };
@@ -122,6 +177,11 @@ std::unique_ptr<Result> sort (te::Edit& e, const Aaf::Document& d, const Aaf::Pr
                                  + "\t" + (juce::isPositiveAndBelow (source, (int) d.sources.size()) ? d.sources[(size_t) source].name.replaceCharacter ('\t', ' ') : juce::String());
             pieces.push_back (std::move (x));
         }
+
+    // Recien creada con otra plantilla: lo del perfil son pistas de promo, que aqui no pintan nada
+    const bool byTemplate = where.followTemplate && ! isPromo (e);
+    if (byTemplate)
+        for (auto& x : pieces) x.to = placeInTemplate (e, x.clip.name, x.from->name, d.loose, x.stereo, x.to);
 
     // Lo que no se sabe (falta su archivo y el nombre no dice nada) va con los de su pista del AAF; si no hay, a efectos
     for (auto& x : pieces)
@@ -199,7 +259,11 @@ std::unique_ptr<Result> sort (te::Edit& e, const Aaf::Document& d, const Aaf::Pr
         for (auto* x : layer.pieces) t.clips.push_back (x->clip);
 
         // Una pista de la sesion con ese nombre, si tiene sitio. Nunca se borra nada de lo que ya haya
-        for (auto* there : TrackFamily::of (e, layer.to))
+        auto family = TrackFamily::of (e, layer.to);
+        if (byTemplate)         // primero la que se llama justo asi
+            std::stable_sort (family.begin(), family.end(), [&] (auto* a, auto* b) { return a->getName().equalsIgnoreCase (layer.to) && ! b->getName().equalsIgnoreCase (layer.to); });
+
+        for (auto* there : family)
         {
             if (used.contains (there->itemID) || overlaps (*there, t.clips, zero)) continue;
             t.name = there->getName();
@@ -229,7 +293,7 @@ std::unique_ptr<Result> sort (te::Edit& e, const Aaf::Document& d, const Aaf::Pr
         r->prepared.lanes.push_back (std::move (lane));
     }
 
-    r->where.profile = profile.name;
+    if (! byTemplate) r->where.profile = profile.name;      // de mover clips en una banda no se aprende a repartir promos
     return r;
 }
 

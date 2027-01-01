@@ -208,6 +208,7 @@ void DeliveryPanel::deliver()
         Guide::exported (*e);
     }
     // Lo que hay que mirar, primero
+    for (auto& w : last.stemSums) s << (last.stemsDiffer ? T ("! ") : T ("✔ ")) << w << "\n";
     for (auto& w : last.warnings) s << T ("! ") << w << "\n";
     for (auto& f : last.files)
     {

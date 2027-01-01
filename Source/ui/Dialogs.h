@@ -98,6 +98,8 @@ namespace Dialogs
 
     /** Lista de marcadores de la sesion (ir, editar, anotar, exportar, eliminar). */
     void showMarkers (AppContext&);
+    bool isShowingMarkers();
+    extern std::function<void()> onMarkersClosed;
 
     /** Crear varias pistas de cualquier tipo a la vez. */
     void showNewTracks (AppContext&, std::function<void (te::AudioTrack*)> onCreated);

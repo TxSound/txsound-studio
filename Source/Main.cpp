@@ -34,8 +34,7 @@ public:
         setMinimum();
         UiScale::changes().addChangeListener (this);
         // Monitor, posicion y tamano de la ultima vez (Edicion; Mezcla y Video tienen los suyos)
-        FloatingWindow::restoreState (*this, props, "main", getBounds());
-        restored = true;
+        keeper = FloatingWindow::keep (*this, props, "main", getBounds());
         PluginWindow::setMainWindow (this);
         setVisible (true);
         content->grabKeyboardFocus();
@@ -46,7 +45,8 @@ public:
         PluginWindow::closeAll();                    // dependen de esta: Windows las destruiria con ella
         PluginWindow::setMainWindow (nullptr);
         UiScale::changes().removeChangeListener (this);
-        FloatingWindow::saveState (*this, props, "main");
+        keeper->saveNow();
+        keeper.reset();
         props.saveIfNeeded();
         setMenuBar (nullptr);
     }
@@ -62,8 +62,6 @@ public:
         if (isActiveWindow()) PluginWindow::bringAllToFront();
     }
 
-    void moved() override    { DocumentWindow::moved();   if (restored) FloatingWindow::saveState (*this, props, "main"); }
-    void resized() override  { DocumentWindow::resized(); if (restored) FloatingWindow::saveState (*this, props, "main"); }
 
     MainComponent* content = nullptr;
 
@@ -78,7 +76,7 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override    { setMinimum(); }
 
     juce::PropertiesFile& props;
-    bool restored = false;
+    std::unique_ptr<WindowKeeper> keeper;
 };
 
 class Application : public juce::JUCEApplication

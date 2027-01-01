@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 1 ene 2027 · Versión en curso: **0.73.1** (rama `l1-repaso`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 1 ene 2027 · Versión en curso: **0.73.2** (rama `m1-notas`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -47,6 +47,12 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - Si no viene ningún AAF, los audios se reparten como antes, por su carpeta y su timecode.
   - Probar con zips de trabajo reales: que cada vídeo quede con su AAF y que el resumen cuadre con lo que traía el zip.
 - **Masterizador 1.2.0** (su repositorio, rama `siempre-midiendo`). Encargo del 29/12, bloque 6. Ya medía siempre que pasaba audio, pero al mover un mando pedía «Medir de nuevo»; ahora empieza sola al soltarlo. La automatización no la reinicia. El sonido no cambia.
+- **0.73.2, fallos de la prueba** (rama `m1-notas`). ENCARGO-11, bloque A. Sale de la 0.73.1, no de las órdenes escritas (0.74.0). Batería `fallos11`.
+  - **Plugins de la escucha:** sus ajustes solo se guardaban al activar o quitar uno y al cerrar la sesión; un cierre brusco se los llevaba. Ahora se guardan un segundo después del último cambio, al cerrar su ventana, cada cinco segundos con ella abierta y al cerrar, sin parar el audio (`Monitor.cpp`). Un plugin que nadie ha tocado no se vuelve a guardar: si no ha terminado de abrirse, no pisa lo bueno con sus valores de fábrica. Al cambiar de sesión, la vieja ya guardaba antes de que cargara la nueva.
+  - **«Desde carpeta o zip»:** el reparto usaba siempre las pistas del perfil (Totales, Locución, Efectos, Música). Ahora, si la plantilla no es de promo, cada audio va a la pista de la plantilla que se llama como él, a la de su familia o a una nueva con su nombre. «Importar AAF» con un perfil elegido sigue igual.
+  - **Ventanas:** `WindowMemory`. Se guarda el monitor en píxeles reales y la posición dentro de él, una para cada juego de monitores: si uno se apaga o se entra por escritorio remoto, no se pierde la posición buena, y al volver el monitor la ventana vuelve. Se recuerda qué ventanas estaban abiertas.
+  - **Exportar > Plantillas** lista seis generales además de las del perfil. Entrega completa ya las mostraba todas.
+  - **Stems:** quitado el aviso por llevar plugins en el Master. Al terminar la entrega se suman y se comparan con la mezcla de su versión, y se dice si suman igual o cuánto se apartan y dónde.
 - **0.73.1, repaso de la entrega** (rama `l1-repaso`). ENCARGO-7, bloque B. Sin funciones nuevas. Pruebas: baterías `repaso` (20 trabajos inventados, del zip a la entrega, con ratón y teclado) y `pantallas` (todas las ventanas al 100, 125 y 150 % y en una pantalla pequeña), y `larga <minutos> <informe>`, que no va en la tanda normal.
   - **Exportar se quedaba esperando para siempre si a un clip le faltaba su archivo o no se podía leer**, y también si el archivo había faltado y ya había vuelto. Ahora dice qué clip es; si está en Mute, exporta; si ha vuelto, sale igual que antes. Parche `txsHopeless` en Tracktion. Lo encontró la prueba larga. Batería `archivos`.
   - **Cancelar una exportación o una escucha** podía dejar un archivo a medias que se tomaba por bueno.

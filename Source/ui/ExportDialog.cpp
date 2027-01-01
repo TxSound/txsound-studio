@@ -498,7 +498,13 @@ void ExportComponent::templatesMenu()
 {
     juce::PopupMenu m, remove;
 
-    for (auto& t : UserTemplates::exports())
+    m.addSectionHeader (T ("Generales"));
+    for (auto& t : UserTemplates::generalExports())
+        m.addItem (t.label(), [this, t] { load (t); });
+
+    const auto own = UserTemplates::exports();
+    if (! own.empty()) m.addSectionHeader (T ("De tus perfiles"));
+    for (auto& t : own)
     {
         m.addItem (t.label(), [this, t] { load (t); });
         remove.addItem (t.label(), [t] { t.file.moveToTrash(); });

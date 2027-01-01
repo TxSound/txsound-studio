@@ -295,6 +295,8 @@ static void applyExtra (te::Edit& edit, te::AudioTrack& music, const Extra& x)
     }
 }
 
+juce::String idOf (const te::Edit& edit)    { return edit.state[templateId].toString(); }
+
 juce::String apply (te::Edit& edit, const juce::String& id)
 {
     auto t = find (id);

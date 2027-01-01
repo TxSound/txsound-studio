@@ -32,7 +32,7 @@ static int number (const juce::String& name)
     return tail.isEmpty() ? 1 : tail.getIntValue();
 }
 
-static juce::String base (const juce::String& name)     { return name.trim().trimCharactersAtEnd ("0123456789").trim(); }
+juce::String base (const juce::String& name)            { return name.trim().trimCharactersAtEnd ("0123456789").trim(); }
 
 static bool usable (te::AudioTrack& t)                  { return Routing::isSourceTrack (t) && ! TrackHelpers::isInstrumentTrack (t); }
 

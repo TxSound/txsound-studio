@@ -1239,7 +1239,8 @@ namespace
             WindowPlace::keep (*this, title);
         }
         ~ToolWindow() override { setLookAndFeel (nullptr); }
-        void closeButtonPressed() override { setVisible (false); }
+        void closeButtonPressed() override { setVisible (false); if (onClosed) onClosed(); }
+        std::function<void()> onClosed;
     };
 
     /** Una fila por tipo de pista: cuantas y con que nombre. */
@@ -1482,12 +1483,19 @@ namespace Dialogs
             launch (new NewTracksComponent (ctx, std::move (onCreated)), "Nuevas pistas", ctx.lnf);
     }
 
+    std::function<void()> onMarkersClosed;
+    static juce::Component::SafePointer<ToolWindow>& markersWindow()    { static juce::Component::SafePointer<ToolWindow> w; return w; }     // una sola; se borra al salir (DeletedAtShutdown)
+    bool isShowingMarkers()                                             { return markersWindow() != nullptr && markersWindow()->isVisible(); }
+
     void showMarkers (AppContext& ctx)
     {
-        static juce::Component::SafePointer<ToolWindow> window;   // una sola; se borra al salir (DeletedAtShutdown)
+        auto& window = markersWindow();
 
         if (window == nullptr)
+        {
             window = new ToolWindow (T ("Marcadores"), new MarkerList (ctx), ctx.lnf);
+            window->onClosed = [] { if (onMarkersClosed) onMarkersClosed(); };
+        }
 
         window->setVisible (true);
         window->toFront (true);

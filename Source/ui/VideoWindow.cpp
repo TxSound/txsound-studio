@@ -204,6 +204,12 @@ void VideoView::mouseDoubleClick (const juce::MouseEvent&)
 }
 
 //==============================================================================
+static juce::Point<int> fullAt (const juce::PropertiesFile& props)
+{
+    const auto t = juce::StringArray::fromTokens (props.getValue (fullKey), " ", {});
+    return t.size() == 2 ? juce::Point<int> (t[0].getIntValue(), t[1].getIntValue()) : juce::Point<int> (INT_MIN, INT_MIN);
+}
+
 VideoWindow::VideoWindow (AppContext& c, Video::Deck& d)
     : DocumentWindow (T ("Vídeo — ") + TXSTUDIO_PRODUCT_NAME, juce::Colours::black, DocumentWindow::allButtons, true),
       ctx (c), props (c.studio.getEngine().getPropertyStorage().getPropertiesFile()), view (c, d)
@@ -212,8 +218,14 @@ VideoWindow::VideoWindow (AppContext& c, Video::Deck& d)
     setResizable (true, false);
     setResizeLimits (240, 160, 10000, 10000);
     setContentNonOwned (&view, false);
-    FloatingWindow::restoreState (*this, props, "video", { 960, 580 });
-    normalBounds = getBounds();
+    keeper = FloatingWindow::keep (*this, props, "video", { 960, 580 });
+    keeper->isPaused = [this] { return full; };
+    keeper->onScreensChanged = [this]
+    {
+        // El monitor donde estaba entera se ha apagado: en ventana, pero sin olvidarlo. Al volver, vuelve
+        if (full && displayFor (fullAt (props)) < 0) { leaveFull(); keeper->restore(); }
+        returnToFull();
+    };
     addKeyListener (ctx.commands.getKeyMappings());
 
     view.onDoubleClick = [this] { if (full) exitFull(); else setFullOnDisplay (-1); };
@@ -240,19 +252,21 @@ VideoWindow::VideoWindow (AppContext& c, Video::Deck& d)
         }
     };
 
-    restoring = false;
+    returnToFull();
+}
 
-    // Si estaba a pantalla completa, vuelve a ese monitor; si ya no esta conectado, se queda en ventana
-    const auto saved = juce::StringArray::fromTokens (props.getValue (fullKey), " ", {});
 
-    if (saved.size() == 2)
-        if (const int d = displayFor ({ saved[0].getIntValue(), saved[1].getIntValue() }); d >= 0)
-            setFullOnDisplay (d);
+/** Si estaba a pantalla completa, vuelve a ese monitor; si no esta conectado, se queda en ventana. */
+void VideoWindow::returnToFull()
+{
+    if (! props.containsKey (fullKey)) return;
+    if (const int d = displayFor (fullAt (props)); d >= 0) setFullOnDisplay (d);
 }
 
 VideoWindow::~VideoWindow()
 {
-    restoring = true;
+    keeper->saveNow();
+    keeper.reset();
     removeKeyListener (ctx.commands.getKeyMappings());
     clearContentComponent();
 }
@@ -302,16 +316,19 @@ void VideoWindow::setFullOnDisplay (int index)
         return;
 
     const auto d = displays.displays.getReference (index);
-    restoring = true;
 
     if (! full)
-        normalBounds = getBounds();
+    {
+        keeper->saveNow();
+        wasMaximised = isVisible() && isFullScreen();
+        if (wasMaximised) setFullScreen (false);
+        else if (isVisible()) keeper->setNormalBounds (getBounds());
+    }
 
     full = true;
     setChrome (false);
     setBounds (d.totalArea);
     setAlwaysOnTop (true);
-    restoring = false;
     props.setValue (fullKey, juce::String (d.topLeftPhysical.x) + " " + juce::String (d.topLeftPhysical.y));
 }
 
@@ -320,14 +337,21 @@ void VideoWindow::exitFull()
     if (! full)
         return;
 
-    restoring = true;
+    props.removeValue (fullKey);
+    leaveFull();
+}
+
+void VideoWindow::leaveFull()
+{
     full = false;
     setAlwaysOnTop (false);
     setChrome (true);
-    setBounds (normalBounds);
-    restoring = false;
-    props.removeValue (fullKey);
-    saveState();
+
+    // A su sitio, tambien si cae en un monitor con otra escala: Windows le cambia el tamano por el camino, y hay que ponerla dos veces
+    const auto back = keeper->normalBounds();
+    setBounds (back);
+    if (getBounds() != back) setBounds (back);
+    if (std::exchange (wasMaximised, false)) setFullScreen (true);
 }
 
 bool VideoWindow::keyPressed (const juce::KeyPress& k)
@@ -339,12 +363,6 @@ bool VideoWindow::keyPressed (const juce::KeyPress& k)
     }
 
     return DocumentWindow::keyPressed (k);
-}
-
-void VideoWindow::saveState()
-{
-    if (! restoring && ! full && isOnDesktop())
-        FloatingWindow::saveState (*this, props, "video");
 }
 
 } // namespace txs

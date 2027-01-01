@@ -8,6 +8,7 @@
 #include "Sidechain.h"
 #include "ScriptText.h"
 #include "SessionName.h"
+#include "SessionTimecode.h"
 #include "Stems.h"
 #include "Templates.h"
 #include "UserTemplates.h"
@@ -98,12 +99,6 @@ juce::File into (const juce::File& root, const juce::String& path)
     return f;
 }
 
-bool masterHasPlugins (te::Edit& e)
-{
-    for (auto* p : e.getMasterPluginList().getPlugins())
-        if (p->isEnabled() && dynamic_cast<te::VolumeAndPanPlugin*> (p) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (p) == nullptr && dynamic_cast<MeterTapPlugin*> (p) == nullptr) return true;
-    return false;
-}
 
 /** Hay algo que suene de esa pista en ese tramo. */
 bool sounds (te::AudioTrack& t, double start, double end)
@@ -370,7 +365,7 @@ Plan plan (te::Edit& e, const Template& t, const juce::File& where, bool replace
     if (t.stems && stems.isEmpty()) p.warnings.add (T ("No hay stems: ninguna pista pasa por un grupo."));
     if (t.stems && ! stems.isEmpty())
     {
-        if (masterHasPlugins (e)) p.warnings.add (T ("El Master lleva plugins: los stems no pueden sumar exactamente la mezcla."));
+
         juce::StringArray loose;
         for (auto* k : sources)
             if (Routing::currentOutput (*k).type == Routing::Output::Type::master && ! k->isMuted (true))
@@ -391,6 +386,127 @@ Plan plan (te::Edit& e, const Template& t, const juce::File& where, bool replace
 }
 
 //==============================================================================
+StemSum compareStems (const juce::File& mix, const juce::Array<juce::File>& stems, const std::function<bool (double)>& progress)
+{
+    StemSum r;
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> whole (formats.createReaderFor (mix));
+    std::vector<std::unique_ptr<juce::AudioFormatReader>> parts;
+    for (auto& f : stems) parts.emplace_back (formats.createReaderFor (f));
+    if (whole == nullptr || parts.empty()) return r;
+
+    // Con alguno en mono, todo en mono: (L+R)/2, como lo escribe Exportar
+    bool mono = whole->numChannels < 2;
+    juce::int64 length = whole->lengthInSamples;
+    for (auto& x : parts)
+    {
+        if (x == nullptr || std::abs (x->sampleRate - whole->sampleRate) > 0.5) return r;
+        mono = mono || x->numChannels < 2;
+        length = juce::jmax (length, x->lengthInSamples);
+    }
+
+    const int block = juce::jmax (64, juce::roundToInt (whole->sampleRate * 0.05)), chans = mono ? 1 : 2;
+    juce::AudioBuffer<float> a (2, block), sum (2, block), one (2, block);
+    auto read = [&] (juce::AudioFormatReader& x, juce::AudioBuffer<float>& b, juce::int64 at)
+    {
+        b.clear();
+        x.read (&b, 0, block, at, true, true);          // mas alla del final, silencio. Uno mono llena los dos lados
+        if (mono && x.numChannels > 1)
+            for (int i = 0; i < block; ++i) b.setSample (0, i, 0.5f * (b.getSample (0, i) + b.getSample (1, i)));
+    };
+
+    float peak = 0.0f, worst = -1.0f;
+    for (juce::int64 at = 0; at < length; at += block)
+    {
+        if (progress && ! progress ((double) at / (double) length)) return {};
+        read (*whole, a, at);
+        sum.clear();
+        for (auto& x : parts) { read (*x, one, at); for (int c = 0; c < chans; ++c) sum.addFrom (c, 0, one, c, 0, block); }
+
+        float apart = 0.0f;
+        double ea = 0.0, es = 0.0;
+        for (int c = 0; c < chans; ++c)
+            for (int i = 0; i < block; ++i)
+            {
+                const float x = a.getSample (c, i), y = sum.getSample (c, i);
+                apart = juce::jmax (apart, std::abs (x - y));
+                ea += x * x;
+                es += y * y;
+            }
+        peak = juce::jmax (peak, apart);
+        if (apart <= 0.001f) continue;
+
+        auto level = [&] (double e2) { return juce::jmax (-60.0f, (float) (10.0 * std::log10 (juce::jmax (1.0e-20, e2 / (block * chans))))); };
+        if (const float d = level (es) - level (ea); std::abs (d) > worst) { worst = std::abs (d); r.worstDb = d; r.at = (double) at / whole->sampleRate; }
+    }
+
+    r.checked = true;
+    r.residueDb = juce::Decibels::gainToDecibels (peak, -200.0f);
+    return r;
+}
+
+namespace
+{
+struct SumJob : te::ThreadPoolJobWithProgress
+{
+    struct Item { juce::String piece; double start; juce::File mix; juce::Array<juce::File> stems; StemSum result; };
+    SumJob() : ThreadPoolJobWithProgress (T ("Sumando los stems para compararlos con la mezcla")) {}
+    ~SumJob() override                               { prepareForJobDeletion(); }
+    float getCurrentTaskProgress() override          { return progress.load(); }
+
+    JobStatus runJob() override
+    {
+        for (size_t i = 0; i < items.size() && ! shouldExit(); ++i)
+            items[i].result = compareStems (items[i].mix, items[i].stems, [&] (double x) { progress = (float) (((double) i + x) / (double) items.size()); return ! shouldExit(); });
+        return jobHasFinished;
+    }
+
+    std::vector<Item> items;
+    std::atomic<float> progress { 0.0f };
+};
+
+/** La primera version de cada duracion es la que lleva stems: esa es su mezcla. */
+void sumStems (te::Edit& e, const Plan& p, Result& r)
+{
+    SumJob job;
+    for (auto& first : p.rows)
+    {
+        if (first.kind != Kind::stem || std::any_of (job.items.begin(), job.items.end(), [&] (auto& x) { return x.piece == first.piece; })) continue;
+        SumJob::Item x { first.piece, 0.0, {}, {}, {} };
+        if (auto* m = dynamic_cast<te::MarkerClip*> (te::findClipForID (e, first.marker))) x.start = m->getPosition().getStart().inSeconds();
+        const double rate = Exporter::renderRate (first.format);
+        for (auto& o : p.rows)
+        {
+            if (o.marker != first.marker) continue;
+            if (o.kind == Kind::stem) x.stems.add (o.file);
+            // El que menos ha cambiado: sin comprimir y con mas bits
+            if (o.kind == Kind::mix && x.mix == juce::File() && o.format.type != Exporter::Type::mp3 && o.format.type != Exporter::Type::ogg && Exporter::renderRate (o.format) == rate) x.mix = o.file;
+        }
+        job.items.push_back (std::move (x));
+    }
+    if (job.items.empty()) return;
+    e.engine.getUIBehaviour().runTaskWithProgressBar (job);
+
+    auto comma = [] (double v, int n) { return juce::String (v, n).replaceCharacter ('.', ','); };
+    for (auto& x : job.items)
+    {
+        const auto who = T ("Stems de «") + x.piece + T ("»: ");
+        const auto& s = x.result;
+        if (! s.checked)        r.stemSums.add (who + T ("no se han podido comparar con la mezcla (hace falta una en WAV, AIFF o FLAC, con la misma frecuencia)."));
+        else if (s.same())      r.stemSums.add (who + T ("suman igual que la mezcla."));
+        else
+        {
+            r.stemsDiffer = true;
+            const auto when = SessionTc::format (e, x.start + s.at);
+            r.stemSums.add (who + (std::abs (s.worstDb) >= 0.05f
+                ? T ("se apartan de la mezcla ") + comma (std::abs (s.worstDb), 1) + T (" dB como máximo, en ") + when + (s.worstDb > 0.0f ? T (" (la suma sale más alta).") : T (" (la suma sale más baja)."))
+                : T ("tienen el mismo nivel que la mezcla, pero no son idénticos: la resta llega a ") + comma (s.residueDb, 0) + T (" dBFS, y lo peor está en ") + when + "."));
+        }
+    }
+}
+} // namespace
+
 Result run (te::Edit& e, const Template& t, const Plan& p, const juce::File& session)
 {
     const Exporter::Busy busy;
@@ -485,6 +601,8 @@ Result run (te::Edit& e, const Template& t, const Plan& p, const juce::File& ses
         r.error = T ("La sesión ha cambiado mientras se entregaba, o una pista ya no suena en su pieza. No han salido: ") + missing.joinIntoString (", ") + T (". Míralo y vuelve a entregar.");
         return r;
     }
+
+    sumStems (e, p, r);
 
     if (const auto name = tidyName (squeeze (fill (t.zipName, e, session))); name.isNotEmpty() && ! r.files.empty())
     {

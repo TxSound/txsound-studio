@@ -109,6 +109,8 @@ Monitor::Monitor (te::Edit& e) : edit (e), state (te::IDs::MASTERPLUGINS), plugi
     }
 
     state.addListener (this);
+    watchInstances();
+    startTimer (250);
     instances()[&edit] = this;
     Reference::listen (edit, -1);
     Reference::refresh (edit);
@@ -197,7 +199,9 @@ void Monitor::updateReferences()
 Monitor::~Monitor()
 {
     cancelPendingUpdate();
+    stopTimer();
     save();
+    watchInstances (true);
     state.removeListener (this);
 
     for (auto p : plugins.getPlugins())
@@ -208,11 +212,90 @@ Monitor::~Monitor()
     plugins.releaseObjects();
 }
 
+/** Se entera de lo que cambia dentro de cada plugin. El plugin se puede volver a crear (al cambiar de tarjeta, por ejemplo). */
+void Monitor::watchInstances (bool stop)
+{
+    std::vector<Watched> now;
+    auto instanceOf = [] (te::Plugin* p) { return dynamic_cast<te::ExternalPlugin&> (*p).getAudioPluginInstance(); };
+
+    for (auto& w : watched)
+        if (w.instance != nullptr && instanceOf (w.plugin.get()) == w.instance) w.instance->removeListener (this);
+
+    if (! stop)
+        for (auto p : plugins.getPlugins())
+            if (dynamic_cast<te::ExternalPlugin*> (p) != nullptr)
+            {
+                auto* i = instanceOf (p);
+                if (i != nullptr) i->addListener (this);
+                now.push_back ({ p, i });
+            }
+
+    watched = std::move (now);
+}
+
+void Monitor::markDirty()
+{
+    const auto now = juce::Time::getMillisecondCounter();
+    if (! dirty) firstChange = now;
+    lastChange = now;
+    dirty = touched = true;
+}
+
+void Monitor::timerCallback()
+{
+    const auto now = juce::Time::getMillisecondCounter();
+    bool open = false, same = true;
+    size_t n = 0;
+
+    for (auto p : plugins.getPlugins())
+    {
+        open = open || p->windowState->pluginWindow != nullptr;
+        if (auto* ext = dynamic_cast<te::ExternalPlugin*> (p))
+        {
+            same = same && n < watched.size() && watched[n].plugin.get() == p && watched[n].instance == ext->getAudioPluginInstance();
+            ++n;
+        }
+    }
+
+    if (! same || n != watched.size()) watchInstances();
+    if (changes.exchange (false)) markDirty();
+    if (open) touched = true;
+    const bool closed = windowOpen && ! open;
+    windowOpen = open;
+
+    // Un segundo despues del ultimo cambio; si no para de cambiar, cada cinco
+    const bool settled = dirty && (now - lastChange >= 1000 || now - firstChange >= 5000);
+    if (closed || settled || (open && now - lastLook >= 5000)) save();
+}
+
+/** Los ajustes del plugin, a su arbol. Como flushPluginStateToValueTree, pero sin suspender el proceso: se puede hacer sonando. */
+static void capture (te::ExternalPlugin& p)
+{
+    auto* i = p.getAudioPluginInstance();
+    if (i == nullptr) return;
+    juce::MemoryBlock chunk;
+    i->getStateInformation (chunk);
+    if (chunk.getSize() == 0) return;                   // no ha sabido darlos: lo que habia sigue valiendo
+    if (i->getNumPrograms() > 0) p.state.setProperty (te::IDs::programNum, i->getCurrentProgram(), nullptr);
+    p.state.setProperty (te::IDs::state, chunk.toBase64Encoding(), nullptr);
+}
+
 void Monitor::save()
 {
-    for (auto p : plugins.getPlugins())
-        p->flushPluginStateToValueTree();
+    {
+        const juce::ScopedValueSetter<bool> busy (capturing, true);
+        if (changes.exchange (false)) touched = true;
 
+        for (auto p : plugins.getPlugins())
+        {
+            if (isInternal (p->state)) continue;
+            if (auto* ext = dynamic_cast<te::ExternalPlugin*> (p); ext == nullptr || ! p->state.hasProperty (te::IDs::uid)) p->flushPluginStateToValueTree();
+            else if (touched || ! p->state.hasProperty (te::IDs::state)) capture (*ext);
+        }
+    }
+
+    dirty = false;
+    lastLook = juce::Time::getMillisecondCounter();
     auto copy = state.createCopy();
 
     for (int i = copy.getNumChildren(); --i >= 0;)
@@ -229,12 +312,14 @@ void Monitor::save()
 
     auto& settings = edit.engine.getPropertyStorage().getPropertiesFile();
 
-    if (copy.getNumChildren() == 0)
-        settings.removeValue (pluginsKey);
-    else if (auto xml = copy.createXml())
-        settings.setValue (pluginsKey, xml.get());
+    const auto xml = copy.getNumChildren() > 0 ? copy.createXml() : nullptr;
+    const auto text = xml != nullptr ? xml->toString() : juce::String();
+    if (text == written && settings.containsKey (pluginsKey) == (xml != nullptr)) return;
 
-    settings.saveIfNeeded();
+    if (xml == nullptr) settings.removeValue (pluginsKey);
+    else                settings.setValue (pluginsKey, xml.get());
+
+    if (settings.saveIfNeeded()) written = text;        // si el disco no deja, se vuelve a intentar
 }
 
 double Monitor::getLatency()
@@ -250,12 +335,21 @@ double Monitor::getLatency()
 
 void Monitor::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& i)
 {
-    if (v.hasType (te::IDs::PLUGIN) && i == te::IDs::enabled)
-        triggerAsyncUpdate();
+    if (capturing || ! v.hasType (te::IDs::PLUGIN) || isInternal (v)) return;
+    if (i == te::IDs::enabled) triggerAsyncUpdate();
+    markDirty();            // los basicos de Studio guardan sus mandos en el arbol
+}
+
+void Monitor::listChanged (const juce::ValueTree& parent)
+{
+    if (capturing) return;
+    if (parent == state) triggerAsyncUpdate();
+    else markDirty();
 }
 
 void Monitor::handleAsyncUpdate()
 {
+    watchInstances();
     edit.restartPlayback();     // Tracktion solo vigila lo que cuelga de la sesion
     save();
 }

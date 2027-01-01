@@ -353,6 +353,7 @@ private:
         auto& a = aafs[index];
         AafImportPanel::Options o;
         o.profile = profile;
+        o.where.followTemplate = true;
         o.where.start = at;
         o.where.video = a.video < 0;                    // mejor el que viene en la carpeta que la ruta del otro equipo
 
@@ -561,6 +562,7 @@ private:
 
         AafImportPanel::Options o;
         o.profile = profile;
+        o.where.followTemplate = true;
         AafImport::start (ctx, doc, o, [self = shared_from_this(), audios] (const AafImport::Outcome& r)
         {
             if (r.ok) { self->entered.add (T ("Audios: ") + r.sorted); for (auto& w : r.warnings) self->review.add (w); }

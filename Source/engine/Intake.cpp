@@ -170,6 +170,7 @@ juce::Array<juce::File> collect (te::Edit& e, const juce::Array<juce::File>& fil
 {
     juce::Array<juce::File> unreadable;
     d.name = T ("Audios");
+    d.loose = true;
     d.rate = SessionTc::rate (e);
     d.startTc = SessionTc::startText (e);
     juce::AudioFormatManager formats;

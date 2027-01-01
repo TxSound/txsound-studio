@@ -227,7 +227,7 @@ int pruebasMaterial (const juce::File& capturas)
         ver (studio.createSession ("Solo audios", "vacia", "25", 0).wasOk(), "material: sesion para audios sueltos");
         IntakeUi::bring (ctx, c, "General", h);
         ver (hasta ([&] { return resumen.isNotEmpty(); }), "material: los audios terminan", resumen);
-        auto loc = pista ("Locución"), mus = pista ("Música");
+        auto loc = pista ("Narracion"), mus = pista ("Musica");       // en una sesion vacia, con el nombre de su carpeta: nada de pistas de promo (0.73.2)
         ver (loc != nullptr && mus != nullptr && loc->getClips().size() == 1 && mus->getClips().size() == 1, "material: cada audio, a la pista de su carpeta", resumen);
         if (loc != nullptr && ! loc->getClips().isEmpty())
             ver (std::abs (loc->getClips()[0]->getPosition().getStart().inSeconds() - 12.0) < 0.05, "material: el que lleva TC, a su TC", juce::String (loc->getClips()[0]->getPosition().getStart().inSeconds()));

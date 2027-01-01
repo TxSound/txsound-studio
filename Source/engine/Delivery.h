@@ -73,9 +73,22 @@ struct Plan
 /** folder: donde se crea la carpeta de la entrega. replace: sobre la que haya; si no, otra al lado, «(2)». No escribe nada. */
 Plan plan (te::Edit&, const Template&, const juce::File& folder, bool replace, const juce::File& sessionFile);
 
+/** Los stems ya escritos, sumados y comparados con su mezcla (0.73.2). Lo que no llega a -60 dBFS (el dither, el redondeo) no cuenta. */
+struct StemSum
+{
+    bool checked = false;
+    float worstDb = 0.0f;                               // en el tramo de 50 ms que mas se aparta: nivel de la suma menos el de la mezcla
+    float residueDb = -200.0f;                          // pico de la resta
+    double at = 0.0;                                    // donde, desde el principio del archivo
+    bool same() const                                   { return residueDb <= -60.0f; }
+};
+StemSum compareStems (const juce::File& mix, const juce::Array<juce::File>& stems, const std::function<bool (double)>& progress = {});
+
 struct Result
 {
     bool ok = false, cancelled = false;
+    juce::StringArray stemSums;                         // que ha salido al sumar los stems: una linea por duracion. Sin stems, nada
+    bool stemsDiffer = false;
     juce::String error;
     std::vector<Exporter::FileResult> files;
     juce::StringArray warnings;

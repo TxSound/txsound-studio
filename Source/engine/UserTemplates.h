@@ -17,7 +17,8 @@ struct Entry
     juce::File file;
 
     juce::String id() const                 { return "perfil:" + profile + "/" + name; }
-    juce::String label() const              { return name + juce::String::fromUTF8 ("  \xc2\xb7  ") + profile; }
+    juce::String label() const              { return profile.isEmpty() ? name : name + juce::String::fromUTF8 ("  \xc2\xb7  ") + profile; }
+    bool isGeneral() const                  { return profile.isEmpty(); }       // viene con Studio: no tiene archivo ni se puede borrar
 };
 
 //==============================================================================
@@ -35,6 +36,8 @@ Info infoOf (const Entry&);
 //==============================================================================
 /** De exportacion. */
 std::vector<Entry> exports();
+/** Las que trae Studio, para cualquiera. Salen siempre, ademas de las del perfil. */
+std::vector<Entry> generalExports();
 juce::Result saveExport (te::Edit&, const std::vector<Exporter::Job>&, const juce::String& profile, const juce::String& name);
 
 /** Los trabajos, para esta sesion. missing: las pistas que pide y no estan. */

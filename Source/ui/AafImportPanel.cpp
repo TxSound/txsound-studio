@@ -111,7 +111,7 @@ namespace
                     summary << T (" · ") << plural ((int) joined.size(), "pareja L y R unida", "parejas L y R unidas");
                     prepared.warnings.insert (0, plural ((int) joined.size(), "pareja de clips mono unida en uno estéreo", "parejas de clips mono unidas en uno estéreo") + T (". Si alguna no lo era, sepárala en «Qué es cada audio»."));
                 }
-                text = T ("Reparto automático (perfil ") + sorted->where.profile + "): " + summary + "\n\n" + Aaf::report (sorted->document, &sorted->prepared);
+                text = (sorted->where.profile.isNotEmpty() ? T ("Reparto automático (perfil ") + sorted->where.profile + "): " : T ("Reparto en las pistas de la plantilla: ")) + summary + "\n\n" + Aaf::report (sorted->document, &sorted->prepared);
                 if (problem.isNotEmpty()) prepared.warnings.insert (0, problem);
             }
             else

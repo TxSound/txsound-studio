@@ -78,6 +78,7 @@ struct Document
     std::vector<Track> tracks;
     std::vector<Marker> markers;
     std::optional<VideoClip> video;
+    bool loose = false;                     // no viene de un AAF: son archivos sueltos, uno por pista, con el nombre de su carpeta
     juce::StringArray log;                  // avisos de LibAAF, para el informe
     std::shared_ptr<void> handle;           // el AAF abierto: hace falta para sacar el audio que lleva dentro
 
@@ -126,6 +127,7 @@ struct Placement
     struct Destination { te::EditItemID track; bool skip = false; bool keep = false; };     // keep: hay sitio, no se quita nada
     std::vector<Destination> destinations;
     juce::String profile;                   // reparto automatico: con que perfil
+    bool followTemplate = false;            // sesion recien creada para este material (0.73.2): si su plantilla no es de promo, a las pistas de la plantilla
 };
 
 /** Pasa al clip el nivel, la automatizacion y el mute de su pista. */

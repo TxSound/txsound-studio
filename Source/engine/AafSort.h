@@ -30,6 +30,10 @@ Kinds listen (const Aaf::Prepared&, const std::function<bool (double)>& progress
 /** Hilo de la interfaz. where: donde empieza y lo demas; sus destinos se rehacen. */
 std::unique_ptr<Result> sort (te::Edit&, const Aaf::Document&, const Aaf::Prepared&, const Kinds&, const WorkProfile&, const Aaf::Placement& where);
 
+/** La sesion tiene las pistas de una promo (Spot, Cuña, o una propia con Totales, Locución, Efectos y Música). Las de antes de la
+    0.73, que no dicen su plantilla, cuentan como promo. */
+bool isPromo (te::Edit&);
+
 /** «Locución: 4 clips · Música: 2 clips...», para el informe. */
 juce::String describe (const Result&);
 

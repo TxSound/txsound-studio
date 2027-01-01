@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppContext.h"
+#include "WindowMemory.h"
 #include "engine/Video.h"
 #include "engine/Texts.h"
 
@@ -84,21 +85,20 @@ public:
 
     void closeButtonPressed() override          { if (onClose) onClose(); }
     bool keyPressed (const juce::KeyPress&) override;
-    void moved() override                       { DocumentWindow::moved();   saveState(); }
-    void resized() override                     { DocumentWindow::resized(); saveState(); }
 
     static juce::String displayName (int index);
 
 private:
-    void saveState();
     void setChrome (bool);
+    void returnToFull();                        // si se dejo a pantalla completa y su monitor esta
+    void leaveFull();
     static int displayFor (juce::Point<int> physicalTopLeft);
 
     AppContext& ctx;
     juce::PropertiesFile& props;
     VideoView view;
-    juce::Rectangle<int> normalBounds;
-    bool full = false, restoring = true;
+    std::unique_ptr<WindowKeeper> keeper;
+    bool full = false, wasMaximised = false;
 };
 
 } // namespace txs

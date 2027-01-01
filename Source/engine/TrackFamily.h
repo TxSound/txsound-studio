@@ -14,6 +14,9 @@ namespace txs::TrackFamily
 /** El nombre sin su numero, con las palabras de siempre unificadas. */
 juce::String key (const juce::String& name);
 
+/** El nombre, sin el numero del final. */
+juce::String base (const juce::String& name);
+
 /** Las pistas con clips de esa familia, por su numero. Si no hay ninguna, las que hacen sus veces: «Entrevista» para Totales. */
 juce::Array<te::AudioTrack*> of (te::Edit&, const juce::String& destination);
 bool isOne (const te::AudioTrack&, const juce::String& destination);

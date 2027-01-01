@@ -117,6 +117,7 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
     editView.getTextLane().onPanel = [this] { showTexts (true); };
     editView.onAafDropped = [this] (const juce::File& f) { importAaf (f); };
     UiScale::changes().addChangeListener (this);
+    Dialogs::onMarkersClosed = [this] { rememberWindows(); };
     setSize (1400, 860);
 
     if (studio.getEngine().getPropertyStorage().getPropertiesFile().getBoolValue ("txMixerDetached", false))
@@ -140,6 +141,8 @@ MainComponent::MainComponent (StudioEngine& s, juce::ApplicationCommandManager& 
 
 MainComponent::~MainComponent()
 {
+    windowsSettled = false;
+    Dialogs::onMarkersClosed = nullptr;
     stopTimer();
     playKey.reset();
     WindowPlace::install (nullptr);
@@ -397,9 +400,12 @@ void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
         if (e != nullptr) juce::Timer::callAfterDelay (300, [sp = juce::Component::SafePointer<MainComponent> (this)] { if (sp != nullptr) sp->offerKeyFix(); });
     }
 
+    windowsSettled = false;
     editView.editChanged();
     mixerView.editChanged();
     showChannel (nullptr);
+    // Con la sesion nueva ya a la vista, las que habia
+    juce::Timer::callAfterDelay (150, [sp = juce::Component::SafePointer<MainComponent> (this)] { if (sp != nullptr) sp->reopenWindows(); });
     startScreen.refresh();
     updateLayout();
     updateVideo();
@@ -576,6 +582,62 @@ GuidePanel::Host MainComponent::guideHost()
         getMenuForIndex (index, {}).showMenuAsync (o);
     };
     return h;
+}
+
+static const char* openWindowsKey = "txOpenWindows";
+static const char* channelTrackKey = "txChannelTrack";      // «id ruta de la sesion»
+
+void MainComponent::rememberWindows()
+{
+    if (! windowsSettled) return;
+    juce::StringArray open;
+    auto add = [&open] (bool is, const char* id) { if (is) open.add (id); };
+    add (channelWindow != nullptr, "channel");
+    add (textWindow != nullptr, "texts");
+    add (mediaWindow != nullptr, "media");
+    add (browserWindow != nullptr, "plugins");
+    add (keyboardWindow != nullptr, "keyboard");
+    add (Dialogs::isShowingMarkers(), "markers");
+
+    auto& props = studio.getEngine().getPropertyStorage().getPropertiesFile();
+    if (channelWindow != nullptr && channelEditor.getTrack() != nullptr)
+        props.setValue (channelTrackKey, channelEditor.getTrack()->itemID.toString() + " " + studio.getSessionFile().getFullPathName());
+    props.setValue (openWindowsKey, open.joinIntoString (" "));
+}
+
+void MainComponent::reopenWindows()
+{
+    auto* e = studio.getEdit();
+    if (windowsSettled) return;
+    if (juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0)        // no se abren por encima de una pregunta
+    {
+        juce::Timer::callAfterDelay (500, [sp = juce::Component::SafePointer<MainComponent> (this)] { if (sp != nullptr) sp->reopenWindows(); });
+        return;
+    }
+
+    const auto open = juce::StringArray::fromTokens (studio.getEngine().getPropertyStorage().getPropertiesFile().getValue (openWindowsKey), " ", {});
+    bool any = false;
+    auto back = [&] (const char* id, bool isOpen, auto&& show) { if (open.contains (id) && ! isOpen) { show(); any = true; } };
+
+    if (e != nullptr)       // sin sesion no pintan nada; se quedan apuntadas para cuando la haya
+    {
+        back ("media", mediaWindow != nullptr, [this] { showMedia (true); });
+        back ("plugins", browserWindow != nullptr, [this] { showBrowser (true); });
+        back ("keyboard", keyboardWindow != nullptr, [this] { showKeyboard (true); });
+        back ("texts", textWindow != nullptr, [this] { showTexts (true); });
+        back ("markers", Dialogs::isShowingMarkers(), [this] { Dialogs::showMarkers (ctx); });
+        back ("channel", channelWindow != nullptr, [&]
+        {
+            const auto saved = studio.getEngine().getPropertyStorage().getPropertiesFile().getValue (channelTrackKey);
+            te::AudioTrack* t = nullptr;
+            if (saved.fromFirstOccurrenceOf (" ", false, false) == studio.getSessionFile().getFullPathName())
+                t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*e, te::EditItemID::fromString (saved.upToFirstOccurrenceOf (" ", false, false))));
+            if (t == nullptr) t = te::getAudioTracks (*e).getFirst();
+            if (t != nullptr) showChannel (t);
+        });
+        windowsSettled = true;
+        if (any) if (auto* w = getTopLevelComponent(); w != nullptr && w->isOnDesktop()) { w->toFront (true); editView.grabKeyboardFocus(); }
+    }
 }
 
 static const char* videoShownKey = "txVideoShown";
@@ -794,6 +856,7 @@ void MainComponent::showChannel (te::AudioTrack* t)
             channelWindow->setView (nullptr);
             channelWindow.reset();
             commands.commandStatusChanged();
+            rememberWindows();
         }
 
         return;
@@ -812,6 +875,7 @@ void MainComponent::showChannel (te::AudioTrack* t)
     channelWindow->setVisible (true);
     channelWindow->toFront (true);
     commands.commandStatusChanged();
+    rememberWindows();
 }
 
 void MainComponent::showKeyboard (bool show)
@@ -844,6 +908,7 @@ void MainComponent::showKeyboard (bool show)
     }
 
     commands.commandStatusChanged();
+    rememberWindows();
 }
 
 void MainComponent::showBrowser (bool show)
@@ -876,6 +941,7 @@ void MainComponent::showBrowser (bool show)
     }
 
     commands.commandStatusChanged();
+    rememberWindows();
 }
 
 void MainComponent::showMedia (bool show)
@@ -908,6 +974,7 @@ void MainComponent::showMedia (bool show)
     }
 
     commands.commandStatusChanged();
+    rememberWindows();
 }
 
 void MainComponent::textStyleChanged()
@@ -999,6 +1066,7 @@ void MainComponent::showTexts (bool show)
     }
 
     commands.commandStatusChanged();
+    rememberWindows();
 }
 
 te::AudioTrack* MainComponent::instrumentToPlay()
@@ -1625,7 +1693,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::nextMarker:
             if (auto m = Markers::next (*e, tc.getPosition().inSeconds())) tc.setPosition (m->getPosition().getStart());
             break;
-        case Cmd::showMarkers:      Dialogs::showMarkers (ctx); break;
+        case Cmd::showMarkers:      Dialogs::showMarkers (ctx); rememberWindows(); break;
         case Cmd::loopToSelection:  showMixer (false); editView.loopToSelection(); break;
         case Cmd::spotClip:         showMixer (false); editView.spotSelection(); break;
         case Cmd::sessionTimecode:  Dialogs::showSessionTimecode (ctx); break;

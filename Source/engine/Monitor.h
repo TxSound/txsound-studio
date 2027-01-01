@@ -21,7 +21,9 @@ namespace txs
     sesiones. Una instancia por sesion abierta.
 */
 class Monitor : private juce::ValueTree::Listener,
-                private juce::AsyncUpdater
+                private juce::AsyncUpdater,
+                private juce::AudioProcessorListener,
+                private juce::Timer
 {
 public:
     explicit Monitor (te::Edit&);
@@ -41,7 +43,9 @@ public:
     /** Retraso que anaden los inserts activos, en segundos. */
     double getLatency();
 
-    /** Guarda los plugins con sus ajustes en el equipo. */
+    /** Guarda los plugins con sus ajustes en el equipo, si han cambiado. No para el audio. Ademas se guarda solo: poco despues de mover
+        un mando o cargar un preset, al cerrar la ventana del plugin, y cada pocos segundos con ella abierta (hay plugins que cambian de
+        preset sin avisar). Asi un cierre brusco no se lleva lo ultimo. */
     void save();
 
     //==============================================================================
@@ -79,10 +83,25 @@ public:
 
 private:
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
-    void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree&) override              { triggerAsyncUpdate(); }
-    void valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree&, int) override       { triggerAsyncUpdate(); }
-    void valueTreeChildOrderChanged (juce::ValueTree&, int, int) override               { triggerAsyncUpdate(); }
+    void valueTreeChildAdded (juce::ValueTree& parent, juce::ValueTree&) override           { listChanged (parent); }
+    void valueTreeChildRemoved (juce::ValueTree& parent, juce::ValueTree&, int) override    { listChanged (parent); }
+    void valueTreeChildOrderChanged (juce::ValueTree& parent, int, int) override            { listChanged (parent); }
+    void listChanged (const juce::ValueTree&);
     void handleAsyncUpdate() override;
+
+    // Lo que avisa de que un plugin ha cambiado. Puede llegar desde el hilo de audio: solo apunta
+    void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override        { changes = true; }
+    void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override       { changes = true; }
+    void timerCallback() override;
+    void watchInstances (bool stop = false);
+    void markDirty();
+
+    struct Watched { te::Plugin::Ptr plugin; juce::AudioPluginInstance* instance = nullptr; };
+    std::vector<Watched> watched;
+    std::atomic<bool> changes { false };
+    bool capturing = false, dirty = false, touched = false, windowOpen = false;     // touched: sin tocar nada vale lo guardado; recien abierto, un plugin puede dar aun sus valores de fabrica
+    juce::uint32 lastChange = 0, firstChange = 0, lastLook = 0;
+    juce::String written;                               // lo ultimo que se ha guardado
 
     te::Edit& edit;
     juce::ValueTree state;

@@ -87,6 +87,10 @@ private:
     juce::Component* menuBar() const;
     void setMixerDetached (bool);   // Mezcla en su propia ventana (otro monitor)
     void showChannel (te::AudioTrack*);         // editor de canal (nullptr: cerrarlo)
+    /** Que ventanas hay abiertas (Canal, Textos, Medios...): se recuerda en el equipo, y al abrir Studio o una sesion vuelven. */
+    void rememberWindows();
+    void reopenWindows();
+    bool windowsSettled = false;                // mientras Studio las abre o las cierra por su cuenta, no se apunta nada
     void updateChannelWindow();
     void updateMixerWindow();
     void showKeyboard (bool);
