@@ -2009,8 +2009,8 @@ int main (int argc, char** argv)
                 r.arrastrar (p.x, p.y, p.x - 25, p.y);
                 ver (pan->getValue() < era - 0.3, "y se arrastra a los lados", juce::String (pan->getValue(), 2));
                 foto ("63-mesa-pan.png");
-                r.clic (p.x, p.y, 0, 2);
-                ver (std::abs (pan->getValue()) < 0.001, "doble clic: centro", juce::String (pan->getValue(), 2));
+                r.clic (p.x, p.y, juce::ModifierKeys::altModifier);
+                ver (std::abs (pan->getValue()) < 0.001, "Alt + clic: centro", juce::String (pan->getValue(), 2));
             }
             if (boton != nullptr) boton->triggerClick();
             r.esperar (300);
