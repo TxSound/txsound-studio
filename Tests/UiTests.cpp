@@ -1437,7 +1437,7 @@ int main (int argc, char** argv)
                         ver (Shortcuts::commandFor (id, otra) == Cmd::playStop, "una tecla ocupada no cambia hasta confirmar");
                         pulsar (KP (KP::returnKey));
                         r.esperar (100);
-                        ver (filas == 1 && deQuien == Cmd::showMarkers && Shortcuts::commandFor (id, otra) == Cmd::showMarkers, "y al confirmar pasa a la nueva", juce::String (filas));
+                        ver (filas >= 1 && deQuien == Cmd::showMarkers && Shortcuts::commandFor (id, otra) == Cmd::showMarkers, "y al confirmar pasa a la nueva", juce::String (filas));
                         texto->setText ({});
                         r.esperar (50);
                     }

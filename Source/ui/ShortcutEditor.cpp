@@ -300,6 +300,10 @@ void ShortcutEditor::refresh()
                 rows.push_back (row);
         }
 
+    // Buscar tambien mira el menu: primero, las que se llaman asi
+    if (wanted.isNotEmpty())
+        std::stable_partition (rows.begin(), rows.end(), [&] (const Row& r) { return r.name.containsIgnoreCase (wanted); });
+
     table.updateContent();
     table.deselectAllRows();
 
