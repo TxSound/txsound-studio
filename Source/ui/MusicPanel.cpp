@@ -416,10 +416,12 @@ bool MusicPanel::keyPressed (const juce::KeyPress& k)
 }
 
 //==============================================================================
-void MusicPanel::show (AppContext& ctx, te::AudioClipBase* c, const juce::File& f)
+void MusicPanel::show (AppContext& ctx, te::AudioClipBase* c, const juce::File& f, double target)
 {
     juce::DialogWindow::LaunchOptions o;
-    o.content.setOwned (UiScale::fitted (std::unique_ptr<juce::Component> (new MusicPanel (ctx, c, f)), UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow())).release());
+    auto* panel = new MusicPanel (ctx, c, f);
+    if (target > 0.0) panel->setTarget (target);
+    o.content.setOwned (UiScale::fitted (std::unique_ptr<juce::Component> (panel), UiScale::screenFor (juce::TopLevelWindow::getActiveTopLevelWindow())).release());
     o.dialogTitle = T ("Ajustar música a una duración");
     o.dialogBackgroundColour = juce::Colour (0xff1c2026);
     o.escapeKeyTriggersCloseButton = true;
@@ -428,20 +430,20 @@ void MusicPanel::show (AppContext& ctx, te::AudioClipBase* c, const juce::File& 
     if (auto* w = o.launchAsync()) { w->setLookAndFeel (&ctx.lnf); WindowPlace::keep (*w, "MusicPanel"); }
 }
 
-void MusicPanel::choose (AppContext& ctx, te::AudioClipBase* c)
+void MusicPanel::choose (AppContext& ctx, te::AudioClipBase* c, double target)
 {
     if (ctx.edit() == nullptr) return;
     if (c != nullptr)
     {
         if (const auto why = ClipSync::whyNot (*c); why.isNotEmpty())
             return txs::notice (juce::MessageBoxIconType::InfoIcon, T ("Ajustar música"), T ("Ese clip no se puede usar: ") + why + ".");
-        return show (ctx, c, {});
+        return show (ctx, c, {}, target);
     }
     // Sin clip: un archivo, por ejemplo el stem de música sin ducking de otra sesion
     auto chooser = std::make_shared<juce::FileChooser> (T ("Elige una música: por ejemplo, el stem de música sin ducking de otra sesión"), ctx.studio.getSessionFile().getParentDirectory().getParentDirectory(), "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg");
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [&ctx, chooser] (const juce::FileChooser& fc)
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [&ctx, chooser, target] (const juce::FileChooser& fc)
     {
-        if (fc.getResult().existsAsFile() && ctx.edit() != nullptr) show (ctx, nullptr, fc.getResult());
+        if (fc.getResult().existsAsFile() && ctx.edit() != nullptr) show (ctx, nullptr, fc.getResult(), target);
     });
 }
 } // namespace txs

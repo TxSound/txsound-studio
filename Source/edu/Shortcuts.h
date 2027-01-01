@@ -86,8 +86,9 @@ namespace Cmd
         fitMusic,           // 0.71
         splitVoice,         // 0.72
         deliverAll, waveRectified,      // 0.73
+        orders, checkAll,   // 0.74
 
-        lastCommand = waveRectified                   // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        lastCommand = checkAll                   // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 

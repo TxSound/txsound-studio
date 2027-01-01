@@ -72,6 +72,8 @@ int pruebasEntrega (const juce::File& capturas);
 int pruebasRepaso (const juce::File&);
 int pruebaLarga (double, const juce::File&);
 int pruebasPantallas (const juce::File&);
+int pruebasOrdenes (const juce::File&);
+int medirOrdenes (const juce::File&);
 int medirEntrega (const juce::File& sesion, const juce::File& destino, const juce::File& plantilla);
 int medirQueEs (const juce::File& sesion, const juce::File& guion);
 int medirVersiones (const juce::File& sesion, const juce::File& guion, const juce::File& voz);
@@ -218,6 +220,10 @@ int main (int argc, char** argv)
         return pruebasVersiones (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
     if (argc > 1 && juce::String (argv[1]) == "repaso")
         return pruebasRepaso (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
+    if (argc > 2 && juce::String (argv[1]) == "medirordenes")
+        return medirOrdenes (juce::File (juce::String::fromUTF8 (argv[2])));
+    if (argc > 1 && juce::String (argv[1]) == "ordenes")
+        return pruebasOrdenes (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
     if (argc > 1 && juce::String (argv[1]) == "pantallas")
         return pruebasPantallas (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
     if (argc > 3 && juce::String (argv[1]) == "larga")

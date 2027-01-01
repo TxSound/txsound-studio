@@ -13,8 +13,8 @@ class MusicPanel : public juce::Component, private juce::Timer
 {
 public:
     /** Con un clip elegido, ese; si no, pide un archivo. */
-    static void choose (AppContext&, te::AudioClipBase*);
-    static void show (AppContext&, te::AudioClipBase*, const juce::File&);
+    static void choose (AppContext&, te::AudioClipBase*, double target = 0.0);     // 0: la duracion de siempre
+    static void show (AppContext&, te::AudioClipBase*, const juce::File&, double target = 0.0);
 
     MusicPanel (AppContext&, te::AudioClipBase*, const juce::File&);
     ~MusicPanel() override;

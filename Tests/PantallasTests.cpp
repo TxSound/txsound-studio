@@ -115,7 +115,7 @@ int pruebasPantallas (const juce::File& capturas)
         studio.saveSession();
         esperar (400);
 
-        const std::vector<juce::CommandID> ordenes { Cmd::exportMix, Cmd::deliverAll, Cmd::settings, Cmd::helpShortcuts, Cmd::about, Cmd::gotoTimecode, Cmd::sessionTimecode, Cmd::spotClip,
+        const std::vector<juce::CommandID> ordenes { Cmd::exportMix, Cmd::deliverAll, Cmd::orders, Cmd::settings, Cmd::helpShortcuts, Cmd::about, Cmd::gotoTimecode, Cmd::sessionTimecode, Cmd::spotClip,
             Cmd::showMarkers, Cmd::mixerWindow, Cmd::selectByTimecode, Cmd::addTracks, Cmd::videoWindow, Cmd::levelVoice, Cmd::declick, Cmd::demouth, Cmd::trackList, Cmd::guide, Cmd::channelEditor, Cmd::duplicateTimes,
             Cmd::midiKeyboard, Cmd::offlineProcess, Cmd::pluginBrowser, Cmd::mediaBrowser, Cmd::textWindow, Cmd::identifyAudio, Cmd::mountVersions, Cmd::convertTrack, Cmd::detectSilence, Cmd::syncTakes, Cmd::fetchTotales,
             Cmd::fitMusic, Cmd::splitVoice, Cmd::talkback };

@@ -83,6 +83,7 @@ private:
     void showMixer (bool);
     void showGuide (bool);          // Asistente guiado; se recuerda si estaba abierto
     GuidePanel::Host guideHost();
+    void showOrders (const juce::String& phrase);
     int menuOf (juce::CommandID, juce::String* path = nullptr);     // en que menu esta; -1: en ninguno
     juce::Component* menuBar() const;
     void setMixerDetached (bool);   // Mezcla en su propia ventana (otro monitor)
