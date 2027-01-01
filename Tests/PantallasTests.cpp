@@ -157,18 +157,23 @@ int pruebasPantallas (const juce::File& capturas)
                 e.getTransport().setPosition (te::TimePosition::fromSeconds (2.0));
                 esperar (60);
                 const auto orden = commands.getNameOfCommand (id);
+                // Una lista se cierra sola si otra ventana coge el foco: se vuelve a pedir, y no se toca la que ya no esta
+                juce::Component::SafePointer<juce::Component> w;
+                for (int vez = 0; vez < 4 && w == nullptr; ++vez)
+                {
                 commands.invokeDirectly (id, false);
-                juce::Component* w = nullptr;
                 for (int k = 0; k < 25 && w == nullptr; ++k)
                 {
                     esperar (100);
                     for (int i = d.getNumComponents(); --i >= 0 && w == nullptr;) if (auto* c = d.getComponent (i); c->isVisible() && c->getWidth() > 60 && ! antes.contains (c)) w = c;
                 }
+                if (w == nullptr) break;
+                esperar (vez == 0 ? 500 : 100);
+                }
                 if (w == nullptr) { if (escala == 1.0f) std::printf ("       sin ventana: %s\n", orden.toRawUTF8()); continue; }
-                esperar (500);
-                juce::Component::SafePointer<juce::Component> vivo (w);
                 auto revisa = [&] (const juce::String& que)
                 {
+                    if (w == nullptr) { ver (false, (juce::String ("pantallas ") + nombre + ": " + que).toRawUTF8(), "se ha cerrado sola"); return; }
                     juce::StringArray mal;
                     if (w->getWidth() > area.getWidth() || w->getHeight() > area.getHeight()) mal.add ("NO CABE " + juce::String (w->getWidth()) + " x " + juce::String (w->getHeight()) + " en " + juce::String (area.getWidth()) + " x " + juce::String (area.getHeight()));
                     else if (id != Cmd::trackList && ! area.contains (w->getBounds().getCentre()))      // la lista sale junto a su boton, y aqui la principal esta fuera de la pantalla
