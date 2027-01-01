@@ -1,4 +1,5 @@
 #include "engine/Listen.h"
+#include "Menus.h"
 #include "engine/Reference.h"
 #include "EditView.h"
 #include "TrackActions.h"
@@ -722,14 +723,10 @@ public:
         if (several)
             menu.addSectionHeader (juce::String (set.size()) + T (" pistas elegidas"));
 
+        // Lo de la barra de menus, en su orden y con sus nombres; despues, lo que solo esta aqui
+        Menus::addTo (menu, owner.ctx.commands, menuCommands());
+        menu.addSeparator();
         TrackColours::addToMenu (menu, *track, this, all);
-        menu.addItem (T ("Editor de canal…"), ! several, false, [safe = juce::Component::SafePointer<TrackHeader> (this)]
-        {
-            if (safe == nullptr) return;
-            safe->owner.selectTrack (safe->track.get());
-            safe->owner.ctx.commands.invokeDirectly (Cmd::channelEditor, true);
-        });
-
         menu.addItem (T ("Renombrar…"), ! several, false, [safe = juce::Component::SafePointer<TrackHeader> (this)]
         {
             if (safe != nullptr)
@@ -793,21 +790,21 @@ public:
             for (auto& s : set) if (shown == ! Automation::lanes (*s).isEmpty()) Automation::toggleLanes (*s);
         });
         menu.addSeparator();
-        TrackActions::addToMenu (menu, owner.ctx, owner.tracksFor (*track));
         GroupsUi::addToMenu (menu, owner.ctx, *track, all);
-        menu.addSeparator();
-        menu.addItem (T ("Quitar todos los plugins"), std::any_of (all.begin(), all.end(), [] (auto s) { return ! TrackHelpers::getInserts (s->pluginList).isEmpty(); }), false,
-                      [o = juce::Component::SafePointer<EditView> (&owner)] { if (o != nullptr) o->removePlugins(); });
-        menu.addItem (several ? T ("Ocultar las ") + juce::String (set.size()) + T (" pistas") : T ("Ocultar la pista"), [o = juce::Component::SafePointer<EditView> (&owner)] { if (o != nullptr) o->hideSelectedTracks(); });
         menu.addItem (T ("Ocultar solo en Edición"), [set, o = juce::Component::SafePointer<EditView> (&owner)]
         {
             for (auto& s : set) Folders::setHidden (*s, Folders::View::edit, true);
             if (o != nullptr) o->visibilityChanged();
         });
-        menu.addItem (T ("Lista de pistas…"), [o = juce::Component::SafePointer<EditView> (&owner)] { if (o != nullptr) o->showTrackList(); });
+
         menu.addItem (T ("Seleccionar todas las pistas"), [o = juce::Component::SafePointer<EditView> (&owner)] { if (o != nullptr) o->selectAllTracks(); });
-        menu.addItem (several ? T ("Eliminar las ") + juce::String (set.size()) + T (" pistas") : T ("Eliminar la pista"), [o = juce::Component::SafePointer<EditView> (&owner)] { if (o != nullptr) o->deleteSelectedTrack(); });
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&name));
+    }
+
+    static const std::vector<juce::CommandID>& menuCommands()
+    {
+        static const std::vector<juce::CommandID> l { Cmd::duplicateTrack, Cmd::duplicateTrackEmpty, Cmd::convertTrack, Cmd::trackList, Cmd::hideTracks, Cmd::removePlugins, Cmd::deleteTrack, Cmd::channelEditor };
+        return l;
     }
 
     // Arrastrar la cabecera: reordenar la pista o meterla en una carpeta
@@ -1488,16 +1485,9 @@ public:
     {
         juce::PopupMenu menu;
         menu.addSectionHeader (clip.getName() + "   " + juce::String (clip.getSequence().getNumNotes()) + T (" notas"));
-        menu.addItem (T ("Ciclo a la selección"), [this] { owner.loopToSelection(); });
+        Menus::addTo (menu, owner.ctx.commands, { Cmd::copy, Cmd::cut, Cmd::paste, Cmd::duplicate, Cmd::deleteSelection, Cmd::muteClips, Cmd::loopToSelection });
+        menu.addSeparator();
         TrackColours::addToMenu (menu, ClipOps::movable (owner.ctx.selection()));
-        addMuteItem (menu, clip);
-        menu.addSeparator();
-        menu.addItem (T ("Copiar"), [this] { owner.copySelection(); });
-        menu.addItem (T ("Cortar"), [this] { owner.cutSelection(); });
-        menu.addItem (T ("Pegar en el cursor"), ! Clipboard::isEmpty(), false, [this] { owner.paste(); });
-        menu.addItem (T ("Duplicar"), [this] { owner.duplicateSelection (1); });
-        menu.addSeparator();
-        menu.addItem (T ("Eliminar clip"), [this] { owner.deleteSelection(); });
         menu.showMenuAsync ({});
     }
 
@@ -2513,10 +2503,6 @@ public:
             Solo::follow (*owner.tracks[row]);
     }
 
-    void addMuteItem (juce::PopupMenu& menu, te::Clip& clip)
-    {
-        menu.addItem (clip.isMuted() ? T ("Volver a oír el clip") : T ("Mute del clip"), true, clip.isMuted(), [this] { owner.muteSelection(); });
-    }
 
     void mouseUp (const juce::MouseEvent& m) override
     {
@@ -2658,17 +2644,12 @@ public:
     {
         juce::PopupMenu menu;
         menu.addSectionHeader (clip.getName() + "   " + SessionTc::format (clip.edit, clip.getPosition().getStart().inSeconds()));
-        menu.addItem (T ("Colocar en TC…"), [this] { owner.spotSelection(); });
+        // Lo de la barra de menus, en su orden y con sus nombres; despues, lo que solo esta aqui
+        Menus::addTo (menu, owner.ctx.commands, clipMenuCommands());
+        menu.addSeparator();
         menu.addItem (T ("Colocar en su TC de origen (BWF)"), SessionTc::fileOriginSeconds (clip.getOriginalFile()).has_value(),
                       false, [this] { owner.spotSelectionToOrigin(); });
-
         juce::PopupMenu moveMenu;
-        moveMenu.addItem (T ("Al cursor (su inicio)"), [this] { owner.moveClipsTo (Place::cursor); });
-        moveMenu.addItem (T ("Al cursor (su final)"), [this] { owner.moveClipsTo (Place::endAtCursor); });
-        moveMenu.addItem (T ("Al inicio de la sesión"), [this] { owner.moveClipsTo (Place::start); });
-        moveMenu.addItem (T ("Al final (tras el último clip)"), [this] { owner.moveClipsTo (Place::end); });
-        moveMenu.addSeparator();
-
         const auto markers = Markers::getAll (clip.edit);
         if (markers.isEmpty())
             moveMenu.addItem (T ("(sin marcadores)"), false, false, [] {});
@@ -2677,10 +2658,8 @@ public:
             moveMenu.addItem (T ("Al marcador: ") + mk->getName() + "   " + SessionTc::formatAs (clip.edit, Markers::timeOf (*mk), SessionTc::display (clip.edit)),
                               [this, t = Markers::timeOf (*mk)] { owner.moveClipsTo (t); });
 
-        menu.addSubMenu (T ("Mover"), moveMenu);
-        menu.addItem (T ("Ciclo a la selección"), [this] { owner.loopToSelection(); });
+        menu.addSubMenu (T ("Mover a un marcador"), moveMenu);
         TrackColours::addToMenu (menu, ClipOps::movable (owner.ctx.selection()));
-        addMuteItem (menu, clip);
 
         // Un estereo en pista mono: que canal suena
         {
@@ -2717,11 +2696,6 @@ public:
             menu.addSubMenu (T ("Tomas"), takeMenu);
         }
 
-        menu.addSeparator();
-        menu.addItem (T ("Copiar"), [this] { owner.copySelection(); });
-        menu.addItem (T ("Cortar"), [this] { owner.cutSelection(); });
-        menu.addItem (T ("Pegar en el cursor"), ! Clipboard::isEmpty(), false, [this] { owner.paste(); });
-        menu.addSeparator();
         if (const double s = PreRecord::seconds (clip); s > 0.0)
         {
             te::Clip::Ptr c (&clip);
@@ -2740,11 +2714,6 @@ public:
             });
         }
 
-        menu.addItem (T ("Duplicar"), [this] { owner.duplicateSelection (1); });
-        menu.addItem (T ("Duplicar varias veces…"), [this] { owner.askDuplicate(); });
-        menu.addItem (T ("Dividir en el cursor"), [this] { owner.splitAtCursor(); });
-        menu.addItem (T ("Cortar desde el inicio del clip hasta el cursor"), [this] { owner.trimToCursor (true); });
-        menu.addItem (T ("Cortar desde el cursor hasta el final del clip"), [this] { owner.trimToCursor (false); });
         juce::PopupMenu favourites;
 
         for (int b = 0; b < OfflineFavourites::banks; ++b)
@@ -2756,23 +2725,7 @@ public:
             if (bank.getNumItems() > 0) favourites.addSubMenu (OfflineFavourites::bankName (b), bank);
         }
 
-        menu.addSeparator();
-        menu.addItem (T ("Procesado offline directo… (F7)"), [this] { owner.offlineProcess(); });
         menu.addSubMenu (T ("Favoritos de procesado"), favourites);
-        menu.addSeparator();
-        menu.addItem (T ("Normalizar clip…"), [this] { owner.normaliseSelection(); });
-        menu.addItem (T ("Nivelar voz…"), [this] { owner.levelVoice(); });
-        menu.addItem (T ("Detectar silencio…"), [this] { owner.detectSilence(); });
-        menu.addItem (T ("Sincronizar tomas…"), owner.getSelectedClips().size() > 1, false, [this] { owner.syncTakes(); });
-        menu.addItem (T ("Ajustar música a una duración…"), owner.getSelectedClips().size() == 1, false, [this] { owner.fitMusic(); });
-        menu.addItem (T ("Repartir locución grabada…"), owner.getSelectedClips().size() == 1, false, [this] { owner.splitVoice(); });
-
-        juce::PopupMenu repairMenu;
-        repairMenu.addItem (T ("De-click… (chasquidos, cortes)"), [this] { owner.repairClicks (ClipRepair::Kind::click); });
-        repairMenu.addItem (T ("De-mouth click… (ruidos de boca)"), [this] { owner.repairClicks (ClipRepair::Kind::mouth); });
-        repairMenu.addSeparator();
-        repairMenu.addItem (T ("Volver al audio sin reparar"), ClipRepair::originalOf (clip) != juce::File(), false, [this] { owner.unrepair(); });
-        menu.addSubMenu ("Reparar", repairMenu);
         menu.addItem (T ("Quitar fundidos"), [this, c = te::AudioClipBase::Ptr (&clip)]
         {
             c->edit.getUndoManager().beginNewTransaction ("Quitar fundidos");
@@ -2791,18 +2744,24 @@ public:
                 c->setGainDB (c->getGainDB() + db);
             });
 
-        menu.addItem (T ("Invertir la polaridad"), true, ClipGain::isInverted (clip), [this] { owner.invertPolarity(); });
         gainMenu.addItem (T ("Restablecer (0 dB)"), [c = te::AudioClipBase::Ptr (&clip)] { c->setGainDB (0.0f); });
         menu.addSubMenu (T ("Ganancia de clip (actual ") + Fmt::db (clip.getGainDB()) + " dB)", gainMenu);
-        menu.addItem (T ("Ver la línea de ganancia"), true, owner.gainTool.on, [this] { owner.toggleGainLine(); });
+
         menu.addItem (T ("Quitar la ganancia por sílabas y palabras"), ClipGain::hasAny (clip), false, [c = te::Clip::Ptr (&clip)]
         {
             c->edit.getUndoManager().beginNewTransaction (T ("Quitar línea de ganancia"));
             ClipGain::clear (*c);
         });
-        menu.addSeparator();
-        menu.addItem (T ("Eliminar clip"), [this] { owner.deleteSelection(); });
         menu.showMenuAsync ({});
+    }
+
+    static const std::vector<juce::CommandID>& clipMenuCommands()
+    {
+        static const std::vector<juce::CommandID> l { Cmd::copy, Cmd::cut, Cmd::paste, Cmd::duplicate, Cmd::duplicateTimes, Cmd::deleteSelection, Cmd::split, Cmd::trimStart, Cmd::trimEnd, Cmd::fadeIn, Cmd::fadeOut,
+                                Cmd::spotClip, Cmd::clipToCursor, Cmd::clipEndToCursor, Cmd::clipToStart, Cmd::clipToEnd, Cmd::normalize, Cmd::levelVoice, Cmd::toggleGainLine,
+                                Cmd::declick, Cmd::demouth, Cmd::unrepair, Cmd::offlineProcess, Cmd::detectSilence, Cmd::syncTakes, Cmd::fitMusic, Cmd::invertPolarity, Cmd::muteClips,
+                                Cmd::loopToSelection, Cmd::splitVoice };
+        return l;
     }
 
 private:
@@ -5630,9 +5589,10 @@ void EditView::showMarkerMenu (te::MarkerClip& mk)
         });
         menu.addItem (T ("Exportar…"), [this, m = P (&mk)] { Dialogs::showExportCycle (ctx, *m); });
         menu.addSeparator();
-        menu.addItem (T ("Copiar la pieza completa"), [this, m = P (&mk)] { copyPiece (m.get()); });
-        menu.addItem (T ("Duplicar la pieza más adelante"), [this, m = P (&mk)] { duplicatePiece (m.get()); });
+        // Como en Promo; aqui, la de este marcador y no la del cursor
+        menu.addItem (T ("Copiar la pieza"), [this, m = P (&mk)] { copyPiece (m.get()); });
         menu.addItem (T ("Pegar la pieza en el cursor"), copiedPiece.isValid() && copiedFrom == ctx.studio.getSessionFile(), false, [this] { pastePiece(); });
+        menu.addItem (T ("Duplicar la pieza más adelante"), [this, m = P (&mk)] { duplicatePiece (m.get()); });
     }
 
     menu.addSeparator();

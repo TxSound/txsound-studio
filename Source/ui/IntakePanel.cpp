@@ -283,7 +283,7 @@ private:
             if (! s.taken) empty.add (PieceCopy::nameOf (s.seconds, s.version, nameOf (s.version)));
         }
         if (! empty.isEmpty() && ! onlyScript())
-            review.add (T ("Sitio reservado, aún vacío, para ") + empty.joinIntoString (", ") + T (". Si salen de la primera: Edición > Montar las demás versiones copiando la primera."));
+            review.add (T ("Sitio reservado, aún vacío, para ") + empty.joinIntoString (", ") + T (". Si salen de la primera: Promo > Montar las demás versiones copiando la primera."));
     }
 
     te::Edit* edit() const      { return ctx.studio.getSessionFile() == session ? ctx.edit() : nullptr; }
@@ -587,11 +587,11 @@ private:
         {
             const int n = writeTexts (*edit());
             entered.add (juce::String ((int) slots.size()) + T (slots.size() == 1 ? " pieza, con su marcador, y " : " piezas, con sus marcadores, y ") + juce::String (n) + T (" textos en la pista de textos."));
-            review.add (T ("Solo ha venido el guion. Para usar los Totales de otro trabajo: Edición > Traer Totales de otro trabajo…"));
+            review.add (T ("Solo ha venido el guion. Para usar los Totales de otro trabajo: Promo > Traer Totales de otro trabajo…"));
         }
         ctx.studio.saveSession();
         if (! otherTc.isEmpty())      review.add (T ("Vídeos con otro timecode que el de su AAF, puestos a su principio: ") + otherTc.joinIntoString (", "));
-        if (! silentVideos.isEmpty()) review.add (T ("Vídeos que traen audio propio, que no se ha puesto: ") + silentVideos.joinIntoString (", ") + T (". Para tenerlo, Archivo > Importar vídeo, con «Traer también su audio»."));
+        if (! silentVideos.isEmpty()) review.add (T ("Vídeos que traen audio propio, que no se ha puesto: ") + silentVideos.joinIntoString (", ") + T (". Para tenerlo, Archivo > Importar > Importar vídeo, con «Traer también su audio»."));
         doubts.addArray (review);
         review = doubts;
         if (anyVideo && hooks.onVideo) hooks.onVideo();
@@ -609,7 +609,7 @@ private:
         {
             juce::String r;
             if (! notUnpacked.isEmpty()) r << T ("NO HA SALIDO DEL ZIP") << list (notUnpacked, most) << "\n" << T ("Lo demás ha entrado. Pide que te lo manden otra vez, o sácalo tú del zip e impórtalo aparte.") << "\n\n";
-            if (! badScripts.isEmpty()) r << T ("EL GUION NO SE HA PODIDO LEER") << list (badScripts, most) << "\n" << T ("Los audios se han repartido sin él. Ábrelo en Word o LibreOffice, guárdalo como .docx y cárgalo con Edición > Identificar audios > Guion…") << "\n\n";
+            if (! badScripts.isEmpty()) r << T ("EL GUION NO SE HA PODIDO LEER") << list (badScripts, most) << "\n" << T ("Los audios se han repartido sin él. Ábrelo en Word o LibreOffice, guárdalo como .docx y cárgalo con Promo > Qué es cada audio > Guion…") << "\n\n";
             r << T ("HA ENTRADO") << (entered.isEmpty() ? "\n" + T ("Nada.") : list (entered, most));
             r << "\n\n" << T ("REVISA") << (review.isEmpty() ? "\n" + T ("Nada: todo está claro.") : list (review, most));
             if (! notPlaced.isEmpty()) r << "\n\n" << T ("NO VA EN LA LÍNEA DE TIEMPO") << list (notPlaced, most);

@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 cmake_policy(SET CMP0091 NEW)
 
-project(TxSoundStudio VERSION 0.75.0 LANGUAGES C CXX)
+project(TxSoundStudio VERSION 0.76.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -226,6 +226,7 @@ set(TXSTUDIO_APP_SOURCES
     Source/engine/PluginTypes.cpp
     Source/ui/TransportBar.cpp
     Source/ui/EditView.cpp
+    Source/ui/Menus.cpp
     Source/ui/MixerView.cpp
     Source/ui/FloatingWindow.cpp
     Source/ui/VideoWindow.cpp
@@ -413,7 +414,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
     # Interfaz completa con raton simulado dentro del programa (ventana fuera de la pantalla)
     juce_add_console_app(TxStudioUiTests PRODUCT_NAME "TxStudioUiTests")
     txs_recurso_al_dia(TxStudioUiTests)
-    target_sources(TxStudioUiTests PRIVATE Tests/UiTests.cpp Tests/GuiaTests.cpp Tests/InstrumentosTests.cpp Tests/RatonReal.cpp Tests/PistasTests.cpp Tests/ConexionTests.cpp Tests/MaterialTests.cpp Tests/PluginsTests.cpp Tests/OfflineTests.cpp Tests/MediosTests.cpp Tests/TextosTests.cpp Tests/CambioTests.cpp Tests/RevisionTests.cpp Tests/GrandeTests.cpp Tests/NotasTests.cpp Tests/Fallos11Tests.cpp Tests/Manejo75Tests.cpp Tests/SincronizaTests.cpp Tests/MusicaUiTests.cpp Tests/TeclasTests.cpp Tests/PiezasTests.cpp Tests/ZipTests.cpp Tests/RealTests.cpp Tests/VersionesTests.cpp Tests/EntregaTests.cpp Tests/RepasoTests.cpp Tests/PantallasTests.cpp Tests/MemoriaTests.cpp Tests/ManualTests.cpp Tests/NivelesTests.cpp Tests/ReferenciasTests.cpp Tests/EdicionTests.cpp ${TXSTUDIO_APP_SOURCES})
+    target_sources(TxStudioUiTests PRIVATE Tests/UiTests.cpp Tests/GuiaTests.cpp Tests/InstrumentosTests.cpp Tests/RatonReal.cpp Tests/PistasTests.cpp Tests/ConexionTests.cpp Tests/MaterialTests.cpp Tests/PluginsTests.cpp Tests/OfflineTests.cpp Tests/MediosTests.cpp Tests/TextosTests.cpp Tests/CambioTests.cpp Tests/RevisionTests.cpp Tests/GrandeTests.cpp Tests/NotasTests.cpp Tests/Fallos11Tests.cpp Tests/Manejo75Tests.cpp Tests/MenusTests.cpp Tests/SincronizaTests.cpp Tests/MusicaUiTests.cpp Tests/TeclasTests.cpp Tests/PiezasTests.cpp Tests/ZipTests.cpp Tests/RealTests.cpp Tests/VersionesTests.cpp Tests/EntregaTests.cpp Tests/RepasoTests.cpp Tests/PantallasTests.cpp Tests/MemoriaTests.cpp Tests/ManualTests.cpp Tests/NivelesTests.cpp Tests/ReferenciasTests.cpp Tests/EdicionTests.cpp ${TXSTUDIO_APP_SOURCES})
     target_include_directories(TxStudioUiTests PRIVATE Source common/Source)
     target_compile_definitions(TxStudioUiTests PRIVATE ${_txdefs} JUCE_ASIO=0)
     if(MSVC)    # simbolos: si se cierra de golpe, la pila dice donde
@@ -438,7 +439,7 @@ if(TXSTUDIO_TESTS AND TXSTUDIO_ENGINE_TESTS)
         add_test(NAME TxStudioUi_fallos11_${parte} COMMAND TxStudioUiTests fallos11 ${parte})
         set_tests_properties(TxStudioUi_fallos11_${parte} PROPERTIES RUN_SERIAL TRUE)
     endforeach()
-    foreach(suite pistas conexion material plugins offline medios textos cambio revision combina grande notas sincroniza musica teclas piezas zip real versiones entrega repaso pantallas archivos salidas memoria manual niveles referencias vigilante)
+    foreach(suite menus pistas conexion material plugins offline medios textos cambio revision combina grande notas sincroniza musica teclas piezas zip real versiones entrega repaso pantallas archivos salidas memoria manual niveles referencias vigilante)
         add_test(NAME TxStudioUi_${suite} COMMAND TxStudioUiTests ${suite})
         set_tests_properties(TxStudioUi_${suite} PROPERTIES RUN_SERIAL TRUE)
     endforeach()

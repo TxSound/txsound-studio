@@ -95,6 +95,7 @@ int conexionDeVerdad (const juce::File& plugin);        // y con el plugin de ve
 void ignorarRatonReal();                                // RatonReal.cpp
 int pruebasFallos11 (const juce::String& parte);        // Fallos11Tests.cpp
 int pruebasManejo75 (const juce::String& parte);        // Manejo75Tests.cpp
+int pruebasMenus();                                   // MenusTests.cpp
 
 namespace
 {
@@ -191,6 +192,9 @@ int main (int argc, char** argv)
 
     if (argc > 1 && juce::String (argv[1]) == "notas")
         return pruebasNotas (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
+
+    if (argc > 1 && juce::String (argv[1]) == "menus")
+        return pruebasMenus();
 
     if (argc > 1 && juce::String (argv[1]) == "manejo75")
         return pruebasManejo75 (argc > 2 ? juce::String (argv[2]) : juce::String());

@@ -49,7 +49,7 @@ Grabar
 
 Vídeo
 -----
-- Archivo > Importar vídeo, o suéltalo en la Edición. Sus clips van en la pista de vídeo, encima de
+- Archivo > Importar > Importar vídeo, o suéltalo en la Edición. Sus clips van en la pista de vídeo, encima de
   las de audio, y se mueven y recortan igual. Puede haber varios: versiones de la pieza, por ejemplo.
 - Ventana de vídeo: en cualquier monitor y a pantalla completa.
 - Botón TC de la pista de vídeo: timecode sobre la imagen (clic derecho para elegir cuál y dónde).
@@ -66,7 +66,7 @@ Editar
   pistas nuevas» en el menú.
 - Copiar, cortar y pegar (Ctrl + C, X y V): clips de audio o de vídeo, o el tramo seleccionado. Se pega
   en el cursor, en la pista elegida, y sustituye a lo que hubiera debajo. Sirve de una sesión a otra.
-- Cortar desde el inicio del clip hasta el cursor, o desde el cursor hasta el final: menú Edición.
+- Cortar desde el inicio del clip hasta el cursor, o desde el cursor hasta el final: menú Edición > Dividir y recortar.
 - Un clip se puede llevar a una pista de otro formato: el mono suena centrado en la estéreo y el
   estéreo se suma a mono (L+R). Dos clips mono de dos pistas, solapados y arrastrados a la vez a
   una pista estéreo, se unen en un clip estéreo: el de arriba en L y el de abajo en R (o según
@@ -104,7 +104,7 @@ Mezcla
 - Solo: clic deja solo esa pista; Mayús + clic suma pistas; Ctrl + clic, solo safe.
 - Plugins: pulsa un hueco de insert y escribe parte del nombre o del fabricante. Los básicos de Studio
   (Ecualizador, Compresor, Reverb, Delay, Chorus y Phaser) van incluidos.
-- Puedes tener varias ventanas de plugins abiertas a la vez. Ventana > Cerrar las ventanas de plugins.
+- Puedes tener varias ventanas de plugins abiertas a la vez. Ver > Ventanas > Cerrar las ventanas de plugins.
 - Llave (sidechain): clic derecho en el insert o el botón de la ventana del plugin. Puede ser una
   pista, un grupo o un bus de llave con varias pistas, que no suena ("Solo llave").
 - Automatización: lectura, toque, enganche y escritura, para volumen, panorama, mute, envíos y
@@ -121,7 +121,7 @@ normalización a LUFS con techo de pico real y una cola de trabajos que se guard
 
 Ventanas, tamaño y ayuda
 ------------------------
-- Ventana > Mezcla en ventana aparte, para llevarla a otro monitor.
+- Ver > Mezcla en ventana aparte, para llevarla a otro monitor.
 - Archivo > Ajustes > Interfaz: tamaño de todo Studio (hasta el 200 %) y del texto de ayuda.
 - Pasa el ratón por encima de cualquier elemento: la barra inferior explica qué es y cómo se
   llama en Pro Tools y en Nuendo / Cubase.
@@ -130,16 +130,16 @@ Ventanas, tamaño y ayuda
 
 Vídeo
 -----
-- Archivo > Importar vídeo, o arrástralo a la Edición. Puedes convertirlo a un formato cómodo
+- Archivo > Importar > Importar vídeo, o arrástralo a la Edición. Puedes convertirlo a un formato cómodo
   (moverse por él es inmediato y el original no se toca) y llevar su audio a pistas nuevas.
 - Si el archivo trae timecode, se coloca en él.
-- Ventana > Ventana de vídeo: llévala a cualquier monitor. Doble clic, pantalla completa; Esc,
+- Vídeo > Ventana de vídeo: llévala a cualquier monitor. Doble clic, pantalla completa; Esc,
   salir. Clic derecho: elegir monitor, ver el timecode sobre la imagen, colocar o quitar el vídeo.
 - Usa bibliotecas de FFmpeg con licencia LGPLv3 (LICENCIA-FFMPEG.txt).
 
 AAF (Premiere, Media Composer, Resolve, Pro Tools)
 --------------------------------------------------
-- Archivo > Importar AAF, o arrástralo a la Edición. Cada clip va a su TC, con sus fundidos y su
+- Archivo > Importar > Importar AAF, o arrástralo a la Edición. Cada clip va a su TC, con sus fundidos y su
   ganancia (los puntos, en la línea de ganancia). También el volumen y panorama de las pistas, los
   marcadores y el vídeo, si se encuentra.
 - Si falta audio, «Buscar en una carpeta». Lo que siga faltando se queda en su sitio, sin sonido.
@@ -156,7 +156,7 @@ TxSound Connect: hablar y enviar el vídeo
 - Puede ser momentáneo (mientras pulsas) o enclavado (una pulsación enciende y otra apaga).
 - Mientras hablas baja lo que oyen ellos y también tus monitores. Tu voz no se graba ni se exporta.
 - La imagen de la ventana de Vídeo les llega sola, aunque la tengas tapada o minimizada. Se quita
-  en Ventana > Enviar el vídeo por TxSound Connect.
+  en Vídeo > Enviar el vídeo por TxSound Connect.
 
 Master y Control Room por salidas distintas
 -------------------------------------------

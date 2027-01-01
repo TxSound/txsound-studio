@@ -106,7 +106,7 @@ void FetchUi::choose (AppContext& ctx)
     const auto plan = ScriptPlanUi::stored (*e);
     const auto lines = plan ? plan->textOf (ScriptPlan::Use::totales) : juce::StringArray();
     if (lines.isEmpty())
-        return txs::notice (juce::MessageBoxIconType::InfoIcon, title, plan ? T ("El guion de esta sesión no pide ningún Total.") : T ("Esta sesión no tiene guion. Cárgalo en Ventana > Qué es cada audio > Guion…"));
+        return txs::notice (juce::MessageBoxIconType::InfoIcon, title, plan ? T ("El guion de esta sesión no pide ningún Total.") : T ("Esta sesión no tiene guion. Cárgalo en Promo > Qué es cada audio > Guion…"));
 
     auto chooser = std::make_shared<juce::FileChooser> (T ("La carpeta de la otra sesión, o la de sus stems"), ctx.studio.getSessionFile().getParentDirectory().getParentDirectory());
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [&ctx, chooser, lines, title] (const juce::FileChooser& fc)

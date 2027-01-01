@@ -1,4 +1,5 @@
 #include "engine/Listen.h"
+#include "Menus.h"
 #include "engine/Reference.h"
 #include "ReferenceSelector.h"
 #include "MixerView.h"
@@ -971,20 +972,16 @@ public:
         }
 
         juce::PopupMenu menu;
-        TrackColours::addToMenu (menu, *track, &name);
-        menu.addItem (T ("Quitar todos los plugins"), ! TrackHelpers::getInserts (track->pluginList).isEmpty(), false, [t = track]
-        {
-            TrackHelpers::keepSettings (*t);
-            t->edit.getUndoManager().beginNewTransaction (T ("Quitar todos los plugins"));
-            TrackHelpers::removeInserts ({ t.get() });
-        });
-
-        menu.addSeparator();
         auto set = ctx.selectedTracks != nullptr ? ctx.selectedTracks() : TrackActions::Tracks();
-        if (! set.contains (track.get())) set = { track.get() };
-        TrackActions::addToMenu (menu, ctx, set);
+        if (! set.contains (track.get()))
+        {
+            set = { track.get() };
+            if (ctx.pickTrack != nullptr) ctx.pickTrack (*track, {});       // las ordenes van a las pistas elegidas
+        }
+        Menus::addTo (menu, ctx.commands, { Cmd::duplicateTrack, Cmd::duplicateTrackEmpty, Cmd::convertTrack, Cmd::removePlugins, Cmd::channelEditor, Cmd::toggleComments });
+        menu.addSeparator();
+        TrackColours::addToMenu (menu, *track, &name);
         GroupsUi::addToMenu (menu, ctx, *track, set);
-        menu.addCommandItem (&ctx.commands, Cmd::toggleComments);
         menu.addItem (T ("Ocultar solo en Mezcla"), [t = track] { Folders::setHidden (*t, Folders::View::mix, true); });
 
         if (Folders::isFolder (*track))

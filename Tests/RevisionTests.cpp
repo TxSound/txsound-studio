@@ -381,7 +381,7 @@ int pruebasRevision()
             juce::StringArray faltan;
             for (auto id : todas)
             {
-                bool esta = id == Cmd::cycleScroll;         // solo por teclado: sus tres modos si estan
+                bool esta = false;
                 for (int i = 0; i < main.getMenuBarNames().size() && ! esta; ++i)
                 {
                     const auto m = main.getMenuForIndex (i, {});
@@ -392,7 +392,7 @@ int pruebasRevision()
                 if (! esta) faltan.add (info.shortName);
             }
             std::printf ("       ordenes fuera de los menus: %s\n", faltan.joinIntoString (" | ").toRawUTF8());
-            ver (! faltan.contains (u ("Montar las demás versiones copiando la primera")), "menus: montar las demas versiones esta en Edicion");
+            ver (! faltan.contains (u ("Montar las demás versiones copiando la primera")), "menus: montar las demas versiones esta en Promo");
         }
 
         // --- La ventana de inicio lee el material sin congelarse

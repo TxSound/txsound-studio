@@ -162,7 +162,7 @@ void VideoView::paint (juce::Graphics& g)
     {
         g.setColour (txui::dim);
         g.setFont (juce::FontOptions (15.0f));
-        g.drawFittedText (message.isNotEmpty() ? message : T ("Sin vídeo. Archivo > Importar vídeo…"), getLocalBounds().reduced (20), juce::Justification::centred, 5);
+        g.drawFittedText (message.isNotEmpty() ? message : T ("Sin vídeo. Archivo > Importar > Importar vídeo…"), getLocalBounds().reduced (20), juce::Justification::centred, 5);
     }
 
     if (auto e = ctx.edit(); e != nullptr && shownTexts.isNotEmpty())

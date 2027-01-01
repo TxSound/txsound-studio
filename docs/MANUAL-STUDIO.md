@@ -75,13 +75,13 @@ Editar un clip **no cambia el archivo**. Ctrl+Z deshace.
 4. **Fundidos:** arrastra las esquinas de arriba del clip. O pon el cursor y pulsa **D** (entrada) o **G** (salida).
 5. **Subir o bajar una palabra:** activa **Ganancia de clip**, señala la palabra y arrastra arriba o abajo.
 6. **Borrar:** Suprimir. **Duplicar:** Ctrl+D.
-7. **Traer audio:** arrastra el archivo a una pista, o **Archivo > Importar audio en la pista elegida**.
+7. **Traer audio:** arrastra el archivo a una pista, o **Archivo > Importar > Importar audio en la pista elegida**.
 
 Para moverte: **Intro** vuelve al inicio, **Tab** salta al siguiente corte y **Ctrl+Alt+A** enseña toda la sesión.
 
 **Varios audios a la vez:** si los sueltas en la sesión, Studio pregunta. Con **Cada uno en su pista, por el nombre**, «Kick» va a tu pista «Bombo» y «OH L» y «OH R», juntos a la de overheads. Revisa la tabla, cambia lo que esté mal y pulsa **Importar**. Todos empiezan en el mismo punto.
 
-**Callar un clip:** clic derecho > **Mute del clip**, o **Alt+M** (con el perfil de Pro Tools, Ctrl+M). Vale para varios a la vez y para un tramo. Se ven atenuados y con un altavoz tachado.
+**Callar un clip:** clic derecho > **Mute de los clips elegidos**, o **Alt+M** (con el perfil de Pro Tools, Ctrl+M). Vale para varios a la vez y para un tramo. Se ven atenuados y con un altavoz tachado.
 
 **El solo sigue al clip:** botón **Solo al clip**, en la barra de edición. Con una pista en solo, haz clic en un clip de otra: el solo pasa a esa, también reproduciendo.
 
@@ -95,7 +95,7 @@ Para moverte: **Intro** vuelve al inicio, **Tab** salta al siguiente corte y **C
 
 ### Quitar los silencios
 
-1. Elige el clip y ve a **Edición > Detectar silencio…**
+1. Elige el clip y ve a **Audio > Detectar silencio…**
 2. Mueve el **umbral**. Lo sombreado es lo que Studio toma por silencio.
 3. Deja algo de **margen**, para no comerte el principio ni el final de las palabras.
 4. **Separar** corta por ahí. **Borrar silencios** los quita. Lo demás no se mueve.
@@ -106,7 +106,7 @@ Para moverte: **Intro** vuelve al inicio, **Tab** salta al siguiente corte y **C
 
 Para juntar dos grabaciones del **mismo sonido**: la cámara y la grabadora, o dos micros. No sirve para dos interpretaciones distintas.
 
-1. Elige los clips con Ctrl + clic y ve a **Edición > Sincronizar tomas…**
+1. Elige los clips con Ctrl + clic y ve a **Audio > Sincronizar tomas…**
 2. Marca la que **manda**: es la que no se mueve. De entrada, la más larga.
 3. Mira la tabla: cuánto se mueve cada una y con qué **seguridad**. Si no encaja, lo dice y no la toca.
 4. Elige una fila y escúchala: **Las dos a la vez** o **Una en cada lado**. Prueba al principio y al final.
@@ -127,7 +127,7 @@ Para juntar dos grabaciones del **mismo sonido**: la cámara y la grabadora, o d
 
 La música de un anuncio de 30 segundos tiene que quedar en 20, con su principio y su final de verdad.
 
-1. Elige el clip de música y ve a **Edición > Ajustar música a una duración…** Sin nada elegido, te pide un archivo: por ejemplo, el stem de música sin ducking de otra sesión.
+1. Elige el clip de música y ve a **Audio > Ajustar música a una duración…** Sin nada elegido, te pide un archivo: por ejemplo, el stem de música sin ducking de otra sesión.
 2. Elige la **duración**: 20, 30, 15 u otra.
 3. Mira las tres **propuestas**. En color, lo que se queda de la música; en gris, lo que se va.
 4. Pulsa **Oír la unión**: repite desde dos segundos antes hasta dos después. Si no te convence, muévela con **Compás −1** y **Compás +1**, o elige otra propuesta.
@@ -163,7 +163,7 @@ Pulsa **Mezcla**, arriba a la derecha.
 
 1. Empieza por la voz. Deja su fader cerca de 0 y coloca lo demás alrededor.
 2. **Plugins:** clic en un hueco **A** a **E** y escribe parte del nombre. Studio ya trae Ecualizador, Compresor, Reverb, Delay, Chorus y Phaser. Puedes dejar huecos vacíos entre medias. **Arrastra** un plugin para moverlo a otro hueco o a otra pista; con **Alt**, lo copias. Se lleva sus ajustes y su automatización.
-3. **Reverb compartida:** crea una pista FX (**Pista > Nueva pista de efectos**), pon la reverb en ella y mándale señal con un **Envío**.
+3. **Reverb compartida:** crea una pista FX (**Pista > Nueva pista > Nueva pista de efectos**), pon la reverb en ella y mándale señal con un **Envío**.
 4. **Música que baja sola:** en las plantillas de TV, cuña, podcast, documental y programa ya está preparado con TxSound Ducker. Tiene que estar instalado.
 5. **Grupos:** en Spot o promo de TV, cada pista va a su «Stem», dentro de la carpeta Stems. Mueve el fader del stem para subir o bajar todo ese grupo.
 6. **Grabar y mezclar una banda** son dos plantillas. En la de mezcla, cada instrumento trae sus efectos con el fader abajo: para oír uno, súbelo.
@@ -184,15 +184,15 @@ Elige varias con Ctrl + clic en el nombre. La que eliges en Edición queda elegi
 | Copiar una pista | **Pista > Duplicar las pistas elegidas**. O «sin clips»: solo plugins, envíos y salida |
 | Que no suene, pero guardarla | En su salida, **Sin salida**. No suena ni en solo, no va en la mezcla ni en los stems. Se puede exportar sola |
 | Pasarla a estéreo o a mono | **Pista > Convertir de mono a estéreo, o al revés** |
-| Esconderla | **Pista > Lista de pistas**. **E** la quita de Edición y **M**, de Mezcla. Escondida, sigue sonando |
-| Verlas todas otra vez | **Pista > Mostrar todas las pistas** |
-| Apuntar algo en ella | Escribe en su **comentario**, debajo del nombre en Mezcla. Se oculta en **Ventana > Comentarios en Mezcla**. Si la ventana es baja, no sale |
+| Esconderla | **Pista > Ver y ocultar pistas > Lista de pistas**. **E** la quita de Edición y **M**, de Mezcla. Escondida, sigue sonando |
+| Verlas todas otra vez | **Pista > Ver y ocultar pistas > Mostrar todas las pistas** |
+| Apuntar algo en ella | Escribe en su **comentario**, debajo del nombre en Mezcla. Se oculta en **Ver > Comentarios en Mezcla**. Si la ventana es baja, no sale |
 
 ### Enlazar pistas
 
 Para mover a la vez los dos overheads o toda la batería:
 
-1. Elige las pistas con Ctrl + clic y ve a **Pista > Enlazar las pistas elegidas (grupo)…**
+1. Elige las pistas con Ctrl + clic y ve a **Pista > Grupos enlazados > Enlazar las pistas elegidas (grupo)…**
 2. Marca qué se enlaza: volumen, mute, solo, armar, selección y edición. El volumen conserva la diferencia entre ellas.
 3. Cada pista del grupo lleva una **letra** en Edición y en Mezcla. Clic en ella para desactivar el grupo, cambiarlo o deshacerlo.
 
@@ -222,7 +222,7 @@ Para oír algo mientras trabajas sin que se cuele en la entrega: una locución d
 
 ![Referencia A](manual/12-referencia.png)
 
-1. **Pista > Nueva pista de referencia…** y elige el archivo. Caben tres: A, B y C.
+1. **Pista > Nueva pista > Nueva pista de referencia…** y elige el archivo. Caben tres: A, B y C.
 2. En el **Control Room**, a la derecha, pulsa **A**. Oyes la referencia en el mismo punto. Pulsa **Mezcla** para volver.
 3. **Igualar** pone la referencia al mismo volumen que tu mezcla, en LUFS. La primera vez tarda, porque mide las dos. Así no te engaña la que suena más fuerte.
 4. Si cambias mucho la mezcla: clic derecho en la letra > **Medir otra vez la mezcla y la referencia**.
@@ -237,7 +237,7 @@ No es lo mismo que la **locución de referencia** que viene en un AAF o en un zi
 
 ## 5. Vídeo
 
-1. **Archivo > Importar vídeo**, o arrástralo a la sesión.
+1. **Archivo > Importar > Importar vídeo**, o arrástralo a la sesión.
 2. Si al moverte va a tirones, vuelve a importarlo y elige **convertirlo**. El original no se toca.
 3. La imagen sale en la **Ventana de vídeo**. Doble clic: pantalla completa. Esc: salir.
 
@@ -251,7 +251,7 @@ No es lo mismo que la **locución de referencia** que viene en un AAF o en un zi
 
 Un AAF es el montaje que sale de Premiere, Media Composer, Resolve o Pro Tools: los clips en su sitio, con sus fundidos y su volumen.
 
-1. **Archivo > Importar AAF**, o arrástralo a la sesión.
+1. **Archivo > Importar > Importar AAF**, o arrástralo a la sesión.
 
 ![Importar AAF](manual/10-aaf.png)
 
@@ -285,7 +285,7 @@ Para cuando te llega todo junto: AAF, vídeos y audios.
 5. **Cada versión tiene su sitio**, con su marcador, aunque esté vacía. Primero va la duración más larga, con todas sus versiones. Cada pieza empieza en un segundo justo y hay 5 s entre una y otra. Si no hay guion, dilo en **Versiones**, al crear la sesión.
 6. Lee el **resumen** del final. Dice qué ha entrado, dónde, y qué tienes que comprobar. También queda escrito en la carpeta de la sesión.
 
-**Qué es cada audio.** En **Ventana > Qué es cada audio, según el guion**, Studio escucha las voces en tu equipo y las compara con el guion. Hace falta el complemento de transcripción.
+**Qué es cada audio.** En **Promo > Qué es cada audio, según el guion**, Studio escucha las voces en tu equipo y las compara con el guion. Hace falta el complemento de transcripción.
 
 ![Qué es cada audio](manual/17-audios.png)
 
@@ -297,13 +297,13 @@ Para cuando te llega todo junto: AAF, vídeos y audios.
 
 **La locución de referencia** la reconoce por lo que dice, en cualquier idioma, y la pone en una pista **Solo escucha**. Si está muy bien grabada, te avisa: puede ser la definitiva.
 
-**Si solo viene el guion**, como en muchas cuñas, la sesión sale con una pieza por duración y versión y con sus textos puestos. Con **Edición > Traer Totales de otro trabajo…** marcas los stems de una pieza anterior y Studio busca en ellos las frases que pide el guion.
+**Si solo viene el guion**, como en muchas cuñas, la sesión sale con una pieza por duración y versión y con sus textos puestos. Con **Promo > Traer Totales de otro trabajo…** marcas los stems de una pieza anterior y Studio busca en ellos las frases que pide el guion.
 
 **Nombre de cada versión.** Sale de su frase del guion: «estreno el próximo sábado a las 24:00» es EST PX SAB 0000. Lo ves en una tabla antes de crear los marcadores; corrige ahí lo que quieras y Studio lo recuerda. El marcador queda como «30 EST PX SAB 0000». Las reglas (qué palabra se abrevia y cómo) están en `versiones.json`, en la carpeta de tu perfil.
 
 **Repartir una locución grabada en un solo archivo.** Botón derecho en el clip > **Repartir locución grabada…** Studio la escucha en tu equipo, la compara con el guion y propone un sitio para cada frase: las de la pieza, sobre la locución de referencia; los cierres, en la pista de versiones («Loc versiones»). En naranja, lo que conviene mirar. Nada cambia hasta **Colocar**, y se deshace de una vez.
 
-**Montar las demás versiones.** Termina la primera versión de cada duración y elige **Edición > Montar las demás versiones copiando la primera**. Después cambias solo lo distinto. Donde ya hay algo, no toca nada. Si hay pista de versiones con los demás cierres, cada copia lleva el suyo, desde donde empezaba el de la primera. Los de la pieza más larga valen para las demás. Si un cierre no cabe, no se corta: te lo dice.
+**Montar las demás versiones.** Termina la primera versión de cada duración y elige **Promo > Montar las demás versiones copiando la primera**. Después cambias solo lo distinto. Donde ya hay algo, no toca nada. Si hay pista de versiones con los demás cierres, cada copia lleva el suyo, desde donde empezaba el de la primera. Los de la pieza más larga valen para las demás. Si un cierre no cabe, no se corta: te lo dice.
 
 ## 8. Connect
 
@@ -367,7 +367,7 @@ Studio solo sube o baja el volumen: **no limita**. Si no llega a la sonoridad si
 
 Para una promo con varias duraciones y versiones. Cada pieza tiene que estar en su marcador de ciclo.
 
-1. **Archivo > Entrega completa…** y elige la plantilla. «Entrega completa» es para TV. «Cuña de radio» saca las mezclas en WAV y en MP3, con el pico a −1 dBTP y sin mirar los LUFS.
+1. **Promo > Entrega completa…** y elige la plantilla. «Entrega completa» es para TV. «Cuña de radio» saca las mezclas en WAV y en MP3, con el pico a −1 dBTP y sin mirar los LUFS.
 2. Revisa el **nombre de la promo**. Es el que llevan los archivos; no hace falta que sea el de la sesión.
 3. Revisa la lista. Sale una carpeta por duración:
 

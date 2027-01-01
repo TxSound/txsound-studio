@@ -169,7 +169,7 @@ int pruebasGuia (const juce::File& capturas)
                         for (int m = 0; m < main->getMenuBarNames().size() && ! esta; ++m)
                         {
                             const auto menu = main->getMenuForIndex (m, {});
-                            for (juce::PopupMenu::MenuItemIterator it (menu); it.next();) esta = esta || it.getItem().itemID == id;
+                            for (juce::PopupMenu::MenuItemIterator it (menu, true); it.next();) esta = esta || it.getItem().itemID == id;
                         }
                         if (! esta) sinMenu.addIfNotAlreadyThere (s.command);
                     }

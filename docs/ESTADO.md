@@ -80,7 +80,7 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - **Marcadores de ciclo puestos a mano:** si su nombre empieza por su duración («30 Estreno») y la miden, sirven para la entrega.
   - **Pantallas pequeñas:** las ventanas caben siempre, «Entregar» queda a la vista y la barra de Edición pasa a dos filas cuando no se lee.
 - **0.73.0, entrega completa** (rama `k3-entrega`). ENCARGO-6, bloques C y D. Pruebas: batería `entrega`.
-  - **Archivo > Entrega completa…** (`Delivery`, `DeliveryPanel`): por duración, mezclas de todas las versiones y stems y pistas de la primera; zip comprobado al cerrarlo y borrador de correo. Plantillas en `Entregas\*.json` del perfil; de fábrica, «Entrega completa» y «Cuña de radio». Studio no envía ni sube nada.
+  - **Promo > Entrega completa…** (`Delivery`, `DeliveryPanel`): por duración, mezclas de todas las versiones y stems y pistas de la primera; zip comprobado al cerrarlo y borrador de correo. Plantillas en `Entregas\*.json` del perfil; de fábrica, «Entrega completa» y «Cuña de radio». Studio no envía ni sube nada.
   - Nombres con {fecha}, {promo}, {duracion} y {version}, también en Exportar. La promo se guarda aparte del nombre de la sesión. Tabla con el nombre de entrega de cada pista y stem; «-» no la entrega.
   - Los stems llevan la ganancia de la mezcla de su versión (normalización y master). Medido en el trabajo real: suman la mezcla a −116 dB. Las pistas, con su nivel.
   - La pista de versiones sale una vez, en la duración más larga, de principio de pieza a final de su último cierre. No entra en las mezclas aunque suene.

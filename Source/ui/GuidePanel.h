@@ -41,7 +41,7 @@ public:
         std::function<void (bool mixer)> showView;
         std::function<void (te::AudioTrack&)> reveal;           // que la pista se vea en Edicion
         std::function<void (const juce::String& templateId)> prepareStart;
-        std::function<juce::String (juce::CommandID)> menuPath; // «Pista > Nueva pista mono»
+        std::function<juce::String (juce::CommandID)> menuPath; // «Pista > Nueva pista > Nueva pista mono»
         std::function<void (juce::CommandID)> openMenu;         // abierto, y con esa orden elegida
         std::function<juce::Component*()> menuBar;              // puede no haber
         std::function<int (juce::CommandID)> menuIndex;         // -1: no esta en ninguno

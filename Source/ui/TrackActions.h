@@ -10,6 +10,4 @@ using Tracks = juce::Array<te::AudioTrack*>;
 void duplicate (AppContext&, const Tracks&, bool withClips);
 void convert (AppContext&, const Tracks&, bool stereo);
 
-/** Duplicar, duplicar sin clips y convertir. */
-void addToMenu (juce::PopupMenu&, AppContext&, const Tracks&);
 } // namespace txs::TrackActions

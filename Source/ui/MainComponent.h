@@ -26,7 +26,7 @@ namespace txs
 /**
     Ventana principal: menu, transporte, ventana de edicion / mezclador (como Pro Tools,
     se alterna entre las dos con Ctrl+= o F3 segun el perfil) y barra de ayuda. La Mezcla tambien
-    puede ir en su propia ventana (Ventana > Mezcla en ventana aparte), en cualquier monitor.
+    puede ir en su propia ventana (Ver > Mezcla en ventana aparte), en cualquier monitor.
     Sin sesion abierta muestra la pantalla de inicio.
 */
 class MainComponent : public juce::Component,
@@ -77,6 +77,7 @@ public:
     // MenuBarModel
     juce::StringArray getMenuBarNames() override;
     juce::PopupMenu getMenuForIndex (int, const juce::String&) override;
+    void addAutomationModes (juce::PopupMenu&, bool every);
     void menuItemSelected (int, int) override {}
 
     std::function<void (const juce::String&)> onTitleChange;

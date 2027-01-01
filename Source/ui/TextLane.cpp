@@ -1,4 +1,5 @@
 #include "TextLane.h"
+#include "Menus.h"
 #include "EditView.h"
 #include "engine/SessionTimecode.h"
 
@@ -27,8 +28,7 @@ public:
         {
             juce::PopupMenu m;
             addStyleItems (m, lane.ctx.studio.getEngine().getPropertyStorage().getPropertiesFile(), [this] { if (lane.onStyleChange) lane.onStyleChange(); });
-            m.addSeparator();
-            m.addItem (T ("Ocultar la pista de textos"), [this] { lane.ctx.commands.invokeDirectly (Cmd::textTrack, true); });
+            Menus::addTo (m, lane.ctx.commands, { Cmd::textTrack });
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&look));
         };
     }
@@ -155,9 +155,7 @@ public:
                 juce::PopupMenu menu;
                 const double here = view.snap (*e, t, m.mods);
                 menu.addItem (T ("Nuevo texto aquí"), [this, here] { lane.addAt (here); });
-                menu.addItem (T ("Lista de textos, guion y transcripción…"), [this] { if (lane.onPanel) lane.onPanel(); });
-                menu.addSeparator();
-                menu.addItem (T ("Ocultar la pista de textos"), [this] { lane.ctx.commands.invokeDirectly (Cmd::textTrack, true); });
+                Menus::addTo (menu, lane.ctx.commands, { Cmd::textTrack, Cmd::textWindow });
                 return menu.showMenuAsync ({});
             }
 

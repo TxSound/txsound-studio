@@ -1,4 +1,5 @@
 #include "ShortcutEditor.h"
+#include "Menus.h"
 #include "Notice.h"
 #include "PlayKey.h"
 #include "Dialogs.h"
@@ -283,9 +284,12 @@ void ShortcutEditor::refresh()
     const auto wanted = search.getText().trim();
     rows.clear();
 
-    for (auto& category : ctx.commands.getCommandCategories())
-        for (auto cmd : ctx.commands.getCommandsInCategory (category))
+    for (auto& menu : Menus::all())
+        for (auto& item : menu.items)
         {
+            if (item.kind != Menus::Item::Kind::command) continue;
+            const auto cmd = item.id;
+            const auto category = Menus::routeOf (cmd);
             juce::StringArray keys;
             for (auto& k : Shortcuts::keysOf (current, cmd))
                 keys.add (Shortcuts::keyText (k));

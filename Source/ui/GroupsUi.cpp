@@ -116,7 +116,7 @@ void ask (AppContext& ctx, const Tracks& tracks, int existing)
 
 juce::String toggleAll (te::Edit& e)
 {
-    if (list (e).empty()) return T ("No hay grupos enlazados: elige varias pistas y Pista > Enlazar las pistas elegidas");
+    if (list (e).empty()) return T ("No hay grupos enlazados: elige varias pistas y Pista > Grupos enlazados > Enlazar las pistas elegidas");
     const bool on = ! anyOn (e);
     setAllOn (e, on);
     return on ? T ("Grupos enlazados: activados") : T ("Grupos enlazados: desactivados");

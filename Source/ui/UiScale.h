@@ -23,7 +23,8 @@ namespace UiScale
     /** Lo que cabe en la pantalla donde esta la ventana, en unidades de interfaz. */
     juce::Rectangle<int> screenFor (const juce::Component*);
 
-    void addToMenu (juce::PopupMenu&, AppContext&);
+    void addSizeMenu (juce::PopupMenu&, AppContext&);
+    void addHelpMenu (juce::PopupMenu&, AppContext&);
 
     /** Si el contenido no cabe en la pantalla, lo devuelve dentro de un marco con barras de desplazamiento. */
     std::unique_ptr<juce::Component> fitted (std::unique_ptr<juce::Component>, juce::Rectangle<int> screen);
@@ -43,6 +44,7 @@ private:
     AppContext& ctx;
     juce::Label scaleLabel { {}, T ("Tamaño de la interfaz") }, helpLabel { {}, T ("Texto de la barra de ayuda") }, info;
     juce::ComboBox scale, help;
+    juce::ToggleButton promo { T ("Mostrar el menú Promo (carpeta o zip, guion, piezas y versiones, Totales y entrega)") };
 };
 
 } // namespace txs

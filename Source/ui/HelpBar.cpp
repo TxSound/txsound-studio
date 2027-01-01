@@ -23,7 +23,8 @@ void HelpBar::mouseDown (const juce::MouseEvent& m)
         return;
 
     juce::PopupMenu menu;
-    UiScale::addToMenu (menu, ctx);
+    UiScale::addSizeMenu (menu, ctx);
+    UiScale::addHelpMenu (menu, ctx);
     menu.showMenuAsync ({});
 }
 

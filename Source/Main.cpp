@@ -10,6 +10,7 @@
 #include "ui/FloatingWindow.h"
 #include "ui/PluginWindow.h"
 #include "ui/PluginHosting.h"
+#include "ui/Menus.h"
 #include "ui/UiScale.h"
 
 namespace txs
@@ -23,6 +24,7 @@ public:
         : DocumentWindow (TXSTUDIO_PRODUCT_NAME, juce::Colour (0xff0d0f12), DocumentWindow::allButtons),
           props (studio.getEngine().getPropertyStorage().getPropertiesFile())
     {
+        Menus::load (props);
         UiScale::load (props);          // antes de crear nada: la ventana y los menus nacen ya con su tamano
         setUsingNativeTitleBar (true);
         auto main = std::make_unique<MainComponent> (studio, commands);

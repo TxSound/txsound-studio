@@ -868,7 +868,7 @@ juce::Result prepare (te::Engine& engine, const Document& d, const juce::File& s
     if (d.video)
     {
         if (d.video->embedded && d.video->file == juce::File())     out.warnings.add (T ("El vídeo va dentro del AAF y no se puede sacar: expórtalo aparte."));
-        else if (! d.video->file.existsAsFile())                    out.warnings.add (T ("Falta el vídeo ") + d.video->name + T (": impórtalo desde Archivo > Importar vídeo."));
+        else if (! d.video->file.existsAsFile())                    out.warnings.add (T ("Falta el vídeo ") + d.video->name + T (": impórtalo desde Archivo > Importar > Importar vídeo."));
         if (d.video->several)                                       out.warnings.add (T ("La secuencia tiene varios clips de vídeo: solo se enlaza el primero."));
     }
 

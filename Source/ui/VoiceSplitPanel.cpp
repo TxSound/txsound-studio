@@ -31,7 +31,7 @@ void VoiceSplitPanel::show (AppContext& ctx, te::AudioClipBase* c)
     if (c == nullptr)                                               return no (T ("Elige un solo clip: el de la locución entera, con todas las frases y los cierres."));
     if (! SilenceCut::canCut (*c) || std::abs (c->getSpeedRatio() - 1.0) > 1.0e-6)   return no (T ("Ese clip está en bucle, al revés o con la velocidad cambiada: no se puede repartir."));
     const auto plan = ScriptPlanUi::stored (*e);
-    if (! plan || plan->textOf (ScriptPlan::Use::narration).isEmpty())  return no (T ("Esta sesión no tiene guion con locución. Cárgalo en Edición > Identificar audios > Guion…"));
+    if (! plan || plan->textOf (ScriptPlan::Use::narration).isEmpty())  return no (T ("Esta sesión no tiene guion con locución. Cárgalo en Promo > Qué es cada audio > Guion…"));
     auto places = firstPieces (*e);
     if (places.empty())                                             return no (T ("No hay piezas. Hacen falta los marcadores de cada pieza: los pone «Desde carpeta o zip»."));
     if (! Transcriber::Tools::find (ctx.studio.getEngine()).isValid())  return no (T ("Hace falta la transcripción: instala «Transcripción para TxSound Studio»."));

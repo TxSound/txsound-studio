@@ -1,4 +1,5 @@
 #include "UiScale.h"
+#include "Menus.h"
 
 namespace txs
 {
@@ -78,19 +79,26 @@ static juce::String helpName (int points)
     return points == 13 ? T ("Pequeño") : points == 15 ? T ("Normal") : points == 18 ? T ("Grande") : points == 22 ? T ("Muy grande") : T ("Enorme (proyector)");
 }
 
-void addToMenu (juce::PopupMenu& menu, AppContext& ctx)
+void addSizeMenu (juce::PopupMenu& menu, AppContext& ctx)
 {
     auto& props = ctx.studio.getEngine().getPropertyStorage().getPropertiesFile();
-    juce::PopupMenu size, help;
+    juce::PopupMenu size;
 
     // En diferido: el menu tiene que haberse cerrado antes de cambiar la escala
     for (int p : steps())
         size.addItem (juce::String (p) + " %", true, p == current, [p, &props] { juce::MessageManager::callAsync ([p, &props] { set (p, props); }); });
 
+    menu.addSubMenu (T ("Tamaño de la interfaz"), size);
+}
+
+void addHelpMenu (juce::PopupMenu& menu, AppContext& ctx)
+{
+    auto& props = ctx.studio.getEngine().getPropertyStorage().getPropertiesFile();
+    juce::PopupMenu help;
+
     for (int h : helpSizes())
         help.addItem (helpName (h), true, h == helpPoints, [h, &props] { setHelpSize (h, props); });
 
-    menu.addSubMenu (T ("Tamaño de la interfaz"), size);
     menu.addSubMenu (T ("Texto de la barra de ayuda"), help);
 }
 
@@ -144,13 +152,17 @@ InterfaceSettings::InterfaceSettings (AppContext& c) : ctx (c)
 
     info.setText (T ("Todo crece a la vez: la regla de timecode, los nombres de los clips, los botones de pista, la barra de inicio, final y duración, "
                      "los menús y el mezclador. Se suma a la escala de pantalla de Windows.\n\n"
-                     "También está en el menú Ventana, para cambiarlo deprisa al conectar un proyector. Las ventanas de los plugins conservan "
+                     "También está en el menú Ver, para cambiarlo deprisa al conectar un proyector. Las ventanas de los plugins conservan "
                      "su propio tamaño: cada fabricante pone el ajuste en su plugin."), juce::dontSendNotification);
     info.setColour (juce::Label::textColourId, txui::dim);
     info.setJustificationType (juce::Justification::topLeft);
 
-    for (juce::Component* k : { (juce::Component*) &scaleLabel, (juce::Component*) &helpLabel, (juce::Component*) &info, (juce::Component*) &scale, (juce::Component*) &help })
+    for (juce::Component* k : { (juce::Component*) &scaleLabel, (juce::Component*) &helpLabel, (juce::Component*) &info, (juce::Component*) &scale, (juce::Component*) &help, (juce::Component*) &promo })
         addAndMakeVisible (k);
+
+    promo.setToggleState (Menus::isPromoShown(), juce::dontSendNotification);
+    promo.setTooltip (T ("Sin él, sus órdenes siguen funcionando con su tecla."));
+    promo.onClick = [this, &props] { Menus::setPromoShown (promo.getToggleState(), props); ctx.commands.commandStatusChanged(); };
 
     UiScale::changes().addChangeListener (this);
     changeListenerCallback (nullptr);
@@ -176,6 +188,7 @@ void InterfaceSettings::resized()
         r.removeFromTop (8);
     }
 
+    promo.setBounds (r.removeFromTop (28));
     r.removeFromTop (8);
     info.setBounds (r.removeFromTop (180));
 }

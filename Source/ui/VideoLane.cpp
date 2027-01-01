@@ -1,4 +1,5 @@
 #include "VideoLane.h"
+#include "Menus.h"
 #include "EditView.h"
 #include "VideoImport.h"
 #include "VideoWindow.h"
@@ -195,7 +196,7 @@ public:
                 lane.lastLook = {};
             });
         menu.addSubMenu (T ("Miniaturas de fotogramas"), thumbs);
-        menu.addItem (T ("Ocultar la pista de vídeo"), [this] { lane.ctx.commands.invokeDirectly (Cmd::videoTrack, true); });
+        Menus::addTo (menu, lane.ctx.commands, { Cmd::videoTrack });
         menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
     }
 
@@ -251,7 +252,7 @@ public:
         {
             g.setColour (txui::dim);
             g.setFont (juce::FontOptions (13.0f));
-            g.drawText (T ("Suelta aquí un vídeo, o Archivo > Importar vídeo…"), getLocalBounds().reduced (12, 0), juce::Justification::centredLeft);
+            g.drawText (T ("Suelta aquí un vídeo, o Archivo > Importar > Importar vídeo…"), getLocalBounds().reduced (12, 0), juce::Justification::centredLeft);
         }
 
         for (auto& c : clips)
@@ -414,8 +415,7 @@ public:
             if (m.mods.isPopupMenu())
             {
                 juce::PopupMenu menu;
-                menu.addItem (T ("Importar vídeo…"), [this] { lane.ctx.commands.invokeDirectly (Cmd::importVideo, true); });
-                menu.addItem (T ("Ocultar la pista de vídeo"), [this] { lane.ctx.commands.invokeDirectly (Cmd::videoTrack, true); });
+                Menus::addTo (menu, lane.ctx.commands, { Cmd::importVideo, Cmd::videoTrack });
                 return menu.showMenuAsync ({});
             }
 
@@ -571,30 +571,19 @@ public:
             menu.addSeparator();
         }
 
-        menu.addItem (T ("Colocar en TC…"), [safe] { if (safe != nullptr) safe->view.spotSelection(); });
+        // Lo de la barra de menus, en su orden y con sus nombres; despues, lo que solo esta aqui
+        Menus::addTo (menu, lane.ctx.commands, { Cmd::copy, Cmd::cut, Cmd::paste, Cmd::duplicate, Cmd::duplicateTimes, Cmd::deleteSelection, Cmd::split, Cmd::trimStart, Cmd::trimEnd,
+                                                 Cmd::spotClip, Cmd::clipToCursor, Cmd::loopToSelection });
+        menu.addSeparator();
         const auto origin = Video::originStart (*e, c.info());
         menu.addItem (origin ? T ("Colocar en su TC de origen (") + c.startTc() + ")" : T ("Colocar en su TC de origen (no lleva)"), origin.has_value(), false,
                       act (T ("Colocar vídeo"), c, [origin] (te::Edit& ed, Video::Clip x) { Video::setStart (ed, x, *origin + x.offset()); }));
-        menu.addItem (T ("Mover al cursor (su inicio)"), [safe] { if (safe != nullptr) safe->view.moveClipsTo (EditView::Place::cursor); });
-        menu.addItem (T ("Ciclo a la selección"), [safe] { if (safe != nullptr) safe->view.loopToSelection(); });
-        menu.addSeparator();
-        menu.addItem (T ("Copiar"), [safe] { if (safe != nullptr) safe->view.copySelection(); });
-        menu.addItem (T ("Cortar"), [safe] { if (safe != nullptr) safe->view.cutSelection(); });
-        menu.addItem (T ("Pegar en el cursor"), ! Clipboard::isEmpty(), false, [safe] { if (safe != nullptr) safe->view.paste(); });
-        menu.addSeparator();
-        menu.addItem (T ("Duplicar"), [safe] { if (safe != nullptr) safe->view.duplicateSelection (1); });
-        menu.addItem (T ("Duplicar varias veces…"), [safe] { if (safe != nullptr) safe->view.askDuplicate(); });
-        menu.addItem (T ("Dividir en el cursor"), [safe] { if (safe != nullptr) safe->view.splitAtCursor(); });
-        menu.addItem (T ("Cortar desde el inicio del clip hasta el cursor"), [safe] { if (safe != nullptr) safe->view.trimToCursor (true); });
-        menu.addItem (T ("Cortar desde el cursor hasta el final del clip"), [safe] { if (safe != nullptr) safe->view.trimToCursor (false); });
-        menu.addSeparator();
+
         menu.addItem (T ("Renombrar…"), [safe, c] { if (safe != nullptr && c.isValid()) safe->rename (c); });
         menu.addItem (T ("Ocultar su imagen (se ve lo de debajo)"), true, ! c.isOn(), act (T ("Ocultar clip de vídeo"), c, [] (te::Edit& ed, Video::Clip x) { Video::setOn (ed, x, ! x.isOn()); }));
         menu.addItem (T ("Convertir a un formato cómodo para editar"), ! c.info().intra && Video::fileOf (*e, c).existsAsFile(), false,
                       [safe, c] { if (safe != nullptr && c.isValid()) VideoImport::convert (safe->lane.ctx, c, {}); });
         menu.addItem (T ("Abrir la carpeta del archivo"), Video::fileOf (*e, c).existsAsFile(), false, [f = Video::fileOf (*e, c)] { f.revealToUser(); });
-        menu.addSeparator();
-        menu.addItem (T ("Quitar de la sesión (el archivo se conserva)"), [safe] { if (safe != nullptr) safe->view.deleteSelection(); });
         menu.showMenuAsync ({});
     }
 

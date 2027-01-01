@@ -1,4 +1,5 @@
 #include "engine/Reference.h"
+#include "Menus.h"
 #include "WindowPlace.h"
 #include "MainComponent.h"
 #include "engine/NewTracks.h"
@@ -584,10 +585,10 @@ int MainComponent::menuOf (juce::CommandID id, juce::String* path)
     {
         const auto m = getMenuForIndex (i, {});
 
-        for (juce::PopupMenu::MenuItemIterator item (m); item.next();)
+        for (juce::PopupMenu::MenuItemIterator item (m, true); item.next();)
             if (item.getItem().itemID == id)
             {
-                if (path != nullptr) *path = getMenuBarNames()[i] + "  >  " + item.getItem().text;
+                if (path != nullptr) *path = Menus::routeOf (id).replace (" > ", "  >  ") + "  >  " + item.getItem().text;
                 return i;
             }
     }
@@ -614,7 +615,20 @@ GuidePanel::Host MainComponent::guideHost()
         auto title = bar != nullptr ? bar->getChildComponent (index) : nullptr;
         auto o = juce::PopupMenu::Options().withInitiallySelectedItem (id).withItemThatMustBeVisible (id);
         o = title != nullptr ? o.withTargetComponent (title) : o.withTargetScreenArea (getScreenBounds().withHeight (1).withWidth (1));
-        getMenuForIndex (index, {}).showMenuAsync (o);
+
+        // Si esta en un submenu, se ensena el submenu
+        auto menu = getMenuForIndex (index, {});
+        if (const auto sub = Menus::subOf (id); sub.isNotEmpty())
+            for (juce::PopupMenu::MenuItemIterator i (menu); i.next();)
+                if (i.getItem().subMenu != nullptr && i.getItem().text == sub)
+                {
+                    juce::PopupMenu inner;
+                    inner.addSectionHeader (Menus::routeOf (id));
+                    for (juce::PopupMenu::MenuItemIterator k (*i.getItem().subMenu); k.next();) inner.addItem (k.getItem());
+                    menu = inner;
+                    break;
+                }
+        menu.showMenuAsync (o);
     };
     return h;
 }
@@ -1265,7 +1279,8 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
     const bool hasEdit = studio.getEdit() != nullptr;
     auto set = [&info, hasEdit] (const juce::String& name, const char* category, bool needsEdit = true)
     {
-        info.setInfo (name, name, T (category), 0);
+        juce::ignoreUnused (category);
+        info.setInfo (name, name, Menus::menuOf (info.commandID), 0);      // el menu en que esta: lo dice la tabla de Menus.cpp
         info.setActive (! needsEdit || hasEdit);
     };
 
@@ -1302,7 +1317,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::copyPiece:       set (T ("Copiar la pieza del cursor (marcador de ciclo)"), "Edición"); break;
         case Cmd::pastePiece:      set (T ("Pegar la pieza en el cursor"), "Edición"); break;
         case Cmd::duplicatePiece:  set (T ("Duplicar la pieza del cursor más adelante"), "Edición"); break;
-        case Cmd::muteClips:       set (T ("Mute de los clips elegidos"), "Edición"); break;
+        case Cmd::muteClips:       set (T ("Mute de los clips elegidos"), "Edición"); { const auto c = editView.getSelectedClips(); info.setTicked (! c.isEmpty() && c.getFirst()->isMuted()); } break;
         case Cmd::linkTracks:      set (T ("Enlazar las pistas elegidas (grupo)…"), "Pista"); break;
         case Cmd::toggleGroups:    set (T ("Activar o desactivar los grupos enlazados"), "Pista");
             info.setTicked (hasEdit && TrackGroups::anyOn (*studio.getEdit()));
@@ -1337,7 +1352,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::clipStart:       set (T ("Cursor al inicio del clip"), "Edición"); break;
         case Cmd::clipEnd:         set (T ("Cursor al final del clip"), "Edición"); break;
         case Cmd::deleteSelection: set (T ("Eliminar clip o tramo"), "Edición"); break;
-        case Cmd::invertPolarity:  set (T ("Invertir la polaridad"), "Edición"); break;
+        case Cmd::invertPolarity:  set (T ("Invertir la polaridad"), "Edición"); { const auto c = editView.getSelectedClips(); info.setTicked (! c.isEmpty() && ClipGain::isInverted (*c.getFirst())); } break;
         case Cmd::nextEdge:        set (T ("Ir al siguiente inicio o final de clip"), "Edición"); break;
         case Cmd::prevEdge:        set (T ("Ir al anterior inicio o final de clip"), "Edición"); break;
         case Cmd::clipEndToCursor: set (T ("Mover clips al cursor (su final)"), "Edición"); break;
@@ -1762,146 +1777,73 @@ bool MainComponent::perform (const InvocationInfo& info)
 //==============================================================================
 juce::StringArray MainComponent::getMenuBarNames()
 {
-    return { "Archivo", T ("Edición"), "Pista", T ("Automatización"), "Transporte", "Ventana", "Ayuda" };
+    juce::StringArray r;
+    for (auto* m : Menus::shown()) r.add (m->name);
+    return r;
 }
 
+/** La tabla esta en Menus.cpp. */
 juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 {
     juce::PopupMenu m;
-    auto add = [&m, this] (juce::CommandID id) { m.addCommandItem (&commands, id); };
+    const auto menus = Menus::shown();
+    if (! juce::isPositiveAndBelow (index, (int) menus.size())) return m;
 
-    switch (index)
+    using Kind = Menus::Item::Kind;
+    juce::PopupMenu sub;
+    juce::String open;
+    auto close = [&] { if (open.isNotEmpty()) m.addSubMenu (open, sub); sub = {}; open = {}; };
+
+    for (auto& i : menus[(size_t) index]->items)
     {
-        case 0:
-            add (Cmd::newSession); add (Cmd::newFromFolder); add (Cmd::openSession); add (Cmd::saveSession); add (Cmd::saveSessionAs); add (Cmd::saveTemplate); add (Cmd::closeSession);
-            m.addSubMenu (T ("Copias automáticas"), copiesMenu());
-            m.addSeparator();
-            add (Cmd::importAudio); add (Cmd::importToNewTracks); add (Cmd::importVideo); add (Cmd::importAaf); add (Cmd::exportMix); add (Cmd::deliverAll);
-            m.addSeparator();
-            add (Cmd::sessionTimecode);
-            m.addSeparator();
-            add (Cmd::settings);
-            break;
-        case 1:
-            add (Cmd::undo); add (Cmd::redo);
-            m.addSeparator();
-            add (Cmd::copy); add (Cmd::cut); add (Cmd::paste); add (Cmd::duplicate); add (Cmd::duplicateTimes); add (Cmd::deleteSelection); add (Cmd::selectAll);
-            m.addSeparator();
-            add (Cmd::copyPiece); add (Cmd::pastePiece); add (Cmd::duplicatePiece); add (Cmd::splitVoice); add (Cmd::mountVersions); add (Cmd::fetchTotales);
-            m.addSeparator();
-            add (Cmd::spotClip); add (Cmd::clipToCursor); add (Cmd::clipEndToCursor); add (Cmd::clipToStart); add (Cmd::clipToEnd);
-            m.addSeparator();
-            add (Cmd::clipStart); add (Cmd::clipEnd); add (Cmd::prevEdge); add (Cmd::nextEdge);
-            m.addSeparator();
-            add (Cmd::toggleGrid); add (Cmd::nudgeLeft); add (Cmd::nudgeRight); add (Cmd::toggleGainLine);
-            m.addSeparator();
-            add (Cmd::offlineProcess);
-            m.addSeparator();
-            add (Cmd::split); add (Cmd::trimStart); add (Cmd::trimEnd); add (Cmd::fadeIn); add (Cmd::fadeOut); add (Cmd::normalize); add (Cmd::levelVoice); add (Cmd::detectSilence);
-            add (Cmd::syncTakes); add (Cmd::fitMusic);
-            add (Cmd::declick); add (Cmd::demouth); add (Cmd::unrepair);
-            m.addSeparator();
-            add (Cmd::muteClips); add (Cmd::invertPolarity);
-            m.addSeparator();
-            add (Cmd::soloFollowsClip);
-            m.addSeparator();
-            add (Cmd::selectByTimecode);
-            break;
-        case 2:
-            add (Cmd::addTracks);
-            m.addSeparator();
-            add (Cmd::addMonoTrack); add (Cmd::addStereoTrack); add (Cmd::addInstrumentTrack);
-            add (Cmd::addFxTrack); add (Cmd::addGroupTrack); add (Cmd::addFolderTrack); add (Cmd::addReferenceTrack);
-            m.addSeparator();
-            add (Cmd::duplicateTrack); add (Cmd::duplicateTrackEmpty); add (Cmd::convertTrack);
-            m.addSeparator();
-            add (Cmd::linkTracks); add (Cmd::toggleGroups);
-            m.addSeparator();
-            add (Cmd::trackUp); add (Cmd::trackDown);
-            add (Cmd::trackList); add (Cmd::hideTracks); add (Cmd::showAllTracks);
-            m.addSeparator();
-            add (Cmd::clearSolos);
-            add (Cmd::inputMonitor);
-            add (Cmd::removePlugins);
-            m.addSeparator();
-            add (Cmd::deleteTrack);
-            break;
-        case 3:
+        if (i.sub != open) { close(); open = i.sub; }
+        auto& to = open.isNotEmpty() ? sub : m;
+        switch (i.kind)
         {
-            auto e = studio.getEdit();
-            auto modes = [this, e] (te::AudioTrack* one, bool all)
-            {
-                juce::PopupMenu sub;
-
-                for (auto mode : { Automation::Mode::off, Automation::Mode::read, Automation::Mode::touch, Automation::Mode::latch, Automation::Mode::write })
-                    sub.addItem (Automation::modeName (mode), true, ! all && e != nullptr && one != nullptr && Automation::mode (*e, one) == mode,
-                                 [this, e, all, mode, t = te::AudioTrack::Ptr (one)]
-                    {
-                        if (studio.getEdit() != e || e == nullptr)
-                            return;
-
-                        if (! all)
-                            return Automation::setMode (*e, t.get(), mode);
-
-                        Automation::setMode (*e, nullptr, mode);
-
-                        for (auto track : te::getAudioTracks (*e))
-                            Automation::setMode (*e, track, mode);
-                    });
-
-                return sub;
-            };
-
-            auto t = e != nullptr ? editView.getSelectedTrack() : nullptr;
-            m.addSubMenu (t != nullptr ? T ("Modo de «") + t->getName() + T ("»") : T ("Modo de la pista"), modes (t, false), t != nullptr);
-            m.addSubMenu (T ("Modo de todas las pistas y del master"), modes (nullptr, true), e != nullptr);
-            m.addSeparator();
-            add (Cmd::toggleAutoLanes);
-            m.addSeparator();
-            add (Cmd::automationFollowsClips); add (Cmd::suspendAutomation);
-            break;
+            case Kind::command:          to.addCommandItem (&commands, i.id); break;
+            case Kind::separator:        to.addSeparator(); break;
+            case Kind::copies:           to.addSubMenu (T ("Copias automáticas"), copiesMenu()); break;
+            case Kind::trackMode:        addAutomationModes (to, false); break;
+            case Kind::allModes:         addAutomationModes (to, true); break;
+            case Kind::talkbackSettings: to.addItem (T ("Ajustes del talkback…"), [this] { TalkbackPanel::show (ctx); }); break;
+            case Kind::interfaceSize:    UiScale::addSizeMenu (to, ctx); break;
+            case Kind::helpSize:         UiScale::addHelpMenu (to, ctx); break;
         }
-        case 4:
-            add (Cmd::playStop); add (Cmd::record); add (Cmd::recoverLast); add (Cmd::returnToStart); add (Cmd::gotoTimecode);
-            m.addSeparator();
-            add (Cmd::toggleLoop); add (Cmd::loopToSelection); add (Cmd::togglePunch); add (Cmd::togglePreRoll); add (Cmd::togglePostRoll); add (Cmd::toggleClick);
-            m.addSeparator();
-            add (Cmd::cursorLeft); add (Cmd::cursorRight);
-            m.addSeparator();
-            add (Cmd::addMarker); add (Cmd::addCycleMarker); add (Cmd::prevMarker); add (Cmd::nextMarker);
-            m.addSeparator();
-            add (Cmd::monitorDim); add (Cmd::monitorMono); add (Cmd::monitorMute);
-            m.addSeparator();
-            add (Cmd::connect);
-            add (Cmd::talkback);
-            m.addItem (T ("Ajustes del talkback…"), [this] { TalkbackPanel::show (ctx); });
-            break;
-        case 5:
-            add (Cmd::toggleMixer); add (Cmd::mixerWindow); add (Cmd::toggleComments); add (Cmd::channelEditor); add (Cmd::pluginBrowser); add (Cmd::mediaBrowser); add (Cmd::midiKeyboard); add (Cmd::closePluginWindows);
-            add (Cmd::videoTrack); add (Cmd::videoWindow); add (Cmd::videoTimecode); add (Cmd::textTrack); add (Cmd::textWindow); add (Cmd::identifyAudio); add (Cmd::videoToConnect);
-            m.addSeparator();
-            UiScale::addToMenu (m, ctx);
-            m.addSeparator();
-            add (Cmd::zoomIn); add (Cmd::zoomOut); add (Cmd::zoomToFit);
-            add (Cmd::tracksTaller); add (Cmd::tracksShorter);
-            add (Cmd::waveTaller); add (Cmd::waveShorter); add (Cmd::waveReset); add (Cmd::waveRectified);
-            m.addSeparator();
-            add (Cmd::displayTimecode); add (Cmd::displayBars); add (Cmd::displayMinSec);
-            m.addSeparator();
-            add (Cmd::scrollPage); add (Cmd::scrollContinuous); add (Cmd::scrollNone);
-            m.addSeparator();
-            add (Cmd::showMarkers);
-            break;
-        case 6:
-            add (Cmd::guide);
-            m.addSeparator();
-            add (Cmd::helpShortcuts); add (Cmd::about);
-            break;
-        default: break;
     }
 
+    close();
     Shortcuts::nameKeys (m, commands);
     return m;
+}
+
+void MainComponent::addAutomationModes (juce::PopupMenu& m, bool every)
+{
+    auto e = studio.getEdit();
+    auto modes = [this, e] (te::AudioTrack* one, bool all)
+    {
+        juce::PopupMenu sub;
+
+        for (auto mode : { Automation::Mode::off, Automation::Mode::read, Automation::Mode::touch, Automation::Mode::latch, Automation::Mode::write })
+            sub.addItem (Automation::modeName (mode), true, ! all && e != nullptr && one != nullptr && Automation::mode (*e, one) == mode,
+                         [this, e, all, mode, t = te::AudioTrack::Ptr (one)]
+            {
+                if (studio.getEdit() != e || e == nullptr)
+                    return;
+
+                if (! all)
+                    return Automation::setMode (*e, t.get(), mode);
+
+                Automation::setMode (*e, nullptr, mode);
+
+                for (auto track : te::getAudioTracks (*e))
+                    Automation::setMode (*e, track, mode);
+            });
+
+        return sub;
+    };
+    if (every) return m.addSubMenu (T ("Modo de automatización de todas las pistas y del master"), modes (nullptr, true), e != nullptr);
+    auto t = e != nullptr ? editView.getSelectedTrack() : nullptr;
+    m.addSubMenu (t != nullptr ? T ("Modo de automatización de «") + t->getName() + T ("»") : T ("Modo de automatización de la pista"), modes (t, false), t != nullptr);
 }
 
 } // namespace txs
