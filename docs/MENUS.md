@@ -153,3 +153,5 @@ El reparto está en una sola tabla, `Source/ui/Menus.cpp`. De ella salen la barr
 | Modo de automatización (pista, y todas) | Automatización | Mezcla |
 | Ajustes del talkback… | Transporte | Transporte |
 | Tamaño de la interfaz, texto de la barra de ayuda | Ventana | Ver |
+
+Con el botón derecho sobre un marcador, las órdenes de pieza valen para ese marcador. Las de un clip o una pista siguen el orden y los nombres de la barra; debajo va lo que solo está allí (color, fundidos con curva, favoritos…).

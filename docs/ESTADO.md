@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 1 ene 2027 · Versión en curso: **0.75.0** (rama `m2-manejo`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 1 ene 2027 · Versión en curso: **0.76.0** (rama `m3-menus`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -58,6 +58,12 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - **Textos sobre la imagen > Qué textos salen:** todo, solo la locución o solo los Totales.
   - **Atajos «Ableton Live»:** `docs/ATAJOS.md`.
   - **Sincronizar, «Micros de la misma toma»** (`SameTake`): un solo retardo de pocos milisegundos, sin deriva ni saltos. Se propone si los archivos duran lo mismo, van a la misma frecuencia y están puestos a la vez. Dice cuánto suma cada polaridad, deja oír las dos y la inversión se hace a mano. Probado con una caja inventada, no con una grabación real.
+- **0.76.0, menús** (rama `m3-menus`). ENCARGO-11, bloque C. Sale de la 0.75.0. Batería `menus`.
+  - Diez menús por lo que hace cada orden: Archivo, Edición, Audio, Pista, Mezcla, Transporte, Promo, Vídeo, Ver y Ayuda. Doce líneas como mucho; el resto, en submenús. Ninguna orden se pierde ni sale dos veces, y ningún atajo cambia. `docs/MENUS.md` dice dónde estaba cada una.
+  - El reparto es una tabla, `Source/ui/Menus.cpp`. De ella salen la barra, los menús del botón derecho, la columna «Menú» de los atajos y las rutas del asistente guiado.
+  - Promo se oculta en Archivo > Ajustes > Interfaz; sus órdenes siguen con su tecla.
+  - Con el botón derecho sobre un marcador, «Copiar la pieza» y «Duplicar la pieza» son las de ese marcador, y por eso no dicen «del cursor» como en Promo.
+  - Probar: buscar diez órdenes de uso diario sin mirar la tabla, y apuntar las que no estén donde las buscas.
 - **0.73.2, fallos de la prueba** (rama `m1-notas`). ENCARGO-11, bloque A. Sale de la 0.73.1, no de las órdenes escritas (0.74.0). Batería `fallos11`.
   - **Plugins de la escucha:** sus ajustes solo se guardaban al activar o quitar uno y al cerrar la sesión; un cierre brusco se los llevaba. Ahora se guardan un segundo después del último cambio, al cerrar su ventana, cada cinco segundos con ella abierta y al cerrar, sin parar el audio (`Monitor.cpp`). Un plugin que nadie ha tocado no se vuelve a guardar: si no ha terminado de abrirse, no pisa lo bueno con sus valores de fábrica. Al cambiar de sesión, la vieja ya guardaba antes de que cargara la nueva.
   - **«Desde carpeta o zip»:** el reparto usaba siempre las pistas del perfil (Totales, Locución, Efectos, Música). Ahora, si la plantilla no es de promo, cada audio va a la pista de la plantilla que se llama como él, a la de su familia o a una nueva con su nombre. «Importar AAF» con un perfil elegido sigue igual.
