@@ -570,6 +570,17 @@ int pruebasArchivos()
         const auto oido = Exporter::listen (e, "Escucha", 48000.0, {}, [&] (const float* l, const float*, int k) { for (int i = 0; i < k; ++i) nivel = juce::jmax (nivel, std::abs (l[i])); });
         ver (oido == Exporter::Heard::all && nivel > 0.1f, "archivos: escuchar la mezcla tampoco espera", juce::String (nivel));
         fuera.moveFileTo (g);
+        {
+            // Lo mismo, pero sonando: con el archivo dado por malo, el clip se quedaba mudo hasta exportar o reiniciar
+            Tarjeta tarjeta (studio.getEngine(), 2);
+            tarjeta.startThread();
+            e.getTransport().setPosition (te::TimePosition::fromSeconds (4.0));
+            e.getTransport().play (false);
+            esperar (2500);
+            e.getTransport().stop (false, false);
+            tarjeta.stopThread (2000);
+            ver (tarjeta.pico > 0.05f, "archivos: si vuelve, suena al reproducir", juce::String (tarjeta.pico.load(), 3));
+        }
         const auto vuelve = sale ("ha vuelto");
         ver (vuelve.first.ok && vuelve.second < 12.0 && ! vuelve.first.files.empty() && std::abs (vuelve.first.files[0].lufs - bien.files[0].lufs) < 0.1f, "archivos: si vuelve, suena y se exporta igual", juce::String (vuelve.second, 1) + " s " + vuelve.first.error);
         studio.getEngine().getAudioFileManager().releaseAllFiles();
@@ -578,6 +589,38 @@ int pruebasArchivos()
         const auto roto = sale ("no se lee");
         ver (roto.second < 12.0 && roto.first.error.contains ("dos.wav"), "archivos: si no se puede leer, lo mismo", juce::String (roto.second, 1) + " s " + roto.first.error);
         studio.closeSession();
+
+        {
+            // Una sesion que se borra y otra que ocupa su misma ruta, con una exportacion en medio (repasa todo lo que ha visto)
+            auto suena = [&]
+            {
+                Tarjeta tarjeta (studio.getEngine(), 2);
+                tarjeta.startThread();
+                auto& q = *studio.getEdit();
+                q.getTransport().setPosition (te::TimePosition::fromSeconds (0.0));
+                q.getTransport().play (false);
+                esperar (2000);
+                q.getTransport().stop (false, false);
+                tarjeta.stopThread (2000);
+                return tarjeta.pico.load();
+            };
+            const auto h = raiz.getChildFile ("misma ruta.wav");
+            auto haz = [&] (const char* nombre)
+            {
+                escribir (h, 3.0, [] (double s) { return 0.3f * (float) std::sin (6.283185307 * 440.0 * s); });
+                studio.createSession (nombre, "empty");
+                TrackHelpers::addAudioTrack (*studio.getEdit(), true, "Uno")->insertWaveClip ("h", h, { { te::TimePosition::fromSeconds (0.0), te::TimePosition::fromSeconds (3.0) }, {} }, false);
+            };
+            haz ("Una");
+            const float antes = suena();
+            studio.closeSession();
+            h.deleteFile();
+            studio.getEngine().getAudioFileManager().checkFilesForChanges();   // lo que hace cada exportacion
+            haz ("Otra");
+            const float ahora = suena();
+            ver (antes > 0.05f && ahora > 0.05f, "archivos: otro audio en la misma ruta suena", juce::String (antes, 3) + " " + juce::String (ahora, 3));
+            studio.closeSession();
+        }
 
         // El nombre mas largo que se deja poner: se guarda, se vuelve a abrir y no deja temporales
         const auto sesiones = studio.getSessionsFolder();
@@ -629,7 +672,8 @@ int pruebaLarga (double minutos, const juce::File& informe)
         const double inicio = juce::Time::getMillisecondCounterHiRes();
         for (int v = 1; juce::Time::getMillisecondCounterHiRes() < fin; ++v)
         {
-            const auto& x = encargos()[(size_t) (v - 1 + juce::SystemStats::getEnvironmentVariable ("TXS_DESDE", "0").getIntValue()) % (size_t) juce::jlimit (1, (int) encargos().size(), juce::SystemStats::getEnvironmentVariable ("TXS_VUELTAS", "99").getIntValue())];
+            static const int solo = juce::SystemStats::getEnvironmentVariable ("TXS_SOLO", "0").getIntValue();   // siempre el mismo encargo
+            const auto& x = encargos()[solo > 0 ? (size_t) (solo - 1) : (size_t) (v - 1 + juce::SystemStats::getEnvironmentVariable ("TXS_DESDE", "0").getIntValue()) % (size_t) juce::jlimit (1, (int) encargos().size(), juce::SystemStats::getEnvironmentVariable ("TXS_VUELTAS", "99").getIntValue())];
             const auto f = hacer (studio, main, commands, raiz, x, v);
             if (! f.bien) { ++fallos; apunta (u ("FALLO en «") + u (x.nombre).substring (0, 30) + u ("»: ") + f.mal); }
             for (int i = 0; i < 6; ++i)
@@ -643,7 +687,8 @@ int pruebaLarga (double minutos, const juce::File& informe)
                 for (auto* t : te::getAudioTracks (*e)) for (auto* c : t->getClips()) { desde = juce::jmin (desde, c->getPosition().getStart().inSeconds()); hasta1 = juce::jmax (hasta1, c->getPosition().getEnd().inSeconds()); }
                 e->getTransport().setPosition (te::TimePosition::fromSeconds (hasta1 > 0.0 ? desde : 0.0));
                 e->getTransport().play (false);
-                esperar (12000);
+                juce::String como;
+                for (int k = 0; k < 12; ++k) { esperar (1000); como << (e->getTransport().isPlaying() ? " >" : " .") << juce::String (e->getTransport().getPosition().inSeconds(), 1) << "/" << juce::String (tarjeta.pico.load(), 3); }
                 const bool suena = (e->getTransport().isPlaying() || hasta1 - desde < 13.0) && tarjeta.pico > 0.001f;
                 for (int i = 0; i < 40; ++i)
                 {
@@ -656,7 +701,7 @@ int pruebaLarga (double minutos, const juce::File& informe)
                 }
                 for (int i = 0; i < 40; ++i) e->getUndoManager().undo();
                 e->getTransport().stop (false, false);
-                if (! suena && f.bien) { ++fallos; juce::String q; for (auto* t : te::getAudioTracks (*e)) for (auto* c : t->getClips()) q << "; " << t->getName() << (t->isMuted (true) ? " [mute]" : "") << " " << c->getName() << " " << juce::String (c->getPosition().getStart().inSeconds(), 1) << "-" << juce::String (c->getPosition().getEnd().inSeconds(), 1); apunta ("FALLO: no suena, pico " + juce::String (tarjeta.pico, 5) + (e->getTransport().isPlaying() ? "" : ", parado") + q.substring (0, 900)); }
+                if (! suena && f.bien) { ++fallos; juce::String q; for (auto* t : te::getAudioTracks (*e)) for (auto* c : t->getClips()) q << "; " << t->getName() << (t->isMuted (true) ? " [mute]" : "") << " " << c->getName() << " " << juce::String (c->getPosition().getStart().inSeconds(), 1) << "-" << juce::String (c->getPosition().getEnd().inSeconds(), 1); apunta ("FALLO: no suena" + como + ", pico " + juce::String (tarjeta.pico, 5) + (e->getTransport().isPlaying() ? "" : ", parado") + q.substring (0, 900)); }
                 hechas.addIfNotAlreadyThere (studio.getSessionFile());
             }
 

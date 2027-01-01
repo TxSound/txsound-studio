@@ -847,6 +847,7 @@ function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     txs_parche_tracktion_muestra("${te}")
     txs_parche_tracktion_archivos("${te}")
     txs_parche_tracktion_temporal("${te}")
+    txs_parche_tracktion_conocidos("${te}")
     txs_parche_tracktion_retrospectiva("${te}")
     txs_parche_tracktion_antes("${te}")
     txs_parche_tracktion_puertos("${te}")
@@ -929,6 +930,64 @@ function(txs_parche_tracktion_archivos TE_DIR)
                  "        return true;\n\n    if (txsHopeless && txsHopeless (audioFile))\n    {\n        reader = nullptr;\n        audioFileSampleRate = 0.0;\n        return true;\n    }\n\n    if (reader == nullptr)\n    {\n        reader = audioFile.engine")
     _txs_cambiar("${f}" "        return true;\n\n    return buildAudioReaderGraph();\n}"
                  "        return true;\n\n    if (txsHopeless && txsHopeless (audioFile))\n    {\n        editReader.reset();\n        return true;\n    }\n\n    return buildAudioReaderGraph();\n}")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
+# Los archivos de audio que Tracktion ya conoce (0.73.1). Lo encontro la prueba de horas.
+#   - Uno que faltaba al mirarlo se daba por malo para siempre: si volvia, o si otro ocupaba su ruta, su clip sonaba a nada hasta
+#     exportar o reiniciar. Ahora se vuelve a mirar, como mucho una vez por segundo.
+#   - Dos avisos de «mira este archivo» a la vez podian dejar uno de mas, que leia de una lista vacia y cerraba Studio.
+function(txs_parche_tracktion_conocidos TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_conocidos_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    set(f "${TE_DIR}/audio_files/tracktion_AudioFile.cpp")
+    _txs_cambiar("${f}" "    AudioFile file;
+    AudioFileInfo info;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KnownFile)"
+                 "    AudioFile file;
+    AudioFileInfo info;
+    juce::uint32 txsLooked = juce::Time::getMillisecondCounter();
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KnownFile)")
+    _txs_cambiar("${f}" "    const juce::ScopedLock sl (knownFilesLock);
+    return findOrCreateKnown (file).info;"
+                 "    bool back = false;
+    AudioFileInfo result (engine);
+
+    {
+        const juce::ScopedLock sl (knownFilesLock);
+        auto& known = findOrCreateKnown (file);
+
+        if (! known.info.wasParsedOk && juce::Time::getMillisecondCounter() - known.txsLooked > 1000)
+        {
+            known.txsLooked = juce::Time::getMillisecondCounter();
+
+            if (known.file.getFile().existsAsFile())
+            {
+                known.info = AudioFileInfo::parse (known.file);
+                back = known.info.wasParsedOk;
+            }
+        }
+
+        result = known.info;
+    }
+
+    if (back)
+        cache.validateFile (file);
+
+    return result;")
+    _txs_cambiar("${f}" "        const juce::ScopedLock sl (knownFilesLock);
+        fileToCheck = filesToCheck.getUnchecked"
+                 "        const juce::ScopedLock sl (knownFilesLock);
+
+        if (filesToCheck.isEmpty())
+            return;
+
+        fileToCheck = filesToCheck.getUnchecked")
     file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
 endfunction()
 
