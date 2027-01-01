@@ -986,6 +986,51 @@ bool isRunning()                    { return running > 0; }
 Busy::Busy()                        { ++running; }
 Busy::~Busy()                       { --running; }
 
+/** Tracktion recuerda que un archivo no estaba, y al exportar lo esperaba para siempre aunque ya hubiera vuelto (una carpeta que se mueve y se
+    devuelve, una sesion que se borra y se hace otra con su nombre). Se vuelve a mirar antes de cada pase. */
+namespace
+{
+/** Los que en este pase no van a estar: ni para esperarlos. */
+struct Hopeless
+{
+    static Hopeless& get()                          { static Hopeless h; return h; }
+    Hopeless()                                      { te::txsHopeless = [this] (const te::AudioFile& f) { const juce::ScopedLock sl (lock); return files.count (f.getHash()) > 0; }; }
+    juce::CriticalSection lock;
+    std::set<te::HashCode> files;
+
+    /** Solo mientras dura el pase: despues pueden volver. */
+    struct Scope { ~Scope() { auto& h = get(); const juce::ScopedLock sl (h.lock); h.files.clear(); } };
+};
+}
+
+/** Su archivo no esta o no se puede leer. */
+static bool isLost (te::AudioClipBase& c)
+{
+    const auto f = c.getOriginalFile();
+    if (f == juce::File()) return true;
+    const te::AudioFile known (c.edit.engine, f);
+    return ! f.existsAsFile() || known.getSampleRate() <= 0.0;
+}
+
+static void refreshFiles (te::Edit& e)
+{
+    auto& files = e.engine.getAudioFileManager();
+    files.checkFilesForChanges();
+    std::set<te::HashCode> lost;
+    for (auto* t : te::getAudioTracks (e))
+        for (auto* c : t->getClips())
+            if (auto* a = dynamic_cast<te::AudioClipBase*> (c); a != nullptr && isLost (*a)) { lost.insert (a->getPlaybackFile().getHash()); lost.insert (a->getAudioFile().getHash()); }
+    {
+        auto& h = Hopeless::get();
+        const juce::ScopedLock sl (h.lock);
+        h.files = std::move (lost);
+    }
+
+    for (auto* t : te::getAudioTracks (e))
+        for (auto* c : t->getClips())
+            if (auto* a = dynamic_cast<te::AudioClipBase*> (c)) files.validateFile (a->getPlaybackFile(), false);
+}
+
 Result run (te::Edit& edit, const Job& asked)
 {
     const Busy busy;
@@ -1009,6 +1054,26 @@ Result run (te::Edit& edit, const Job& asked)
 
     if (result.error.isNotEmpty())
         return result;
+
+    const Hopeless::Scope until;
+    refreshFiles (edit);
+
+    // Un clip que tendria que sonar y no va a sonar: mejor no entregar nada que entregarlo sin el
+    juce::StringArray lost;
+    for (auto* t : te::getAudioTracks (edit))
+    {
+        if (Reference::is (*t) || Listen::is (*t) || t->isMuted (true) || (Routing::isNoOutput (*t) && ! tracks.contains (t))) continue;
+        for (auto* c : t->getClips())
+            if (auto* a = dynamic_cast<te::AudioClipBase*> (c); a != nullptr && ! a->isMuted() && isLost (*a)
+                 && std::any_of (list.begin(), list.end(), [p = a->getPosition()] (auto& x) { return p.getStart().inSeconds() < x.end - 0.0005 && p.getEnd().inSeconds() > x.start + 0.0005; }))
+                lost.addIfNotAlreadyThere (T ("«") + a->getName() + T ("»"));
+    }
+    if (! lost.isEmpty())
+    {
+        result.error = (lost.size() == 1 ? T ("Falta el audio de ") : T ("Falta el audio de estos clips: ")) + lost.joinIntoString (", ", 0, 6) + (lost.size() > 6 ? T (" y ") + juce::String (lost.size() - 6) + T (" más") : juce::String())
+                         + T (". El archivo no está en su sitio o no se puede leer. Devuélvelo a la carpeta Audio de la sesión, o quita el clip o ponlo en Mute.");
+        return result;
+    }
 
     if (tracks.size() + empty.size() < job.tracks.size())
         result.warnings.add (T ("Alguna pista del trabajo ya no está en la sesión."));
@@ -1228,6 +1293,8 @@ Heard listen (te::Edit& edit, const juce::String& title, double rate, const std:
     if (to <= from)
         return Heard::all;
 
+    const Hopeless::Scope until;
+    refreshFiles (edit);
     juce::TemporaryFile temp (".wav");
     te::Renderer::Parameters p (edit);
     p.destFile = temp.getFile();
@@ -1264,6 +1331,10 @@ Heard listen (te::Edit& edit, const juce::String& title, double rate, const std:
         tap->resetIntegrated();
 
     if (! rendered.existsAsFile())
+        return Heard::cancelled;
+
+    // Un archivo mas corto que lo pedido es una escucha a medias: no vale como entera
+    if (const std::unique_ptr<juce::AudioFormatReader> r (te::AudioFileUtils::createReaderFor (edit.engine, rendered)); r == nullptr || (double) r->lengthInSamples < (to - from) * rate - rate * 0.05)
         return Heard::cancelled;
 
     if (master != nullptr)

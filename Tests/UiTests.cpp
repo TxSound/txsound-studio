@@ -72,6 +72,7 @@ int pruebasEntrega (const juce::File& capturas);
 int pruebasRepaso (const juce::File&);
 int pruebaLarga (double, const juce::File&);
 int pruebasPantallas (const juce::File&);
+int pruebasArchivos();
 int medirEntrega (const juce::File& sesion, const juce::File& destino, const juce::File& plantilla);
 int medirQueEs (const juce::File& sesion, const juce::File& guion);
 int medirVersiones (const juce::File& sesion, const juce::File& guion, const juce::File& voz);
@@ -218,6 +219,8 @@ int main (int argc, char** argv)
         return pruebasVersiones (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
     if (argc > 1 && juce::String (argv[1]) == "repaso")
         return pruebasRepaso (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
+    if (argc > 1 && juce::String (argv[1]) == "archivos")
+        return pruebasArchivos();
     if (argc > 1 && juce::String (argv[1]) == "pantallas")
         return pruebasPantallas (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
     if (argc > 3 && juce::String (argv[1]) == "larga")
@@ -2707,7 +2710,9 @@ int main (int argc, char** argv)
         if (auto inicio = buscar<StartScreen> (main))
         {
             auto barra = buscar<HelpBar> (main);
-            ver (barra != nullptr && barra->current() == "start.new", "ayuda: al volver al inicio no se queda la de la ventana anterior", barra != nullptr ? barra->current() : juce::String());
+            // El raton de verdad puede estar encima de la pantalla de inicio: entonces la ayuda es la de lo que toca
+            const auto toca = HelpCatalog::findTag (juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse());
+            ver (barra != nullptr && (barra->current() == "start.new" || (toca.isNotEmpty() && barra->current() == toca)), "ayuda: al volver al inicio no se queda la de la ventana anterior", barra != nullptr ? barra->current() : juce::String());
             const auto sin = sinAyuda (*inicio);
             ver (sin.isEmpty(), "ayuda: toda la pantalla de inicio", sin.joinIntoString ("; "));
             juce::StringArray noCaben;

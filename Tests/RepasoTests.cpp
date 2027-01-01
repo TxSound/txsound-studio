@@ -525,8 +525,68 @@ int pruebasRepaso (const juce::File& capturas)
     return fallos;
 }
 
+/** Exportar cuando a un clip le falta el archivo, no se puede leer, o ha vuelto despues de faltar. */
+int pruebasArchivos()
+{
+    Vigilante::gracia = 15000;
+    const char* app = "TxSound Studio Pruebas Archivos";
+    ajustesSinTarjeta (app);
+    const auto raiz = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("txstudio-archivos-" + juce::Uuid().toString().substring (0, 8));
+    raiz.createDirectory();
+    {
+        StudioEngine studio (app);
+        studio.setSessionsFolder (raiz);
+        ver (studio.createSession ("Archivos", "empty").wasOk(), "archivos: sesion");
+        auto& e = *studio.getEdit();
+        auto* t = TrackHelpers::addAudioTrack (e, true, "Uno");
+        const auto f = escribir (raiz.getChildFile ("uno.wav"), 3.0, [] (double s) { return 0.3f * (float) std::sin (6.283185307 * 440.0 * s); });
+        const auto g = escribir (raiz.getChildFile ("dos.wav"), 3.0, [] (double s) { return 0.3f * (float) std::sin (6.283185307 * 300.0 * s); });
+        auto pon = [&] (const juce::File& x, double a) { return t->insertWaveClip (x.getFileName(), x, { { te::TimePosition::fromSeconds (a), te::TimePosition::fromSeconds (a + 3.0) }, {} }, false); };
+        pon (f, 0.0);
+        pon (g, 4.0);
+        int n = 0;
+        auto sale = [&] (const char* que)
+        {
+            Exporter::Job j;
+            j.folder = raiz.getChildFile ("Sale " + juce::String (++n));
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            const auto r = Exporter::run (e, j);
+            const double s = (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0;
+            std::printf ("      %s: %.1f s, %d archivos, %s%s, %.1f LUFS\n", que, s, (int) r.files.size(), r.cancelled ? "cancelado " : "", r.error.toRawUTF8(), r.files.empty() ? 0.0f : r.files[0].lufs);
+            return std::pair (r, s);
+        };
+        const auto bien = sale ("bien").first;
+        ver (bien.ok, "archivos: con todo en su sitio", bien.error);
+        const auto fuera = raiz.getChildFile ("fuera.wav");
+        studio.getEngine().getAudioFileManager().releaseAllFiles();
+        ver (g.moveFileTo (fuera), "archivos: se aparta uno");
+        const auto sin = sale ("falta uno");
+        ver (sin.second < 12.0 && ! sin.first.ok && sin.first.error.contains ("dos.wav"), "archivos: si falta uno, dice cual y no se queda esperando", juce::String (sin.second, 1) + " s " + sin.first.error);
+        t->getClips()[1]->setMuted (true);
+        const auto callado = sale ("falta, en Mute");
+        ver (callado.first.ok && callado.second < 12.0, "archivos: si el que falta no suena, se exporta", callado.first.error);
+        t->getClips()[1]->setMuted (false);
+        float nivel = 0.0f;
+        const auto oido = Exporter::listen (e, "Escucha", 48000.0, {}, [&] (const float* l, const float*, int k) { for (int i = 0; i < k; ++i) nivel = juce::jmax (nivel, std::abs (l[i])); });
+        ver (oido == Exporter::Heard::all && nivel > 0.1f, "archivos: escuchar la mezcla tampoco espera", juce::String (nivel));
+        fuera.moveFileTo (g);
+        const auto vuelve = sale ("ha vuelto");
+        ver (vuelve.first.ok && vuelve.second < 12.0 && ! vuelve.first.files.empty() && std::abs (vuelve.first.files[0].lufs - bien.files[0].lufs) < 0.1f, "archivos: si vuelve, suena y se exporta igual", juce::String (vuelve.second, 1) + " s " + vuelve.first.error);
+        studio.getEngine().getAudioFileManager().releaseAllFiles();
+        g.replaceWithText ("esto no es un audio");
+        g.setLastModificationTime (juce::Time::getCurrentTime() + juce::RelativeTime::seconds (5));
+        const auto roto = sale ("no se lee");
+        ver (roto.second < 12.0 && roto.first.error.contains ("dos.wav"), "archivos: si no se puede leer, lo mismo", juce::String (roto.second, 1) + " s " + roto.first.error);
+        studio.closeSession();
+    }
+    raiz.deleteRecursively();
+    std::printf ("%d fallos\n", fallos);
+    return fallos == 0 ? 0 : 1;
+}
+
 int pruebaLarga (double minutos, const juce::File& informe)
 {
+    if (const int s = juce::SystemStats::getEnvironmentVariable ("TXS_GRACIA", "0").getIntValue(); s > 0) Vigilante::gracia = s * 1000; else
     Vigilante::gracia = 120000;
     const char* app = "TxSound Studio Pruebas Larga";
     ajustesSinTarjeta (app);
@@ -556,7 +616,7 @@ int pruebaLarga (double minutos, const juce::File& informe)
         const double inicio = juce::Time::getMillisecondCounterHiRes();
         for (int v = 1; juce::Time::getMillisecondCounterHiRes() < fin; ++v)
         {
-            const auto& x = encargos()[(size_t) (v - 1) % encargos().size()];
+            const auto& x = encargos()[(size_t) (v - 1) % (size_t) juce::jlimit (1, (int) encargos().size(), juce::SystemStats::getEnvironmentVariable ("TXS_VUELTAS", "99").getIntValue())];
             const auto f = hacer (studio, main, commands, raiz, x, v);
             if (! f.bien) { ++fallos; apunta (u ("FALLO en «") + u (x.nombre).substring (0, 30) + u ("»: ") + f.mal); }
             for (int i = 0; i < 6; ++i)
