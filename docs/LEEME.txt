@@ -126,7 +126,7 @@ Ventanas, tamaño y ayuda
 - Pasa el ratón por encima de cualquier elemento: la barra inferior explica qué es y cómo se
   llama en Pro Tools y en Nuendo / Cubase.
 - Archivo > Ajustes > Atajos: perfiles de Pro Tools, Cubase / Nuendo, Reaper, FL Studio, Logic
-  Pro y Studio One, o el tuyo propio. Ayuda > Atajos de teclado: la lista completa.
+  Pro, Studio One y Ableton Live, o el tuyo propio. Ayuda > Atajos de teclado: la lista completa.
 
 Vídeo
 -----

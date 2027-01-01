@@ -1,4 +1,5 @@
 #include "SyncPanel.h"
+#include "MainKey.h"
 #include "WindowPlace.h"
 #include "Notice.h"
 #include "UiScale.h"
@@ -65,11 +66,13 @@ SyncPanel::SyncPanel (AppContext& c, const juce::Array<te::AudioClipBase*>& clip
 
     title.setText (T ("Marca la toma que manda: es la que no se mueve. Las demás se colocan sobre ella por su sonido."), juce::dontSendNotification);
     whereLabel.setText (T ("Buscar"), juce::dontSendNotification);
-    where.addItem (T ("En todo el material"), 1);
-    where.addItem (T ("A menos de 2 s de donde está"), 2);
-    where.addItem (T ("A menos de 10 s"), 3);
-    where.addItem (T ("A menos de 1 minuto"), 4);
-    where.setSelectedId (1, juce::dontSendNotification);
+    // Del mismo golpe de grabar: el mismo reloj, y milisegundos entre micro y micro
+    bool same = true;
+    if (auto* m = clipOf (master)) for (int i = 0; i < (int) rows.size(); ++i) if (i != master) { auto* k = clipOf (i); same = same && k != nullptr && ClipSync::sameRecording (*m, *k); }
+    sameTake.setButtonText (T ("Micros de la misma toma (caja arriba y abajo, bombo dentro y fuera…): mismo reloj, pocos milisegundos"));
+    sameTake.setToggleState (same, juce::dontSendNotification);
+    sameTake.onClick = [this] { setSameTake (sameTake.getToggleState()); };
+    fillWhere();
     where.onChange = [this] { analyse(); };
     pointLabel.setText (T ("Escuchar"), juce::dontSendNotification);
     point.addItem (T ("el principio"), 1);
@@ -85,10 +88,19 @@ SyncPanel::SyncPanel (AppContext& c, const juce::Array<te::AudioClipBase*>& clip
     company.setToggleState (true, juce::dontSendNotification);
     fixDrift.setButtonText (T ("Corregir la deriva del reloj en una copia del archivo (el original no se toca)"));
     fixPolarity.setButtonText (T ("Dar la vuelta a las que tengan la polaridad invertida"));
-    for (auto* b : { &fixDrift, &fixPolarity }) b->onClick = [this] { preview.stop(); place(); refresh(); };
+    fixDrift.onClick = [this] { preview.stop(); place(); refresh(); };
+    fixPolarity.onClick = [this]
+    {
+        if (isSameTake()) return setTurn (table.getSelectedRow(), fixPolarity.getToggleState());
+        preview.stop();
+        place();
+        refresh();
+    };
     accept.setButtonText (T ("Aplicar"));
     cancel.setButtonText (T ("Cancelar"));
+    MainKey::accept (accept);
     accept.onClick = [this] { apply(); };
+    MainKey::cancel (cancel);
     cancel.onClick = [this] { if (job != nullptr && job->work != Work::analyse) stopWork(); else close(); };
 
     auto& h = table.getHeader();
@@ -113,11 +125,11 @@ SyncPanel::SyncPanel (AppContext& c, const juce::Array<te::AudioClipBase*>& clip
     detail.setFont (juce::FontOptions (13.0f));
     detail.setMinimumHorizontalScale (1.0f);
     status.setColour (juce::Label::textColourId, txui::dim);
-    for (juce::Component* k : std::initializer_list<juce::Component*> { &title, &whereLabel, &where, &pointLabel, &point, &both, &sides, &company, &fixDrift, &fixPolarity, &table, &detail, &status, &accept, &cancel }) addAndMakeVisible (k);
+    for (juce::Component* k : std::initializer_list<juce::Component*> { &title, &whereLabel, &where, &pointLabel, &point, &both, &sides, &sameTake, &company, &fixDrift, &fixPolarity, &table, &detail, &status, &accept, &cancel }) addAndMakeVisible (k);
     addChildComponent (bar);
 
     HelpCatalog::tag (*this, "edit.sync");
-    setSize (1024, 322 + juce::jlimit (3, 10, (int) rows.size()) * 28);
+    setSize (1024, 346 + juce::jlimit (3, 10, (int) rows.size()) * 28);
     analyse();
 }
 
@@ -153,6 +165,49 @@ void SyncPanel::stopWork()
     refresh();
 }
 
+void SyncPanel::fillWhere()
+{
+    where.clear (juce::dontSendNotification);
+    if (isSameTake())
+    {
+        where.addItem (T ("A menos de 2 ms de donde está"), 11);
+        where.addItem (T ("A menos de 5 ms"), 12);
+        where.addItem (T ("A menos de 10 ms"), 13);
+        where.addItem (T ("A menos de 20 ms"), 14);
+        where.setSelectedId (12, juce::dontSendNotification);
+        return;
+    }
+    where.addItem (T ("En todo el material"), 1);
+    where.addItem (T ("A menos de 2 s de donde está"), 2);
+    where.addItem (T ("A menos de 10 s"), 3);
+    where.addItem (T ("A menos de 1 minuto"), 4);
+    where.setSelectedId (1, juce::dontSendNotification);
+}
+
+void SyncPanel::setSameTake (bool b)
+{
+    sameTake.setToggleState (b, juce::dontSendNotification);
+    for (auto& r : rows) r.turn = false;
+    fixPolarity.setToggleState (false, juce::dontSendNotification);
+    fixDrift.setToggleState (false, juce::dontSendNotification);
+    fillWhere();
+    analyse();
+}
+
+void SyncPanel::setTurn (int row, bool b)
+{
+    if (! juce::isPositiveAndBelow (row, (int) rows.size()) || row == master) return refresh();
+    preview.stop();
+    rows[(size_t) row].turn = b;
+    refresh();
+}
+
+bool SyncPanel::isTurned (int row) const
+{
+    auto *a = clipOf (master), *b = clipOf (row);
+    return a != nullptr && b != nullptr && ClipGain::isInverted (*a) != ClipGain::isInverted (*b);
+}
+
 void SyncPanel::analyse()
 {
     auto* m = clipOf (master);
@@ -182,6 +237,28 @@ void SyncPanel::analyse()
 
     auto j = std::make_shared<Job>();
     j->results.resize (rows.size());
+
+    if (isSameTake())
+    {
+        j->sums.resize (rows.size());
+        static constexpr double few[] { 0.002, 0.005, 0.010, 0.020 };
+        const double margin = few[juce::jlimit (0, 3, where.getSelectedId() - 11)];
+        return start (j, [sources, options, margin, master = master, &engine = ctx.studio.getEngine()] (Job& k)
+        {
+            const auto main = ClipSync::open (engine, sources[(size_t) master]);
+            for (int i = 0; i < (int) sources.size() && ! k.cancel; ++i)
+            {
+                if (i == master) continue;
+                k.current = i;
+                const auto other = ClipSync::open (engine, sources[(size_t) i]);
+                if (! main || ! other) { k.results[(size_t) i].why = Why::unreadable; continue; }
+                const auto r = SameTake::find (*main, *other, options[(size_t) i].expected.value_or (0.0), margin, [&] (double p) { k.progress = ((double) i + p) / (double) sources.size(); return ! k.cancel; });
+                k.results[(size_t) i] = r.found;
+                k.sums[(size_t) i] = { r.plainDb, r.turnedDb };
+            }
+        });
+    }
+
     start (j, [sources, options, master = master, &engine = ctx.studio.getEngine()] (Job& k)
     {
         auto main = ClipSync::open (engine, sources[(size_t) master]);
@@ -241,6 +318,7 @@ void SyncPanel::timerCallback()
                 {
                     rows[i].result = j->results[i];
                     rows[i].done = (int) i != master;
+                    if (i < j->sums.size()) std::tie (rows[i].plainDb, rows[i].turnedDb) = j->sums[i];
                     rows[i].use = rows[i].done && rows[i].result.trust >= Trust::medium && rows[i].result.why != Why::jumps;
                 }
                 place();
@@ -296,7 +374,9 @@ void SyncPanel::listen (bool s)
     j->work = Work::preview;
     j->file = juce::File::createTempFile (s ? ".lados.wav" : ".juntas.wav");
     heard.deleteFile();
-    start (j, [a = rows[(size_t) master].source, b = r.source, f, t, s, fixed = fixes (row), turn = fixPolarity.getToggleState() && f.polarity == Polarity::inverted, &engine = ctx.studio.getEngine()] (Job& k)
+    const bool same = isSameTake();
+    const bool turned = same ? isTurned (row) != s : fixPolarity.getToggleState() && f.polarity == Polarity::inverted;
+    start (j, [a = rows[(size_t) master].source, b = r.source, f, t, s = s && ! same, fixed = fixes (row), turn = turned, &engine = ctx.studio.getEngine()] (Job& k)
     {
         k.outcome = ClipSync::writePreview (engine, a, b, f, t, s, fixed, turn, k.file);
     });
@@ -337,7 +417,7 @@ void SyncPanel::finish (const std::map<int, juce::File>& fixed)
     {
         const auto& r = rows[(size_t) i];
         if (! r.use || i == master || clipOf (i) == nullptr) continue;
-        ClipSync::Move m { r.source.id, r.start, 0.0, {}, fixPolarity.getToggleState() && r.result.polarity == Polarity::inverted, company.getToggleState() };
+        ClipSync::Move m { r.source.id, r.start, 0.0, {}, isSameTake() ? r.turn : fixPolarity.getToggleState() && r.result.polarity == Polarity::inverted, company.getToggleState() };
         if (const auto f = fixed.find (i); f != fixed.end()) { m.fixed = f->second; m.ppm = r.result.driftPpm; }
         moves.push_back (m);
     }
@@ -376,6 +456,18 @@ juce::String SyncPanel::explain (int i) const
     auto s = row.source.name + ": ";
     auto clip = clipOf (i);
     if (clip == nullptr) return s + T ("ya no está en la sesión.");
+
+    if (isSameTake() && r.found())
+    {
+        // La cuenta se hace con los archivos: si el clip ya va dado la vuelta, lo que se oye es lo otro
+        const bool already = isTurned (i);
+        const double plain = already ? row.turnedDb : row.plainDb, turned = already ? row.plainDb : row.turnedDb;
+        s << T ("hay que moverla ") << withSign (row.by * 1000.0, 2) << T (" ms, lo mismo en toda la toma: comparten reloj y no hay deriva que corregir. ");
+        if (r.trust != Trust::high) s << T ("No se ve muy claro: escúchala. ");
+        s << T ("Ya colocada, al sumarlas: como está, ") << withSign (plain, 1) << T (" dB; invertida, ") << withSign (turned, 1) << T (" dB. ");
+        s << (std::abs (plain - turned) < 0.5 ? T ("Casi igual: decide de oído.") : turned > plain ? T ("Parece que invertida suma más. Escucha las dos y decide tú.") : T ("Parece que como está suma más. Escucha las dos y decide tú."));
+        return s;
+    }
 
     switch (r.why)
     {
@@ -436,13 +528,33 @@ void SyncPanel::refresh()
     }
 
     const bool playing = preview.isPlaying();
-    both.setButtonText (playing ? T ("Parar") : T ("Las dos a la vez"));
-    sides.setButtonText (playing ? T ("Parar") : T ("Una en cada lado"));
+    const bool same = isSameTake();
+    both.setButtonText (playing ? T ("Parar") : same ? T ("Suma: como está") : T ("Las dos a la vez"));
+    sides.setButtonText (playing ? T ("Parar") : same ? T ("Suma: invertida") : T ("Una en cada lado"));
+    sameTake.setEnabled (ready || job->work == Work::analyse);
     for (auto* b : { &both, &sides }) b->setEnabled (playing || (ready && canListen));
     point.setEnabled (ready && canListen);
     where.setEnabled (ready || job->work == Work::analyse);
-    fixDrift.setEnabled (ready && anyDrift);
-    fixPolarity.setEnabled (ready && anyTurned);
+    fixDrift.setEnabled (ready && anyDrift && ! same);
+    fixDrift.setButtonText (same ? T ("Corregir la deriva: no hace falta, los micros de una misma toma comparten reloj")
+                                 : ready && ! anyDrift ? T ("Corregir la deriva del reloj: ninguna tiene una que se note") : T ("Corregir la deriva del reloj en una copia del archivo (el original no se toca)"));
+
+    // Nunca apagado sin decir por que
+    if (same)
+    {
+        const bool chosen = juce::isPositiveAndBelow (row, (int) rows.size()) && row != master;
+        fixPolarity.setEnabled (chosen);
+        fixPolarity.setToggleState (chosen && rows[(size_t) row].turn, juce::dontSendNotification);
+        fixPolarity.setButtonText (chosen ? T ("Invertir la polaridad de «") + rows[(size_t) row].source.name + T ("» (escucha antes la suma de las dos maneras)")
+                                          : T ("Invertir la polaridad: elige antes en la tabla una toma que no sea la que manda"));
+    }
+    else
+    {
+        fixPolarity.setEnabled (ready && anyTurned);
+        fixPolarity.setButtonText (! ready ? T ("Dar la vuelta a las que tengan la polaridad invertida: espera a que acabe de comparar")
+                                           : anyTurned ? T ("Dar la vuelta a las que tengan la polaridad invertida")
+                                                       : T ("Dar la vuelta a las que tengan la polaridad invertida: ninguna la tiene (para hacerlo a mano, el menú del clip)"));
+    }
     company.setEnabled (ready);
     accept.setEnabled (ready && moving > 0);
     accept.setButtonText (moving > 1 ? T ("Mover ") + juce::String (moving) + T (" clips") : T ("Mover el clip"));
@@ -517,6 +629,7 @@ void SyncPanel::paintCell (juce::Graphics& g, int row, int column, int w, int h,
         case ms:        if (found) s = withSign (r.by * 1000.0, 3); break;
         case samples:   if (found) s = withSign (r.by * rate, 2); break;
         case polarity:
+            if (found && isSameTake()) { s = r.turn ? T ("se invierte") : T ("como está"); if (r.turn) colour = txui::warm; break; }
             if (found) s = f.polarity == Polarity::same ? T ("igual") : f.polarity == Polarity::inverted ? T ("invertida") : T ("dudosa");
             if (found && f.polarity != Polarity::same) colour = txui::warm;
             break;
@@ -525,7 +638,8 @@ void SyncPanel::paintCell (juce::Graphics& g, int row, int column, int w, int h,
             break;
         case drift:
             if (! found) break;
-            if (f.why == Why::jumps)        { s = T ("a saltos"); colour = txui::warm; }
+            if (isSameTake())               { s = T ("mismo reloj"); colour = txui::dim; }
+            else if (f.why == Why::jumps)   { s = T ("a saltos"); colour = txui::warm; }
             else if (! f.driftKnown)        { s = T ("muy corta para medirla"); colour = txui::dim; }
             else if (! drifts (f))          { s = T ("no"); colour = txui::dim; }
             else                            s = withSign (f.driftPpm, 1) + " ppm, " + number (std::abs (f.driftAtEnd()) * 1000.0, 1) + " ms";
@@ -562,6 +676,7 @@ void SyncPanel::resized()
     fixPolarity.setBounds (r.removeFromBottom (24));
     fixDrift.setBounds (r.removeFromBottom (24));
     company.setBounds (r.removeFromBottom (24));
+    sameTake.setBounds (r.removeFromBottom (24));
     r.removeFromBottom (6);
     auto row = r.removeFromBottom (30);
     whereLabel.setBounds (row.removeFromLeft (60));

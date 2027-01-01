@@ -1,4 +1,5 @@
 #include "Delivery.h"
+#include "ListenOnly.h"
 #include "Identify.h"
 #include "Listen.h"
 #include "Markers.h"
@@ -361,6 +362,7 @@ Plan plan (te::Edit& e, const Template& t, const juce::File& where, bool replace
 
     // --- De toda la sesion
     if (missingVersion > 1) p.warnings.add (juce::String (missingVersion) + T (" piezas no tienen nombre de versión: pónselo en su marcador."));
+    if (const auto only = ListenOnly::names (e); ! only.isEmpty()) p.warnings.add (T ("Solo escucha en el Master: ") + only.joinIntoString (", ") + T (only.size() == 1 ? ". No va en la entrega." : ". No van en la entrega."));
     if (e.areAnyTracksSolo()) p.warnings.add (T ("Hay pistas en Solo: solo saldría lo que está en Solo. Quítalo antes de entregar."));
     if (t.stems && stems.isEmpty()) p.warnings.add (T ("No hay stems: ninguna pista pasa por un grupo."));
     if (t.stems && ! stems.isEmpty())

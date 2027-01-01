@@ -1,4 +1,5 @@
 #include "OfflinePanel.h"
+#include "MainKey.h"
 #include "WindowPlace.h"
 #include "Notice.h"
 #include "ClipRepairPanel.h"
@@ -389,9 +390,8 @@ struct OfflinePanel::Favourites : juce::Component
         m.addItem (T ("Cambiar el nombre del banco…"), [this, b] { ask (T ("Banco de favoritos"), OfflineFavourites::bankName (b), [b] (auto n) { OfflineFavourites::renameBank (b, n); }); });
         m.addItem (T ("Dejar el banco como venía…"), [this, b]
         {
-            juce::AlertWindow::showAsync (juce::MessageBoxOptions().withTitle (OfflineFavourites::bankName (b)).withMessage (T ("Se pierden los favoritos que hayas guardado en este banco."))
-                                            .withButton (T ("Dejar como venía")).withButton (T ("Cancelar")).withAssociatedComponent (this),
-                                          [b, me = juce::Component::SafePointer<Favourites> (this)] (int r) { if (r == 1 && me != nullptr) { OfflineFavourites::restore (b); me->refresh(); } });
+            txs::danger (OfflineFavourites::bankName (b), T ("Se pierden los favoritos que hayas guardado en este banco."), T ("Dejar como venía"), this,
+                         [b, me = juce::Component::SafePointer<Favourites> (this)] { if (me != nullptr) { OfflineFavourites::restore (b); me->refresh(); } });
         });
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (tabs[b]).withDeletionCheck (*this));
     }
@@ -493,6 +493,8 @@ OfflinePanel::OfflinePanel (AppContext& c) : ctx (c)
     button (applyButton, T ("Aplicar"), "offline.auto", [this] { apply(); });
     button (fixButton, T ("Fijar proceso"), "offline.fix", [this] { fix(); });
     button (closeButton, T ("Cerrar"), "offline.chain", [this] { finish(); });
+    MainKey::accept (applyButton);
+    MainKey::cancel (closeButton);
     automatic.setButtonText (T ("Auto aplicar"));
     automatic.setToggleState (autoApply, juce::dontSendNotification);
     automatic.onClick = [this] { setAutoApply (automatic.getToggleState()); };

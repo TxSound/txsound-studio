@@ -1,4 +1,5 @@
 #include "ScriptPlanPanel.h"
+#include "MainKey.h"
 #include "UiScale.h"
 #include "WindowPlace.h"
 #include "engine/Texts.h"
@@ -72,6 +73,7 @@ ScriptPlanPanel::ScriptPlanPanel (AppContext& c, const juce::String& source, Scr
         if (const int n = versions.getSelectedId() + 1; n <= 12) { m.addSeparator(); m.addItem (T ("Añadir la versión ") + juce::String (n), [this, n] { setVersion (n); }); }
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (version).withDeletionCheck (*this));
     };
+    MainKey::accept (apply);
     apply.onClick = [this] { close (plan()); };
     skip.onClick = [this] { close ({}); };
 

@@ -1,4 +1,5 @@
 #include "AafImportPanel.h"
+#include "MainKey.h"
 #include "UiScale.h"
 #include "WindowPlace.h"
 #include "FormatCheck.h"
@@ -268,6 +269,7 @@ AafImportPanel::AafImportPanel (AppContext& c, std::shared_ptr<Aaf::Document> d)
     fromAaf.onClick = [this] { start.setText (doc->startTc, true); };
 
     import.setButtonText (T ("Importar"));
+    MainKey::accept (import);
     import.onClick = [this]
     {
         const auto o = getOptions();

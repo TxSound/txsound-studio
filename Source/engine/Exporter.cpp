@@ -1,6 +1,7 @@
 #include "Listen.h"
 #include "Reference.h"
 #include "Exporter.h"
+#include "ListenOnly.h"
 #include "Markers.h"
 #include "MeterTapPlugin.h"
 #include "Mp3.h"
@@ -897,6 +898,9 @@ juce::StringArray check (te::Edit& e, const Job& j)
         if (! silent.isEmpty()) r.add (T ("Sin locución: ") + silent.joinIntoString (", ") + ".");
     }
 
+    if (const auto only = ListenOnly::names (e); j.mix && ! only.isEmpty())
+        r.add (T ("Solo escucha en el Master: ") + only.joinIntoString (", ") + T (only.size() == 1 ? ". No va en lo que se exporta." : ". No van en lo que se exporta."));
+
     // Con dos buses o mas de los que llegan al master, se espera que sumen la mezcla
     if (j.mix)
     {
@@ -1191,7 +1195,7 @@ Result run (te::Edit& edit, const Job& asked)
             finish.sum->mix = rendered;
             finish.sum->quiet = job.place != nullptr && ! follow;
             for (auto* p2 : edit.getMasterPluginList().getPlugins())
-                finish.sum->masterPlugins = finish.sum->masterPlugins || (p2->isEnabled() && dynamic_cast<te::VolumeAndPanPlugin*> (p2) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (p2) == nullptr && dynamic_cast<MeterTapPlugin*> (p2) == nullptr);
+                finish.sum->masterPlugins = finish.sum->masterPlugins || (p2->isEnabled() && ! ListenOnly::is (*p2) && dynamic_cast<te::VolumeAndPanPlugin*> (p2) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (p2) == nullptr && dynamic_cast<MeterTapPlugin*> (p2) == nullptr);
             for (auto* list2 : { &feeding, &unasked })
                 for (auto* t : *list2)
                     if (auto& tap = taps[t->itemID]; tap.inGraph) finish.sum->parts.push_back ({ tap.file, t->getName(), list2 == &feeding });

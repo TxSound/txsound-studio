@@ -1,4 +1,5 @@
 #include "PluginManagerPanel.h"
+#include "MainKey.h"
 #include "UiScale.h"
 #include "WindowPlace.h"
 #include "Notice.h"
@@ -35,6 +36,7 @@ PluginManagerPanel::PluginManagerPanel (AppContext& c) : ctx (c), engine (c.stud
     table.setRowHeight (24);
     table.setColour (juce::ListBox::backgroundColourId, juce::Colour (0xff15181c));
 
+    MainKey::accept (find);
     find.onClick = [this] { begin (false); };
     again.onClick = [this] { begin (true); };
     folders.onClick = [this] { chooseFolders(); };

@@ -41,6 +41,9 @@ juce::Result writeFixed (te::Engine&, const juce::File& source, const juce::File
 struct Company { ClipOps::Clips clips; juce::Array<Video::Clip> videos; };
 Company companyOf (te::AudioClipBase&);
 
+/** Los dos vienen de la misma grabacion: archivos igual de largos, a la misma frecuencia y puestos a la vez (y con la misma hora, si la llevan). */
+bool sameRecording (te::AudioClipBase&, te::AudioClipBase&);
+
 struct Move
 {
     te::EditItemID clip;

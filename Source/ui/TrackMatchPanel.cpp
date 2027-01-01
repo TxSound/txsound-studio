@@ -1,4 +1,5 @@
 #include "TrackMatchPanel.h"
+#include "MainKey.h"
 #include "WindowPlace.h"
 #include "TrackColours.h"
 #include "UiScale.h"
@@ -46,6 +47,7 @@ TrackMatchPanel::TrackMatchPanel (AppContext& c, std::vector<TrackMatch::Row> r,
     HelpCatalog::tag (*this, "import.byName");
     addAndMakeVisible (table);
 
+    MainKey::accept (accept);
     accept.onClick = [this]
     {
         auto out = rows;

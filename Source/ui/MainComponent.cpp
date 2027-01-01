@@ -1,6 +1,7 @@
 #include "engine/Reference.h"
 #include "WindowPlace.h"
 #include "MainComponent.h"
+#include "engine/NewTracks.h"
 #include "Notice.h"
 #include "FormatCheck.h"
 #include "TrackActions.h"
@@ -173,8 +174,33 @@ MainComponent::~MainComponent()
 
 void MainComponent::openNow (const juce::File& f)
 {
-    if (const auto r = studio.openSession (f); r.failed())
-        txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Abrir sesión"), r.getErrorMessage());
+    leaveSession ([this, f]
+    {
+        if (const auto r = studio.openSession (f); r.failed())
+            txs::notice (juce::MessageBoxIconType::WarningIcon, T ("Abrir sesión"), r.getErrorMessage());
+    });
+}
+
+void MainComponent::leaveSession (std::function<void()> then)
+{
+    if (! studio.hasUnsaved()) return then();
+    if (std::exchange (askingToLeave, true)) return;
+
+    auto* w = new juce::AlertWindow (T ("Hay cambios sin guardar"), T ("¿Guardas los cambios de «") + studio.getSessionName()
+                                         + T ("»?\n\nSi no los guardas, la sesión se queda como la última vez que la guardaste. Lo de ahora queda en Archivo > Copias automáticas."),
+                                     juce::MessageBoxIconType::QuestionIcon);
+    w->addButton (T ("Guardar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton (T ("No guardar"), 2);
+    w->addButton (T ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MainComponent> (this), then] (int r)
+    {
+        if (safe == nullptr) return;
+        safe->askingToLeave = false;
+        if (r == 0) return;
+        safe->studio.discardOnClose (r == 2);
+        then();
+        if (safe != nullptr) safe->studio.discardOnClose (false);
+    }), true);
 }
 
 void MainComponent::open (const juce::File& chosen)
@@ -345,6 +371,15 @@ void MainComponent::askToQuit (std::function<void()> quit)
     if (askingToQuit)
         return;
 
+    leaveSession ([this, quit]
+    {
+        if (studio.isDiscarding()) { studio.closeSession(); return quit(); }
+        saveAndQuit (quit);
+    });
+}
+
+void MainComponent::saveAndQuit (std::function<void()> quit)
+{
     askingToQuit = true;            // al guardar puede salir un aviso, y se puede volver a pulsar la X
     const auto kept = studio.saveBeforeQuit();
 
@@ -1147,10 +1182,17 @@ void MainComponent::addTrack (bool stereo)
     if (auto e = studio.getEdit())
     {
         e->getUndoManager().beginNewTransaction ("Nueva pista");
-
-        if (auto t = TrackHelpers::addAudioTrack (*e, stereo, {}))
-            editView.selectTrack (t);
+        placeTrack (TrackHelpers::addAudioTrack (*e, stereo, {}));
     }
+}
+
+void MainComponent::placeTrack (te::AudioTrack* t)
+{
+    if (t == nullptr) return;
+    NewTracks::placeBelow ({ t }, editView.getSelectedTrack());
+    editView.rebuildIfNeeded();
+    editView.selectTrack (t);
+    editView.scrollToTrack (*t);
 }
 
 //==============================================================================
@@ -1212,7 +1254,7 @@ void MainComponent::getAllCommands (juce::Array<juce::CommandID>& c)
                   Cmd::copy, Cmd::cut, Cmd::paste, Cmd::trimStart, Cmd::trimEnd, Cmd::clipStart, Cmd::clipEnd,
                   Cmd::trackList, Cmd::hideTracks, Cmd::showAllTracks, Cmd::importToNewTracks, Cmd::closePluginWindows, Cmd::guide, Cmd::channelEditor,
                   Cmd::duplicate, Cmd::duplicateTimes, Cmd::saveSessionAs, Cmd::newFromFolder, Cmd::saveTemplate, Cmd::removePlugins, Cmd::midiKeyboard, Cmd::inputMonitor, Cmd::connect, Cmd::offlineProcess, Cmd::pluginBrowser, Cmd::mediaBrowser, Cmd::textTrack, Cmd::textWindow, Cmd::addReferenceTrack,
-                  Cmd::togglePreRoll, Cmd::togglePostRoll, Cmd::identifyAudio, Cmd::mountVersions, Cmd::fetchTotales, Cmd::fitMusic, Cmd::splitVoice, Cmd::deliverAll, Cmd::waveRectified,
+                  Cmd::togglePreRoll, Cmd::togglePostRoll, Cmd::identifyAudio, Cmd::mountVersions, Cmd::fetchTotales, Cmd::fitMusic, Cmd::splitVoice, Cmd::deliverAll, Cmd::waveRectified, Cmd::trackUp, Cmd::trackDown, Cmd::selectAll,
                   Cmd::duplicateTrack, Cmd::duplicateTrackEmpty, Cmd::convertTrack,
                   Cmd::detectSilence, Cmd::copyPiece, Cmd::pastePiece, Cmd::duplicatePiece,
                   Cmd::muteClips, Cmd::linkTracks, Cmd::toggleGroups, Cmd::toggleComments, Cmd::soloFollowsClip, Cmd::syncTakes });
@@ -1412,6 +1454,9 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::fetchTotales:     set (T ("Traer Totales de otro trabajo…"), "Edición"); break;
         case Cmd::fitMusic:         set (T ("Ajustar música a una duración…"), "Edición"); break;
         case Cmd::deliverAll:       set (T ("Entrega completa…"), "Archivo"); break;
+        case Cmd::trackUp:          set (T ("Pista de arriba"), "Pista"); break;
+        case Cmd::trackDown:        set (T ("Pista de abajo"), "Pista"); break;
+        case Cmd::selectAll:        set (T ("Seleccionar todo"), T ("Edición")); break;
         case Cmd::waveRectified:    set (T ("Onda rectificada (solo la vista)"), "Ventana"); if (auto* ed2 = studio.getEdit()) info.setTicked (EditView::isWaveRectified (*ed2)); break;
         case Cmd::splitVoice:       set (T ("Repartir locución grabada…"), "Edición"); break;
         case Cmd::togglePreRoll:    set (T ("Pre-roll: oír antes de grabar o del tramo elegido"), "Transporte");
@@ -1432,11 +1477,17 @@ bool MainComponent::perform (const InvocationInfo& info)
     {
         case Cmd::newSession:
         case Cmd::openSession:
-            studio.closeSession();
+            leaveSession ([this] { studio.closeSession(); });
             return true;
 
         case Cmd::newFromFolder:
-            newFromFolder();
+            leaveSession ([this]
+            {
+                // La sesion se cierra al crear la otra. Lo que se ha decidido aqui se hace ya: en medio hay un dialogo
+                if (studio.isDiscarding())      studio.closeSession();
+                else if (studio.hasUnsaved())   studio.saveSession();
+                newFromFolder();
+            });
             return true;
 
         case Cmd::monitorDim:
@@ -1478,7 +1529,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         }
 
         case Cmd::saveSession:      studio.saveSession(); return true;
-        case Cmd::closeSession:     studio.closeSession(); return true;
+        case Cmd::closeSession:     leaveSession ([this] { studio.closeSession(); }); return true;
         case Cmd::importAudio:      editView.importAudio(); return true;
         case Cmd::closePluginWindows: PluginWindow::closeAll(); return true;
         case Cmd::importToNewTracks: editView.importAudio (true); return true;
@@ -1550,8 +1601,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             {
                 e->getUndoManager().beginNewTransaction ("Nueva pista de instrumento");
 
-                if (auto t = TrackHelpers::addInstrumentTrack (*e))
-                    editView.selectTrack (t);
+                placeTrack (TrackHelpers::addInstrumentTrack (*e));
             }
             break;
         case Cmd::addFxTrack:
@@ -1561,14 +1611,16 @@ bool MainComponent::perform (const InvocationInfo& info)
                 const bool fx = info.commandID == Cmd::addFxTrack;
                 ed->getUndoManager().beginNewTransaction (fx ? "Nueva pista FX" : "Nueva pista de grupo");
 
-                if (auto t = fx ? Routing::addFxTrack (*ed) : Routing::addGroupTrack (*ed))
-                    editView.selectTrack (t);
+                placeTrack (fx ? Routing::addFxTrack (*ed) : Routing::addGroupTrack (*ed));
             }
             break;
         case Cmd::addFolderTrack:
             e->getUndoManager().beginNewTransaction ("Nueva carpeta");
-            if (auto t = Folders::add (*e)) editView.selectTrack (t);
+            placeTrack (Folders::add (*e));
             break;
+        case Cmd::trackUp:          editView.stepTrack (-1); break;
+        case Cmd::trackDown:        editView.stepTrack (1); break;
+        case Cmd::selectAll:        editView.selectAllClips(); break;
         case Cmd::clearSolos:       Solo::clearAll (*e); break;
         case Cmd::toggleAutoLanes:  if (auto t = editView.getSelectedTrack()) Automation::toggleLanes (*t); break;
         case Cmd::suspendAutomation: Automation::setSuspended (*e, ! Automation::isSuspended (*e)); break;
@@ -1593,7 +1645,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::tracksTaller:     editView.stepTrackHeights (true); break;
         case Cmd::tracksShorter:    editView.stepTrackHeights (false); break;
         case Cmd::addTracks:
-            Dialogs::showNewTracks (ctx, [this] (te::AudioTrack* t) { editView.rebuildIfNeeded(); editView.selectTrack (t); });
+            Dialogs::showNewTracks (ctx, [this] (te::AudioTrack* t) { editView.rebuildIfNeeded(); editView.selectTrack (t); editView.scrollToTrack (*t); });
             break;
         case Cmd::recoverLast:
             if (auto r = studio.getRecorder())
@@ -1733,7 +1785,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 1:
             add (Cmd::undo); add (Cmd::redo);
             m.addSeparator();
-            add (Cmd::copy); add (Cmd::cut); add (Cmd::paste); add (Cmd::duplicate); add (Cmd::duplicateTimes); add (Cmd::deleteSelection);
+            add (Cmd::copy); add (Cmd::cut); add (Cmd::paste); add (Cmd::duplicate); add (Cmd::duplicateTimes); add (Cmd::deleteSelection); add (Cmd::selectAll);
             m.addSeparator();
             add (Cmd::copyPiece); add (Cmd::pastePiece); add (Cmd::duplicatePiece); add (Cmd::splitVoice); add (Cmd::mountVersions); add (Cmd::fetchTotales);
             m.addSeparator();
@@ -1765,6 +1817,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             add (Cmd::linkTracks); add (Cmd::toggleGroups);
             m.addSeparator();
+            add (Cmd::trackUp); add (Cmd::trackDown);
             add (Cmd::trackList); add (Cmd::hideTracks); add (Cmd::showAllTracks);
             m.addSeparator();
             add (Cmd::clearSolos);

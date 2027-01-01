@@ -1,6 +1,6 @@
 # TxSound Studio — Estado del proyecto
 
-Última actualización: 1 ene 2027 · Versión en curso: **0.73.2** (rama `m1-notas`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
+Última actualización: 1 ene 2027 · Versión en curso: **0.75.0** (rama `m2-manejo`) · Probadas: S1, S2, S2b (0.3.0), S8 y S2c (0.5.0, 21 dic 2026). **S2d Automatización** (0.6.0) y los bloques **imprescindible** (0.7.0), **edición** (0.8.0), **marcadores y exportación** (0.9.0) y **perfiles de atajos** (0.10.0): pendientes de prueba real. Con esto queda hecho todo lo pedido tras probar la 0.5.0 (lista en `ARRANQUE-STUDIO.txt`). Después, S3 vídeo.
 
 ## Tanda C (notas de la prueba de la 0.40.0): qué probar
 
@@ -47,6 +47,17 @@ Cada rama lleva dentro las anteriores: basta con instalar la última.
   - Si no viene ningún AAF, los audios se reparten como antes, por su carpeta y su timecode.
   - Probar con zips de trabajo reales: que cada vídeo quede con su AAF y que el resumen cuadre con lo que traía el zip.
 - **Masterizador 1.2.0** (su repositorio, rama `siempre-midiendo`). Encargo del 29/12, bloque 6. Ya medía siempre que pasaba audio, pero al mover un mando pedía «Medir de nuevo»; ahora empieza sola al soltarlo. La automatización no la reinicia. El sonido no cambia.
+- **0.75.0, manejo** (rama `m2-manejo`). ENCARGO-11, bloque B. Sale de la 0.73.2; la 0.74.0 (órdenes escritas) sigue aparte. Batería `manejo75`.
+  - **Cerrar o cambiar de sesión con cambios:** Guardar, No guardar o Cancelar. «No guardar» deja el archivo como estaba y guarda lo de ahora en la última copia automática. Cerrar la sesión de Windows sigue guardando sin preguntar.
+  - **Cursor:** se arrastra por su triángulo en la regla. En parada se mueve al momento; reproduciendo, salta al soltar. **Flechas arriba y abajo:** pista anterior y siguiente, con la vista detrás. Ningún perfil las usaba solas.
+  - **Pistas nuevas:** debajo de la elegida y dentro de su carpeta. Si la elegida es una carpeta, detrás de lo que lleva dentro. Las que crea una importación siguen yendo al final.
+  - **Intro y Esc** (`MainKey`): Intro pulsa el botón principal y Esc cancela. En lo que borra o sobrescribe, Intro cancela (`txs::danger`) o no hace nada (Exportar y Entrega con «sustituir» marcado).
+  - **Panorama:** doble clic y se escribe (L30, R30, C, -30, 30). Al centro se vuelve con Alt + clic, que antes era el doble clic.
+  - **Ctrl + A:** todos los clips; dentro de un texto, el texto.
+  - **«Solo escucha»** en un insert del Master (clic derecho): suena, pero no entra en ninguna exportación ni entrega, y se avisa al exportar. Los medidores del Master sí lo incluyen, porque miden lo que suena. Parche `solo_escucha` en Tracktion.
+  - **Textos sobre la imagen > Qué textos salen:** todo, solo la locución o solo los Totales.
+  - **Atajos «Ableton Live»:** `docs/ATAJOS.md`.
+  - **Sincronizar, «Micros de la misma toma»** (`SameTake`): un solo retardo de pocos milisegundos, sin deriva ni saltos. Se propone si los archivos duran lo mismo, van a la misma frecuencia y están puestos a la vez. Dice cuánto suma cada polaridad, deja oír las dos y la inversión se hace a mano. Probado con una caja inventada, no con una grabación real.
 - **0.73.2, fallos de la prueba** (rama `m1-notas`). ENCARGO-11, bloque A. Sale de la 0.73.1, no de las órdenes escritas (0.74.0). Batería `fallos11`.
   - **Plugins de la escucha:** sus ajustes solo se guardaban al activar o quitar uno y al cerrar la sesión; un cierre brusco se los llevaba. Ahora se guardan un segundo después del último cambio, al cerrar su ventana, cada cinco segundos con ella abierta y al cerrar, sin parar el audio (`Monitor.cpp`). Un plugin que nadie ha tocado no se vuelve a guardar: si no ha terminado de abrirse, no pisa lo bueno con sus valores de fábrica. Al cambiar de sesión, la vieja ya guardaba antes de que cargara la nueva.
   - **«Desde carpeta o zip»:** el reparto usaba siempre las pistas del perfil (Totales, Locución, Efectos, Música). Ahora, si la plantilla no es de promo, cada audio va a la pista de la plantilla que se llama como él, a la de su familia o a una nueva con su nombre. «Importar AAF» con un perfil elegido sigue igual.

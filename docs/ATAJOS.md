@@ -9,8 +9,27 @@ Logic Pro y Studio One se han contrastado tecla a tecla con la documentación qu
 | FL Studio | Manual en línea, página «Shortcuts» (image-line.com) |
 | Logic Pro | Guía de Apple, versión actual: Global Commands, Main Window Tracks, Main Window Tracks and Various Editors, Various Windows; Comando+B, en la página de bounce |
 | Studio One | Manual en línea 8.2 (fenderstudiopromanual.fender.com: el programa se llama ahora Fender Studio Pro) |
+| Ableton Live | Manual en línea de Live 12, «Live Keyboard Shortcuts» (ableton.com) |
 
 En `Source/edu/Shortcuts.cpp`, la primera parte de cada perfil es lo que sale en su manual. La segunda son teclas de Studio.
+
+## Ableton Live (0.75)
+
+Contrastado con el capítulo de atajos del manual de Live 12 (ableton.com), teclas de Windows. Solo están las órdenes que existen en Studio.
+
+| En Live | En Studio | Diferencia |
+|---|---|---|
+| Ctrl+Mayús+T, pista MIDI | Pista de instrumento | |
+| Ctrl+Alt+T, pista de retorno | Pista de efectos | |
+| Ctrl+T, pista de audio | Pista mono | Live no distingue mono de estéreo |
+| 0, desactivar la selección | Silenciar clips | |
+| W, ajustar el ancho | Ver toda la sesión | |
+| Ctrl+4, ajustar a la cuadrícula | Rejilla | |
+| M, teclado MIDI del ordenador | Teclado MIDI | |
+
+**Sin equivalente en Studio:** vista Sesión, escenas y clips en bucle (Tab, Ctrl+I); modo dibujo (B); Warp y marcadores de Warp; cuantizar (Ctrl+U); consolidar (Ctrl+J); capturar MIDI (Ctrl+Mayús+C); congelar pista; cuadrícula más fina o más ancha (Ctrl+1, Ctrl+2); tresillos (Ctrl+3); mapas MIDI y de teclas (Ctrl+M, Ctrl+K); racks y macros; Hot-Swap (Q); acordes y herramientas del editor MIDI.
+
+**Distinto a propósito:** Ctrl+K (en Live, mapa de teclas) repite el clip varias veces, y Ctrl+M (mapa MIDI) queda libre: Studio no tiene esos mapas. Las órdenes que Live no tiene llevan teclas de Studio: marcadores, fundidos, pinchazo, importar y selección por timecode.
 
 ## Teclas de Studio (el manual no trae ninguna o no la publica)
 

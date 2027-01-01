@@ -20,4 +20,7 @@ struct Request
 };
 
 juce::Array<te::AudioTrack*> create (te::Edit&, const std::vector<Request>&);
+
+/** Las pone, en su orden, justo debajo de la pista elegida y dentro de su carpeta, si esta en una. Sin elegida se quedan al final. */
+void placeBelow (const juce::Array<te::AudioTrack*>&, te::AudioTrack* chosen);
 } // namespace txs::NewTracks

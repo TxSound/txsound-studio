@@ -1,4 +1,5 @@
 #include "OutputCheckPanel.h"
+#include "MainKey.h"
 #include "UiScale.h"
 #include "WindowPlace.h"
 #include "engine/TrackHelpers.h"
@@ -19,6 +20,7 @@ OutputCheckPanel::OutputCheckPanel (AppContext& c) : ctx (c)
     result.setCaretVisible (false);
     result.setFont (juce::FontOptions (13.0f));
     go.setButtonText (T ("Comprobar"));
+    MainKey::accept (go);
     go.onClick = [this] { start(); };
     open.setButtonText (T ("Abrir carpeta de registros"));
     open.onClick = [] { OutputCheck::folder().createDirectory(); OutputCheck::folder().revealToUser(); };

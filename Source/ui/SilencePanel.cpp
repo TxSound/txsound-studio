@@ -1,4 +1,5 @@
 #include "SilencePanel.h"
+#include "MainKey.h"
 #include "WindowPlace.h"
 #include "UiScale.h"
 #include "engine/ClipGain.h"
@@ -98,8 +99,10 @@ SilencePanel::SilencePanel (AppContext& c, const juce::Array<te::AudioClipBase*>
     split.setButtonText (T ("Separar"));
     erase.setButtonText (T ("Borrar silencios"));
     cancel.setButtonText (T ("Cancelar"));
+    MainKey::accept (split);
     split.onClick = [this] { finish (true, false); };
     erase.onClick = [this] { finish (true, true); };
+    MainKey::cancel (cancel);
     cancel.onClick = [this] { finish (false); };
     for (auto* b : { &split, &erase, &cancel }) addAndMakeVisible (b);
     split.setEnabled (false);

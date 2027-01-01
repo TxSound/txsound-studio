@@ -1,4 +1,5 @@
 #include "VideoImport.h"
+#include "MainKey.h"
 #include "UiScale.h"
 #include "WindowPlace.h"
 #include "Notice.h"
@@ -178,6 +179,7 @@ VideoImportPanel::VideoImportPanel (AppContext& c, const juce::File& f, const Vi
                               : ! origin ? 2 : *origin >= 0 && *origin <= 3600.0 ? 1 : empty ? 4 : 2, juce::dontSendNotification);
 
     import.setButtonText (T ("Importar"));
+    MainKey::accept (import);
     import.onClick = [this]
     {
         const auto o = getOptions();

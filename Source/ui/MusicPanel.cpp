@@ -1,4 +1,5 @@
 #include "MusicPanel.h"
+#include "MainKey.h"
 #include "UiScale.h"
 #include "WindowPlace.h"
 #include "Notice.h"
@@ -54,6 +55,7 @@ MusicPanel::MusicPanel (AppContext& c, te::AudioClipBase* a, const juce::File& f
     stretch.onClick = [this] { setStretch (stretch.getToggleState()); };
     whole.onClick = [this] { listen (-1); };
     accept.setButtonText (T ("Poner en la sesión"));
+    MainKey::accept (accept);
     accept.onClick = [this] { apply(); };
     cancel.setButtonText ("Cancelar");
     cancel.onClick = [this] { close(); };

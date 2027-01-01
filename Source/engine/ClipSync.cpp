@@ -97,6 +97,18 @@ double startFor (te::AudioClipBase& master, const Source& m, te::AudioClipBase& 
     return masterZero + r.at (r.from) - r.from - lead;
 }
 
+bool sameRecording (te::AudioClipBase& a, te::AudioClipBase& b)
+{
+    const auto fa = a.getOriginalFile(), fb = b.getOriginalFile();
+    if (fa == fb) return false;
+    const te::AudioFile x (a.edit.engine, fa), y (b.edit.engine, fb);
+    if (! x.isValid() || ! y.isValid() || std::abs (x.getSampleRate() - y.getSampleRate()) > 0.5 || std::abs (x.getLength() - y.getLength()) > 0.02) return false;
+    const auto ha = SessionTc::fileOriginSeconds (fa), hb = SessionTc::fileOriginSeconds (fb);
+    if (ha && hb && std::abs (*ha - *hb) > 0.02) return false;
+    auto zero = [] (te::AudioClipBase& c) { return c.getPosition().getStart().inSeconds() - c.getPosition().getOffset().inSeconds(); };
+    return std::abs (zero (a) - zero (b)) < 0.03;
+}
+
 juce::String whyNotFix (te::AudioClipBase& c)
 {
     if (OfflineChain::isActive (c) || ClipRepair::originalOf (c) != juce::File()) return T ("tiene procesado o reparación: fíjalo antes (F7) o quítalo");

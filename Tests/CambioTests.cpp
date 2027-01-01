@@ -87,8 +87,19 @@ int pruebasCambio()
             esperar (300);
 
             int salidas = 0;
+            // Desde la 0.75 pregunta si hay cambios: Guardar, No guardar o Cancelar (Manejo75Tests)
+            auto guardar = []
+            {
+                if (auto* w = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent()))
+                    for (auto* k : w->getChildren()) if (auto* b = dynamic_cast<juce::TextButton*> (k); b != nullptr && b->getButtonText() == "Guardar") { b->triggerClick(); esperar (150); return true; }
+                return false;
+            };
             main.askToQuit ([&] { ++salidas; });
-            ver (salidas == 1 && ! studio.getEdit()->hasChangedSinceSaved(), "salir: si se puede guardar, sin preguntar nada");
+            esperar (50);
+            ver (salidas == 0 && guardar() && salidas == 1 && ! studio.getEdit()->hasChangedSinceSaved(), "salir: con cambios pregunta, y Guardar guarda y sale");
+            main.askToQuit ([&] { ++salidas; });
+            ver (salidas == 2, "salir: sin cambios, sin preguntar nada");
+            salidas = 1;
 
             copias.deleteRecursively();
             copias.replaceWithText ("ocupado");
@@ -105,6 +116,8 @@ int pruebasCambio()
                 const auto kept = studio.saveBeforeQuit();
                 ver (! kept.saved && kept.copy.isAChildOf (rescate), "salir: sin poder guardar ni copiar, se rescata en otro sitio", kept.copy.getFullPathName());
                 main.askToQuit ([&] { ++salidas; });
+                esperar (50);
+                guardar();
                 esperar (1500);
                 ver (salidas == 1 && studio.getEdit() != nullptr && primera()->getName() == "Solo en memoria", "salir: sin poder guardar, Studio no se cierra solo");
                 studio.closeSession();

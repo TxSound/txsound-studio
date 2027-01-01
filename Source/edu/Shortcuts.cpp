@@ -65,6 +65,9 @@ namespace
             { Cmd::trimEnd,         KP ('s', shift | alt, 0) },
             { Cmd::clipStart,       KP (KP::homeKey, ctrl, 0) },
             { Cmd::clipEnd,         KP (KP::endKey, ctrl, 0) },
+            { Cmd::trackUp,         KP (KP::upKey) },
+            { Cmd::trackDown,       KP (KP::downKey) },
+            { Cmd::selectAll,       KP ('a', ctrl, 0) },
         };
     }
 
@@ -248,6 +251,48 @@ namespace
         });
     }
 
+    std::vector<Binding> ableton()      // Ableton Live 12, teclas de Windows
+    {
+        return over (common(), {
+            { Cmd::record,             KP (KP::F9Key) },
+            { Cmd::returnToStart,      KP (KP::homeKey) },
+            { Cmd::toggleLoop,         KP ('l', ctrl, 0) },
+            { Cmd::toggleClick,        KP ('o', 0, 0) },
+            { Cmd::exportMix,          KP ('r', ctrl | shift, 0) },
+            { Cmd::addMonoTrack,       KP ('t', ctrl, 0) },
+            { Cmd::addInstrumentTrack, KP ('t', ctrl | shift, 0) },
+            { Cmd::addFxTrack,         KP ('t', ctrl | alt, 0) },        // Insert Return Track
+            { Cmd::split,              KP ('e', ctrl, 0) },
+            { Cmd::redo,               KP ('y', ctrl, 0) },
+            { Cmd::toggleMixer,        KP ('m', ctrl | alt, 0) },
+            { Cmd::videoWindow,        KP ('v', ctrl | alt, 0) },
+            { Cmd::mediaBrowser,       KP ('b', ctrl | alt, 0) },
+            { Cmd::midiKeyboard,       KP ('m', 0, 0) },
+            { Cmd::muteClips,          KP ('0', 0, 0) },                 // Deactivate Selection
+            { Cmd::zoomIn,             KP ('+', 0, 0) },
+            { Cmd::zoomIn,             KP (KP::numberPadAdd) },
+            { Cmd::zoomOut,            KP ('-', 0, 0) },
+            { Cmd::zoomOut,            KP (KP::numberPadSubtract) },
+            { Cmd::zoomToFit,          KP ('w', 0, 0) },                 // Optimize Arrangement Width
+            { Cmd::tracksTaller,       KP ('+', alt, 0) },
+            { Cmd::tracksShorter,      KP ('-', alt, 0) },
+            { Cmd::toggleGrid,         KP ('4', ctrl, 0) },              // Snap to Grid
+            { Cmd::toggleAutoLanes,    KP ('a', 0, 0) },
+            { Cmd::settings,           KP (',', ctrl, 0) },
+
+            { Cmd::addTracks,          KP ('n', ctrl | shift, 0) },
+            { Cmd::importAudio,        KP ('i', ctrl | shift, 0) },
+            { Cmd::recoverLast,        KP ('r', ctrl | alt, 0) },
+            { Cmd::fadeIn,             KP ('i', ctrl | alt, 0) },
+            { Cmd::fadeOut,            KP ('o', ctrl | alt, 0) },
+            { Cmd::prevMarker,         KP ('b', shift, 0) },
+            { Cmd::nextMarker,         KP ('n', shift, 0) },
+            { Cmd::loopToSelection,    KP ('p', shift, 0) },
+            { Cmd::togglePunch,        KP ('p', ctrl | shift, 0) },
+            { Cmd::selectByTimecode,   KP ('t', shift | alt, 0) },
+        });
+    }
+
     std::vector<Binding> proTools()
     {
         auto b = common();
@@ -344,7 +389,7 @@ namespace
 
     // "cubase" se queda como identificador: ya esta guardado en los ajustes de quien lo usa
     constexpr Profile profiles[] = { { "protools", "Pro Tools", proTools }, { "cubase", "Cubase / Nuendo", cubase }, { "reaper", "Reaper", reaper },
-                                     { "flstudio", "FL Studio", flStudio }, { "logic", "Logic Pro", logic }, { "studioone", "Studio One", studioOne } };
+                                     { "flstudio", "FL Studio", flStudio }, { "logic", "Logic Pro", logic }, { "studioone", "Studio One", studioOne }, { "ableton", "Ableton Live", ableton } };
 
     const Profile& find (const juce::String& id)
     {

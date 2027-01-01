@@ -77,6 +77,13 @@ public:
     /** Cierra la sesion actual guardandola antes. */
     void closeSession();
 
+    /** Hay algo sin guardar, o se esta grabando. */
+    bool hasUnsaved() const;
+
+    /** La proxima vez que se cierre la sesion, sin guardar: el archivo se queda como estaba y lo hecho, en la ultima copia automatica. */
+    void discardOnClose (bool discard)              { discardNext = discard; }
+    bool isDiscarding() const                       { return discardNext; }
+
     /** Antes de salir de Studio. Si no se ha podido guardar, donde ha quedado lo hecho: la carpeta de copias, el archivo
         rescatado en otro sitio, o nada. La sesion sigue abierta. */
     struct Kept { bool saved = true; juce::File copy; };
@@ -107,6 +114,7 @@ private:
     void nameRecordings();                                      // donde graba cada entrada
     void addToRecent (const juce::File&);
     void closeSession (bool save);
+    bool discardNext = false;
     void finishPending();
     void handleAsyncUpdate() override               { saveSession(); }              // tras una grabacion
     void timerCallback() override;

@@ -1,4 +1,5 @@
 #include "PlayKey.h"
+#include "MainKey.h"
 
 #if JUCE_WINDOWS
  #ifndef NOMINMAX
@@ -117,6 +118,15 @@ struct PlayKey::Hook
         return code != 0 ? juce::KeyPress (code, juce::ModifierKeys (mods), 0) : juce::KeyPress();
     }
 
+    /** El boton de Intro o de Esc de la ventana de Studio a la que llega la tecla. */
+    static bool pressesMain (const MSG& m)
+    {
+        for (int i = 0; i < juce::ComponentPeer::getNumPeers(); ++i)
+            if (auto* p = juce::ComponentPeer::getPeer (i); p != nullptr && (HWND) p->getNativeHandle() == m.hwnd)
+                return MainKey::press (p->getComponent(), juce::KeyPress (m.wParam == VK_RETURN ? juce::KeyPress::returnKey : juce::KeyPress::escapeKey));
+        return false;
+    }
+
     int takes (const MSG& m) const
     {
         if (m.message != WM_KEYDOWN) return 0;
@@ -130,7 +140,14 @@ struct PlayKey::Hook
         {
             auto& m = *reinterpret_cast<MSG*> (l);
 
-            if (const int order = current->takes (m); order != 0)
+            if (m.message == WM_KEYDOWN && (m.wParam == VK_RETURN || m.wParam == VK_ESCAPE) && (m.lParam & (1 << 30)) == 0
+                 && GetKeyState (VK_CONTROL) >= 0 && GetKeyState (VK_SHIFT) >= 0 && GetKeyState (VK_MENU) >= 0 && pressesMain (m))
+            {
+                m.message = WM_NULL;
+                m.wParam = 0;
+                m.lParam = 0;
+            }
+            else if (const int order = current->takes (m); order != 0)
             {
                 if ((m.lParam & (1 << 30)) == 0)                // la repeticion, al dejarla pulsada, no cuenta
                     juce::MessageManager::callAsync ([order, w = std::weak_ptr<bool> (current->alive)] { if (! w.expired() && current != nullptr) current->run (order); });

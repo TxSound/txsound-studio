@@ -9,4 +9,14 @@ inline void notice (juce::MessageBoxIconType icon, const juce::String& title, co
 {
     juce::AlertWindow::showAsync (juce::MessageBoxOptions::makeOptionsOk (icon, title, message), [] (int) {});
 }
+
+/** Confirmar algo que borra o sobrescribe: hay que pulsar el boton. Intro y Esc cancelan. */
+inline void danger (const juce::String& title, const juce::String& message, const juce::String& yes, juce::Component* parent, std::function<void()> onYes)
+{
+    auto* w = new juce::AlertWindow (title, message, juce::MessageBoxIconType::QuestionIcon, parent);
+    w->addButton (yes, 1);
+    w->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::returnKey), juce::KeyPress (juce::KeyPress::escapeKey));
+    w->setWantsKeyboardFocus (true);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([onYes] (int r) { if (r == 1) onYes(); }), true);
+}
 }

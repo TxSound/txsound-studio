@@ -2,6 +2,7 @@
 
 #include "AppContext.h"
 #include "engine/ClipSync.h"
+#include "engine/SameTake.h"
 #include "engine/MediaPreview.h"
 #include "engine/SessionGuard.h"
 #include "engine/SessionFormat.h"
@@ -26,6 +27,8 @@ public:
         SyncFinder::Result result;
         bool done = false, use = false;
         double start = 0.0, by = 0.0;           // donde empezaria y cuanto se mueve
+        bool turn = false;                      // micros de la misma toma: darle la vuelta, a mano
+        double plainDb = 0.0, turnedDb = 0.0;   // y lo que pasa al sumarla de las dos maneras
     };
 
     const std::vector<Row>& getRows() const     { return rows; }
@@ -35,12 +38,15 @@ public:
 
     void setMaster (int row);
     void setUse (int row, bool);
-    void listen (bool sides);                   // otra vez: para
+    void setTurn (int row, bool);
+    void listen (bool second);                  // las dos a la vez, o una en cada lado; con micros de la misma toma, la suma sin y con inversion. Otra vez: para
+    bool isSameTake() const                     { return sameTake.getToggleState(); }
+    void setSameTake (bool);
     void apply();
     void close();
 
     juce::ComboBox where, point;
-    juce::ToggleButton company, fixDrift, fixPolarity;
+    juce::ToggleButton sameTake, company, fixDrift, fixPolarity;
     juce::TextButton both, sides, accept, cancel;
 
     void resized() override;
@@ -55,6 +61,7 @@ private:
     {
         Work work = Work::analyse;
         std::atomic<bool> cancel { false }, done { false };
+        std::vector<std::pair<double, double>> sums;    // micros de la misma toma: plainDb y turnedDb de cada fila
         std::atomic<double> progress { 0.0 };
         std::atomic<int> current { -1 };
         std::vector<SyncFinder::Result> results;
@@ -73,6 +80,8 @@ private:
     bool fixes (int row) const;                 // se le va a corregir la deriva
     juce::String explain (int row) const;
     te::AudioClipBase* clipOf (int row) const;
+    void fillWhere();
+    bool isTurned (int row) const;              // si esa ya va dada la vuelta respecto a la que manda
 
     void timerCallback() override;
     int getNumRows() override                   { return (int) rows.size(); }

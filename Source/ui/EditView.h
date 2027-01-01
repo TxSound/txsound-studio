@@ -173,6 +173,8 @@ public:
     void toggleTrackSelection (te::AudioTrack&);
     void selectTracksTo (te::AudioTrack&);          // desde la principal hasta esa
     void selectAllTracks();
+    void selectAllClips();              // los de toda la sesion
+    void stepTrack (int by);            // la de arriba o la de abajo, con la vista detras
 
     /** Lo que afecta a un boton de la cabecera: las elegidas a mano y las enlazadas con ellas para eso. Con Alt, solo esa. */
     juce::Array<te::AudioTrack*> peersFor (te::AudioTrack&, TrackGroups::Link) const;

@@ -834,6 +834,20 @@ function(txs_parche_tracktion_mezcla_limpia TE_DIR)
     file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
 endfunction()
 
+# txsNotRendered: los inserts del Master marcados «Solo escucha» no entran en ningun render (0.75).
+function(txs_parche_tracktion_solo_escucha TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_solo_escucha_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    _txs_cambiar("${TE_DIR}/plugins/tracktion_PluginList.h" "/** TxSound: medidor de la mezcla limpia"
+                 "/** TxSound: plugins que suenan al reproducir pero no entran en los renders. */\nclass Plugin;\ninline std::function<bool (Plugin&)> txsNotRendered;\n\n/** TxSound: medidor de la mezcla limpia")
+    set(a "    if (! plugin.isEnabled() && ! params.includeBypassedPlugins)\n        return node;\n\n    int maxNumChannels = -1;\n")
+    _txs_cambiar("${TE_DIR}/playback/graph/tracktion_EditNodeBuilder.cpp" "${a}" "    if (params.forRendering && txsNotRendered && txsNotRendered (plugin))\n        return node;\n\n${a}")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
 function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     set(te "${TRACKTION_MODULES_DIR}/tracktion_engine")
     txs_parche_tracktion_escucha("${te}")
@@ -866,6 +880,7 @@ function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     txs_parche_tracktion_cabecera("${te}")
     txs_parche_tracktion_destino("${te}")
     txs_parche_tracktion_mezcla_limpia("${te}")
+    txs_parche_tracktion_solo_escucha("${te}")
     set(marca "${te}/txs_parche_studio_1.txt")
     if(EXISTS "${marca}")
         return()

@@ -1,4 +1,5 @@
 #include "ClipRepairPanel.h"
+#include "MainKey.h"
 #include "WindowPlace.h"
 #include "Notice.h"
 #include "UiScale.h"
@@ -323,7 +324,9 @@ ClipRepairPanel::ClipRepairPanel (AppContext& c, ClipRepair::Kind kind, const ju
     next.onClick = [this] { step (1); };
     apply.setButtonText ("Aplicar");
     cancel.setButtonText ("Cancelar");
+    MainKey::accept (apply);
     apply.onClick = [this] { finish (true); };
+    MainKey::cancel (cancel);
     cancel.onClick = [this] { finish (false); };
 
     for (juce::Component* k : { (juce::Component*) &clickTab, (juce::Component*) &mouthTab, (juce::Component*) &preset, (juce::Component*) &presetMenu, (juce::Component*) &automatic,
@@ -520,11 +523,19 @@ void ClipRepairPanel::showPresetMenu()
     m.addItem (T ("Guardar estos ajustes…"), [safe]
     {
         if (safe == nullptr) return;
-        auto* w = new juce::AlertWindow (T ("Guardar preajuste"), T ("Nombre. Si ya hay uno tuyo que se llama igual, se sustituye."), juce::MessageBoxIconType::NoIcon, safe.getComponent());
+        auto* w = new juce::AlertWindow (T ("Guardar preajuste"), T ("Nombre:"), juce::MessageBoxIconType::NoIcon, safe.getComponent());
         w->addTextEditor ("nombre", {});
         w->addButton ("Guardar", 1, juce::KeyPress (juce::KeyPress::returnKey));
         w->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-        w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w] (int r) { if (r == 1 && safe != nullptr) safe->savePreset (w->getTextEditorContents ("nombre")); }), true);
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w] (int r)
+        {
+            if (r != 1 || safe == nullptr) return;
+            const auto name = w->getTextEditorContents ("nombre").trim();
+            auto save = [safe, name] { if (safe != nullptr) safe->savePreset (name); };
+            if (UserPresets::exists (safe->ctx.studio.getEngine().getPropertyStorage().getPropertiesFile(), ClipRepair::familyOf (safe->settings.kind), name))
+                txs::danger (T ("Guardar preajuste"), T ("Ya hay uno tuyo que se llama «") + name + T ("». ¿Lo cambias por este?"), T ("Cambiarlo"), safe.getComponent(), save);
+            else save();
+        }), true);
     });
 
     for (auto& p : UserPresets::load (ctx.studio.getEngine().getPropertyStorage().getPropertiesFile(), ClipRepair::familyOf (settings.kind)))

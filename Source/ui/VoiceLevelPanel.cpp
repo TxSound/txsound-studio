@@ -1,4 +1,5 @@
 #include "VoiceLevelPanel.h"
+#include "MainKey.h"
 #include "WindowPlace.h"
 #include "engine/Normalize.h"
 #include "engine/UserPresets.h"
@@ -165,7 +166,9 @@ VoiceLevelPanel::VoiceLevelPanel (AppContext& c, const juce::Array<te::AudioClip
     apply.setButtonText ("Aplicar");
     cancel.setButtonText ("Cancelar");
     apply.setEnabled (false);
+    MainKey::accept (apply);
     apply.onClick = [this] { finish (true); };
+    MainKey::cancel (cancel);
     cancel.onClick = [this] { finish (false); };
 
     for (juce::Component* k : { (juce::Component*) &treatment, (juce::Component*) &presetMenu, (juce::Component*) &automatic, (juce::Component*) &preset, (juce::Component*) &breaths, (juce::Component*) &protect, (juce::Component*) &asInMix, (juce::Component*) &listen, (juce::Component*) &apply, (juce::Component*) &cancel })
@@ -305,11 +308,19 @@ void VoiceLevelPanel::showPresetMenu()
     m.addItem (T ("Guardar estos ajustes…"), [safe]
     {
         if (safe == nullptr) return;
-        auto* w = new juce::AlertWindow (T ("Guardar preajuste"), T ("Nombre. Si ya hay uno tuyo que se llama igual, se sustituye."), juce::MessageBoxIconType::NoIcon, safe.getComponent());
+        auto* w = new juce::AlertWindow (T ("Guardar preajuste"), T ("Nombre:"), juce::MessageBoxIconType::NoIcon, safe.getComponent());
         w->addTextEditor ("nombre", {});
         w->addButton ("Guardar", 1, juce::KeyPress (juce::KeyPress::returnKey));
         w->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-        w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w] (int r) { if (r == 1 && safe != nullptr) safe->savePreset (w->getTextEditorContents ("nombre")); }), true);
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w] (int r)
+        {
+            if (r != 1 || safe == nullptr) return;
+            const auto name = w->getTextEditorContents ("nombre").trim();
+            auto save = [safe, name] { if (safe != nullptr) safe->savePreset (name); };
+            if (UserPresets::exists (propertiesOf (safe->ctx), family, name))
+                txs::danger (T ("Guardar preajuste"), T ("Ya hay uno tuyo que se llama «") + name + T ("». ¿Lo cambias por este?"), T ("Cambiarlo"), safe.getComponent(), save);
+            else save();
+        }), true);
     });
 
     for (auto& p : UserPresets::load (propertiesOf (ctx), family))

@@ -48,4 +48,17 @@ juce::Array<te::AudioTrack*> create (te::Edit& e, const std::vector<Request>& li
 
     return made;
 }
+
+void placeBelow (const juce::Array<te::AudioTrack*>& made, te::AudioTrack* chosen)
+{
+    if (chosen == nullptr) return;
+    auto* parent = Folders::parentOf (*chosen);
+
+    // Debajo de una carpeta es debajo de todo lo que lleva dentro
+    auto* after = chosen;
+    if (Folders::isFolder (*chosen)) if (const auto in = Folders::contents (*chosen); ! in.isEmpty()) after = in.getLast();
+
+    for (auto* t : made)
+        if (t != nullptr && t != chosen && Folders::move (*t, after, parent)) after = t;
+}
 } // namespace txs::NewTracks

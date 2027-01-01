@@ -1,6 +1,7 @@
 #include "Listen.h"
 #include "Reference.h"
 #include "StudioEngine.h"
+#include "ListenOnly.h"
 #include "SoundCard.h"
 #include "EngineTexts.h"
 #include "InputMonitor.h"
@@ -208,6 +209,7 @@ StudioEngine::StudioEngine (const juce::String& settingsName)
     engine->getPluginManager().createBuiltInType<ReferencePlugin>();
     engine->getPluginManager().createBuiltInType<ListenPlugin>();
     Monitor::install();
+    ListenOnly::install();
     Monitor::load (*engine);
     engine->getPluginManager().createBuiltInType<ClipGainPlugin>();
     engine->getPluginManager().createBuiltInType<AutoMutePlugin>();
@@ -520,7 +522,26 @@ StudioEngine::Kept StudioEngine::saveBeforeQuit()
     return { false, autosave->isSafe() ? Autosave::folderFor (getSessionFile()) : autosave->rescue (rescueFolders()) };
 }
 
-void StudioEngine::closeSession()              { closeSession (true); }
+bool StudioEngine::hasUnsaved() const
+{
+    if (edit == nullptr) return false;
+    edit->getUndoManager().dispatchPendingMessages();       // el ultimo cambio se apunta un momento despues
+    return edit->getTransport().isRecording() || edit->hasChangedSinceSaved();
+}
+
+void StudioEngine::closeSession()
+{
+    const bool discard = std::exchange (discardNext, false);
+
+    if (discard && edit != nullptr)
+    {
+        finishPending();
+        if (autosave != nullptr) autosave->copyNow();
+        if (monitor != nullptr) monitor->save();            // la escucha es del equipo, no de la sesion
+    }
+
+    closeSession (! discard);
+}
 
 void StudioEngine::closeSession (bool save)
 {

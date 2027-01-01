@@ -1,4 +1,5 @@
 #include "engine/Listen.h"
+#include "MainKey.h"
 #include "engine/Reference.h"
 #include "ExportDialog.h"
 #include "TemplateUi.h"
@@ -404,6 +405,7 @@ void ExportComponent::update()
     warn.setText (look.joinIntoString ("\n"), juce::dontSendNotification);
     warn.setTooltip (look.joinIntoString ("\n"));
     exportButton.setEnabled (! files.isEmpty());
+    MainKey::accept (exportButton, ! replace.getToggleState());         // Intro, nunca si va a sustituir archivos
     addButton.setEnabled (! files.isEmpty());
 }
 

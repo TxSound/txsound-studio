@@ -35,10 +35,7 @@ void askName (AppContext& ctx, const juce::String& title, const juce::String& te
 
         if (UserTemplates::checkName (name).failed() || ! exists (profile, name)) return go();
 
-        juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon).withTitle (title)
-                                          .withMessage (T ("Ya hay una plantilla «") + name + T ("» en el perfil ") + profile + T (". ¿La cambias por esta?"))
-                                          .withButton (T ("Cambiarla")).withButton (T ("Cancelar")),
-                                      [go] (int b) { if (b == 1) go(); });
+        txs::danger (title, T ("Ya hay una plantilla «") + name + T ("» en el perfil ") + profile + T (". ¿La cambias por esta?"), T ("Cambiarla"), nullptr, go);
     }), true);
 }
 

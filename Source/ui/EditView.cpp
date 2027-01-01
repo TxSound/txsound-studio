@@ -137,7 +137,7 @@ public:
         g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
 
         // Cursor
-        const float px = owner.timeToX (tr.getPosition().inSeconds());
+        const float px = owner.timeToX (gesture == Gesture::head ? headTo : tr.getPosition().inSeconds());
         juce::Path tri;
         tri.addTriangle (px - 6.0f, (float) getHeight() - 10.0f, px + 6.0f, (float) getHeight() - 10.0f, px, (float) getHeight());
         g.setColour (txui::accent);
@@ -221,7 +221,14 @@ public:
         if (auto e = owner.ctx.edit(); e != nullptr && m.y >= markerH && m.y < loopY)
             cycleAt (*e, m.x, part);
 
-        setMouseCursor (part == Part::start || part == Part::end ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
+        setMouseCursor (part == Part::start || part == Part::end || onHead (m.getPosition()) ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
+    }
+
+    /** El triangulo del cursor: se coge y se arrastra. */
+    bool onHead (juce::Point<int> p) const
+    {
+        auto e = owner.ctx.edit();
+        return e != nullptr && p.y >= getHeight() - 12 && std::abs ((float) p.x - owner.timeToX (e->getTransport().getPosition().inSeconds())) <= 8.0f;
     }
 
     te::MarkerClip* markerAt (te::Edit& e, int x)
@@ -278,6 +285,13 @@ public:
             gesture = Gesture::newCycle;
         }
 
+        if (! m.mods.isPopupMenu() && onHead (m.getPosition()))
+        {
+            gesture = Gesture::head;
+            headFrom = headTo = e->getTransport().getPosition().inSeconds();
+            return;
+        }
+
         if (! m.mods.isPopupMenu()) owner.pickCycle (nullptr);
 
         if (m.y < markerH)
@@ -332,6 +346,18 @@ public:
             const double t = owner.snap (*e, juce::jmax (0.0, markerOrig + owner.xToTime ((float) m.x) - grabTime), m.mods);
             Markers::move (*dragMarker, t);
             e->getTransport().setPosition (te::TimePosition::fromSeconds (t));
+            repaint();
+            return;
+        }
+
+        // El cursor, por su triangulo. Sonando, se queda donde va y salta al soltarlo
+        if (gesture == Gesture::head)
+        {
+            if (m.getDistanceFromDragStartX() == 0 && ! movedMarker) return;
+            movedMarker = true;
+            owner.scrollForDrag (m.getPosition(), m.getMouseDownPosition(), true, false);
+            headTo = owner.snap (*e, juce::jmax (0.0, headFrom + owner.xToTime ((float) m.x) - grabTime), m.mods);
+            if (! e->getTransport().isPlaying()) e->getTransport().setPosition (te::TimePosition::fromSeconds (headTo));
             repaint();
             return;
         }
@@ -401,6 +427,9 @@ public:
 
     void mouseUp (const juce::MouseEvent&) override
     {
+        if (auto e = owner.ctx.edit(); e != nullptr && gesture == Gesture::head && movedMarker && ! e->getTransport().isRecording())
+            e->getTransport().setPosition (te::TimePosition::fromSeconds (headTo));
+
         dragMarker = nullptr;
         dragPart = Part::none;
         gesture = Gesture::none;
@@ -425,7 +454,8 @@ private:
     Part dragPart = Part::none;
     Markers::Ptr dragMarker;
     bool movedMarker = false;
-    enum class Gesture { none, loop, zoom, newCycle } gesture = Gesture::none;
+    enum class Gesture { none, loop, zoom, newCycle, head } gesture = Gesture::none;
+    double headFrom = 0.0, headTo = 0.0;
     double zoomFrom = 40.0, zoomAnchor = 0.0;
 };
 
@@ -3508,11 +3538,11 @@ void EditView::pastePiece()
     const double to = Grid::snap (*e, e->getTransport().getPosition().inSeconds());
     if (! PieceCopy::isUsed (*e, to, to + Markers::endOf (*m) - Markers::timeOf (*m))) return putPiece (*m, to, T ("Pegar pieza"));
 
-    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, T ("Pegar pieza"), T ("En ese sitio ya hay algo, en alguna pista. La pieza lo sustituye."), T ("Pegar"), T ("Cancelar"), this,
-        juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<EditView> (this), k = Markers::Ptr (m), to, e] (int ok)
+    txs::danger (T ("Pegar pieza"), T ("En ese sitio ya hay algo, en alguna pista. La pieza lo sustituye."), T ("Pegar"), this,
+        [safe = juce::Component::SafePointer<EditView> (this), k = Markers::Ptr (m), to, e]
         {
-            if (ok == 1 && safe != nullptr && safe->ctx.edit() == e) safe->putPiece (*k, to, T ("Pegar pieza"));
-        }));
+            if (safe != nullptr && safe->ctx.edit() == e) safe->putPiece (*k, to, T ("Pegar pieza"));
+        });
 }
 
 void EditView::duplicatePiece (te::MarkerClip* m)
@@ -3726,6 +3756,27 @@ void EditView::selectTracksTo (te::AudioTrack& t)
         selectedTracks.addIfNotAlreadyThere (tracks[i]->itemID);
         carriedTracks.removeFirstMatchingValue (tracks[i]->itemID);
     }
+}
+
+void EditView::stepTrack (int by)
+{
+    if (tracks.isEmpty()) return;
+    const int now = tracks.indexOf (getSelectedTrack());
+    auto* next = tracks[now < 0 ? 0 : juce::jlimit (0, tracks.size() - 1, now + by)];
+    selectTrack (next);
+    scrollToTrack (*next);
+}
+
+void EditView::selectAllClips()
+{
+    auto* e = ctx.edit();
+    if (e == nullptr) return;
+    clearTimeSelection();
+    auto& s = ctx.selection();
+    s.deselectAll();
+    for (auto* t : te::getAudioTracks (*e))
+        for (auto* c : t->getClips()) s.addToSelection (*c);
+    lanes->repaint();
 }
 
 void EditView::selectAllTracks()
@@ -4360,14 +4411,11 @@ void EditView::deleteSelectedTrack()
                    : withClips.size() <= 4 ? T ("Las pistas ") + withClips.joinIntoString (", ") + T (" tienen ")
                                            : juce::String (withClips.size()) + T (" de las pistas elegidas tienen ");
 
-    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, all.size() > 1 ? T ("Eliminar pistas") : T ("Eliminar pista"),
-                                        who + what + T (". Los archivos de audio se conservan, y se puede deshacer."),
-                                        "Eliminar", "Cancelar", this,
-                                        juce::ModalCallbackFunction::create ([o = juce::Component::SafePointer<EditView> (this), e, all] (int ok)
-                                        {
-                                            if (ok != 0 && o != nullptr && o->ctx.edit() == e)
-                                                o->removeTracks (all);
-                                        }));
+    txs::danger (all.size() > 1 ? T ("Eliminar pistas") : T ("Eliminar pista"), who + what + T (". Los archivos de audio se conservan, y se puede deshacer."), "Eliminar", this,
+                 [o = juce::Component::SafePointer<EditView> (this), e, all]
+                 {
+                     if (o != nullptr && o->ctx.edit() == e) o->removeTracks (all);
+                 });
 }
 
 void EditView::removeTracks (const juce::Array<te::AudioTrack::Ptr>& all)

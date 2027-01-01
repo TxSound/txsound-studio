@@ -87,13 +87,15 @@ namespace Cmd
         splitVoice,         // 0.72
         deliverAll, waveRectified,      // 0.73
 
-        lastCommand = waveRectified                   // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
+        trackUp, trackDown, selectAll,  // 0.75
+
+        lastCommand = selectAll                       // la ultima; los perfiles propios la guardan. Las nuevas, siempre al final
     };
 }
 
 /**
     Perfiles de atajos: el alumno trabaja con las teclas del DAW profesional que va a usar.
-    "protools", "cubase" (Cubase / Nuendo), "reaper", "flstudio", "logic" (Comando = Ctrl, Opcion = Alt) y "studioone".
+    "protools", "cubase" (Cubase / Nuendo), "reaper", "flstudio", "logic" (Comando = Ctrl, Opcion = Alt), "studioone" y "ableton".
     Ademas, los propios: copias que se cambian tecla a tecla y se guardan en los ajustes del equipo.
 */
 namespace Shortcuts

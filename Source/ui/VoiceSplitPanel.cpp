@@ -1,4 +1,5 @@
 #include "VoiceSplitPanel.h"
+#include "MainKey.h"
 #include "UiScale.h"
 #include "Notice.h"
 #include "ScriptPlanPanel.h"
@@ -57,6 +58,7 @@ VoiceSplitPanel::VoiceSplitPanel (AppContext& c, te::AudioClipBase& k, ScriptPla
     status.setColour (juce::Label::textColourId, txui::dim);
     status.setJustificationType (juce::Justification::topLeft);
     apply.setEnabled (false);
+    MainKey::accept (apply);
     apply.onClick = [this]
     {
         const auto r = place();

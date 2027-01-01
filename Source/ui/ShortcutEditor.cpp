@@ -141,12 +141,10 @@ ShortcutEditor::ShortcutEditor (AppContext& c, std::function<void()> changedFn)
     };
     removeButton.onClick = [this]
     {
-        juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon).withTitle (T ("Eliminar perfil"))
-                                          .withMessage (T ("¿Eliminar el perfil «") + Shortcuts::getProfileName (current) + T ("»? No se puede deshacer."))
-                                          .withButton (T ("Eliminar")).withButton (T ("Cancelar")).withAssociatedComponent (this),
-                                      [safe = juce::Component::SafePointer<ShortcutEditor> (this)] (int r)
+        txs::danger (T ("Eliminar perfil"), T ("¿Eliminar el perfil «") + Shortcuts::getProfileName (current) + T ("»? No se puede deshacer."), T ("Eliminar"), this,
+                     [safe = juce::Component::SafePointer<ShortcutEditor> (this)]
         {
-            if (r != 1 || safe == nullptr) return;
+            if (safe == nullptr) return;
             Shortcuts::removeOwn (safe->current);
             safe->choose (Shortcuts::getProfileIds()[0]);
         });

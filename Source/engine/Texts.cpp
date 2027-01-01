@@ -242,6 +242,7 @@ Style Style::load (juce::PropertiesFile& p)
     s.size = juce::jlimit (0, 3, p.getIntValue ("txTextsSize", 1));
     s.cue = (Cue) juce::jlimit (0, 3, p.getIntValue ("txTextsCue", (int) Cue::streamer));
     s.cueSeconds = juce::jlimit (0.5, 5.0, p.getDoubleValue ("txTextsCueSeconds", 2.0));
+    s.show = (Show) juce::jlimit (0, 2, p.getIntValue ("txTextsShow", 0));
     return s;
 }
 
@@ -254,13 +255,32 @@ void Style::save (juce::PropertiesFile& p) const
     p.setValue ("txTextsSize", size);
     p.setValue ("txTextsCue", (int) cue);
     p.setValue ("txTextsCueSeconds", cueSeconds);
+    p.setValue ("txTextsShow", (int) show);
+}
+
+/** Si ese texto sale en la imagen. Los dos tipos de siempre, por su identificador aunque les hayan cambiado el nombre; los demas, por el nombre. */
+static bool isShown (const te::Edit& e, const Item& i, const Style& s)
+{
+    if (s.show == Style::Show::all) return true;
+    const auto k = kindOf (e, i.kind());
+    const auto n = k.name.trim().toLowerCase();
+    const bool totales = k.id == "totales" || (k.id != "locucion" && n.startsWith ("total"));
+    const bool narration = k.id == "locucion" || (k.id != "totales" && (n.startsWith ("loc") || n.startsWith ("narr")));
+    return s.show == Style::Show::totales ? totales : narration;
+}
+
+static juce::Array<Item> shownAt (const te::Edit& e, double t, const Style& s)
+{
+    auto r = itemsAt (e, t);
+    r.removeIf ([&] (const Item& i) { return ! isShown (e, i, s); });
+    return r;
 }
 
 /** El que esta a punto de entrar. Si justo antes hay otro sonando del mismo tipo, tambien avisa: el siguiente es de la misma voz. */
-static Item comingAt (const te::Edit& e, double t, double within)
+static Item comingAt (const te::Edit& e, double t, double within, const Style& s)
 {
     for (auto& i : items (e))
-        if (i.start() > t + 1.0e-6)
+        if (i.start() > t + 1.0e-6 && isShown (e, i, s))
             return i.start() - t <= within ? i : Item();
 
     return {};
@@ -277,13 +297,13 @@ juce::String lookAt (const te::Edit& e, double t, const Style& s)
         r << "|" << i.id() << i.text() << k.colour.toString() << k.name;
     };
 
-    for (auto& i : itemsAt (e, t)) describe (i);
+    for (auto& i : shownAt (e, t, s)) describe (i);
 
     if (s.next)
-        if (auto n = comingAt (e, t, 10.0); n.isValid()) { r << "|s"; describe (n); }
+        if (auto n = comingAt (e, t, 10.0, s); n.isValid()) { r << "|s"; describe (n); }
 
     if (s.cue != Style::Cue::none)
-        if (auto n = comingAt (e, t, s.cueSeconds); n.isValid())
+        if (auto n = comingAt (e, t, s.cueSeconds, s); n.isValid())
         {
             r << "|a" << (juce::int64) std::floor (t / oneFrame (e) + 1.0e-6);
             describe (n);
@@ -320,11 +340,11 @@ void draw (juce::Graphics& g, juce::Rectangle<float> pic, const te::Edit& e, dou
         blocks.push_back (std::move (b));
     };
 
-    const auto now = itemsAt (e, t);
+    const auto now = shownAt (e, t, s);
     for (auto& i : now) addBlock (i, 1.0f);
 
-    const auto coming = s.cue != Style::Cue::none ? comingAt (e, t, s.cueSeconds) : Item();
-    const auto after = s.next ? comingAt (e, t, 10.0) : Item();
+    const auto coming = s.cue != Style::Cue::none ? comingAt (e, t, s.cueSeconds, s) : Item();
+    const auto after = s.next ? comingAt (e, t, 10.0, s) : Item();
 
     // El que va a entrar ya se puede leer: atenuado mientras dura el aviso
     if (coming.isValid())       addBlock (coming, 0.55f);

@@ -1,4 +1,5 @@
 #include "DeliveryPanel.h"
+#include "MainKey.h"
 #include "TemplateUi.h"
 #include "UiScale.h"
 #include "engine/Guide.h"
@@ -155,6 +156,7 @@ void DeliveryPanel::refresh()
     const auto listening = Identify::isPending() ? T ("Studio todavía no ha repartido los audios que está escuchando en «Qué es cada audio». Si no los has revisado tú, cierra esta ventana y espera a que acabe.\n") : juce::String();
     if (! busy) report.setText (plan.error.isNotEmpty() ? plan.error : listening + plan.warnings.joinIntoString ("\n"), false);
     go.setEnabled (plan.error.isEmpty() && n > 0);
+    MainKey::accept (go, ! replace.getToggleState());
 }
 
 void DeliveryPanel::setFolder (const juce::File& f)

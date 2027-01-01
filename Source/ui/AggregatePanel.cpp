@@ -1,4 +1,5 @@
 #include "AggregatePanel.h"
+#include "MainKey.h"
 #include "UiScale.h"
 #include "WindowPlace.h"
 #include "engine/TrackHelpers.h"
@@ -65,6 +66,7 @@ AggregatePanel::AggregatePanel (AppContext& c) : ctx (c), config (c.studio.getAg
     add.setButtonText (T ("Añadir tarjeta"));
     add.onClick = [this] { readRows(); addCard(); rebuild(); };
     use.setButtonText (T ("Usar estas tarjetas"));
+    MainKey::accept (use);
     use.onClick = [this] { apply(); };
     measure.setButtonText (T ("Medir retardo…"));
     measure.setTooltip (T ("Con un cable de una salida a una entrada, mide cuánto tarda cada tarjeta y las deja alineadas."));
@@ -337,6 +339,7 @@ DelayWizardPanel::DelayWizardPanel (AppContext& c)
     style (result, txui::text);
     warning.setText (T ("Suena un barrido corto. Baja los monitores y quita los auriculares. En la entrada: nivel de línea, sin 48 V, "
                         "sin AIR ni graves cortados, y la escucha directa (Direct Monitor) apagada."), juce::dontSendNotification);
+    MainKey::accept (measureButton);
     measureButton.onClick = [this] { finished ? finish() : next(); };
     skipButton.setButtonText (T ("Saltar"));
     skipButton.setTooltip (T ("Se queda con lo que declara el controlador."));

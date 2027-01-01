@@ -1,4 +1,5 @@
 #include "Dialogs.h"
+#include "MainKey.h"
 #include "WindowPlace.h"
 #include "FormatCheck.h"
 #include "Notice.h"
@@ -184,6 +185,7 @@ StartScreen::StartScreen (AppContext& c) : ctx (c)
     addAndMakeVisible (templateInfo);
     updateTemplateInfo();
 
+    MainKey::accept (createButton);
     createButton.onClick = [this]
     {
         auto idx = templateBox.getSelectedId() - 1;
@@ -798,6 +800,7 @@ namespace
             cancel.setButtonText (T ("Cancelar"));
             back.onClick = [this] { calibrator.back(); warning.setText ({}, juce::dontSendNotification); update(); };
             skip.onClick = [this] { handle (calibrator.skip()); };
+            MainKey::accept (next);
             next.onClick = [this] { handle (calibrator.capture (StudioMackie::getLastRawFader1())); };
             cancel.onClick = [this] { close(); };
 
@@ -1269,6 +1272,7 @@ namespace
                 addAndMakeVisible (r.name);
             }
 
+            MainKey::accept (ok);
             ok.onClick = [this] { create(); };
             cancel.onClick = [this] { close(); };
             addAndMakeVisible (ok);
@@ -1334,6 +1338,7 @@ namespace
             e->getUndoManager().beginNewTransaction ("Nuevas pistas");
             const int wanted = total();
             const auto made = NewTracks::create (*e, list);
+            if (const auto chosen = ctx.selectedTracks != nullptr ? ctx.selectedTracks() : juce::Array<te::AudioTrack*>(); ! chosen.isEmpty()) NewTracks::placeBelow (made, chosen.getLast());
 
             if (onCreated && ! made.isEmpty())
                 onCreated (made.getFirst());

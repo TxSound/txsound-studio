@@ -447,6 +447,10 @@ void TextLane::addStyleItems (juce::PopupMenu& m, juce::PropertiesFile& p, std::
     auto set = [&p, onChange] (std::function<void (Style&)> f) { return [&p, onChange, f] { auto s = Style::load (p); f (s); s.save (p); if (onChange) onChange(); }; };
 
     m.addItem (T ("Textos sobre la imagen"), true, now.on, set ([] (Style& s) { s.on = ! s.on; }));
+    juce::PopupMenu which;
+    for (auto [w, name] : { std::pair (Style::Show::all, T ("Todo")), { Style::Show::narration, T ("Solo la locución") }, { Style::Show::totales, T ("Solo los Totales") } })
+        which.addItem (name, true, now.show == w, set ([w = w] (Style& s) { s.show = w; }));
+    m.addSubMenu (T ("Qué textos salen"), which);
     m.addSeparator();
 
     juce::PopupMenu cue;

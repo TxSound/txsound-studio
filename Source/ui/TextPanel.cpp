@@ -1,4 +1,5 @@
 #include "TextPanel.h"
+#include "MainKey.h"
 #include "UiScale.h"
 #include "WindowPlace.h"
 #include "Notice.h"
@@ -81,6 +82,7 @@ struct ScriptBox : public juce::Component
             });
         };
 
+        MainKey::accept (place);
         place.onClick = [this]
         {
             keep();
@@ -197,6 +199,7 @@ struct TranscribeBox : public juce::Component
         replace.setToggleState (true, juce::dontSendNotification);
         start.setEnabled (! rows.isEmpty());
 
+        MainKey::accept (start);
         start.onClick = [this]
         {
             static const char* codes[] { "es", "en", "ca", "gl", "eu", "fr", "pt", "it", "de", "auto" };

@@ -1,4 +1,5 @@
 #include "FetchPanel.h"
+#include "MainKey.h"
 #include "UiScale.h"
 #include "WindowPlace.h"
 #include "Notice.h"
@@ -22,6 +23,7 @@ FetchPanel::FetchPanel (AppContext& c, const juce::File& from, const juce::Array
     const auto profile = WorkProfile::load ("General");
     for (int i = 0; i < files.size(); ++i) if (Identify::roleInName (files[i].getFileName(), profile) == Identify::Role::totales) chosen.insert (i);
 
+    MainKey::accept (go);
     go.onClick = [this] { if (search.isRunning()) search.cancel(); else start(); };
     close.onClick = [this] { if (auto* w = findParentComponentOfClass<juce::DialogWindow>()) w->exitModalState (0); };
     search.onFinish = [this] (juce::Result r, std::vector<Fetch::Found> found)

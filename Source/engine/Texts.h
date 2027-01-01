@@ -69,6 +69,7 @@ struct Style
     int size = 1;                                               // 0 a 3
     Cue cue = Cue::streamer;
     double cueSeconds = 2.0;
+    enum class Show { all, narration, totales } show = Show::all;       // que textos salen en la imagen
 
     static Style load (juce::PropertiesFile&);
     void save (juce::PropertiesFile&) const;

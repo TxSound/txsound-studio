@@ -1,4 +1,5 @@
 #include "IntakePanel.h"
+#include "MainKey.h"
 #include "UiScale.h"
 #include "engine/SessionName.h"
 #include "WindowPlace.h"
@@ -840,6 +841,7 @@ IntakePanel::IntakePanel (AppContext& c, const Intake::Contents& x) : ctx (c), c
     addAndMakeVisible (rate);
     HelpCatalog::tag (rate, "session.sound");
 
+    MainKey::accept (create);
     create.onClick = [this]
     {
         const auto o = getOptions();

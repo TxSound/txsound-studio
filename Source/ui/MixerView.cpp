@@ -2,6 +2,8 @@
 #include "engine/Reference.h"
 #include "ReferenceSelector.h"
 #include "MixerView.h"
+#include "PanText.h"
+#include "engine/ListenOnly.h"
 #include "Notice.h"
 #include "PluginCatalog.h"
 #include "InstrumentPanel.h"
@@ -154,7 +156,7 @@ namespace
         PanBar() : juce::Slider (juce::Slider::LinearHorizontal, juce::Slider::NoTextBox)
         {
             setRange (-1.0, 1.0, 0.01);
-            setDoubleClickReturnValue (true, 0.0);
+            setDoubleClickReturnValue (true, 0.0);          // solo por su Alt + clic: el doble clic es para escribir
             setSliderSnapsToMousePosition (false);
             setWantsKeyboardFocus (false);
         }
@@ -165,7 +167,43 @@ namespace
             setMouseDragSensitivity (juce::jmax (1, getWidth() - 2));       // la barra sigue al raton, pixel a pixel
         }
 
-        static juce::String text (double v)     { return std::abs (v) < 0.005 ? juce::String ("C") : (v < 0 ? "L " : "R ") + juce::String (juce::roundToInt (std::abs (v) * 100)); }
+        static juce::String text (double v)     { return PanText::write (v); }
+
+        void mouseDoubleClick (const juce::MouseEvent&) override    { if (isEnabled()) type(); }
+
+        /** Escribir la cifra en la misma barra. Intro o salir la ponen; Esc la deja como estaba. */
+        void type()
+        {
+            editor = std::make_unique<juce::TextEditor>();
+            editor->setName ("panorama");
+            editor->setJustification (juce::Justification::centred);
+            editor->setText (text (getValue()), false);
+            editor->setSelectAllWhenFocused (true);
+            editor->setBounds (getLocalBounds());
+            editor->onReturnKey = editor->onFocusLost = [this] { finish (true); };
+            editor->onEscapeKey = [this] { finish (false); };
+            addAndMakeVisible (*editor);
+            editor->grabKeyboardFocus();
+            editor->selectAll();
+        }
+
+        void finish (bool keep)
+        {
+            const auto old = std::shared_ptr<juce::TextEditor> (std::move (editor));
+            if (old == nullptr) return;
+            old->onReturnKey = old->onFocusLost = old->onEscapeKey = nullptr;
+            if (const auto v = PanText::read (old->getText()); keep && v)
+            {
+                if (onDragStart) onDragStart();
+                setValue (*v, juce::sendNotificationSync);
+                if (onDragEnd) onDragEnd();
+            }
+            old->setVisible (false);
+            juce::MessageManager::callAsync ([old] {});         // se esta dentro de su aviso: se borra despues
+            repaint();
+        }
+
+        std::unique_ptr<juce::TextEditor> editor;
 
         void paint (juce::Graphics& g) override
         {
@@ -244,6 +282,13 @@ namespace
                 setTooltip (key != nullptr ? T ("Llave: ") + key->getName() : juce::String());
                 setColour (juce::TextButton::textColourOffId, p->isEnabled() ? txui::text : txui::dim.withAlpha (0.5f));
 
+                if (isMaster && ! isMonitor && ListenOnly::is (*p))
+                {
+                    setButtonText (letter + T ("  ESCUCHA · ") + p->getName());
+                    setTooltip (T ("Solo escucha: suena aquí, pero no va en lo que exportas ni en las entregas. Clic derecho para quitarlo."));
+                    setColour (juce::TextButton::textColourOffId, p->isEnabled() ? txui::warm : txui::warm.withAlpha (0.5f));
+                }
+
                 // Sin cargar: apartado en Ajustes > Plugins, o no esta en este equipo. Sus ajustes siguen en la sesion
                 if (auto x = dynamic_cast<te::ExternalPlugin*> (p); x != nullptr && x->isMissing())
                 {
@@ -273,6 +318,12 @@ namespace
                 m.addSectionHeader (p->getName());
                 m.addItem (T ("Abrir ventana"), [p] { p->showWindowExplicitly(); });
                 m.addItem (p->isEnabled() ? T ("Bypass (desactivar)") : T ("Activar"), [p] { p->setEnabled (! p->isEnabled()); });
+                if (isMaster && ! isMonitor)
+                    m.addItem (T ("Solo escucha (no se exporta)"), true, ListenOnly::is (*p), [p]
+                    {
+                        p->edit.getUndoManager().beginNewTransaction (T ("Solo escucha"));
+                        ListenOnly::set (*p, ! ListenOnly::is (*p));
+                    });
                 if (Sidechain::canReceive (*p))
                 {
                     auto key = Sidechain::source (*p);
@@ -340,6 +391,7 @@ namespace
 
         void paintOverChildren (juce::Graphics& g) override
         {
+            if (isMaster && ! isMonitor && plugin != nullptr && ListenOnly::is (*plugin)) { g.setColour (txui::warm); g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 3.0f, 1.5f); }
             if (over) { g.setColour (txui::accent); g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 3.0f, 2.0f); }
         }
 

@@ -61,6 +61,10 @@ public:
     /** Guarda y llama a quit. Si no se puede guardar, no se cierra sin mas: lo dice, y se elige. */
     void askToQuit (std::function<void()> quit);
 
+    /** Antes de dejar la sesion: si hay algo sin guardar, pregunta (Guardar / No guardar / Cancelar) y sigue con «then», que es quien la
+        cierra. Con «No guardar», al cerrarse no se guarda. Con «Cancelar» no se llama. */
+    void leaveSession (std::function<void()> then);
+
     // ApplicationCommandTarget
     juce::ApplicationCommandTarget* getNextCommandTarget() override     { return nullptr; }
     /** Una referencia nueva con ese archivo, al principio de la sesion. Devuelve el problema, si lo hay. */
@@ -109,6 +113,8 @@ private:
     bool sendsVideo() const;        // la imagen de la ventana de video, tambien por TxSound Connect
     void sendVideo();               // la ultima; si no toca enviar, deja de hacerlo
     void addTrack (bool stereo);
+    void placeTrack (te::AudioTrack*);          // recien creada: debajo de la elegida, y pasa a ser la elegida
+    void saveAndQuit (std::function<void()> quit);
     void applyShortcutProfile();
     void updateLayout();
     void openNow (const juce::File&);
@@ -128,7 +134,7 @@ private:
     StartScreen startScreen { ctx };
     GuidePanel guide { ctx, *this, guideHost() };
     bool guideShown = false;
-    bool askingToQuit = false;
+    bool askingToQuit = false, askingToLeave = false;
     juce::TooltipWindow tooltips { this, 600 };
 
     bool mixerShown = false;
