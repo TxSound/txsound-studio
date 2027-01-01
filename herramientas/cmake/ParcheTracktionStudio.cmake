@@ -846,6 +846,7 @@ function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     txs_parche_tracktion_orden("${te}")
     txs_parche_tracktion_muestra("${te}")
     txs_parche_tracktion_archivos("${te}")
+    txs_parche_tracktion_temporal("${te}")
     txs_parche_tracktion_retrospectiva("${te}")
     txs_parche_tracktion_antes("${te}")
     txs_parche_tracktion_puertos("${te}")
@@ -928,5 +929,18 @@ function(txs_parche_tracktion_archivos TE_DIR)
                  "        return true;\n\n    if (txsHopeless && txsHopeless (audioFile))\n    {\n        reader = nullptr;\n        audioFileSampleRate = 0.0;\n        return true;\n    }\n\n    if (reader == nullptr)\n    {\n        reader = audioFile.engine")
     _txs_cambiar("${f}" "        return true;\n\n    return buildAudioReaderGraph();\n}"
                  "        return true;\n\n    if (txsHopeless && txsHopeless (audioFile))\n    {\n        editReader.reset();\n        return true;\n    }\n\n    return buildAudioReaderGraph();\n}")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
+# El temporal de guardar (0.73.1). Llevaba el nombre de la sesion, y al escribirlo se repetia: con un nombre muy largo la ruta
+# pasaba de lo que admite Windows y la sesion no se podia guardar. Ahora es corto y distinto para cada sesion.
+function(txs_parche_tracktion_temporal TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_temporal_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    _txs_cambiar("${TE_DIR}/model/edit/tracktion_EditFileOperations.cpp" "f.getSiblingFile (\".tmp_\" + f.getFileNameWithoutExtension())"
+                 "f.getSiblingFile (\"~\" + juce::String::toHexString (f.getFileNameWithoutExtension().hashCode64()) + \".tmp\")")
     file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
 endfunction()

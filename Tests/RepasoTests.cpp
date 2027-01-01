@@ -578,6 +578,19 @@ int pruebasArchivos()
         const auto roto = sale ("no se lee");
         ver (roto.second < 12.0 && roto.first.error.contains ("dos.wav"), "archivos: si no se puede leer, lo mismo", juce::String (roto.second, 1) + " s " + roto.first.error);
         studio.closeSession();
+
+        // El nombre mas largo que se deja poner: se guarda, se vuelve a abrir y no deja temporales
+        const auto sesiones = studio.getSessionsFolder();
+        const auto sitio = (190 - sesiones.getFullPathName().length() - 1) / 2;
+        const auto largo = juce::String::repeatedString (u ("Título muy largo "), 12).substring (0, sitio - 1) + "z";
+        const int avisos = Vigilante::cerrados;
+        const auto hecha = studio.createSession (largo, "empty");
+        studio.saveSession();
+        const auto archivo = studio.getSessionFile();
+        studio.closeSession();
+        ver (hecha.wasOk() && archivo.existsAsFile() && studio.openSession (archivo).wasOk() && Vigilante::cerrados == avisos, "archivos: una sesion con el nombre mas largo que cabe se guarda", juce::String (archivo.getFullPathName().length()) + " " + hecha.getErrorMessage());
+        studio.closeSession();
+        ver (archivo.getParentDirectory().findChildFiles (juce::File::findFiles, false).size() == 1, "archivos: al guardar no quedan temporales");
     }
     raiz.deleteRecursively();
     std::printf ("%d fallos\n", fallos);
@@ -616,7 +629,7 @@ int pruebaLarga (double minutos, const juce::File& informe)
         const double inicio = juce::Time::getMillisecondCounterHiRes();
         for (int v = 1; juce::Time::getMillisecondCounterHiRes() < fin; ++v)
         {
-            const auto& x = encargos()[(size_t) (v - 1) % (size_t) juce::jlimit (1, (int) encargos().size(), juce::SystemStats::getEnvironmentVariable ("TXS_VUELTAS", "99").getIntValue())];
+            const auto& x = encargos()[(size_t) (v - 1 + juce::SystemStats::getEnvironmentVariable ("TXS_DESDE", "0").getIntValue()) % (size_t) juce::jlimit (1, (int) encargos().size(), juce::SystemStats::getEnvironmentVariable ("TXS_VUELTAS", "99").getIntValue())];
             const auto f = hacer (studio, main, commands, raiz, x, v);
             if (! f.bien) { ++fallos; apunta (u ("FALLO en «") + u (x.nombre).substring (0, 30) + u ("»: ") + f.mal); }
             for (int i = 0; i < 6; ++i)
@@ -626,10 +639,12 @@ int pruebaLarga (double minutos, const juce::File& informe)
             if (auto* e = studio.getEdit())
             {
                 tarjeta.pico = 0.0f;
-                e->getTransport().setPosition (te::TimePosition());
+                double desde = 1.0e9, hasta1 = 0.0;      // un AAF puede empezar en la hora 1
+                for (auto* t : te::getAudioTracks (*e)) for (auto* c : t->getClips()) { desde = juce::jmin (desde, c->getPosition().getStart().inSeconds()); hasta1 = juce::jmax (hasta1, c->getPosition().getEnd().inSeconds()); }
+                e->getTransport().setPosition (te::TimePosition::fromSeconds (hasta1 > 0.0 ? desde : 0.0));
                 e->getTransport().play (false);
                 esperar (12000);
-                const bool suena = e->getTransport().isPlaying() && tarjeta.pico > 0.001f;
+                const bool suena = (e->getTransport().isPlaying() || hasta1 - desde < 13.0) && tarjeta.pico > 0.001f;
                 for (int i = 0; i < 40; ++i)
                 {
                     auto tracks = te::getAudioTracks (*e);
@@ -641,7 +656,7 @@ int pruebaLarga (double minutos, const juce::File& informe)
                 }
                 for (int i = 0; i < 40; ++i) e->getUndoManager().undo();
                 e->getTransport().stop (false, false);
-                if (! suena && f.bien) { ++fallos; apunta ("FALLO: no suena"); }
+                if (! suena && f.bien) { ++fallos; juce::String q; for (auto* t : te::getAudioTracks (*e)) for (auto* c : t->getClips()) q << "; " << t->getName() << (t->isMuted (true) ? " [mute]" : "") << " " << c->getName() << " " << juce::String (c->getPosition().getStart().inSeconds(), 1) << "-" << juce::String (c->getPosition().getEnd().inSeconds(), 1); apunta ("FALLO: no suena, pico " + juce::String (tarjeta.pico, 5) + (e->getTransport().isPlaying() ? "" : ", parado") + q.substring (0, 900)); }
                 hechas.addIfNotAlreadyThere (studio.getSessionFile());
             }
 
