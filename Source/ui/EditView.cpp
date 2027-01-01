@@ -353,7 +353,14 @@ public:
         // El cursor, por su triangulo. Sonando, se queda donde va y salta al soltarlo
         if (gesture == Gesture::head)
         {
-            if (m.getDistanceFromDragStartX() == 0 && ! movedMarker) return;
+            const int ax = std::abs (m.getDistanceFromDragStartX()), ay = std::abs (m.getDistanceFromDragStartY());
+            if (! movedMarker && juce::jmax (ax, ay) < 3) return;
+            if (! movedMarker && ay > ax)
+            {
+                gesture = Gesture::zoom;            // hacia arriba o abajo es el zoom de siempre, tambien sobre el triangulo
+                setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
+                return mouseDrag (m);
+            }
             movedMarker = true;
             owner.scrollForDrag (m.getPosition(), m.getMouseDownPosition(), true, false);
             headTo = owner.snap (*e, juce::jmax (0.0, headFrom + owner.xToTime ((float) m.x) - grabTime), m.mods);

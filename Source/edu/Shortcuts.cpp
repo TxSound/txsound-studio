@@ -280,6 +280,7 @@ namespace
             { Cmd::toggleAutoLanes,    KP ('a', 0, 0) },
             { Cmd::settings,           KP (',', ctrl, 0) },
 
+            { Cmd::clipToCursor,       KP ('l', ctrl | shift, 0) },      // Ctrl+L es el ciclo en Live
             { Cmd::addTracks,          KP ('n', ctrl | shift, 0) },
             { Cmd::importAudio,        KP ('i', ctrl | shift, 0) },
             { Cmd::recoverLast,        KP ('r', ctrl | alt, 0) },

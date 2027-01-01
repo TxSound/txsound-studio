@@ -29,7 +29,7 @@ Contrastado con el capítulo de atajos del manual de Live 12 (ableton.com), tecl
 
 **Sin equivalente en Studio:** vista Sesión, escenas y clips en bucle (Tab, Ctrl+I); modo dibujo (B); Warp y marcadores de Warp; cuantizar (Ctrl+U); consolidar (Ctrl+J); capturar MIDI (Ctrl+Mayús+C); congelar pista; cuadrícula más fina o más ancha (Ctrl+1, Ctrl+2); tresillos (Ctrl+3); mapas MIDI y de teclas (Ctrl+M, Ctrl+K); racks y macros; Hot-Swap (Q); acordes y herramientas del editor MIDI.
 
-**Distinto a propósito:** Ctrl+K (en Live, mapa de teclas) repite el clip varias veces, y Ctrl+M (mapa MIDI) queda libre: Studio no tiene esos mapas. Las órdenes que Live no tiene llevan teclas de Studio: marcadores, fundidos, pinchazo, importar y selección por timecode.
+**Distinto a propósito:** Mover el clip al cursor va en Ctrl+Mayús+L, porque Ctrl+L es el ciclo. Ctrl+K (en Live, mapa de teclas) repite el clip varias veces, y Ctrl+M (mapa MIDI) queda libre: Studio no tiene esos mapas. Las órdenes que Live no tiene llevan teclas de Studio: marcadores, fundidos, pinchazo, importar y selección por timecode.
 
 ## Teclas de Studio (el manual no trae ninguna o no la publica)
 
