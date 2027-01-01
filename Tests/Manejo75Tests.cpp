@@ -295,6 +295,7 @@ void escucha()
     ver (ListenOnly::names (e).size() == 1 && Exporter::check (e, j).joinIntoString (" ").contains ("Solo escucha en el Master"), "solo escucha: al exportar se avisa de que no va");
     const auto f = s.studio->getSessionFile();
     s.studio->saveSession();
+    p = nullptr;            // nada de la sesion se queda en la mano al cerrarla
     s.studio->closeSession();
     s.studio->openSession (f);
     esperar (300);
