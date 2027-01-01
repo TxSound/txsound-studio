@@ -48,6 +48,9 @@ private:
     static void apuntar (const juce::String& titulo)
     {
         ++cerrados;
+       #if JUCE_WINDOWS
+        if (juce::SystemStats::getEnvironmentVariable ("TXS_PILAS", {}).isNotEmpty()) imprimirHilos();
+       #endif
         std::printf ("%s  aviso que nadie cerraba: %s\n", esperados ? "cerrado" : "FALLO", titulo.toRawUTF8());
     }
 

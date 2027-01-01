@@ -845,6 +845,7 @@ function(txs_parche_tracktion_studio TRACKTION_MODULES_DIR)
     txs_parche_tracktion_sin_salida("${te}")
     txs_parche_tracktion_orden("${te}")
     txs_parche_tracktion_muestra("${te}")
+    txs_parche_tracktion_archivos("${te}")
     txs_parche_tracktion_retrospectiva("${te}")
     txs_parche_tracktion_antes("${te}")
     txs_parche_tracktion_puertos("${te}")
@@ -909,5 +910,23 @@ function(txs_parche_juce_vst3 JUCE_DIR)
                  "    void txsKeep() const        { if (handle != nullptr) handle->txsKeep(); }\n\n    Steinberg::int32 getClassIndex() const\n")
     _txs_cambiar("${f}" "    auto holder = std::make_unique<VST3ComponentHolder> (module);\n\n    if (! holder->initialise())\n        return nullptr;\n\n    auto instance"
                  "    module.txsKeep();\n    auto holder = std::make_unique<VST3ComponentHolder> (module);\n\n    if (! holder->initialise())\n        return nullptr;\n\n    auto instance")
+    file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
+endfunction()
+
+# Un archivo que falta o no se puede leer (0.73.1): al exportar, su clip no estaba «listo» nunca y el render esperaba para siempre.
+#   - txsHopeless: Studio dice, antes de cada pase, que archivos no van a llegar. Su clip queda en silencio (y el exportador ya ha avisado).
+function(txs_parche_tracktion_archivos TE_DIR)
+    set(marca "${TE_DIR}/txs_parche_archivos_1.txt")
+    if(EXISTS "${marca}")
+        return()
+    endif()
+
+    _txs_cambiar("${TE_DIR}/audio_files/tracktion_AudioFileManager.h" "class AudioFileManager   : private juce::AsyncUpdater\n"
+                 "inline std::function<bool (const AudioFile&)> txsHopeless;      // TxSound: no va a estar nunca; desde cualquier hilo\n\nclass AudioFileManager   : private juce::AsyncUpdater\n")
+    set(f "${TE_DIR}/playback/graph/tracktion_WaveNode.cpp")
+    _txs_cambiar("${f}" "        return true;\n\n    if (reader == nullptr)\n    {\n        reader = audioFile.engine"
+                 "        return true;\n\n    if (txsHopeless && txsHopeless (audioFile))\n    {\n        reader = nullptr;\n        audioFileSampleRate = 0.0;\n        return true;\n    }\n\n    if (reader == nullptr)\n    {\n        reader = audioFile.engine")
+    _txs_cambiar("${f}" "        return true;\n\n    return buildAudioReaderGraph();\n}"
+                 "        return true;\n\n    if (txsHopeless && txsHopeless (audioFile))\n    {\n        editReader.reset();\n        return true;\n    }\n\n    return buildAudioReaderGraph();\n}")
     file(WRITE "${marca}" "Parche de TxSound Studio aplicado (ver herramientas/cmake/ParcheTracktionStudio.cmake)\n")
 endfunction()

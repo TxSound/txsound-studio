@@ -74,6 +74,7 @@ int pruebaLarga (double, const juce::File&);
 int pruebasPantallas (const juce::File&);
 int pruebasOrdenes (const juce::File&);
 int medirOrdenes (const juce::File&);
+int pruebasArchivos();
 int medirEntrega (const juce::File& sesion, const juce::File& destino, const juce::File& plantilla);
 int medirQueEs (const juce::File& sesion, const juce::File& guion);
 int medirVersiones (const juce::File& sesion, const juce::File& guion, const juce::File& voz);
@@ -161,6 +162,20 @@ int main (int argc, char** argv)
         std::fflush (stdout);
         std::_Exit (3);
     });
+   #if JUCE_WINDOWS
+    // La memoria danada no pasa por el manejador de arriba: se ve aqui
+    AddVectoredExceptionHandler (1, [] (EXCEPTION_POINTERS* ep) -> LONG
+    {
+        if (ep->ExceptionRecord->ExceptionCode == 0xC0000374)
+        {
+            std::printf ("FALLO  memoria danada, en el hilo %s\n", juce::MessageManager::existsAndIsCurrentThread() ? "principal" : "secundario");
+            imprimirPila (ep);
+            std::fflush (stdout);
+            std::_Exit (4);
+        }
+        return EXCEPTION_CONTINUE_SEARCH;
+    });
+   #endif
     juce::ScopedJuceInitialiser_GUI init;
     ignorarRatonReal();
     if (argc > 1 && procesoDePlugins (juce::String::fromUTF8 (argv[1])))
@@ -224,6 +239,8 @@ int main (int argc, char** argv)
         return medirOrdenes (juce::File (juce::String::fromUTF8 (argv[2])));
     if (argc > 1 && juce::String (argv[1]) == "ordenes")
         return pruebasOrdenes (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
+    if (argc > 1 && juce::String (argv[1]) == "archivos")
+        return pruebasArchivos();
     if (argc > 1 && juce::String (argv[1]) == "pantallas")
         return pruebasPantallas (argc > 2 ? juce::File (juce::String::fromUTF8 (argv[2])) : juce::File());
     if (argc > 3 && juce::String (argv[1]) == "larga")
@@ -2713,7 +2730,9 @@ int main (int argc, char** argv)
         if (auto inicio = buscar<StartScreen> (main))
         {
             auto barra = buscar<HelpBar> (main);
-            ver (barra != nullptr && barra->current() == "start.new", "ayuda: al volver al inicio no se queda la de la ventana anterior", barra != nullptr ? barra->current() : juce::String());
+            // El raton de verdad puede estar encima de la pantalla de inicio: entonces la ayuda es la de lo que toca
+            const auto toca = HelpCatalog::findTag (juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse());
+            ver (barra != nullptr && (barra->current() == "start.new" || (toca.isNotEmpty() && barra->current() == toca)), "ayuda: al volver al inicio no se queda la de la ventana anterior", barra != nullptr ? barra->current() : juce::String());
             const auto sin = sinAyuda (*inicio);
             ver (sin.isEmpty(), "ayuda: toda la pantalla de inicio", sin.joinIntoString ("; "));
             juce::StringArray noCaben;

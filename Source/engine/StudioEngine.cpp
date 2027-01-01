@@ -84,6 +84,14 @@ namespace
 
                         setProgress (job.getCurrentTaskProgress());
                     }
+
+                    // Cancelado entre dos bloques: una vuelta mas, ya avisado, para que cierre y borre lo que llevaba. Si no, quedaba un
+                    // archivo a medias que parecia el resultado
+                    if (threadShouldExit())
+                    {
+                        job.signalJobShouldExit();
+                        job.runJob();
+                    }
                 }
 
                 te::ThreadPoolJobWithProgress& job;

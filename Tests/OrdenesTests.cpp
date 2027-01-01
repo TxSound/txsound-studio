@@ -1,6 +1,7 @@
 // «TxStudioUiTests ordenes [carpeta]» (0.74): las ordenes escritas. Que entiende lo que debe, con faltas y sin tildes; que ante la duda
 // no hace nada; que ensena antes lo que va a tocar y lo deshace de una vez; y que «comprueba todo» encuentra lo puesto y no toca nada.
 // Con sonidos inventados.
+#include "Vigilante.h"
 #include "Tarjeta.h"
 #include "engine/ClipFormat.h"
 #include "engine/ClipGain.h"
@@ -334,6 +335,7 @@ int medirOrdenes (const juce::File& sesion)
     }
     if (const auto r = studio.openSession (sesion); r.failed()) { std::printf ("%s\n", r.getErrorMessage().toRawUTF8()); return 1; }
     for (auto* p : te::getAllPlugins (*studio.getEdit(), true)) if (auto* x = dynamic_cast<te::ExternalPlugin*> (p)) std::printf ("plugin %s%s\n", x->getName().toRawUTF8(), x->isMissing() ? ": falta" : "");
+    Vigilante::gracia = 120000;
     const auto t0 = juce::Time::getMillisecondCounterHiRes();
     const auto r = SessionCheck::run (*studio.getEdit());
     std::printf ("%.1f s; mal %d, mirar %d, bien %d %s\n", (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0, r.count (SessionCheck::Grade::wrong), r.count (SessionCheck::Grade::look), r.count (SessionCheck::Grade::good), r.error.toRawUTF8());
