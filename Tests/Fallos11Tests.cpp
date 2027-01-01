@@ -37,7 +37,8 @@ void escucha()
     const char* app = "TxSound Studio Pruebas Fallos Escucha";
     ajustesSinTarjeta (app);
     auto dir = carpeta ("txstudio-fallos-");
-    auto ajustes = [&] { return te::PropertyStorage (app).getPropertiesFile().getFile().loadFileAsString(); };
+    // Solo lo de la escucha: Tracktion escribe ahi lo suyo (puertos MIDI...) cuando quiere
+    auto ajustes = [&] { return te::PropertyStorage (app).getPropertiesFile().getFile().loadFileAsString().fromFirstOccurrenceOf ("name=\"txMonitorPlugins\"", false, false).upToFirstOccurrenceOf ("</VALUE>", false, false); };
 
     juce::String guardado;
     int mando = -1;
