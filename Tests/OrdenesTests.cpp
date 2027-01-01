@@ -118,7 +118,7 @@ void piezasSueltas()
     const auto h = SessionCheck::gaps (n, 0.8);
     ver (h.size() == 1 && std::abs (h[0].start - 3.0) < 0.02 && std::abs (h[0].end - 4.0) < 0.02, "silencios raros: solo el largo y entre sonidos; el final no cuenta");
     std::vector<float> v (200, 0.01f), m (200, 0.0005f);
-    for (int i = 100; i < 140; ++i) m[(size_t) i] = 0.008f;
+    for (int i = 100; i < 140; ++i) m[(size_t) i] = 0.015f;
     const auto t = SessionCheck::masked (v, m);
     ver (t.size() == 1 && std::abs (t[0].start - 5.0) < 0.3 && std::abs (t[0].end - 7.0) < 0.3, "musica que tapa: donde sube, y solo ahi", juce::String ((int) t.size()));
     ver (SessionCheck::masked (std::vector<float> (200, 0.0f), std::vector<float> (200, 0.1f)).empty(), "musica que tapa: sin voz, nada");

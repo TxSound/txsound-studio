@@ -154,7 +154,7 @@ std::vector<Span> masked (const std::vector<float>& voice, const std::vector<flo
         double v = 0.0, m = 0.0;
         int talks = 0;
         for (int k = i; k < i + window; ++k) if (voice[(size_t) k] > speaking) { v += voice[(size_t) k]; m += music[(size_t) k]; ++talks; }
-        if (talks >= window / 2 && m > v * 0.25) { if (from < 0) from = i; }
+        if (talks >= window / 2 && m > v) { if (from < 0) from = i; }
         else close (i + window / 2);
     }
     close ((int) n);
@@ -422,7 +422,7 @@ Report run (te::Edit& e)
         const auto spans = masked (cut (voice, p.start, p.end, 0.05), cut (music, p.start, p.end, 0.05));
         for (auto& x : spans) { total += x.end - x.start; if (x.end - x.start > m.end - m.start) m = x; }
         if (total >= 1.0)
-            r.push_back ({ Grade::look, T ("La música tapa la voz en ") + quoted (p.name) + ", " + num (total) + " s" + (spans.size() > 1 ? T (" en ") + juce::String ((int) spans.size()) + T (" sitios. Te lleva al más largo.") : juce::String (".")), T ("En la zona de las palabras (400 a 4000 Hz) queda a menos de 6 dB de la voz. Bájala ahí o usa un Ducker."), p.start + m.start, p.start + m.end, musics.isEmpty() ? te::EditItemID() : musics[0]->itemID, {} });
+            r.push_back ({ Grade::look, T ("La música tapa la voz en ") + quoted (p.name) + ", " + num (total) + " s" + (spans.size() > 1 ? T (" en ") + juce::String ((int) spans.size()) + T (" sitios. Te lleva al más largo.") : juce::String (".")), T ("En la zona de las palabras (400 a 4000 Hz) suena tanto como la voz o más. Bájala ahí o usa un Ducker."), p.start + m.start, p.start + m.end, musics.isEmpty() ? te::EditItemID() : musics[0]->itemID, {} });
     }
 
     std::stable_sort (r.begin(), r.end(), [] (auto& a, auto& b) { return (int) a.grade != (int) b.grade ? (int) a.grade > (int) b.grade : a.start < b.start; });

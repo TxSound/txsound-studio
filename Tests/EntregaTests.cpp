@@ -3,6 +3,7 @@
 // la fecha delante y la onda rectificada. Con sonidos inventados.
 // «TxStudioUiTests medirentrega <sesion> <carpeta> <plantilla.json>»: lo mismo con una copia de un trabajo ya hecho. Solo da cifras.
 #include "Tarjeta.h"
+#include "Vigilante.h"
 #include "engine/Delivery.h"
 #include "engine/Exporter.h"
 #include "engine/Listen.h"
@@ -73,6 +74,7 @@ void igual (const juce::String& hay, const juce::String& debe, const char* que) 
 
 int pruebasEntrega (const juce::File& capturas)
 {
+    Vigilante::gracia = 60000;   // exportar con el PC ocupado puede pasar de los 8 s normales
     const char* app = "TxSound Studio Pruebas Entrega";
     ajustesSinTarjeta (app);
     auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (u ("txstudio-entrega-ñ-") + juce::Uuid().toString());
